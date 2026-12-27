@@ -83,6 +83,8 @@ The CLI no longer signs open decisions during export. A failed reference deliver
 
 ### 15. Delivery filenames
 
+[Desktop dispatch](../../../studio/src/delivery.rs) matches the selected FDM member even if the package contains exactly one G-code file. When a pending export finishes, Studio refuses a changed member or printer. The [single-program regression](index.html#tests/15) exercises cancellation, the wrong member and a successful retry.
+
 Desktop dispatch and the exporter use `solid_domain::delivery_slug`. They share the separator trimming and empty-name fallback. [Printing regressions](../../../studio/src/regression/printing.rs) check identity through preview, issue and queue. The [multi-part queue](dispatch.html#components) preserves both input labels. The [machined spacer](dispatch.html#blocked) cannot claim either print. Selecting [..Clip.Alpha!](dispatch.html#alpha) queues the 40-layer file and [夹片](dispatch.html#unicode) queues the 30-layer file. The audit compares file lengths, hashes, queue order, job IDs and actual bytes in the ZIP. Repeated runs produced identical G-code. Each manifest is checked separately because it also records files with STEP creation times, their dependent hashes and solver timings. The [mixed BOM](walkthrough.html#run-mixed) and [atomic-unit export](mcp.html#deliver_by_atomic_units) also exercise multi-member routing.
 
 ### 16. Disconnected engineering engine
@@ -109,7 +111,7 @@ The [server](../../../engine/crates/solid-cli/src/mcp.rs), [CLI](../../../engine
 
 ### 21. Reproducible JIT runs
 
-[Source preparation](../../../tools/prepare_sources.py) verifies pinned inputs, creates a local mirror and uses the installed runner and helpers. [Compatibility edits](../../../tools/jit-compat.json) apply only in private overlays with checked input and output hashes. The [launcher](../../../tools/solid-jit.py) accepts both load spellings and project manifest paths, isolates captures and preserves failures even if another target selected zero tests. [Headless capture](../../../tools/headless.rs) observes application exit status. Use [strict mode](README.md#repeat-the-real-application-run) for recorded runs. The separate complete historical SO-102 bundle was unavailable. Its missing-input behavior was exercised.
+[Source preparation](../../../tools/prepare_sources.py) verifies pinned inputs, creates a local mirror and uses the installed runner and helpers. [Compatibility edits](../../../tools/jit-compat.json) apply only in private overlays with checked input and output hashes. The [STEP setup](../../../tools/jit_deps.py) recognizes the pinned macOS converter by digest when supplied by path. Installed libraries take priority. The launcher leaves a different custom executable on its configured runtime. The [launcher](../../../tools/solid-jit.py) accepts both load spellings and project manifest paths, isolates captures and preserves failures even if another target selected zero tests. [Headless capture](../../../tools/headless.rs) observes application exit status. Use [strict mode](README.md#repeat-the-real-application-run) for recorded runs. The separate complete historical SO-102 bundle was unavailable. Its missing-input behavior was exercised.
 
 ### 22. Version control, packages and artifacts
 

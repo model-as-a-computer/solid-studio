@@ -149,6 +149,7 @@ RELATED = {
         "blank_projects_and_repeated_gates_never_certify_a_release",
     ),
     13: (
+        "print_request_remains_bound_to_selected_member_even_with_one_gcode_file",
         "assembly_previews_and_invalid_assignments_leave_live_prices_and_approvals_intact",
         "fabricated_paths_and_missing_approval_cannot_start_a_job",
         "export_all_five_processes_indexes_outputs_but_unsigned_parts_cannot_release",
@@ -176,6 +177,7 @@ RELATED = {
         "p1_16_failed_save_preserves_open_project_dirty_and_pending_action",
     ),
     15: (
+        "print_request_remains_bound_to_selected_member_even_with_one_gcode_file",
         "fdm_variant_preview_archive_and_queue_agree_and_tampering_closes_release",
         "v30_approved_fdm_revision_and_stale_control",
         "v30_unit_delivery_checks_every_member_and_rejects_stale_sources",
@@ -221,6 +223,7 @@ RELATED = {
         "test_coverage_includes_repeated_controls_and_rejects_incomplete_lists",
     ),
     21: (
+        "test_known_converter_override_selects_the_same_runtime_as_bin",
         "adora_reference_geometry_and_incomplete_handoff",
         "portable_paths_never_hardcode_builder_username",
         "test_runtime_probe_requires_real_version_and_every_command",
