@@ -53,7 +53,7 @@ The review offered two remedies. This revision documents and exposes the model a
 
 [Warpage](../../../engine/crates/solid-moldflow/src/warpage_fea.rs) uses incompatible-mode C3D8I elements. The [grid](../../../engine/crates/solid-moldflow/src/hex_grid.rs) allows four or more cells on the short axis, refines cooling over the same cells and limits the structural grid to 1,728 cells. The 160 × 80 × 4 mm control uses 16 × 8 × 4 cells and 765 nodes. The [CalculiX adapter](../../../engine/crates/solid-moldflow/src/calculix.rs) uses a 120-second default timeout. `SOLID_CCX_TIMEOUT_SECS` accepts 1 to 3,600.
 
-The [CalculiX and warpage tests](index.html#tests/9) include the original failing case. The test `v24_adapt_scope_toggle_and_ship_manifest_and_printer_queue` passed with the solver enabled. The [material sweep](materials.json) compared 76 solves and 58,140 node results. Maximum vector difference was below 0.00000152 mm. This measures the consistency of the discrete equations. Mesh convergence, constitutive parameters and actual warpage still need separate measurements.
+The [CalculiX and warpage tests](index.html#tests/9) include the original failing case. The test `v24_adapt_scope_toggle_and_ship_manifest_and_printer_queue` passed with the solver enabled. The [material sweep](engineering.html#materials/pc_abs) compared 76 solves and 58,140 node results. Maximum vector difference was below 0.00000152 mm. This measures the consistency of the discrete equations. Mesh convergence, constitutive parameters and actual warpage still need separate measurements.
 
 ### 10. Geometry readback
 

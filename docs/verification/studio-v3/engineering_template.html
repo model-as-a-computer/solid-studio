@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Engineering evidence · Solid Studio</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--fg:#eaf1f8;--muted:#acbfce;--mint:#8fe6c2;--amber:#ffcc8c;--line:#384552;--panel:#202832;color:var(--fg);background:#151b22;font:15px/1.5 system-ui,sans-serif}
+body,h1,h2,p{margin:0}
+button,select,input{color:inherit;font:inherit;border:1px solid #4e5e6e;background:var(--panel);border-radius:6px;min-width:0;max-width:100%;padding:7px 10px}
+button,select,summary{cursor:pointer}
+button:hover:enabled,select:hover,summary:hover{background:#283a47}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+a{color:#b5d8ff;text-decoration-color:#6483a2;text-underline-offset:3px}
+a:hover{text-decoration-color:currentColor}
+header,footer,.row,.links,.tabs{display:flex;gap:10px 20px;align-items:center;flex-wrap:wrap}
+header,footer{padding:16px clamp(14px,4vw,60px);background:#1b232d;border-bottom:1px solid var(--line);font-size:14px}
+header a:first-child{font-weight:700;font-size:17px;margin-right:auto;color:var(--fg);text-decoration:none}
+footer{color:var(--muted);border-top:1px solid var(--line);border-bottom:0;background:none;margin-top:24px}
+footer span{margin-right:auto}
+main{max-width:1440px;margin:auto;padding:22px clamp(14px,4vw,60px)}
+.tabs{gap:6px;padding-bottom:20px}
+.tabs a{padding:7px 15px;border-radius:7px;border:1px solid var(--line);text-decoration:none}
+.tabs a[aria-current=page]{background:#263b42;color:var(--mint);border-color:#517e78}
+p{max-width:88ch}
+#intro,#scope,small,.note{color:var(--muted)}
+#intro{margin:10px 0 20px;font-size:16px}
+h1{font-size:clamp(24px,2.1vw,35px);line-height:1.2;letter-spacing:-.65px}
+h2{font-size:clamp(21px,1.8vw,27px);line-height:1.22;overflow-wrap:anywhere}
+h3{margin:24px 0 10px;font-size:17px}
+.grid{display:grid;grid-template-columns:clamp(255px,23vw,325px) minmax(0,1fr);gap:clamp(18px,3vw,45px);align-items:start}
+aside{position:sticky;top:12px;display:grid;gap:9px;min-width:0;font-size:14px}
+#summary{font-size:13px}
+#list{display:grid;gap:3px;max-height:max(260px,calc(100dvh - 172px));overflow:auto;scrollbar-width:thin;padding:3px}
+#list a{display:grid;text-decoration:none;gap:2px;padding:9px 11px;border:1px solid transparent;border-radius:7px;color:var(--fg);overflow-wrap:anywhere}
+#list span{font-size:13px;color:var(--muted)}
+#list a:hover{background:#24313f}
+#list a[aria-current=step]{background:#253e44;border-color:#4e7479;color:var(--mint)}
+#mobile{display:none;width:100%}
+article{min-width:0;overflow-wrap:anywhere}
+.row{justify-content:space-between;gap:7px 14px}
+.step{display:flex;gap:6px}
+#item{font-family:ui-monospace,monospace;color:var(--muted);font-size:13px}
+#status{font-size:14px;color:var(--mint)}
+#status[data-open=true]{color:var(--amber)}
+#lead{margin:10px 0 18px;font-size:16px}
+#measurements table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+caption{text-align:left;font-size:15px;margin:18px 0 7px;font-weight:650}
+th,td{padding:7px 10px;text-align:right;border-bottom:1px solid #34414e;line-height:1.4}
+thead th{background:#222d39;color:#c4d8ec;font-weight:600}
+th:first-child{text-align:left;width:43%}
+tbody th{font-weight:400;color:#c7d6e3}
+tbody tr:hover{background:#23313c}
+#measurements p{margin:12px 0 18px;font-size:14px;color:#c1cfda}
+#scope{padding:6px 14px;border-left:2px solid #b89a6d;margin:20px 0;font-size:14px}
+#raw{border-top:1px solid var(--line);margin-top:20px}
+summary{padding:12px 0;font-weight:600}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:52vh;overflow:auto;background:#10151b;padding:15px;font-size:13px}
+#empty{padding:16px 0;color:var(--muted)}
+[hidden]{display:none!important}
+@media(max-width:760px){
+  header a:first-child{width:100%}
+  .grid{display:block}
+  aside{position:static;grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin-bottom:18px}
+  #list{display:none}
+  #mobile{display:block}
+  #summary,#mobile,#empty{grid-column:1/-1}
+  .tabs a{padding:6px 9px;font-size:14px}
+  .tabs{padding-bottom:14px}
+  #measurements table{font-size:13px}
+  th,td{padding:7px 4px}
+  th:first-child{width:39%}
+  #measurements .edges{font-size:12px}
+  .edges th,.edges td{padding-inline:2px}
+  .edges th:first-child{width:28%}
+  tbody td{white-space:nowrap}
+  header,footer,.links{gap:7px 13px;font-size:13px}
+}
+</style>
+<body>
+<header>
+  <a href="index.html">Solid Studio</a>
+  <a href="index.html#review-9">Solver review</a>
+  <a href="index.html#release">Release checks</a>
+  <a href="mcp.html#mold_simulate_warpage_fea">Warpage request</a>
+  <a href="handoff.html" lang="zh-CN">本机验收</a>
+</header>
+<main>
+<nav class="tabs" aria-label="Engineering checks">
+  <a id="mol" href="#materials/pc_abs">Molding materials</a>
+  <a id="rob" href="#mesh/left_wrist_pitch">Robot meshes</a>
+</nav>
+<h1 id="title"></h1>
+<p id="intro"></p>
+<div class="grid">
+<aside>
+  <input type="search" id="q" aria-label="Search by grade or part" placeholder="Search">
+  <select id="filter" aria-label="Filter by result"></select>
+  <small id="summary" role="status"></small>
+  <select id="mobile" aria-label="Choose a result"></select>
+  <nav id="list" aria-label="Matching records"></nav>
+  <div id="empty" hidden>No results. <button id="reset">Clear filters</button></div>
+</aside>
+<article id="view">
+  <div class="row"><div id="item"></div><div class="step">
+    <button id="prev" aria-label="Previous record">←</button>
+    <button id="next" aria-label="Next record">→</button>
+  </div></div>
+  <div aria-live="polite">
+    <h2 id="name"></h2>
+    <div id="status"></div>
+    <p id="lead"></p>
+  </div>
+  <div id="measurements"></div>
+  <p id="scope"></p>
+  <div class="links" id="links"></div>
+  <details id="raw"><summary id="rawSummary">Original results</summary><pre id="json" tabindex="0"></pre></details>
+</article>
+</div>
+</main>
+<footer><span>Local Relax JIT runs · Review fixtures</span>
+<a href="mesh_audit.py">Mesh audit</a><a href="material_audit.py">Thermal audit</a>
+<a href="materials.json">Material data</a><a href="mesh-audit.json">Mesh data</a>
+</footer>
+<script type="application/json" id="data">/*ENGINEERING*/</script>
+<script>
+'use strict'
+/*BOOKMARK*/
+const $=id=>document.getElementById(id)
+const {grades,materials,mesh}=JSON.parse($('data').textContent)
+const molds=Object.keys(grades),parts=Object.keys(mesh.parts)
+const tested=Object.keys(materials.measured).length
+const fmt=n=>n.toLocaleString('en-US')
+function el(tag,text){
+  const node=document.createElement(tag)
+  if(text!==undefined)node.textContent=text
+  return node
+}
+function table(title,headers,rows){
+  const box=el('table')
+  if(headers.length===5)box.className='edges'
+  box.append(el('caption',title))
+  const head=box.createTHead().insertRow()
+  for(const h of headers)head.append(el('th',h))
+  const body=box.createTBody()
+  for(const [label,...values] of rows){
+    const row=body.insertRow()
+    const header=el('th',label)
+    header.scope='row'
+    row.append(header,...values.map(v=>el('td',v)))
+  }
+  $('measurements').append(box)
+}
+function link(text,url){
+  const a=el('a',text)
+  a.href=url
+  $('links').append(a)
+}
+function showMaterial(id){
+  const grade=grades[id],pair=materials.measured[id]
+  $('name').textContent=grade.label+' · '+grade.grade
+  $('status').textContent=pair?'Straight and conformal cooling simulated':'Insufficient injection data'
+  $('scope').textContent='For each layout, Studio and CalculiX solve the same mesh with the same constraints, stiffness and loads. Cooling and warpage estimates need physical calibration. The reference OpenFOAM fields for Cross-WLF and Tait are post-processing diagnostics.'
+  link('Molding walkthrough','index.html#mold')
+  link('CalculiX tests','index.html#tests/9')
+  link('Material catalog','../../../engine/crates/solid-domain/src/resins.rs')
+  if(!pair){
+    $('scope').textContent='Review the intended process and obtain injection-specific data for the selected grade before running a molding study.'
+    $('rawSummary').textContent='Catalog entry and data status'
+    $('lead').textContent='This catalog entry lacks the injection data required by the cooling model. No cycle time, deformation or ejection result is available for this plate.'
+    $('json').textContent=JSON.stringify({id,...grade,insufficient_injection_data:true},null,2)
+    link('See a complete result','#materials/pc_abs')
+    return
+  }
+  $('json').textContent=JSON.stringify(pair,null,2)
+  const both=[pair.straight,pair.conformal]
+  const rows=(items)=>items.map(([label,read])=>[label,...both.map(read)])
+  const headers=['Plate result','Straight','Conformal']
+  $('lead').textContent='The model estimated gate freeze at '+pair.gate_freeze_s.toFixed(2)+' s. The ejection check '+(pair.ejection_pass?'passed':'stayed open')+' with '+pair.whitening_risks+' whitening risks.'
+  table('Cooling and deformation',headers,rows([
+    ['Water channel (mm)',r=>r.water.diameter_mm.toFixed(1)],
+    ['Outlet water (°C)',r=>r.water.outlet_c.toFixed(2)],
+    ['Cooling (s)',r=>r.water.cooling_s.toFixed(2)],
+    ['Total cycle (s)',r=>r.cycle_s.toFixed(2)],
+    ['Mold wall spread (°C)',r=>r.wall_delta_c.toFixed(2)],
+    ['Warpage (mm)',r=>r.warpage_mm.toFixed(5)],
+    ['Flatness error (mm)',r=>r.flatness_error_mm.toFixed(5)],
+    ['Solver limit',r=>r.within_limit?'Within':'Review']
+  ]))
+  table('Independent numerical checks',['Quantity','Straight','Conformal'],rows([
+    ['Thermal cells',r=>fmt(r.cells)],
+    ['Heat to water (J)',r=>fmt(Math.round(r.heat_j.water))],
+    ['Energy residual',r=>r.reported_energy_residual.toExponential(2)],
+    ['PCG residual',r=>r.pcg_residual.toExponential(2)],
+    ['CalculiX nodes',r=>fmt(r.calculix.nodes_checked)],
+    ['Largest difference (mm)',r=>r.calculix.max_vector_error_mm.toExponential(3)]
+  ]))
+  const boundary=materials.water_boundary
+  if(id===boundary.material){
+    table('PC/ABS cooling time under five water settings',['Inlet · flow','Straight (s)','Conformal (s)'],
+      Object.values(boundary.cases).map(({straight:a,conformal:b})=>[
+        a.inlet_c+' °C · '+a.flow_lpm+' L/min',a.cooling_s.toFixed(2),b.cooling_s.toFixed(2)]))
+    $('measurements').append(el('p','Each setting includes an independent heat balance using the simulated outlet temperature and flow. These are local finite-volume calculations.'))
+    link('Water boundary cases','materials.json')
+  }else link('Compare PC/ABS water settings','#materials/pc_abs')
+}
+function showMesh(id){
+  const row=mesh.parts[id]
+  $('name').textContent=id
+  $('status').textContent=row.closed?'Closed after import':'Open in G5 · solid check failed'
+  $('lead').textContent=fmt(row.faces)+' triangles · '+fmt(row.reversed_faces)+' face orientations reversed during import · '+fmt(row.engine_grid_errors)+' edge warnings on the engine grid.'
+  $('json').textContent=JSON.stringify(row,null,2)
+  const methods=[row.source_edges,row.stored_edges,row.engine_grid_edges,row.packed_grid_edges]
+  const counts=key=>methods.map(group=>fmt(group[key]))
+  table('Edge counts by representation',['Edge category','Input STL','Stored','Engine grid','Packed grid'],[
+    ['Seen once',...counts('open')],
+    ['Over two faces',...counts('shared_by_more_than_two')],
+    ['Same direction',...counts('same_direction')],
+    ['Total warnings',...methods.map(group=>fmt(Object.values(group).reduce((a,b)=>a+b,0)))]
+  ])
+  $('measurements').append(el('p','The first two columns use exact vertex coordinates. The grid columns group vertices at 0.0001 mm, before and after single-precision storage. A shared edge should have two incident faces traversing it in opposite directions.'))
+  if(row.engine_grid_errors!==row.packed_grid_errors){
+    $('measurements').append(el('p','Rounding changes the total by '+fmt(Math.abs(row.engine_grid_errors-row.packed_grid_errors))+' edges for this member. The solid check fails both ways.'))
+  }
+  table('Collapsed geometry',['Count','Input STL','Engine grid'],[
+    ['Zero-length single edges',fmt(row.source_detail.zero_length_singletons),fmt(row.engine_grid_detail.zero_length_singletons)],
+    ['Triangles with repeated vertices',fmt(row.source_detail.triangles_with_repeated_vertex),fmt(row.engine_grid_detail.triangles_with_repeated_vertex)]
+  ])
+  $('measurements').append(el('p','The largest coordinate difference after applying the model transform was '+row.max_error_mm.toExponential(3)+' mm. The Studio and engine caches contain matching triangle coordinates.'))
+  $('scope').textContent=row.closed
+    ?'This member passed the edge check. Its material, wall thickness, load case and manufacturing route still need independent checks.'
+    :'Inspect the identified surface in the source CAD. Check collapsed triangles, gaps, overlapping faces and winding. Export the repaired body with the original units and placement, reimport it and repeat the solid, fit and process checks.'
+  link('Robot gate G5','index.html#release/robot/9/G5')
+  link('Assembly walkthrough','index.html#robot')
+  link('Wrist section','index.html#wrist/4')
+  link('Finger preview','index.html#wrist/9')
+  link('Manifest','receipts/'+mesh.revision+'.json')
+}
+let mode,available=[],current
+const good=id=>mode==='mesh'?mesh.parts[id].closed:!!materials.measured[id]
+const all=()=>mode==='mesh'?parts:molds
+function select(id){
+  current=id
+  const i=available.indexOf(id)
+  $('view').hidden=$('mobile').hidden=i<0
+  $('empty').hidden=i>=0
+  if(i<0)return
+  $('prev').disabled=!i
+  $('next').disabled=i===available.length-1
+  $('mobile').value=id
+  for(const a of $('list').children){
+    const active=a.dataset.id===id
+    a.setAttribute('aria-current',active?'step':'false')
+    if(active&&a.offsetWidth){
+      const r=a.getBoundingClientRect(),box=$('list').getBoundingClientRect()
+      if(r.top<box.top||r.bottom>box.bottom)$('list').scrollTop+=r.top-box.top-60
+    }
+  }
+  $('item').textContent=(i+1)+' / '+available.length+' · '+(mode==='mesh'?'Adora Nano':id)
+  $('status').dataset.open=String(!good(id))
+  $('links').replaceChildren()
+  $('measurements').replaceChildren()
+  $('raw').open=false
+  $('rawSummary').textContent='Original results'
+  if(mode==='mesh')showMesh(id)
+  else showMaterial(id)
+}
+function filter(wanted=current){
+  const value=$('filter').value,query=$('q').value.toLowerCase().trim()
+  const robot=mode==='mesh'
+  available=all().filter(id=>{
+    const label=robot?id:[id,grades[id].label,grades[id].grade].join(' ')
+    return (value==='all'||(value==='good')===good(id))&&label.toLowerCase().includes(query)
+  })
+  $('list').replaceChildren()
+  $('mobile').replaceChildren()
+  $('summary').textContent=available.length+' of '+all().length+(robot?' parts':' grades')
+  for(const id of available){
+    const a=el('a'),label=robot?id:grades[id].label
+    const description=robot
+      ?(good(id)?'Closed':fmt(mesh.parts[id].engine_grid_errors)+' edge warnings')
+      :(good(id)?grades[id].grade:'Insufficient injection data')
+    a.dataset.id=id
+    a.href='#'+mode+'/'+id
+    a.append(el('b',label),el('span',description))
+    $('list').append(a)
+    $('mobile').add(new Option(label+' · '+description,id))
+  }
+  select(available.includes(wanted)?wanted:available[0])
+}
+function reset(){
+  $('q').value=''
+  $('filter').value='all'
+}
+function route(fragment=location.hash){
+  const [group,key]=fragment.slice(1).split('/'),robot=group==='mesh'
+  const next=robot?'mesh':'materials'
+  if(mode!==next){
+    mode=next
+    $('mol').setAttribute('aria-current',robot?'false':'page')
+    $('rob').setAttribute('aria-current',robot?'page':'false')
+    $('title').textContent=robot?'Inspect the robot geometry':'Compare molding results'
+    $('intro').textContent=robot
+      ?mesh.closed+' of '+mesh.members+' visual members passed the solid check. The other '+mesh.failed+' need review. Choose a member to compare the input mesh with the geometry used for the release decision.'
+      :tested+' of '+molds.length+' catalog entries supported both cooling layouts. The simulation used a '+materials.fixture.size_mm.join(' × ')+' mm plate, 22 °C inlet water and 6 L/min flow. Each layout has a separate CalculiX comparison.'
+    $('q').placeholder=robot?'Find a part':'Find a grade'
+    $('filter').replaceChildren(new Option('All results','all'),new Option(robot?'Closed':'Simulated','good'),
+                                new Option(robot?'Needs review':'Missing data','open'))
+    reset()
+  }
+  const id=all().includes(key)?key:robot?'left_wrist_pitch':'pc_abs'
+  if(!available.includes(id))reset()
+  filter(id)
+}
+function move(id){
+  if(id===undefined)return
+  rememberFrame('#'+mode+'/'+id,true)
+  select(id)
+}
+function update(){
+  filter()
+  if(current)rememberFrame('#'+mode+'/'+current)
+}
+$('q').oninput=$('filter').onchange=update
+$('reset').onclick=()=>{reset();update();$('q').focus()}
+$('prev').onclick=()=>move(available[available.indexOf(current)-1])
+$('next').onclick=()=>move(available[available.indexOf(current)+1])
+$('mobile').onchange=e=>move(e.target.value)
+document.addEventListener('click',e=>{
+  const a=e.target.closest('a[href^="#"]')
+  if(!a||e.button!==0||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey)return
+  e.preventDefault()
+  rememberFrame(a.hash,true)
+  route(a.hash)
+})
+document.addEventListener('keydown',e=>{
+  if(e.target.matches('input,select,textarea')||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return
+  if(current&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){
+    e.preventDefault()
+    move(available[available.indexOf(current)+(e.key==='ArrowRight'?1:-1)])
+  }
+})
+addEventListener('hashchange',()=>route())
+route()
+</script>
+</body>
+</html>

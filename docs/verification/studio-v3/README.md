@@ -6,6 +6,8 @@
 
 The [file protection checks](mcp.html#fs_write/2) compare an isolated project and a second directory before and after 14 refused requests. See the [asset import](mcp.html#fs_import_asset/2), [nested Save As](mcp.html#project_save_as/1), [dangling link](mcp.html#fs_write/10) and the separate [damaged history](mcp.html#project_lifecycle_op/4) check. Only disposable test files were used.
 
+[Engineering evidence](engineering.html) compares both cooling layouts for each of 38 grades. The 12 remaining entries show why a calculation was unavailable. Open [PC/ABS](engineering.html#materials/pc_abs) for the water controls. In **Robot meshes**, compare the [left wrist](engineering.html#mesh/left_wrist_pitch), [wrist roll](engineering.html#mesh/left_wrist_roll) and [closed finger](engineering.html#mesh/left_finger_a) before inspecting the assembly gate. Arrow keys move within the filtered results.
+
 The [test index](index.html#tests) lists the name, suite and source line of every passing case. Choose a finding, filter by suite or search the source paths. Try [finding 9](index.html#tests/9) and search for `v24` to locate the original CalculiX timeout case.
 
 Start with the [guided tour](index.html). Use the arrow keys to visit one representative capture for each task. Use the capture menu for the steps in that task. **Actions & results** opens the event record at the same frame. **Inspect controls** shows the visible widgets. The [numbered findings](index.html#review) link to the changed source and the [release table](index.html#release) lists every revision.

@@ -4,6 +4,98 @@ const {join}=require('node:path')
 const {pathToFileURL,fileURLToPath}=require('node:url')
 const {existsSync,readFileSync}=require('node:fs')
 const assert=require('node:assert/strict')
+async function checkEngineering(page,url){
+ const audit=new URL("engineering.html",url).href
+ const materials=JSON.parse(readFileSync(new URL("materials.json",audit),"utf8"))
+ const mesh=JSON.parse(readFileSync(new URL("mesh-audit.json",audit),"utf8"))
+ const robot=JSON.parse(readFileSync(new URL("receipts/"+mesh.revision+".json",audit),"utf8"))
+ await page.setViewportSize({width:1370,height:900})
+ await page.goto(audit+"#materials/pc_abs")
+ const evidence=await page.locator("#data").evaluate(el=>JSON.parse(el.textContent))
+ assert.deepEqual(evidence.materials,materials)
+ assert.deepEqual(evidence.mesh,mesh)
+ const grades=Object.keys(evidence.grades)
+ assert.equal(grades.length,50)
+ assert.equal(Object.keys(mesh.parts).length,28)
+ assert.equal(await page.locator("#list a").count(),50)
+ await page.fill("#q","PC-345K")
+ assert.equal(await page.locator("#list a").count(),1)
+ assert.equal(await page.inputValue("#mobile"),"pc_abs")
+ await page.fill("#q","missing-id")
+ assert(await page.isVisible("#empty"))
+ assert(!await page.isVisible("#view"))
+ await page.click("#reset")
+ await page.selectOption("#filter","open")
+ assert.equal(await page.locator("#list a").count(),12)
+ assert.equal(await page.locator("#measurements table").count(),0)
+ await page.click("#rob")
+ await page.selectOption("#filter","good")
+ assert.equal(await page.locator("#list a").count(),4)
+ await page.keyboard.press("Tab")
+ await page.click("#next")
+ assert.equal(await page.inputValue("#mobile"),"left_finger_b")
+ await page.keyboard.press("ArrowLeft")
+ await page.waitForURL(/#mesh\/left_finger_a$/)
+ await page.reload()
+ assert.equal(await page.inputValue("#mobile"),"left_finger_a")
+ for(const [group,ids] of [["mesh",Object.keys(mesh.parts)],["materials",grades]]){
+   const result=await page.evaluate(({group,ids})=>{
+     const links=new Set()
+     const rows=ids.map(id=>{
+       route("#"+group+"/"+id)
+       const read=q=>document.querySelector(q)
+       for(const a of document.querySelectorAll("a[href]"))links.add(a.href)
+       const tables=Array.from(document.querySelectorAll("table"),t=>
+         Array.from(t.tBodies[0].rows,r=>Array.from(r.cells,c=>c.textContent)))
+       return {id:read("#mobile").value,detail:JSON.parse(read("#json").textContent),
+               open:read("#status").dataset.open==="true",tables}
+     })
+     return {rows,links:[...links]}
+   },{group,ids})
+   for(const a of result.links)assert.ok(a.startsWith("file:")&&existsSync(fileURLToPath(a)),a)
+   assert.deepEqual(result.rows.map(r=>r.id),ids)
+   for(const {id,detail,open,tables} of result.rows){
+     if(group==="mesh"){
+       assert.deepEqual(detail,mesh.parts[id])
+       assert.equal(open,robot.release_gates[4].invalid_solids.includes(id))
+       assert.equal(detail.output_sha256,robot.geometry[id].slice_mesh_sha256)
+       const totals=tables[0][3].slice(1).map(n=>Number(n.replaceAll(",","")))
+       assert.deepEqual(totals.slice(2),[detail.engine_grid_errors,detail.packed_grid_errors])
+       assert.equal(tables[1][1][1].replaceAll(",",""),String(detail.source_detail.triangles_with_repeated_vertex))
+     }else if(materials.insufficient_injection_data.includes(id)){
+       assert(open&&detail.insufficient_injection_data&&detail.id===id)
+       assert.equal(tables.length,0)
+     }else{
+       assert(!open)
+       assert.deepEqual(detail,materials.measured[id])
+       assert.equal(tables.length,id==="pc_abs"?3:2)
+       const pair=[detail.straight,detail.conformal]
+       assert.deepEqual(tables[0][3].slice(1),pair.map(r=>r.cycle_s.toFixed(2)))
+       assert.deepEqual(tables[0][5].slice(1),pair.map(r=>r.warpage_mm.toFixed(5)))
+       assert.deepEqual(tables[1][5].slice(1),pair.map(r=>r.calculix.max_vector_error_mm.toExponential(3)))
+       if(id==="pc_abs")assert.deepEqual(tables[2].map(r=>r.slice(1)),
+         Object.values(materials.water_boundary.cases).map(r=>[r.straight.cooling_s.toFixed(2),r.conformal.cooling_s.toFixed(2)]))
+     }
+   }
+   for(const width of [320,390,760,790,1080,1440]){
+     await page.setViewportSize({width,height:850})
+     const overflow=await page.evaluate(({group,ids})=>{
+       const issues=[]
+       for(const id of ids){
+         route("#"+group+"/"+id)
+         document.querySelector("#raw").open=true
+         const bad=[document.documentElement,...document.querySelectorAll("th,td,table,pre")].find(
+           el=>el.scrollWidth>el.clientWidth+1)
+         if(bad)issues.push([id,bad.tagName,bad.textContent.slice(0,32)])
+       }
+       return issues
+     },{group,ids})
+     assert.deepEqual(overflow,[],group+" at "+width)
+   }
+ }
+ console.log("Checked 28 triangle meshes, all 50 grades, 76 comparisons and five PC/ABS water settings")
+}
+
 async function checkGates(page,tour,report){
  const rows=report.gate_records
  const source=rows.map(r=>JSON.parse(readFileSync(new URL(r.receipt,tour),"utf8")))
@@ -952,6 +1044,7 @@ async function checkViewportColors(page, url){
  )))
  for(const [key,frame] of Object.entries(mapped.map))assert.equal(routes[key],frame,key)
  for(const entry of report.gate_records)assert.equal(routes[entry.screen],entry.capture,entry.revision)
+ await checkEngineering(page,url)
  await checkRepairs(page,url)
  await checkMcp(page,url)
  await checkDispatch(page,url)

@@ -149,6 +149,7 @@ footer span{margin-right:auto}
   <a id="guideLink" href="#hub">Guided tour</a>
   <a id="reviewLink" href="#review">22 findings</a>
   <a id="releaseLink" href="#release">Release checks</a>
+  <a href="engineering.html">Engineering</a>
   <a href="regressions.html">11 repair replays</a>
   <a href="dispatch.html#cnc">Print queue</a>
   <a href="mcp.html">65 MCP tools</a>
@@ -237,6 +238,7 @@ footer span{margin-right:auto}
       <a id="gateShot">See desktop step</a>
       <a id="gateFile">Open manifest</a>
       <a id="gateCompare" hidden></a>
+      <a id="geometry" href="engineering.html#mesh/left_wrist_pitch" hidden>Inspect all 28 meshes</a>
     </div>
     <details id="rawGate"><summary>Original gate record</summary><pre id="gateEvidence" tabindex="0"></pre></details>
   </dialog>
@@ -350,6 +352,7 @@ function showReceipt(hash){
   $('gateTitle').textContent=g.id+' · '+labels[index]+' · '+verdict(g)
   $('gateTitle').className=g.passed?'mint':'amber'
   $('gateNotes').replaceChildren(...notesFor(row,g).map(text=>el('li',text)))
+  $('geometry').hidden=row.assembly!=='adora_nano'
   $('gateShot').href='walkthrough.html'+row.screen
   $('gateFile').href=row.receipt
   const other=gates.find(item=>item.assembly===row.assembly&&item!==row)

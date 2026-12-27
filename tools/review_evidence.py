@@ -33,7 +33,7 @@ DISPATCH_RUNS = ("dispatch", "dispatch-one")
 RUN_RECORDS = (*PAYLOADS, "tests", "startup", "dimensions", "metal", "receipts", "materials",
                "mesh-audit", "fdm-timing", "layout", "regressions", "mcp", *DISPATCH_RUNS)
 DERIVED_FILES = ("summary.json", "walkthrough.html", "index.html", "index.md", "release.json", "handoff.html",
-                 "layout.html", "adr.html", "regressions.html", "mcp.html", "pending-files.csv", "input-delta.csv",
+                 "layout.html", "adr.html", "engineering.html", "regressions.html", "mcp.html", "pending-files.csv", "input-delta.csv",
                  *(name + ".html" for name in DISPATCH_RUNS))
 CASES = (("robot", "Adora Nano"), ("electronics", "Electronics STEP"), ("mechanical", "Mechanical bracket"),
          ("mixed", "Five processes and a purchase"), ("load", "Revised beam"), ("fdm", "Compensated bore"))
@@ -182,6 +182,7 @@ def review_files():
     designs = [ROOT / "docs/ux/ld" / row["reference"] for row in design_links()]
     return [*designs, DOCS / "clauses.csv", DOCS / "adr_template.html", DOCS / "design-links.csv", DOCS / "implementation.csv", DOCS / "input-history.json",
                DOCS / "tour.py", DOCS / "tour_template.html",
+               DOCS / "engineering.py", DOCS / "engineering_template.html",
                *(DOCS / (name + suffix) for name in DISPATCH_RUNS for suffix in (".urdf", ".txt")),
                DOCS / "dispatch_audit.py",
                DOCS / "dispatch_results.py", DOCS / "dispatch_template.html",
@@ -1022,6 +1023,9 @@ def release_report(out, summary, wrist, decisions, gate_records):
                   grid_changes=grid_changes, wrist=wrist, partial=partial,
                   mesh={k:mesh[k] for k in ("members","faces","closed","failed","max_error_mm","reversed_faces")})
     write(out / "release.json", report)
+    catalog = ROOT / "engine/crates/solid-domain/src/resins.rs"
+    runpy.run_path(str(DOCS / "engineering.py"))["render"](
+        out, frame_template(DOCS / "engineering_template.html"), catalog.read_text(), materials, mesh)
     template = frame_template(DOCS / "handoff_template.html")
     value = json.dumps(report, ensure_ascii=False, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
     require(template.count("/*RELEASE*/") == 1, "Missing handoff template marker")
@@ -1515,7 +1519,7 @@ def render(out):
     template = frame_template(ROOT / "tools/review_template.html")
     value = json.dumps(content, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     (out / "walkthrough.html").write_text(template.replace("/*DATA*/", value))
-    lines = ["# Verification index", "", "[Guided tour](index.html) · [Release checks](index.html#release) · [Multi-part print queue](dispatch.html) · [Test index](index.html#tests) · [Repair log](REPAIRS.md) · [Replay 11 findings](regressions.html) · [65 MCP tools](mcp.html) · [本机验收](handoff.html) · [逐条核对 ADR](adr.html) · [逐文件差异](pending-files.csv) · [Compare screens](walkthrough.html) · [Review scope and limits](README.md) · [Independent mesh comparisons](mesh-audit.json)",
+    lines = ["# Verification index", "", "[Guided tour](index.html) · [Release checks](index.html#release) · [Engineering evidence](engineering.html) · [Multi-part print queue](dispatch.html) · [Test index](index.html#tests) · [Repair log](REPAIRS.md) · [Replay 11 findings](regressions.html) · [65 MCP tools](mcp.html) · [本机验收](handoff.html) · [逐条核对 ADR](adr.html) · [逐文件差异](pending-files.csv) · [Compare screens](walkthrough.html) · [Review scope and limits](README.md) · [Independent mesh comparisons](mesh-audit.json)",
              "", f"{stats['scenarios']} scenarios produced {stats['captures']} captures and {stats['actions']:,} "
              f"observed events. The complete run exercised {stats['buttons_clicked']} buttons, "
              f"{stats['text_fields_changed']} text fields and all {stats['original_exercised']} original controls. "
@@ -1727,6 +1731,10 @@ def check_links(out):
     clauses.update(d["id"] for d in data["decisions"])
     handoff = set(re.findall(r'\bid="([\w-]+)"', (out / "handoff.html").read_text()))
     handoff.update(pair["code"] for d in data["decisions"] for pair in d["comparisons"])
+    engineering = read(out / "materials.json")
+    material_links = {"materials/" + name for name in
+                      [*engineering["measured"], *engineering["insufficient_injection_data"]]}
+    mesh_links = {"mesh/" + name for name in read(out / "mesh-audit.json")["parts"]}
     gate_links = {f"release/{row['screen'].removeprefix('#run-')}/{gate['id']}"
                   for row in read(out / "release.json")["gate_records"] for gate in row["gates"]}
     records_by_page = {
@@ -1750,6 +1758,8 @@ def check_links(out):
                 if number:
                     require(number.isdecimal() and 1 <= int(number) <= len(records[item].get("frames",{})),
                             "Unknown scenario frame " + anchor)
+            elif target.name == "engineering.html" and anchor:
+                require(anchor in material_links | mesh_links, "Unknown engineering record " + destination)
             elif target.name == "index.html" and anchor.startswith("release/"):
                 require(anchor in gate_links, "Unknown package gate " + destination)
             elif target.name in records_by_page and anchor:
