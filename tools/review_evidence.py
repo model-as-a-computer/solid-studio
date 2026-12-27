@@ -30,9 +30,9 @@ BASE = ROOT / "docs/review/studio-v3"
 PRODUCT = ROOT / "docs/product/PRD_AND_ADR.md"
 PAYLOADS = ("results", "inventory", "step-checks", "mold-reports", "coverage", "interactions")
 RUN_RECORDS = (*PAYLOADS, "tests", "startup", "dimensions", "metal", "receipts", "materials",
-               "mesh-audit", "fdm-timing", "layout", "regressions")
+               "mesh-audit", "fdm-timing", "layout", "regressions", "mcp")
 DERIVED_FILES = ("summary.json", "walkthrough.html", "index.md", "release.json", "handoff.html",
-                 "layout.html", "adr.html", "regressions.html", "pending-files.csv", "input-delta.csv")
+                 "layout.html", "adr.html", "regressions.html", "mcp.html", "pending-files.csv", "input-delta.csv")
 CASES = (("robot", "Adora Nano"), ("electronics", "Electronics STEP"), ("mechanical", "Mechanical bracket"),
          ("mixed", "Five processes and a purchase"), ("load", "Revised beam"), ("fdm", "Compensated bore"))
 
@@ -132,6 +132,7 @@ def design_links():
 def review_files():
     designs = [ROOT / "docs/ux/ld" / row["reference"] for row in design_links()]
     return [*designs, DOCS / "clauses.csv", DOCS / "adr_template.html", DOCS / "design-links.csv", DOCS / "implementation.csv", DOCS / "input-history.json",
+               DOCS / "mcp_audit.py", DOCS / "mcp_results.py", DOCS / "mcp_template.html",
                DOCS / "regression_audit.py", DOCS / "regression_results.py", DOCS / "regression_template.html",
                DOCS / "REPAIRS.md", DOCS / "HANDOFF.zh-CN.md", DOCS / "target-audit.json", DOCS / "handoff_template.html", DOCS / "layout_template.html",
                DOCS / "fdm_timing.py", ROOT / "README.md", ROOT / ".gitignore", ROOT / "docs/mcp/solid-gen-SKILL.md", DOCS / "README.md", DOCS / "material_audit.py", DOCS / "check_viewer.cjs", DOCS / "startup_audit.py",
@@ -1275,6 +1276,24 @@ def regressions(out, original=None):
             "regression_screens": sum(len(row["screens"]) for row in results.values())}
 
 
+def mcp_report(out, bore):
+    record = read(out / "mcp.json")
+    snapshot = {**source_tree(), **{p.relative_to(ROOT).as_posix(): digest(p) for p in test_files(ROOT)}}
+    require(record["snapshot_sha256"] == fingerprint(snapshot)
+            and record["implementation_sha256"] == fingerprint(source_tree())
+            and record["producer_sha256"] == digest(DOCS / "mcp_audit.py"), "Stale MCP walkthrough")
+    check = runpy.run_path(str(DOCS / "mcp_results.py"))["check"]
+    observations = check(record, bore, digest(out / receipt_link(bore)))
+    template = (DOCS / "mcp_template.html").read_text()
+    raw = json.dumps(dict(record, observations=observations), ensure_ascii=False, allow_nan=False,
+                     separators=(",", ":")).replace("<", r"\u003c")
+    require(not any(t in raw for t in ["/Users/", "/private/", "/tmp/"]), "Machine path in MCP report")
+    require(template.count("/*MCP*/") == 1, "Missing MCP template marker")
+    (out / "mcp.html").write_text(template.replace("/*MCP*/", raw))
+    return dict(mcp_tools=len(record["tools"]), mcp_calls=len(record["exchanges"]),
+                mcp_refusals=sum(item["rejected"] for item in record["exchanges"]))
+
+
 def render(out):
     payload = {name: read(out / (name + ".json")) for name in PAYLOADS}
     tests = read(out / "tests.json")
@@ -1362,6 +1381,7 @@ def render(out):
                             "launch_tool_calls": sum(len(x["launch"]["requests"])-3 for x in starts),
                             "metal_screens": len(read(out / "metal.json")["frames"])}
     supplementary_counts.update(regressions(out))
+    supplementary_counts.update(mcp_report(out, groups[("hole22", 8)]))
     stats.update(checked_files=sum(m["total_files"] for m in groups.values()),
                  validated_packages=sum(m["all_validated"] for m in groups.values()),
                  draft_packages=sum(not m["all_validated"] for m in groups.values()))
@@ -1380,7 +1400,7 @@ def render(out):
     template = (Path(__file__).with_name("review_template.html")).read_text()
     value = json.dumps(content, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     (out / "walkthrough.html").write_text(template.replace("/*DATA*/", value))
-    lines = ["# Verification index", "", "[Repair log](REPAIRS.md) · [Replay 11 findings](regressions.html) · [本机验收](handoff.html) · [逐条核对 ADR](adr.html) · [逐文件差异](pending-files.csv) · [Compare screens](walkthrough.html) · [Review scope and limits](README.md) · [Independent mesh comparisons](mesh-audit.json)",
+    lines = ["# Verification index", "", "[Repair log](REPAIRS.md) · [Replay 11 findings](regressions.html) · [65 MCP tools](mcp.html) · [本机验收](handoff.html) · [逐条核对 ADR](adr.html) · [逐文件差异](pending-files.csv) · [Compare screens](walkthrough.html) · [Review scope and limits](README.md) · [Independent mesh comparisons](mesh-audit.json)",
              "", f"{stats['scenarios']} scenarios produced {stats['captures']} captures and {stats['actions']:,} "
              f"observed events. The complete run exercised {stats['buttons_clicked']} buttons, "
              f"{stats['text_fields_changed']} text fields and all {stats['original_exercised']} original controls. "
@@ -1550,6 +1570,7 @@ def collect(args, out):
     write(out / "step-runtime.json", step_runtime(logs))
     supplementary(args, out)
     regressions(out, args.regressions)
+    write(out / "mcp.json", read(args.mcp))
     workspace = Path(re.search(r"^Workspace (.*)$", args.walk_log.read_text(), re.M)[1])
     collect_receipts(workspace, out)
     timing = read(args.timing)
@@ -1589,7 +1610,7 @@ def check_links(out):
     handoff = set(re.findall(r'\bid="([\w-]+)"', (out / "handoff.html").read_text()))
     handoff.update(pair["code"] for d in data["decisions"] for pair in d["comparisons"])
     links = set()
-    for doc in (ROOT / "README.md", PRODUCT, out / "README.md", out / "index.md", out / "HANDOFF.zh-CN.md", out / "REPAIRS.md"):
+    for doc in (ROOT / "README.md", PRODUCT, ROOT / "docs/mcp/solid-gen-SKILL.md", out / "README.md", out / "index.md", out / "HANDOFF.zh-CN.md", out / "REPAIRS.md"):
         for destination in re.findall(r"\[[^\]\n]*\]\(([^)\n]+)\)",doc.read_text()):
             file, _, anchor = destination.partition("#")
             target = (doc.parent / file).resolve() if file else doc
@@ -1748,6 +1769,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--captures", type=Path)
     parser.add_argument("--regressions", type=Path)
+    parser.add_argument("--mcp", type=Path)
     parser.add_argument("--tests", type=Path)
     parser.add_argument("--walk-log", type=Path)
     parser.add_argument("--metal-log", type=Path)
@@ -1761,9 +1783,9 @@ if __name__ == "__main__":
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     if not args.check:
-        if not all([args.captures, args.regressions, args.tests, args.walk_log, args.metal_log, args.metal_captures, args.materials, args.timing,
+        if not all([args.captures, args.regressions, args.mcp, args.tests, args.walk_log, args.metal_log, args.metal_captures, args.materials, args.timing,
                     args.startup_log, args.startup_captures, args.dimensions_log, args.dimensions_captures]):
-            parser.error("Supply kept test, walkthrough, launch, dimension, regression and Metal runs and the material and FDM timing sweeps or use --check")
+            parser.error("Supply kept test, walkthrough, launch, dimension, MCP, regression and Metal runs and the material and FDM timing sweeps or use --check")
         refresh(args)
     check(DOCS)
     print("Evidence matches captured results, implementation, tests and decision records")

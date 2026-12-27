@@ -43,6 +43,59 @@ async function checkRepairs(page, url) {
  console.log("Decoded "+frames+" repair screens and checked navigation, evidence and narrow layouts")
 }
 
+async function checkMcp(page, url) {
+ const audit=new URL("mcp.html",url)
+ const report=JSON.parse(readFileSync(new URL("mcp.json",url),"utf8"))
+ await page.setViewportSize({width:1350,height:880})
+ await page.goto(audit.href+"#printer_dispatch_job")
+ const embedded=JSON.parse(await page.textContent("#data"))
+ assert.deepEqual(embedded.exchanges,report.exchanges)
+ assert.equal(await page.locator("#tools a").count(),65)
+ assert.equal(await page.textContent("#result"),"virtual_queue")
+ for(const tool of report.tools){
+   const records=report.exchanges.filter(c=>c.tool===tool.name)
+   assert(records.length)
+   for(const [index,row] of records.entries()){
+     await page.goto(audit.href+"#"+tool.name+"/"+(index+1))
+     await page.waitForFunction(id=>document.querySelector("#call").textContent==="Request #"+id,row.id)
+     assert.equal(await page.textContent("#name"),tool.name)
+     assert.equal(await page.textContent("#description"),tool.description)
+     assert.equal(await page.locator("#calls a").count(),records.length)
+     assert.equal(await page.textContent("#status"),row.rejected?"EXPECTED REFUSAL":"CHECKED RESULT")
+     assert.deepEqual(JSON.parse(await page.textContent("#arguments")),row.arguments)
+     assert.deepEqual(JSON.parse(await page.textContent("#schema")),tool.inputSchema)
+     const response=await page.textContent("#reply")
+     // The viewer uses browser JSON formatting, which prints -0 as 0. Check
+     // the unformatted values above and the entire displayed text here.
+     assert.equal(response,typeof row.result==="string"?row.result:JSON.stringify(row.result,null,2))
+   }
+ }
+ await page.check("#refusals")
+ assert.equal(await page.locator("#tools a").count(),4)
+ await page.fill("#search","max_bytes")
+ assert.equal(await page.locator("#tools a").count(),1)
+ await page.press("#search","Enter")
+ await page.waitForURL(/#fs_read$/)
+ await page.click("#calls a.rejected")
+ await page.waitForURL(/#fs_read\/2$/)
+ await page.waitForFunction(()=>document.querySelector("#status").textContent==="EXPECTED REFUSAL")
+ assert.match(await page.textContent("#reply"),/at least 64/)
+ await page.fill("#search","no-such-tool")
+ assert.equal(await page.locator("#tools a").count(),0)
+ await page.fill("#search","")
+ await page.uncheck("#refusals")
+ await page.click("details summary")
+ for(const width of [320,390,768,900,1440]){
+   await page.setViewportSize({width,height:830})
+   for(const key of ["printer_send_and_start/1","mold_simulate_warpage_fea","assembly_monte_carlo_yield"]){
+     await page.goto(audit.href+"#"+key)
+     await page.waitForFunction(name=>document.querySelector("#name").textContent===name,key.split("/")[0])
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),key+" at "+width)
+   }
+ }
+ console.log("Verified all 65 MCP tools and 76 requests and replies")
+}
+
 async function checkViewportColors(page, url){
  const layout=JSON.parse(readFileSync(new URL("layout.json",url),"utf8"))
  const listed=[0x28282a,0x2f2f32,0x36363a,0x3f3f42,0x2a2a2d]
@@ -569,6 +622,7 @@ async function checkViewportColors(page, url){
  for(const [key,frame] of Object.entries(mapped.map))assert.equal(routes[key],frame,key)
  for(const entry of report.gate_records)assert.equal(routes[entry.screen],entry.capture,entry.revision)
  await checkRepairs(page,url)
+ await checkMcp(page,url)
  assert.deepEqual(errors,[])
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
