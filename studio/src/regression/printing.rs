@@ -168,6 +168,55 @@ fn fdm_variant_preview_archive_and_queue_agree_and_tampering_closes_release() {
 }
 
 #[test]
+fn print_request_remains_bound_to_selected_member_even_with_one_gcode_file() {
+    let dir = std::env::temp_dir().join(format!("studio-clip-job-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let model = dir.join("clip.urdf");
+    fs::write(&model, r#"<robot name="Clip and spacer">
+        <link name="Spacer"><visual><geometry><box size="0.020 0.026 0.010"/></geometry></visual></link>
+        <link name="..Clip.Alpha!"><visual><geometry><box size="0.020 0.018 0.008"/></geometry></visual></link>
+        <joint name="left" type="fixed">
+          <parent link="Spacer"/><child link="..Clip.Alpha!"/><origin xyz="-0.02022 0 0"/>
+        </joint>
+    </robot>"#).unwrap();
+    let mut s = StudioState::new();
+    s.load_cad_path(&model).unwrap();
+    wait_for(&mut s, |s| s.engine_ready());
+    s.fea_load_kg = 0.05;
+    s.batch_qty = 50;
+    let parts = &s.graph.as_ref().unwrap().parts;
+    let spacer = parts[0].part_id.clone();
+    let clip = parts[1].part_id.clone();
+    s.enter_adapt_process(AdaptProcess::Cnc, Some(&spacer));
+    s.commit_active_node();
+    s.wait_for_pending_fab_jobs();
+    s.select_part(&clip);
+    s.enter_adapt_process(AdaptProcess::Fdm, Some(&clip));
+    s.wait_for_pending_fab_jobs();
+    s.commit_active_node();
+    s.wait_for_pending_fab_jobs();
+    s.enter_ship_stage();
+    s.export_atomic_units();
+    assert!(s.exporting_in_progress, "{}", s.status_toast);
+    s.dispatch_to_printer_queue().unwrap();
+    s.select_part(&spacer);
+    s.wait_for_pending_fab_jobs();
+    let (approved, why) = s.can_release_production_pack();
+    assert!(approved, "{why}");
+    assert_eq!(s.printer_job.status, "rejected", "{}", s.printer_dispatch_ack);
+    assert!(s.printer_dispatch_ack.contains("已取消"));
+    assert!(s.dispatch_to_printer_queue().is_err());
+    assert!(s.printer_dispatch_ack.contains("选中"));
+    assert!(s.can_release_production_pack().0);
+    s.select_part(&clip);
+    s.dispatch_to_printer_queue().unwrap();
+    s.wait_for_pending_fab_jobs();
+    assert_eq!(s.printer_job.status, "queued", "{}", s.printer_dispatch_ack);
+    assert_eq!(s.printer_job.layer_count, 40);
+    assert_eq!(s.printer_job.file_label, "clip_alpha.gcode");
+}
+
+#[test]
 fn print_confirmations_reject_a_failing_peer_without_mutating_the_group() {
     let path = component_boxes(
         "oversize-unit",

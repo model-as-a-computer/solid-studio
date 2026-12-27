@@ -30,7 +30,7 @@ pub(super) struct Delivery {
     check: Option<Receiver<Result<Checked, String>>>,
     summary: String,
     pub(super) manifest_sha: String,
-    dispatch_after_export: bool,
+    dispatch_after_export: Option<PrintSelection>,
     sending: Option<Sending>,
     bay: virtual_print::Bay,
 }
@@ -48,6 +48,23 @@ struct Pending {
     input: Value,
     source: PathBuf,
     approved: BTreeMap<String, PartNode>,
+}
+
+// The selection is UI state and can change without changing the revision.
+// Never reinterpret a deferred print as approval of a different member.
+#[derive(PartialEq, Eq)]
+struct PrintSelection {
+    part_id: String,
+    profile: PrinterProfile,
+}
+
+impl PrintSelection {
+    fn current(state: &StudioState) -> Self {
+        Self {
+            part_id: state.selected_part_id.clone(),
+            profile: state.printer_profile,
+        }
+    }
 }
 
 struct Sending {
@@ -905,8 +922,12 @@ impl StudioState {
                 self.recompute_dirty_and_stale();
                 self.status_toast = c.reason.clone();
                 self.push_receipt(c.reason);
-                if std::mem::take(&mut self.delivery.dispatch_after_export) {
-                    let _ = self.dispatch_to_printer_queue();
+                if let Some(request) = self.delivery.dispatch_after_export.take() {
+                    if request == PrintSelection::current(self) {
+                        let _ = self.dispatch_to_printer_queue();
+                    } else {
+                        self.reject_print("零件或机型已更改，已取消下发 · 请重新选择打印件".into());
+                    }
                 }
             }
         }
@@ -1050,7 +1071,10 @@ impl StudioState {
             return Err("正在等待队列回执".into());
         }
         if self.exporting_in_progress {
-            self.delivery.dispatch_after_export = true;
+            if self.delivery.dispatch_after_export.is_some() {
+                return Err("当前下发请求正在等待校验".into());
+            }
+            self.delivery.dispatch_after_export = Some(PrintSelection::current(self));
             self.printer_dispatch_ack = "等待当前版本校验".into();
             return Ok(());
         }
@@ -1100,33 +1124,28 @@ impl StudioState {
             self.delivery_error("交付清单已更改".into());
             return Err("交付清单已更改".into());
         }
-        let candidates: Vec<_> = m["files"]
+        let part = self
+            .workspace
+            .part_map
+            .get(&self.selected_part_id)
+            .ok_or("请选择匹配的打印件")?;
+        // A mixed package can contain just one program. It still belongs to
+        // one named FDM member, even when the user is viewing a CNC drawing.
+        if m["part_processes"].get(part.as_str()).and_then(Value::as_str) != Some("fdm") {
+            return Err("请先选中要下发的打印件".into());
+        }
+        let expected = format!("02_fdm/{}.gcode", solid_domain::delivery_slug(part));
+        let f = m["files"]
             .as_array()
             .ok_or("缺少文件")?
             .iter()
-            .filter(|f| f["category"] == "fdm" && f["format"] == "GCODE" && f["validated"] == true)
-            .collect();
-        let f = match candidates.as_slice() {
-            [] => return Err("当前交付包没有与该机型匹配的已校验文件".into()),
-            [only] => only,
-            many => {
-                let part = self
-                    .workspace
-                    .part_map
-                    .get(&self.selected_part_id)
-                    .ok_or("请选择匹配的打印件")?;
-                let slug = solid_domain::delivery_slug(part);
-                let name = format!("{slug}.gcode");
-                many.iter()
-                    .find(|f| {
-                        Path::new(f["relative_path"].as_str().unwrap_or(""))
-                            .file_name()
-                            .and_then(|n| n.to_str())
-                            == Some(&name)
-                    })
-                    .ok_or("请先选中要下发的打印件")?
-            }
-        };
+            .find(|f| {
+                f["category"] == "fdm"
+                    && f["format"] == "GCODE"
+                    && f["validated"] == true
+                    && f["relative_path"] == expected
+            })
+            .ok_or("当前交付包没有与选中打印件匹配的已校验文件")?;
         let path = d.out_dir.join(f["relative_path"].as_str().ok_or("缺少文件名")?);
         let bytes = f["size_bytes"].as_u64().ok_or("文件大小无效")?;
         let digest = f["sha256"].as_str().ok_or("缺少文件摘要")?.to_owned();
