@@ -144,6 +144,8 @@ For the offline report UI, run `node docs/verification/studio-v3/check_viewer.cj
 
 Use the [launcher prerequisites](../../../README.md#local-dependencies) and an existing Relax installation. The recorded host was an Apple Silicon Mac. Full reproduction also used Python 3 with NumPy and PyMuPDF, macOS `sips`, CalculiX, OCCT and DRAWEXE. Each application and worker has a private project root. Metal uses a hidden AppKit window. No release executable needs rebuilding.
 
+Run the desktop audits one at a time and reserve a quiet interval for the timing comparison. During overlapping runs on this Mac, a dependency helper received signal 9 at worker startup. Two other captures reached the application's quit message and then exceeded the driver's 15-second exit limit. The driver reported each failure. None of those attempts contributed captures to the report. For a retry, use a new output directory and repeat the entire affected audit with the same exit checks. A folder of screenshots alone cannot establish a successful run.
+
 The migration scenarios use private copies of the three supplied projects from `projects/`. Keep the original fixture library and inspection assets available for a new run. The evidence archive omits those user projects. Saved evidence can be verified offline without them.
 
 Set `ROBOT_DIR` to the folder containing the original Adora Nano URDF with its matching assets. The URDF SHA-256 in these runs was `03df21286b1dd493be2c7efd55ce604824d82d79beefbca39ed4e5d69bd89f10`. The example below uses the sibling checkout on this workstation. Retain the private sessions until the report is collected. Their locations are printed at the top of the logs.
