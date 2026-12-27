@@ -31,7 +31,7 @@ def test_files(root):
     files = [root / "shared/solid-geometry/tests/data/instances.step"]
     for folder_name in ("tools", "engine/profiles"):
         files.extend(p for p in (root / folder_name).rglob("*") if p.is_file()
-                     and p.suffix in (".py", ".rs", ".txt", ".json", ".tcl", ".xls", ".urdf")
+                     and p.suffix in (".py", ".rs", ".txt", ".json", ".tcl", ".xls", ".urdf", ".stl")
                      and p.name != "review_evidence.py")
     for name in ("fixtures.py", "electronics.py", "actions.json"):
         files.append(root / "docs/review/studio-v3" / name)

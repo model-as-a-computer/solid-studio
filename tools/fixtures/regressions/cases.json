@@ -1,0 +1,512 @@
+{
+  "direct": {
+    "arguments": [
+      "--load",
+      "%MODELS%/lot/complete.stl",
+      "--stl-unit",
+      "mm",
+      "--stage",
+      "allocate",
+      "--load-kg",
+      "0.05"
+    ],
+    "actions": [
+      "until engine",
+      "~1000",
+      "@lot-import",
+      "!btn_proj_save",
+      "until saved",
+      "~750",
+      "!stage_btn_ship",
+      "~1200",
+      "!btn_ship_commit_all",
+      "until prints",
+      "~710",
+      "@lot-review",
+      "!btn_review_cta",
+      "until issued",
+      "~640",
+      "@lot-issued"
+    ]
+  },
+  "lot": {
+    "arguments": [
+      "--load",
+      "%MODELS%/lot",
+      "--stl-unit",
+      "mm",
+      "--stage",
+      "allocate",
+      "--load-kg",
+      "0.05"
+    ],
+    "actions": [
+      "until engine",
+      "~1000",
+      "@lot-import",
+      "!btn_proj_save",
+      "until saved",
+      "~750",
+      "!stage_btn_ship",
+      "~1200",
+      "!btn_ship_commit_all",
+      "until prints",
+      "~710",
+      "@lot-review",
+      "!btn_review_cta",
+      "until issued",
+      "~640",
+      "@lot-issued"
+    ]
+  },
+  "missing": {
+    "arguments": [
+      "--load",
+      "%MODELS%/missing.stl",
+      "--stl-unit",
+      "mm",
+      "--stage",
+      "allocate",
+      "--load-kg",
+      "0.05"
+    ],
+    "actions": [
+      "~2900",
+      "@missing-refused"
+    ]
+  },
+  "filename": {
+    "arguments": [
+      "--load",
+      "%MODELS%/sample plate 01.stl",
+      "--stage",
+      "allocate",
+      "--stl-unit",
+      "mm"
+    ],
+    "actions": [
+      "until engine",
+      "~720",
+      "!btn_batch_1000",
+      "~550",
+      "!btn_proj_save",
+      "until saved",
+      "~680",
+      "@filename-saved",
+      "!btn_proj_close",
+      "~720",
+      "@filename-hub",
+      "!btn_hub_proj_0",
+      "until engine",
+      "~1200",
+      "@filename-reopen"
+    ]
+  },
+  "clean": {
+    "arguments": [
+      "--load",
+      "%MODELS%/sample_plate_01.stl",
+      "--stl-unit",
+      "mm",
+      "--stage",
+      "allocate"
+    ],
+    "actions": [
+      "until engine",
+      "~720",
+      "!btn_batch_1000",
+      "~550",
+      "!btn_proj_save",
+      "until saved",
+      "~680",
+      "@clean-saved",
+      "!btn_proj_close",
+      "~720",
+      "@clean-hub",
+      "!btn_hub_proj_0",
+      "until engine",
+      "~1400",
+      "@clean-reopen"
+    ]
+  },
+  "branch": {
+    "arguments": [
+      "--load",
+      "%MODELS%/sturdy.stl",
+      "--stl-unit",
+      "mm",
+      "--stage",
+      "ship",
+      "--load-kg",
+      "0.05"
+    ],
+    "actions": [
+      "until engine",
+      "~950",
+      "!btn_ship_commit_all",
+      "until prints",
+      "!btn_proj_save",
+      "until saved",
+      "~650",
+      "@parent-before",
+      "!btn_review_cta",
+      "until issued",
+      "~510",
+      "@parent-issued",
+      "!btn_proj_save_as",
+      "~400",
+      "type Child",
+      "!doc_submit",
+      "until saved",
+      "~730",
+      "@child-saved"
+    ]
+  },
+  "batch": {
+    "arguments": [
+      "--load",
+      "%MODELS%/rail.stl",
+      "--stl-unit",
+      "mm",
+      "--stage",
+      "allocate",
+      "--batch",
+      "10"
+    ],
+    "actions": [
+      "until engine",
+      "~750",
+      "@batch-original",
+      "!btn_proj_save",
+      "until saved",
+      "~500",
+      "@batch-saved"
+    ]
+  },
+  "prices": {
+    "arguments": [
+      "--load",
+      "%MODELS%/rail.stl",
+      "--stl-unit",
+      "mm",
+      "--stage",
+      "allocate",
+      "--batch",
+      "10"
+    ],
+    "actions": [
+      "until engine",
+      "~610",
+      "@rail-first",
+      "!btn_strat_zero",
+      "~710",
+      "@rail-zero",
+      "!btn_strat_hybrid",
+      "~700",
+      "@rail-second",
+      "!btn_proj_save",
+      "until saved",
+      "~490",
+      "@rail-saved"
+    ]
+  },
+  "mix": {
+    "arguments": [
+      "--load",
+      "%MODELS%/rail.stl",
+      "--stl-unit",
+      "mm",
+      "--stage",
+      "allocate"
+    ],
+    "actions": [
+      "until engine",
+      "~610",
+      "@rail-default",
+      "!btn_batch_50",
+      "~620",
+      "!btn_strat_zero",
+      "~570",
+      "@rail-fifty-zero",
+      "!btn_strat_hybrid",
+      "~580",
+      "@rail-fifty-recommended",
+      "!btn_proj_save",
+      "until saved",
+      "~550",
+      "@rail-fifty-saved"
+    ]
+  },
+  "mold": {
+    "arguments": [
+      "--load",
+      "%MODELS%/plate.stl",
+      "--stl-unit",
+      "mm",
+      "--stage",
+      "ship",
+      "--load-kg",
+      "0.05"
+    ],
+    "actions": [
+      "until engine",
+      "~1000",
+      "@fresh-mold",
+      "!btn_ship_commit_all",
+      "until prints",
+      "~480",
+      "!btn_proj_save",
+      "until saved",
+      "~850",
+      "@mold-committed"
+    ]
+  },
+  "moldcli": {
+    "arguments": [
+      "--load",
+      "%PROJECT%",
+      "--stage",
+      "ship",
+      "--material",
+      "pom_500p"
+    ],
+    "actions": [
+      "until engine",
+      "~1400",
+      "@cli-material",
+      "!btn_proj_save",
+      "until saved",
+      "~670",
+      "@cli-saved"
+    ]
+  },
+  "moldui": {
+    "arguments": [
+      "--load",
+      "%PROJECT%",
+      "--stage",
+      "adapt",
+      "--process",
+      "mold",
+      "--submode",
+      "demold"
+    ],
+    "actions": [
+      "until engine",
+      "~850",
+      "@ui-original",
+      "!btn_mat_pom",
+      "~800",
+      "@ui-material",
+      "!stage_btn_ship",
+      "~1050",
+      "!btn_proj_save",
+      "until saved",
+      "~600",
+      "@ui-saved"
+    ]
+  },
+  "custom": {
+    "arguments": [
+      "--load",
+      "%MODELS%/custom.stl",
+      "--stl-unit",
+      "mm",
+      "--stage",
+      "adapt",
+      "--process",
+      "fdm"
+    ],
+    "actions": [
+      "until engine",
+      "until fdm",
+      "~600",
+      "@small-part",
+      "!stage_btn_ship",
+      "~750",
+      "!btn_ship_commit_all",
+      "until prints",
+      "~600",
+      "@small-committed",
+      "!btn_ship_export",
+      "until issued",
+      "~650",
+      "@small-issued",
+      "!stage_btn_import",
+      "!imp_goals",
+      "~600",
+      "@small-make",
+      "!imp_sku",
+      "type QA spacer 8x8x8 POM",
+      "!imp_buy",
+      "~650",
+      "@small-buy",
+      "!imp_make",
+      "~550",
+      "@small-back"
+    ]
+  },
+  "resinfit": {
+    "arguments": [
+      "--load",
+      "%MODELS%/plate.stl",
+      "--stage",
+      "import",
+      "--load-kg",
+      "0.05",
+      "--batch",
+      "200",
+      "--stl-unit",
+      "mm"
+    ],
+    "actions": [
+      "until engine",
+      "~500",
+      "!pool_fdm",
+      "!pool_sls",
+      "!pool_mold",
+      "!pool_cnc",
+      "~500",
+      "@resin-goals",
+      "!imp_solve",
+      "until rejected mdo_recommend_process_mix",
+      "~900",
+      "@resin-advice",
+      "key c=KeyS logo=1 wait=1",
+      "until saved",
+      "~600",
+      "@resin-saved"
+    ]
+  },
+  "oversize": {
+    "arguments": [
+      "--load",
+      "%MODELS%/oversize.stl",
+      "--stl-unit",
+      "mm",
+      "--stage",
+      "adapt",
+      "--process",
+      "mold"
+    ],
+    "actions": [
+      "until engine",
+      "!btn_ai_toggle",
+      "~900",
+      "@oversize-before",
+      "!ai_input",
+      "type set process to fdm",
+      "!btn_ai_send",
+      "~420",
+      "@oversize-proposal",
+      "~750",
+      "@oversize-after",
+      "key c=KeyS logo=1 wait=1",
+      "until saved",
+      "~500",
+      "@oversize-saved"
+    ]
+  },
+  "zeroplan": {
+    "arguments": [
+      "--load",
+      "%MODELS%/oversize.stl",
+      "--stl-unit",
+      "mm",
+      "--stage",
+      "allocate"
+    ],
+    "actions": [
+      "until engine",
+      "~520",
+      "@oversize-allocate",
+      "!btn_strat_zero",
+      "~520",
+      "@oversize-zero",
+      "!btn_proj_save",
+      "until saved",
+      "~600",
+      "@oversize-saved"
+    ]
+  },
+  "isolation": {
+    "arguments": [
+      "--load",
+      "%PROJECT%/project.json",
+      "--stage",
+      "allocate"
+    ],
+    "actions": [
+      "until engine",
+      "~740",
+      "@project-before",
+      "!btn_batch_5000",
+      "~380",
+      "!btn_proj_save",
+      "until saved",
+      "~580",
+      "@project-after"
+    ]
+  },
+  "aliasjson": {
+    "arguments": [
+      "--load=%PROJECT%/project.json",
+      "--stage",
+      "allocate"
+    ],
+    "actions": [
+      "until engine",
+      "~740",
+      "@project-before",
+      "!btn_batch_5000",
+      "~380",
+      "!btn_proj_save",
+      "until saved",
+      "~580",
+      "@project-after"
+    ]
+  },
+  "aliasfolder": {
+    "arguments": [
+      "--load=%PROJECT%",
+      "--stage",
+      "allocate"
+    ],
+    "actions": [
+      "until engine",
+      "~740",
+      "@project-before",
+      "!btn_batch_5000",
+      "~380",
+      "!btn_proj_save",
+      "until saved",
+      "~580",
+      "@project-after"
+    ]
+  },
+  "stalelock": {
+    "arguments": [
+      "--load",
+      "%PROJECT%",
+      "--stage",
+      "allocate"
+    ],
+    "actions": [
+      "until engine",
+      "~750",
+      "!btn_batch_1000",
+      "~550",
+      "!btn_proj_save",
+      "until saved",
+      "~650",
+      "@recovered-save",
+      "!btn_proj_save_as",
+      "~410",
+      "type Rescue",
+      "!doc_submit",
+      "until saved",
+      "~720",
+      "@recovered-branch"
+    ]
+  }
+}

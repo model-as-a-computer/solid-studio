@@ -1,0 +1,91 @@
+solid Base
+  facet normal 0 0 -1
+    outer loop
+      vertex 0 25 0
+      vertex 50 25 0
+      vertex 50 0 0
+    endloop
+  endfacet
+  facet normal 0 0 -1
+    outer loop
+      vertex 0 25 0
+      vertex 50 0 0
+      vertex 0 0 0
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 0 0 13
+      vertex 50 0 13
+      vertex 50 25 13
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 0 0 13
+      vertex 50 25 13
+      vertex 0 25 13
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 0 0 0
+      vertex 50 0 0
+      vertex 50 0 13
+    endloop
+  endfacet
+  facet normal 0 -1 0
+    outer loop
+      vertex 0 0 0
+      vertex 50 0 13
+      vertex 0 0 13
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 50 0 0
+      vertex 50 25 0
+      vertex 50 25 13
+    endloop
+  endfacet
+  facet normal 1 0 0
+    outer loop
+      vertex 50 0 0
+      vertex 50 25 13
+      vertex 50 0 13
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 50 25 0
+      vertex 0 25 0
+      vertex 0 25 13
+    endloop
+  endfacet
+  facet normal 0 1 0
+    outer loop
+      vertex 50 25 0
+      vertex 0 25 13
+      vertex 50 25 13
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 0 25 0
+      vertex 0 0 0
+      vertex 0 0 13
+    endloop
+  endfacet
+  facet normal -1 0 0
+    outer loop
+      vertex 0 25 0
+      vertex 0 0 13
+      vertex 0 25 13
+    endloop
+  endfacet
+endsolid Base
+solid Arm
+  facet normal 0 0 -1
+    outer loop
+      vertex 50.1 21 1
+      vertex 95.1 21 1

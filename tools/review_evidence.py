@@ -739,7 +739,9 @@ def check_materials(materials):
             and materials["implementation_sha256"] == sha256(json.dumps(source_tree(), sort_keys=True).encode()).hexdigest()
             and materials["requests_including_initialize"] == 174 and
             all(0 <= result["reported_energy_residual"] < 1e-7 and result["pcg_residual"] <= 1e-5 and
-                result["calculix"]["nodes_checked"] == 198 and
+                result["calculix"]["nodes_checked"] == 765 and
+                result["calculix"]["scope"] == "same_discretization_nodal_displacements" and
+                0 <= result["calculix"]["max_vector_error_mm"] < 0.00001 and
                 result["calculix"]["max_vector_error_mm"] < result["calculix"]["comparison_limit_mm"]
                 for result in pairs), "Missing material sweep or CalculiX comparison")
     water = materials["water_boundary"]
