@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use solid_domain::{MaterialEntry50, ProcessKind};
 use solid_geometry::{Point, Triangle};
 use std::collections::{BTreeMap, HashMap};
+mod traction;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -82,8 +83,10 @@ impl Case {
                 | "torque"
                 | "internal_pressure"
                 | "custom"
-        ) || !matches!(self.force_axis.as_str(), "+x" | "-x" | "+y" | "-y" | "+z" | "-z")
-            || !matches!(self.fdm_orientation_deg, 0 | 90)
+        ) || !matches!(
+            self.force_axis.as_str(),
+            "+x" | "-x" | "+y" | "-y" | "+z" | "-z"
+        ) || !matches!(self.fdm_orientation_deg, 0 | 90)
             || !(0.05..=25.).contains(&self.max_deflection_mm)
         {
             return Err("无效的静载工况、方向、打印朝向或变形上限".into());
@@ -158,7 +161,6 @@ impl Materials {
         m.recommended_process = p.as_str().into();
         if p == ProcessKind::SlsMjf {
             m.display_name_zh = format!("{} 尼龙烧结", self.powder);
-
         }
         Ok(m)
     }
@@ -200,7 +202,11 @@ fn normal(t: &Triangle) -> Point {
 
 /// Find the connected coplanar face at the selected triangle. Two separate
 /// pads on one plane remain distinct. Include no adjacent sloping faces.
-pub fn patch(mesh: &[Triangle], face: usize, point_mm: Point) -> Result<(Point, Vec<usize>), String> {
+pub fn patch(
+    mesh: &[Triangle],
+    face: usize,
+    point_mm: Point,
+) -> Result<(Point, Vec<usize>), String> {
     let seed = mesh.get(face).ok_or("选定的面已经不存在")?;
     if point_mm.iter().any(|x| !x.is_finite()) || !solid_geometry::contains(seed, point_mm) {
         return Err("选中位置与三角面不匹配，请重新选面".into());
@@ -261,7 +267,10 @@ pub(crate) fn picked_nodes(
             continue;
         }
         let projected = sub(q, n.map(|x| x * d));
-        if ids.iter().any(|j| solid_geometry::contains(&mesh[*j], projected)) {
+        if ids
+            .iter()
+            .any(|j| solid_geometry::contains(&mesh[*j], projected))
+        {
             hits.push(i);
         }
     }
@@ -272,6 +281,7 @@ pub(crate) fn picked_nodes(
 }
 
 pub(crate) struct Loads {
+    pub distribution: solid_domain::LoadDistribution,
     pub fixed: Vec<usize>,
     pub loaded: Vec<usize>,
     pub vectors: Vec<[f64; 3]>,
@@ -295,7 +305,18 @@ impl Case {
         let a = transverse.next().unwrap();
         let b = transverse.next().unwrap();
         let length = |i: usize| f64::from(hi[i]) - f64::from(lo[i]);
-        let auto_side = ["min_x", "min_y", "min_z"][if length(a) >= length(b) { a } else { b }];
+        // Cantilever and custom loads are transverse by default. Applied
+        // pressure is outward, clamp and drop resultants point into the part.
+        let min_end = ["min_x", "min_y", "min_z"];
+        let max_end = ["max_x", "max_y", "max_z"];
+        let auto_side = match self.scenario.as_str() {
+            "fastener_clamp" | "drop_enclosure" if self.force_axis.starts_with('+') => {
+                max_end[axis]
+            }
+            "internal_pressure" if self.force_axis.starts_with('-') => max_end[axis],
+            "torque" | "fastener_clamp" | "drop_enclosure" | "internal_pressure" => min_end[axis],
+            _ => min_end[if length(a) >= length(b) { a } else { b }],
+        };
         self.validate()?;
         let face = |f: &Face, default: &str| match f {
             Face::Auto => Face::endpoint(default),
@@ -310,7 +331,9 @@ impl Case {
             }
         } else if let Face::Pick { face, .. } = fixed {
             let n = normal(mesh.get(face).ok_or("固定面失效")?);
-            let k = (0..3).max_by(|a, b| n[*a].abs().total_cmp(&n[*b].abs())).unwrap();
+            let k = (0..3)
+                .max_by(|a, b| n[*a].abs().total_cmp(&n[*b].abs()))
+                .unwrap();
             if n[k] > 0. {
                 ["min_x", "min_y", "min_z"][k]
             } else {
@@ -336,12 +359,46 @@ impl Case {
         };
         field.geometry_sha256 == solid_geometry::dfm::digest(mesh)
             && field.load_axis == self.force_axis
+            && field.distribution.as_ref().is_some_and(|d| {
+                d.scenario == self.scenario
+                    && d.model == traction::model(self)
+                    && d.peak_node_n > 0.
+                    && d.peak_node_n <= field.load_n * (1. + 1e-7)
+                    && d.resultant_n.iter().enumerate().all(|(k, f)| {
+                        let sign = if self.force_axis.starts_with('-') {
+                            -1.
+                        } else {
+                            1.
+                        };
+                        let expected = if self.scenario != "torque"
+                            && self.force_axis.ends_with(["x", "y", "z"][k])
+                        {
+                            field.load_n * sign
+                        } else {
+                            0.
+                        };
+                        (*f - expected).abs() < field.load_n * 1e-7
+                    })
+                    && if matches!(
+                        self.scenario.as_str(),
+                        "drop_enclosure" | "fastener_clamp" | "internal_pressure"
+                    ) {
+                        d.grid_area_mm2
+                            .zip(d.traction_mpa)
+                            .is_some_and(|(a, t)| a > 0. && (a * t - field.load_n).abs() < 1e-6)
+                    } else {
+                        d.grid_area_mm2.is_none() && d.traction_mpa.is_none()
+                    }
+            })
             && field.deflection_limit_mm == Some(self.max_deflection_mm)
             && field.fixed_end == fixed.label()
             && field.load_face == loaded.label()
             && field.fixed_node_count >= 3
             && field.loaded_node_count >= 1
-            && field.fixed_node_count.saturating_add(field.loaded_node_count) <= field.node_count
+            && field
+                .fixed_node_count
+                .saturating_add(field.loaded_node_count)
+                <= field.node_count
             && field.node_count.checked_mul(3) == Some(field.dof_count)
             && field.hex_element_count > 0
             && field.pcg_iterations > 0
@@ -351,8 +408,10 @@ impl Case {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn loads(
     mesh: &[Triangle],
+    elements: &[[usize; 8]],
     nodes: &[[f64; 3]],
     cell: [f64; 3],
     bounds: [[f64; 3]; 2],
@@ -374,40 +433,36 @@ pub(crate) fn loads(
             .collect())
     };
     let root = resolve(&fixed)?;
-    let applied = resolve(&loaded)?;
+    let mut applied = resolve(&loaded)?;
     if root.len() < 3 || applied.is_empty() || root.iter().any(|i| applied.contains(i)) {
         return Err("固定面和受力面重叠，或网格无法分辨边界".into());
     }
-    let n = applied.len() as f64;
-    let mut vectors = vec![axis.map(|x| x * force / n); applied.len()];
-    let mut moment = 0.;
-    if case.scenario == "torque" {
-        // A force couple has zero net force. Normalize the sum of nodal
-        // force magnitudes to the stated N and report its actual lever arm.
-        let c: [f64; 3] = std::array::from_fn(|j| applied.iter().map(|i| nodes[*i][j]).sum::<f64>() / n);
-        let mut length = 0.;
-        let mut second = 0.;
-        for (v, &idx) in vectors.iter_mut().zip(&applied) {
-            let p = nodes[idx];
-            let [x, y, z] = [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
-            *v = [
-                axis[1] * z - axis[2] * y,
-                axis[2] * x - axis[0] * z,
-                axis[0] * y - axis[1] * x,
-            ];
-            let d = v.iter().map(|x| x * x).sum::<f64>();
-            length += d.sqrt();
-            second += d;
+    if matches!(
+        case.scenario.as_str(),
+        "drop_enclosure" | "fastener_clamp" | "internal_pressure" | "torque"
+    ) {
+        let axial = if let Face::Pick { face, point_mm } = loaded {
+            let (n, _) = patch(mesh, face, point_mm)?;
+            (0..3).map(|k| axis[k] * n[k] as f64).sum::<f64>()
+        } else {
+            let (k, low) = loaded.direction().ok_or("受力面无效")?;
+            axis[k] * if low { -1. } else { 1. }
+        };
+        if axial.abs() < 0.9999
+            || (case.scenario == "internal_pressure" && axial < 0.)
+            || (matches!(case.scenario.as_str(), "drop_enclosure" | "fastener_clamp") && axial > 0.)
+        {
+            return Err("请按受力面法向设置载荷，锁紧和跌落朝内，均压朝外".into());
         }
-        if length < 1e-7 {
-            return Err("扭转载荷缺少力臂".into());
-        }
-        for v in &mut vectors {
-            *v = v.map(|x| x * force / length);
-        }
-        moment = second * force / length;
     }
+    let grid = traction::Grid {
+        nodes,
+        elements,
+        pitch: cell,
+    };
+    let (vectors, moment, distribution) = grid.apply(case, &mut applied, axis, force)?;
     Ok(Loads {
+        distribution,
         fixed: root,
         loaded: applied,
         vectors,

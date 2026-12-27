@@ -862,7 +862,7 @@ fn v30_finished_surfaces_change_fit_and_motion_and_use_the_same_trial_input(){
         assert_eq!(mc.trials,1000);
         let p=&fit.pairs[0];
         assert!((p.nominal_clearance_mm-0.054).abs()<0.002);
-        assert!((p.deformed_clearance_mm-if ok{0.054}else{-0.046}).abs()<0.003);
+        assert!((p.deformed_clearance_mm-if ok{0.054}else{-0.046}).abs()<0.003,"sample={sample}, pair={p:?}");
         let mut report:solid_domain::AssemblyContactFitReport=serde_json::from_value(get(travel).clone()).unwrap();
         assert!(report.motion_pass());
         assert_eq!(report.both_paths_pass(),ok);

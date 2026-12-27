@@ -680,7 +680,7 @@ impl McpServer {
             // ==================== 40..45: ADR-17 & ADR-18 Universal Multi-Process Stages & Global Allocator (v2.1) ====================
             {
                 "name": "mold_analyze_demold",
-                "description": "ADR-17 View A: Real mesh draft-angle, parting line, depth-buffer undercut slider clustering, 8 ejector pins, steel & cavity comparisons, and 3 closed-arithmetic mold demold options (M-A/M-B/M-C) for ANY .stl or SM3D .meshbin.",
+                "description": "ADR-17 View A: Real mesh draft-angle, parting line, area-weighted dual-ray undercut slider clustering, 8 ejector pins, steel & cavity comparisons, and 3 closed-arithmetic mold demold options (M-A/M-B/M-C) for ANY .stl or SM3D .meshbin.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {

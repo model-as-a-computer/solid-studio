@@ -2398,6 +2398,18 @@ pub struct CadApplyDfmBrepReport {
     pub after_face_count: usize,
 }
 
+/// The actual static load vector used in the HEX solve. For a couple the
+/// resultant is zero and moment_nmm reports its axial moment.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LoadDistribution {
+    pub scenario: String,
+    pub model: String,
+    pub resultant_n: [f64;3],
+    pub peak_node_n: f64,
+    pub grid_area_mm2: Option<f64>,
+    pub traction_mpa: Option<f64>,
+}
+
 /// Tool 52: Single 3D structural FEA stress & displacement sample point for viewport heatmap.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FeaStressSample {
@@ -2410,6 +2422,8 @@ pub struct FeaStressSample {
 /// Tool 52: `fea_analyze_load` full 3D Hex8 linear elastic structural FEA report.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FeaLoadReport {
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub distribution: Option<LoadDistribution>,
     /// SHA-256 of the exact indexed triangle stream (mm, little-endian f32).
     #[serde(default)]
     pub geometry_sha256:String,

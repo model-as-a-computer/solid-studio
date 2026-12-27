@@ -19,7 +19,7 @@ pub(super) fn schema(properties: &mut Value, compare: bool) {
     ]});
     properties["load_case"] = json!({
         "type":"object","additionalProperties":false,
-        "description":"Single mesh. Use in place of load_axis and fixed_end. Face indices are zero-based.",
+        "description":"Single mesh. Use in place of load_axis and fixed_end. Face indices are zero-based. Equivalent static forces only. Drop uses the picked or corner grid patch, clamp the picked or central patch, and pressure the full selected end. Apply clamp and drop inward and pressure outward along the face normal. Torque takes a force-couple magnitude in N and reports the resulting moment in N mm.",
         "required":["scenario","fixed","loaded","force_axis","fdm_orientation_deg","max_deflection_mm"],
         "properties":{
             "fixed":face,"loaded":face,

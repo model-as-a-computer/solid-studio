@@ -1,6 +1,6 @@
 //! Rigid translations. Boundaries use paired BVHs, face/edge distances and
-//! continuous separating axes. Only a measured common material interval can
-//! supply negative clearance for intersecting general solids. This estimate
+//! continuous separating axes. For intersecting general solids, estimate
+//! local penetration at verified interior and edge witnesses. This estimate
 //! is not the minimum translation that would separate two arbitrary solids.
 use crate::bvh_undercut::{separation, MeshBvh, TriMeshMm};
 use std::collections::HashMap;
@@ -116,7 +116,10 @@ impl<'a> Body<'a> {
             let mut t0 = 1e-9;
             let mut inside = false;
             let mut n = 0;
-            while let Some((t, _)) = self.tree.ray_closest_hit(q, dir, t0, f64::INFINITY, usize::MAX) {
+            while let Some((t, _)) =
+                self.tree
+                    .ray_closest_hit(q, dir, t0, f64::INFINITY, usize::MAX)
+            {
                 n += 1;
                 if n > self.mesh.tris.len() || t < t0 {
                     return None;
@@ -188,7 +191,12 @@ pub(super) fn lower_bound(a: &Body, b: &Body, sa: Point, sb: Point) -> f64 {
 
 /// Exact continuous overlap window for translated boxes. For other solids,
 /// the first boundary contact is a conservative blocker even at tangency.
-pub(super) fn first_contact(a: &Body, b: &Body, translation_a: Point, translation_b: Point) -> Option<f64> {
+pub(super) fn first_contact(
+    a: &Body,
+    b: &Body,
+    translation_a: Point,
+    translation_b: Point,
+) -> Option<f64> {
     let speed = minus(translation_b, translation_a);
     let boxes = a.cuboid && b.cuboid;
     let limits = |p: &Body| [p.mesh.bbox_min, p.mesh.bbox_max];
@@ -279,7 +287,9 @@ pub(super) fn measure(a: &Body, b: &Body, sa: Point, sb: Point) -> Contact {
             unresolved: false,
         };
     }
-    if a.samples.as_ref().is_some_and(|s| s.len() == 1) && b.samples.as_ref().is_some_and(|s| s.len() == 1) {
+    if a.samples.as_ref().is_some_and(|s| s.len() == 1)
+        && b.samples.as_ref().is_some_and(|s| s.len() == 1)
+    {
         if let Some((depth, point)) = separation::convex_penetration(a.mesh, b.mesh, shift) {
             return Contact {
                 weights,
@@ -290,7 +300,7 @@ pub(super) fn measure(a: &Body, b: &Body, sa: Point, sb: Point) -> Contact {
             };
         }
     }
-    let mut best = f64::INFINITY;
+    let mut best = 0.;
     let mut hotspot = center;
     for axis in 0..3 {
         let u = (axis + 1) % 3;
@@ -312,7 +322,12 @@ pub(super) fn measure(a: &Body, b: &Body, sa: Point, sb: Point) -> Contact {
             }
         }
         for p in probes {
-            if [u, v].iter().any(|&i| p[i] < bounds[i][0] || p[i] > bounds[i][1]) {
+            // A ray on an outer bound can run down a side that has no
+            // material on one side. It is not an interior probe.
+            if [u, v]
+                .iter()
+                .any(|&i| p[i] <= bounds[i][0] || p[i] >= bounds[i][1])
+            {
                 continue;
             }
             let left = a.intervals(axis, p, sa);
@@ -322,12 +337,33 @@ pub(super) fn measure(a: &Body, b: &Body, sa: Point, sb: Point) -> Contact {
             let right = b.intervals(axis, p, sb);
             for x in &left {
                 for y in &right {
-                    let gap = (x[0] - y[1]).max(y[0] - x[1]);
-                    if gap < best {
-                        best = gap.max(broad);
-                        hotspot = p;
-                        hotspot[axis] = (x[0].max(y[0]) + x[1].min(y[1])) * 0.5;
+                    let (lo, hi) = (x[0].max(y[0]), x[1].min(y[1]));
+                    if hi - lo <= -best + 1e-8 {
+                        continue;
                     }
+                    let mut q = p;
+                    q[axis] = (lo + hi) * 0.5;
+                    // A long common chord can run parallel to a shallow
+                    // interference. Bound the estimate by the radii of two
+                    // inscribed balls at the same verified interior point.
+                    let left = separation::closest_to_point(&a.tree, minus(q, sa));
+                    let right = separation::closest_to_point(&b.tree, minus(q, sb));
+                    let (da, db) = (left.squared.sqrt(), right.squared.sqrt());
+                    if da.min(db) <= 1e-8
+                        || da + db <= -best
+                        || a.contains(minus(q, sa)) != Some(true)
+                        || b.contains(minus(q, sb)) != Some(true)
+                    {
+                        continue;
+                    }
+                    best = (-(da + db)).max(broad);
+                    let (normal, length) = if da < db {
+                        (left.delta, da)
+                    } else {
+                        (right.delta, db)
+                    };
+                    weights = normal.map(|x| x.abs() / length);
+                    hotspot = q;
                 }
             }
             if best <= broad + 1e-6 {
@@ -338,15 +374,22 @@ pub(super) fn measure(a: &Body, b: &Body, sa: Point, sb: Point) -> Contact {
             break;
         }
     }
-    if best >= -1e-8 {
-        // A corner just entering a curved wall can miss all axial rays.
+    if best > broad + 1e-6 {
+        // An edge entering a curved wall can be deeper than the probes.
         // Measure a signed local distance only after proving the edge
         // midpoint is inside the other closed solid. Tangency is not proof.
         for (from, sf, to, st) in [(a, sa, b, sb), (b, sb, a, sa)] {
             let mut tested = 0;
-            for t in from.mesh.tris.iter().step_by((from.mesh.tris.len() / 100).max(1)) {
+            for t in from
+                .mesh
+                .tris
+                .iter()
+                .step_by((from.mesh.tris.len() / 100).max(1))
+            {
                 for i in 0..3 {
-                    let p = std::array::from_fn(|k| (t[i][k] + t[(i + 1) % 3][k]) * 0.5 + sf[k] - st[k]);
+                    let p = std::array::from_fn(|k| {
+                        (t[i][k] + t[(i + 1) % 3][k]) * 0.5 + sf[k] - st[k]
+                    });
                     if (0..3).any(|k| p[k] <= to.mesh.bbox_min[k] || p[k] >= to.mesh.bbox_max[k]) {
                         continue;
                     }
@@ -357,7 +400,7 @@ pub(super) fn measure(a: &Body, b: &Body, sa: Point, sb: Point) -> Contact {
                     let d = separation::closest_to_point(&to.tree, p);
                     let depth = d.squared.sqrt();
                     if depth > 1e-7 && -depth < best {
-                        best = -depth;
+                        best = (-depth).max(broad);
                         weights = d.delta.map(|x| x.abs() / depth);
                         hotspot = plus(d.midpoint, st);
                     }

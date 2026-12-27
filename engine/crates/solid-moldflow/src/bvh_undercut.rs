@@ -6,6 +6,9 @@
 
 #[path="ejector.rs"]
 mod ejector;
+#[path="pull.rs"]
+mod pull;
+pub use pull::BlockedPatch;
 #[path="surface_distance.rs"]
 pub(crate) mod separation;
 use crate::materials_db::resolve_mold_grade;
@@ -416,12 +419,15 @@ fn moller_trumbore(orig: [f64; 3], dir: [f64; 3], tri: &[[f64; 3]; 3]) -> Option
     let inv_det = 1.0 / det;
     let s = sub3(orig, tri[0]);
     let u = inv_det * dot3(s, h);
-    if !(-1e-6..=1.0 + 1e-6).contains(&u) {
+    // Only allow roundoff at a shared edge. A larger barycentric
+    // allowance can swallow the offset of an exterior visibility ray.
+    const EDGE: f64=1e-10;
+    if !(-EDGE..=1.0 + EDGE).contains(&u) {
         return None;
     }
     let q = cross3(s, e1);
     let v = inv_det * dot3(dir, q);
-    if v < -1e-6 || u + v > 1.0 + 1e-6 {
+    if v < -EDGE || u + v > 1.0 + EDGE {
         return None;
     }
     let t = inv_det * dot3(e2, q);
@@ -550,13 +556,11 @@ fn analyze_ejection(mesh:&TriMeshMm,mesh_path_label:&str,part_id:&str,pull_axis:
     if !matches!(pull_axis,"x"|"y"|"z"){return Err("Select the X, Y or Z pull axis".into())}
     if layout.is_some() && pull_axis!="z"{return Err("The cooling study uses a Z-axis mold opening".into())}
     let (axis_label, pull) = parse_pull_axis(pull_axis);
-    let neg_pull = scale3(pull, -1.0);
     let mat = resolve_mold_grade(material_id)?;
     let bvh = MeshBvh::build(mesh);
 
     let max_span = mesh.max_span_mm();
-    let ray_eps = (max_span * 5e-4).clamp(0.02, 0.35);
-    let ray_max = max_span * 2.5 + 10.0;
+    let patches = bvh.pull_obstruction(pull);
 
     // 1. Real dual-raycast (+pull and -pull) across triangles
     let mut undercut_tris: Vec<usize> = Vec::new();
@@ -579,23 +583,9 @@ fn analyze_ejection(mesh:&TriMeshMm,mesh_path_label:&str,part_id:&str,pull_axis:
             load_center=add3(load_center,scale3(c,area));
         }
 
-        // Dual-raycast from slightly outside the surface along outward normal
-        let orig = add3(c, scale3(n, ray_eps));
-        let is_undercut = if cos_p > 0.08 {
-            // Cavity-side face must clear +pull without hitting part geometry
-            bvh.ray_any_hit(orig, pull, ray_eps * 0.5, ray_max, ti)
-        } else if cos_p < -0.08 {
-            // Core-side face must clear -pull without hitting part geometry
-            bvh.ray_any_hit(orig, neg_pull, ray_eps * 0.5, ray_max, ti)
-        } else {
-            // Near-vertical face is an undercut only if trapped from BOTH +pull and -pull (side slot/hole)
-            bvh.ray_any_hit(orig, pull, ray_eps * 0.5, ray_max, ti)
-                && bvh.ray_any_hit(orig, neg_pull, ray_eps * 0.5, ray_max, ti)
-        };
-
-        if is_undercut {
+        if patches[ti].area_mm2 > 0. {
             undercut_tris.push(ti);
-            let proj = area * cos_p.abs().max(0.35);
+            let proj = patches[ti].area_mm2 * cos_p.abs();
             projected_undercut_area += proj;
         }
     }
@@ -604,7 +594,7 @@ fn analyze_ejection(mesh:&TriMeshMm,mesh_path_label:&str,part_id:&str,pull_axis:
     let cell_size = (max_span * 0.085).clamp(4.0, 24.0);
     let mut cell_map: HashMap<CellKey, Vec<usize>> = HashMap::new();
     for &ti in &undercut_tris {
-        let c = mesh.centroids[ti];
+        let c = patches[ti].center_mm;
         let key: CellKey = (
             (c[0] / cell_size).floor() as i32,
             (c[1] / cell_size).floor() as i32,
@@ -615,7 +605,8 @@ fn analyze_ejection(mesh:&TriMeshMm,mesh_path_label:&str,part_id:&str,pull_axis:
 
     let mut visited_cells: HashMap<CellKey, bool> = HashMap::new();
     let mut raw_clusters: Vec<Vec<usize>> = Vec::new();
-    let keys: Vec<CellKey> = cell_map.keys().copied().collect();
+    let mut keys: Vec<CellKey> = cell_map.keys().copied().collect();
+    keys.sort_unstable();
 
     for start_key in keys {
         if visited_cells.contains_key(&start_key) {
@@ -660,9 +651,9 @@ fn analyze_ejection(mesh:&TriMeshMm,mesh_path_label:&str,part_id:&str,pull_axis:
         let mut p_max = [f64::NEG_INFINITY; 3];
 
         for &ti in &cluster {
-            let a = mesh.areas[ti].max(1e-5);
-            let c = mesh.centroids[ti];
-            let cos_p = dot3(mesh.normals[ti], pull).abs().max(0.35);
+            let a = patches[ti].area_mm2;
+            let c = patches[ti].center_mm;
+            let cos_p = dot3(mesh.normals[ti], pull).abs();
             area_sum += a;
             proj_sum += a * cos_p;
             for k in 0..3 {

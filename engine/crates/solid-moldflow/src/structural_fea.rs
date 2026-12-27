@@ -182,7 +182,7 @@ fn solve_structural_fea_on_grid(
     let (load_axis_lbl, load_vec)=parse_load_axis(load_axis_in);
     let default=Case{fixed:Face::endpoint(fixed_end_in),force_axis:load_axis_lbl.into(),..Case::default()};
     let condition=boundary.unwrap_or(&default);
-    let applied=mechanics::loads(&grid.triangles,&grid.nodes,[grid.dx,grid.dy,grid.dz],[grid.bmin,grid.bmax],
+    let applied=mechanics::loads(&grid.triangles,&grid.elements,&grid.nodes,[grid.dx,grid.dy,grid.dz],[grid.bmin,grid.bmax],
         condition,load_vec,load_n)?;
     let n_nodes = grid.nodes.len();
     let n_elems = grid.elements.len();
@@ -398,6 +398,7 @@ fn solve_structural_fea_on_grid(
         fixed_node_count:applied.fixed.len(),
         loaded_node_count:applied.loaded.len(),
         moment_nmm:applied.moment_nmm,
+        distribution:Some(applied.distribution),
         target_fos:target,
         deflection_limit_mm:boundary.map(|c|c.max_deflection_mm),
         modulus_mpa: mat.modulus_mpa,
@@ -699,7 +700,7 @@ pub fn fea_size_wall_anisotropic(
 ) -> Result<FeaSizeWallAnisotropicReport, String> {
     // Older callers sent an axis in load_face_hint. Retain that spelling
     // only for actual axis literals, and treat named faces as geometry.
-    let scenario=normalize_scenario(req.scenario_template);
+    let scenario=normalize_scenario(req.scenario_template)?;
     let mut setup=Spec::default();
     setup.materials.filament="PA12-CF".into();
     setup.materials.resin="pa66_gf30".into();
@@ -721,7 +722,7 @@ pub fn size_wall_with_spec(req:&FeaSizeWallAnisotropicRequest<'_>,setup:&Spec)->
     b.validate()?;
     if !(0.05..=50000.).contains(&req.load_n) || !(1.0..=10.).contains(&req.target_fos)
         || req.max_deflection_mm!=b.max_deflection_mm || !(1..=1000000).contains(&req.batch_qty)
-        || b.scenario!=normalize_scenario(req.scenario_template){
+        || b.scenario!=normalize_scenario(req.scenario_template)?{
         return Err("Sizing conditions fall outside the requested specification".into());
     }
     let load_n=req.load_n;
@@ -870,21 +871,66 @@ pub fn size_wall_with_spec(req:&FeaSizeWallAnisotropicRequest<'_>,setup:&Spec)->
     })
 }
 
-fn normalize_scenario(raw: &str) -> &'static str {
-    match raw.trim().to_ascii_lowercase().as_str() {
+fn normalize_scenario(raw: &str) -> Result<&'static str,String> {
+    Ok(match raw.trim().to_ascii_lowercase().as_str() {
         "drop_enclosure" | "drop" | "enclosure" | "impact" => "drop_enclosure",
         "fastener_clamp" | "clamp" | "bolt" => "fastener_clamp",
         "torque" | "torque_drive" | "torsion" => "torque",
         "internal_pressure" | "pressure" => "internal_pressure",
         "custom" => "custom",
-        _ => "cantilever_load",
-    }
+        "cantilever"|"cantilever_load" => "cantilever_load",
+        _ => return Err(format!("Unknown load case {raw}")),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::bvh_undercut::append_box_tris;
+
+    #[test]
+    fn load_templates_conserve_their_resultant_and_bind_the_solved_field() {
+        let mut tris=Vec::new();
+        append_box_tris(&mut tris,[0.;3],[40.,24.,12.]);
+        let grid=prepare_hex_grid(&TriMeshMm::from_tris(tris).unwrap()).unwrap();
+        let mat=lookup_material_50("al6061").unwrap();
+        let mut seen=std::collections::BTreeSet::new();
+        for name in ["cantilever_load","drop_enclosure","fastener_clamp","internal_pressure","torque","custom"] {
+            let mut case=Case{scenario:name.into(),..Case::default()};
+            if name=="internal_pressure" {case.force_axis="+z".into();}
+            if name=="custom" {
+                let face=grid.triangles.iter().position(|t|t.iter().all(|p|p[0]==40.)).unwrap();
+                case.loaded=Face::Pick{face,point_mm:grid.triangles[face][0]};
+            }
+            let (_,direction)=parse_load_axis(&case.force_axis);
+            let applied=mechanics::loads(&grid.triangles,&grid.elements,&grid.nodes,[grid.dx,grid.dy,grid.dz],
+                [grid.bmin,grid.bmax],&case,direction,24.).unwrap();
+            let nodal=applied.loaded.iter().zip(&applied.vectors)
+                .map(|(i,f)|(*i,f.map(|v|(v*1e8).round() as i64))).collect::<Vec<_>>();
+            assert!(seen.insert(nodal),"{name} reused a different load model");
+            let d=&applied.distribution;
+            if name=="torque" {
+                assert!(applied.moment_nmm>0.);
+                assert!(d.resultant_n.iter().all(|f| f.abs()<1e-8));
+                let torque=applied.loaded.iter().zip(&applied.vectors).map(|(&i,f)|
+                    grid.nodes[i][0]*f[1]-grid.nodes[i][1]*f[0]).sum::<f64>();
+                assert!((torque+applied.moment_nmm).abs()<1e-6);
+            } else {
+                for k in 0..3 {assert!((d.resultant_n[k]-24.*direction[k]).abs()<1e-8);}
+            }
+            if name=="internal_pressure" {
+                assert!((d.traction_mpa.unwrap()-24./(40.*24.)).abs()<1e-8);
+                let least=applied.vectors.iter().map(|v|v[2]).fold(f64::INFINITY,f64::min);
+                assert!((d.peak_node_n/least-4.).abs()<1e-6);
+            }
+            let mut field=solve_structural_fea_on_grid(&grid,"pad","pad",&mat,24.,&case.force_axis,
+                "auto",false,None,0,Some(&case),2.).unwrap();
+            assert!(case.matches_field(&grid.triangles,&field),"{name}");
+            field.distribution.as_mut().unwrap().scenario="other".into();
+            assert!(!case.matches_field(&grid.triangles,&field));
+        }
+        assert!(normalize_scenario("unknown").is_err());
+    }
 
     #[test]
     fn slender_cantilever_recovers_bending_without_shear_locking(){
