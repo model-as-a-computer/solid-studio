@@ -37,7 +37,10 @@ fn connect(child: &mut Child) -> Result<Client, String> {
                 attempt += 1;
                 let probe = env::temp_dir().join(format!("ready-{pid}-{attempt}.png"));
                 if probe.symlink_metadata().is_ok() {
-                    return Err(format!("Unexpected existing startup probe {}", probe.display()));
+                    return Err(format!(
+                        "Unexpected existing startup probe {}",
+                        probe.display()
+                    ));
                 }
                 let args = vec![
                     "grab".to_string(),
@@ -51,7 +54,10 @@ fn connect(child: &mut Child) -> Result<Client, String> {
                 });
                 if matches!(ready, Ok(false)) && !reply.contains("\"err\"") && valid_frame(&probe) {
                     let _ = fs::remove_file(&probe);
-                    println!("[studio-first-frame] {:.3} s", start.elapsed().as_secs_f64());
+                    println!(
+                        "[studio-first-frame] {:.3} s",
+                        start.elapsed().as_secs_f64()
+                    );
                     client.set_timeout(Some(Duration::from_secs(60)));
                     return Ok(client);
                 }
@@ -61,7 +67,9 @@ fn connect(child: &mut Child) -> Result<Client, String> {
                 }
                 sleep(Duration::from_millis(350));
             }
-            Err(e) if Instant::now() > deadline => return Err(format!("Studio did not connect ({e:?})")),
+            Err(e) if Instant::now() > deadline => {
+                return Err(format!("Studio did not connect ({e:?})"))
+            }
             _ => sleep(Duration::from_millis(150)),
         }
     }
@@ -94,8 +102,19 @@ fn present(root: &Path, components: &[&str]) -> bool {
     })
 }
 
-fn controls() -> Result<serde_json::Value, String> {
-    let dir = std::path::PathBuf::from(env::var_os("SOLID_CAPTURE_ROOT").ok_or("Missing capture directory")?);
+fn require_running(child: &mut Child, action: &str) -> Result<(), String> {
+    if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+        return Err(format!(
+            "Studio exited with {status} while waiting for {action}"
+        ));
+    }
+    Ok(())
+}
+
+fn controls(child: &mut Child) -> Result<serde_json::Value, String> {
+    let dir = std::path::PathBuf::from(
+        env::var_os("SOLID_CAPTURE_ROOT").ok_or("Missing capture directory")?,
+    );
     let file = dir.join("inspected.json");
     if file.is_file() {
         fs::remove_file(&file).map_err(|e| e.to_string())?;
@@ -103,9 +122,11 @@ fn controls() -> Result<serde_json::Value, String> {
     fs::write(dir.join("inspect.request"), []).map_err(|e| e.to_string())?;
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
+        require_running(child, "visible controls")?;
         if file.is_file() {
             let bytes = fs::read(&file).map_err(|e| e.to_string())?;
-            let rows: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+            let rows: serde_json::Value =
+                serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
             if rows.as_array().is_none_or(|v| v.is_empty()) {
                 return Err("No visible controls".into());
             }
@@ -118,17 +139,23 @@ fn controls() -> Result<serde_json::Value, String> {
     }
 }
 
-fn click_visible(id: &str, expect_disabled: bool) -> Result<Vec<String>, String> {
+fn click_visible(
+    child: &mut Child,
+    id: &str,
+    expect_disabled: bool,
+) -> Result<Vec<String>, String> {
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {
-        let tree = controls()?;
+        let tree = controls(child)?;
         let mut matches = tree.as_array().unwrap().iter().filter(|w| w["id"] == id);
         if let Some(row) = matches.next() {
             if matches.next().is_some() {
                 return Err(format!("Ambiguous control {id}"));
             }
             if row["disabled"] != expect_disabled {
-                return Err(format!("Control {id} should have disabled={expect_disabled}"));
+                return Err(format!(
+                    "Control {id} should have disabled={expect_disabled}"
+                ));
             }
             let [x, y, w, h]: [f64; 4] =
                 serde_json::from_value(row["bounds"].clone()).map_err(|e| e.to_string())?;
@@ -149,10 +176,17 @@ fn click_visible(id: &str, expect_disabled: bool) -> Result<Vec<String>, String>
     }
 }
 
-fn drive(client: &Client, script: &str, out: &Path, workspace: &str) -> Result<(), String> {
+fn drive(
+    child: &mut Child,
+    client: &Client,
+    script: &str,
+    out: &Path,
+    workspace: &str,
+) -> Result<(), String> {
     let mut count = 0;
     let mut seen = std::collections::HashMap::<&str, usize>::new();
-    let log = Path::new(&env::var("SOLID_CAPTURE_ROOT").map_err(|e| e.to_string())?).join("logs/studio.log");
+    let log = Path::new(&env::var("SOLID_CAPTURE_ROOT").map_err(|e| e.to_string())?)
+        .join("logs/studio.log");
     for (index, action) in script.lines().enumerate() {
         let line = action.trim();
         if line.is_empty() || line.starts_with('#') {
@@ -163,7 +197,8 @@ fn drive(client: &Client, script: &str, out: &Path, workspace: &str) -> Result<(
             // wrapper and every other Studio process stay untouched.
             let root = env::var("SOLID_CAPTURE_ROOT").map_err(|e| e.to_string())?;
             let bin = Path::new(&root).join("bin");
-            fs::hard_link(bin.join("solid-mcp"), bin.join("test-restored-mcp")).map_err(|e| e.to_string())?;
+            fs::hard_link(bin.join("solid-mcp"), bin.join("test-restored-mcp"))
+                .map_err(|e| e.to_string())?;
             println!("{}  {line}  ok", index + 1);
             continue;
         }
@@ -186,11 +221,15 @@ fn drive(client: &Client, script: &str, out: &Path, workspace: &str) -> Result<(
                 Some(event) => (event, true),
                 None => (event.trim(), false),
             };
+            let expected = event;
+            let event = event.strip_prefix("rejected ").unwrap_or(event);
             let marker = format!("[studio-ready] {event}");
+            let rejected = format!("[studio-ready] rejected {event}");
             let failure = format!("[studio-failed] {event} ");
             let count = seen.entry(event).or_default();
             let deadline = Instant::now() + Duration::from_secs(120);
             loop {
+                require_running(child, line)?;
                 let log = fs::read_to_string(&log).map_err(|e| e.to_string())?;
                 if let Some(error) = log.lines().find(|s| jit_failure(s)) {
                     return Err(format!(
@@ -201,10 +240,14 @@ fn drive(client: &Client, script: &str, out: &Path, workspace: &str) -> Result<(
                 // deliberate offline rejection cannot satisfy a later retry.
                 if let Some(next) = log
                     .lines()
-                    .filter(|s| s.ends_with(&marker) || s.starts_with(&failure))
+                    .filter(|s| {
+                        s.ends_with(&marker) || s.ends_with(&rejected) || s.starts_with(&failure)
+                    })
                     .nth(*count)
                 {
-                    if next.starts_with(&failure) != expect_failure {
+                    if next.starts_with(&failure) != expect_failure
+                        || next.ends_with(&rejected) != (expected != event)
+                    {
                         return Err(format!("Unexpected result for {line}: {next}"));
                     }
                     *count += 1;
@@ -222,9 +265,13 @@ fn drive(client: &Client, script: &str, out: &Path, workspace: &str) -> Result<(
             let parts = pattern.split('/').collect::<Vec<_>>();
             let deadline = Instant::now() + Duration::from_secs(240);
             while !present(Path::new(workspace), &parts) {
+                require_running(child, line)?;
                 if pattern.contains("/files/") || pattern.starts_with("out/deliverables/") {
                     let status = fs::read_to_string(&log).map_err(|e| e.to_string())?;
-                    if let Some(failure) = status.lines().find(|s| s.starts_with("[studio-failed] issued ")) {
+                    if let Some(failure) = status
+                        .lines()
+                        .find(|s| s.starts_with("[studio-failed] issued "))
+                    {
                         return Err(failure.to_owned());
                     }
                 }
@@ -257,11 +304,11 @@ fn drive(client: &Client, script: &str, out: &Path, workspace: &str) -> Result<(
             target = Some(file);
             argv
         } else if let Some(id) = line.strip_prefix('!') {
-            click_visible(id, false)?
+            click_visible(child, id, false)?
         } else if let Some(id) = line.strip_prefix("disabled ") {
             // Require a visibly disabled control, then click its physical
             // center anyway. The subsequent capture verifies that it was inert.
-            click_visible(id, true)?
+            click_visible(child, id, true)?
         } else if let Some(text) = line.strip_prefix("type ") {
             vec![
                 "text".to_string(),
@@ -279,9 +326,20 @@ fn drive(client: &Client, script: &str, out: &Path, workspace: &str) -> Result<(
                 ]
             } else if matches!(
                 words[0],
-                "mouse" | "click" | "key" | "drop" | "text" | "window" | "settled" | "ping" | "quit"
+                "mouse"
+                    | "click"
+                    | "key"
+                    | "drop"
+                    | "text"
+                    | "window"
+                    | "settled"
+                    | "ping"
+                    | "quit"
             ) {
-                words.iter().map(|s| s.replace("%APP%", workspace)).collect()
+                words
+                    .iter()
+                    .map(|s| s.replace("%APP%", workspace))
+                    .collect()
             } else {
                 return Err(format!("Invalid action on line {} ({line})", index + 1));
             }
@@ -302,7 +360,7 @@ fn drive(client: &Client, script: &str, out: &Path, workspace: &str) -> Result<(
                 return Err(format!("Invalid frame {}", file.display()));
             }
             let tree = file.with_extension("ui.json");
-            let data = serde_json::to_vec_pretty(&controls()?).map_err(|e| e.to_string())?;
+            let data = serde_json::to_vec_pretty(&controls(child)?).map_err(|e| e.to_string())?;
             fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
@@ -357,7 +415,13 @@ fn run() -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let result = connect(&mut child).and_then(|client| {
         let expected = script.trim_end().strip_suffix("\nexpect-exit");
-        let result = drive(&client, expected.unwrap_or(&script), Path::new(&out), &workspace);
+        let result = drive(
+            &mut child,
+            &client,
+            expected.unwrap_or(&script),
+            Path::new(&out),
+            &workspace,
+        );
         if expected.is_some() && result.is_ok() {
             client.close();
             let until = Instant::now() + Duration::from_secs(30);
@@ -387,8 +451,12 @@ fn run() -> Result<(), String> {
     });
     let until = Instant::now() + Duration::from_secs(15);
     let exit = loop {
-        if let Some(status) = child.try_wait().map_err(|e|e.to_string())? {
-            break if status.success() { Ok(()) } else { Err(format!("Studio exited with {status}")) };
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            break if status.success() {
+                Ok(())
+            } else {
+                Err(format!("Studio exited with {status}"))
+            };
         }
         if Instant::now() >= until {
             let _ = child.kill();

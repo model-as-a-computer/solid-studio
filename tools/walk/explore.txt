@@ -89,6 +89,14 @@ type 23
 key c=KeyA logo=1 wait=1
 type 4000
 !btn_adv_apply_mix
+until mdo_recommend_process_mix
+~420
+@330a-budget-feasible
+!btn_review_sec
+!adv_budget
+key c=KeyA logo=1 wait=1
+type 10
+!btn_adv_apply_mix
 until rejected mdo_recommend_process_mix
 ~420
 @331-constraints

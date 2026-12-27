@@ -672,7 +672,7 @@ def explore(workspace, output):
             "lbl_wb_title" not in full and "octos_title" not in full, "Side panes still painted")
     part = view(output,323)
     require("1 件" in part["zoom_sum"] and "¥0.05" in part["zoom_sum"] and
-            "L3" in part["lbl_receipt_0"] and "explore_part_02 · 外购" in part["lbl_receipt_1"],
+            "L3" in part["lbl_receipt_0"] and "explore_part_02 · 核对采购规格或改为自制" in part["lbl_receipt_1"],
             "Small hardware jump selected the wrong part or price")
     rows, codes = [], set()
     for i,kg in enumerate([.5,1.,2.,2.]):
@@ -693,14 +693,19 @@ def explore(workspace, output):
         require(abs(b["safety"]*ratio-rows[0]["safety"])<.03 and
                 abs(b["deflection_mm"]-rows[0]["deflection_mm"]*ratio)<.005,
                 "The force changed but the beam response did not scale")
+    preview=view(output,"330a-budget-feasible")
+    floor=float(re.search(r"最低成本 · ¥(\d+\.\d+)",preview["lbl_adv_elim_0"])[1])
+    require(10 < floor < 23 and "23.00" in preview["lbl_alloc_budget"]
+            and preview["btn_review_sec"]=="取消预览" and "待确认" in preview["lbl_review_summary"],
+            "A feasible quote must remain a preview pending explicit confirmation")
     goal=view(output,331)
     require(len(codes)==4 and "固定 1 件" in view(output,330)["lbl_alloc_safety"]
             and "固定 0 件" in goal["lbl_alloc_safety"] and "4000" in goal["lbl_alloc_batch"]
-            and "23.00" in goal["lbl_alloc_budget"] and "待复核" in goal["lbl_alloc_budget"]
-            and "预算不足" in goal["lbl_adv_elim_0"] and "47.55" in goal["lbl_adv_elim_0"]
+            and "10.00" in goal["lbl_alloc_budget"] and "待复核" in goal["lbl_alloc_budget"]
+            and "预算不足" in goal["lbl_adv_elim_0"] and f"{floor:.2f}" in goal["lbl_adv_elim_0"]
             and "保留当前分配" in goal["lbl_adv_elim_1"] and "2 件待确认" in view(output,332)["lbl_ship_sub"],
             "Constraint, selection, or draft approval lost on transition")
-    return {"static_tests":rows, "purchased":"explore_part_02", "budget_cny":23, "mix_applied":False}
+    return {"static_tests":rows, "purchase_candidate":"explore_part_02", "preview_budget_cny":23, "minimum_cny":floor, "budget_cny":10, "mix_applied":False}
 
 
 def files(workspace, output):
