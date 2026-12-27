@@ -117,9 +117,7 @@ impl Study {
         let mut sla_poses: BTreeMap<_, _> = g
             .parts
             .iter()
-            .filter(|p| {
-                !p.is_purchased() && (all || p.assigned_process == ProcessKind::Sla)
-            })
+            .filter(|p| !p.is_purchased() && (all || p.assigned_process == ProcessKind::Sla))
             .map(|p| (p.part_id.clone(), sla_fits(p)))
             .collect();
         for u in g.units.iter().filter(|u| u.locked_indivisible) {
@@ -198,12 +196,61 @@ fn sla_fits(p: &PartNode) -> [bool; 3] {
     crate::sla_slicer::supported_poses(tris.iter().flatten().copied(), center)
 }
 
+/// Validate the exact members of a proposed process change before editing
+/// the graph. Every locked SLA member must fit in the same orientation.
+pub fn check_assignment(parts: &[&PartNode], kind: ProcessKind) -> Result<(), String> {
+    if parts.is_empty() {
+        return Err("No members to assign".into());
+    }
+    let mut common = [true; 3];
+    for p in parts {
+        let m = &p.metrics;
+        if !m.is_watertight
+            || !m.volume_cm3.is_finite()
+            || m.volume_cm3 <= 0.
+            || m.bbox_size_mm.iter().any(|x| !x.is_finite() || *x <= 0.)
+        {
+            return Err(format!("{}: expected a closed solid", p.part_id));
+        }
+        if kind == ProcessKind::StandardHardware && !m.is_tiny_hardware {
+            return Err(format!("{} is not a purchase candidate", p.part_id));
+        }
+        if !p
+            .options
+            .iter()
+            .any(|q| q.process == kind && q.unit_cost_cny.is_finite() && q.unit_cost_cny > 0.)
+        {
+            return Err(format!("{}: no price for this process", p.part_id));
+        }
+        if kind == ProcessKind::Sla {
+            for (can, pose) in common.iter_mut().zip(sla_fits(p)) {
+                *can &= pose
+            }
+            if !common.contains(&true) {
+                return Err(format!("{}: {SLA_SIZE}", p.part_id));
+            }
+        } else {
+            solid_ingest::indexed_mesh::read_part_mm(p)?;
+            if let Some(reason) = build_limit(p, kind) {
+                return Err(format!("{}: {reason}", p.part_id));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn build_limit(p: &PartNode, k: ProcessKind) -> Option<&'static str> {
     let [x, y, z] = p.metrics.bbox_size_mm;
     match k {
         ProcessKind::Sla if !sla_fits(p).contains(&true) => Some(SLA_SIZE),
         ProcessKind::Fdm if x > 256. || y > 256. || z > 256. => Some("超出 FDM 成形范围"),
-        ProcessKind::SlsMjf if x > 340. || y > 340. || z > 340. => Some("超出粉箱净尺寸"),
+        ProcessKind::SlsMjf
+            if [x, y, z]
+                .iter()
+                .any(|v| f64::from(*v) > crate::powder::BED - 2. * crate::powder::GAP + 1e-7) =>
+        {
+            Some("超出粉箱净尺寸")
+        }
         _ => None,
     }
 }

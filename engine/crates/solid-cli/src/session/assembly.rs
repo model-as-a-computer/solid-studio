@@ -4,9 +4,7 @@ use solid_domain::{
     AssemblyRollup, ColorCodeMode, DecisionState, ManufacturingUnit, PartNode, PeelViewMode,
     ProcessKind, Stage,
 };
-use solid_ingest::assembly::{
-    default_unit_id, default_unit_name, quote_part_options, LoadedAssemblyOutput,
-};
+use solid_ingest::assembly::{default_unit_id, default_unit_name, LoadedAssemblyOutput};
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
@@ -92,6 +90,18 @@ impl EngineSession {
             .assembly
             .as_mut()
             .ok_or("No active assembly loaded; call cad_load_assembly first")?;
+        if peel_factor.is_some_and(|v| !(0.0..=1.0).contains(&v)) {
+            return Err("Expected a peel factor between 0 and 1".into());
+        }
+        if let Some(ids) = toggle_part_ids {
+            if ids.iter().collect::<HashSet<_>>().len() != ids.len()
+                || ids
+                    .iter()
+                    .any(|id| !asm.parts.iter().any(|p| &p.part_id == id))
+            {
+                return Err("Expected distinct loaded members".into());
+            }
+        }
         if let Some(vm) = view_mode {
             asm.view_mode = vm;
         }
@@ -202,7 +212,7 @@ impl EngineSession {
             }
         }
 
-        // Infer unit process from explicit arg or majority of selected parts.
+        // With no explicit process, use the first selected member in assembly order.
         let inferred_proc = process_opt.unwrap_or_else(|| {
             asm.parts
                 .iter()
@@ -211,9 +221,27 @@ impl EngineSession {
                 .unwrap_or(ProcessKind::Mold)
         });
 
+        if locked_indivisible || process_opt.is_some() {
+            let members = asm
+                .parts
+                .iter()
+                .filter(|p| part_ids.contains(&p.part_id))
+                .collect::<Vec<_>>();
+            solid_moldflow::member::check_assignment(&members, inferred_proc)?;
+        }
+        let changed_lock = asm
+            .units
+            .iter()
+            .find(|u| u.unit_id == target_unit_id)
+            .is_some_and(|u| {
+                u.locked_indivisible != locked_indivisible || u.part_ids.len() != part_ids.len()
+            });
         let mut updated_parts = Vec::new();
         for p in &mut asm.parts {
             if part_ids.iter().any(|id| id == &p.part_id) {
+                if changed_lock || p.unit_id != target_unit_id {
+                    p.decision_state = DecisionState::Pending;
+                }
                 p.unit_id = target_unit_id.clone();
                 if locked_indivisible || process_opt.is_some() {
                     if p.assigned_process != inferred_proc {
@@ -354,35 +382,40 @@ impl EngineSession {
 
     /// Tool 36: `node_explore_options` — Real-geometry multi-process exploration for ANY part (even tiny washers).
     pub fn node_explore_options(
-        &mut self,
+        &self,
         part_id: &str,
         batch_qty_opt: Option<u32>,
     ) -> Result<(PartNode, ManufacturingUnit, Vec<String>, u32), String> {
-        let asm = self
+        // A what-if quantity is local to this inspection. Price its entire
+        // unit consistently without changing the live project or its cache.
+        let mut asm = self
             .assembly
-            .as_mut()
+            .clone()
             .ok_or("No active assembly loaded; call cad_load_assembly first")?;
-        let batch = batch_qty_opt.unwrap_or(asm.batch_qty).clamp(1, 1_000_000);
+        let batch = batch_qty_opt.unwrap_or(asm.batch_qty);
+        if !(1..=1_000_000).contains(&batch) {
+            return Err("Invalid batch".into());
+        }
         asm.batch_qty = batch;
-
+        for p in &mut asm.parts {
+            let steel = p
+                .options
+                .iter()
+                .find(|v| v.process == ProcessKind::Mold)
+                .and_then(|v| v.steel_tool);
+            (p.recommended_process, p.options) =
+                solid_ingest::assembly::quote_tooling(&p.metrics, batch, steel);
+        }
         let part = asm
             .parts
             .iter_mut()
             .find(|p| p.part_id == part_id)
             .ok_or_else(|| format!("Part '{}' not found in loaded assembly", part_id))?;
 
-        let (rec, opts) = quote_part_options(&part.metrics, batch);
-        part.recommended_process = rec;
-        part.options = opts;
-        if part.decision_state == DecisionState::Pending {
-            part.decision_state = DecisionState::Exploring;
-        }
-        part.refresh_colors();
-
         let mut dfm_flags = Vec::new();
         if part.metrics.is_tiny_hardware {
             dfm_flags.push(format!(
-                "标准外购五金/垫片识别：体积 {:.2} cm³，建议直接标准件采购免定制",
+                "小件候选 · 体积 {:.2} cm³，请核对采购规格或改为自制",
                 part.metrics.volume_cm3
             ));
         }
@@ -405,7 +438,7 @@ impl EngineSession {
             ));
         }
         if dfm_flags.is_empty() {
-            dfm_flags.push("几何特征良好：无严重悬垂或超尺寸风险，所有候选工艺可行".to_string());
+            dfm_flags.push("初步检查未见明显悬垂或超尺寸风险，仍需按工艺核验".to_string());
         }
 
         let part_clone = part.clone();
@@ -418,7 +451,6 @@ impl EngineSession {
             .cloned()
             .ok_or_else(|| format!("Unit '{}' not found", unit_id))?;
 
-        self.sync_assembly_to_project(&format!("探索零件 '{}' 工艺方案 (N={})", part_id, batch))?;
         Ok((part_clone, unit, dfm_flags, batch))
     }
 
@@ -428,13 +460,70 @@ impl EngineSession {
         part_id_opt: Option<&str>,
         unit_id_opt: Option<&str>,
         process: ProcessKind,
-        _material: Option<&str>,
+        material: Option<&str>,
         state: DecisionState,
     ) -> Result<(Vec<String>, Vec<ManufacturingUnit>, AssemblyRollup), String> {
         let asm = self
             .assembly
             .as_mut()
             .ok_or("No active assembly loaded; call cad_load_assembly first")?;
+
+        if let Some(id) = material {
+            let grade = solid_moldflow::mechanics::Materials::default().base(process)?;
+            if solid_domain::materials::lookup_material_50(id)
+                .is_none_or(|m| m.material_id != grade.material_id)
+            {
+                return Err(format!("This quote uses {}. Select another material in the engineering settings and reprice before committing.",grade.material_id));
+            }
+        }
+        let members = match (part_id_opt, unit_id_opt) {
+            (None, Some(uid)) => {
+                let u = asm
+                    .units
+                    .iter()
+                    .find(|u| u.unit_id == uid)
+                    .ok_or("Unknown manufacturing unit")?;
+                let rows = asm
+                    .parts
+                    .iter()
+                    .filter(|p| p.unit_id == uid)
+                    .collect::<Vec<_>>();
+                if rows.len() != u.part_ids.len()
+                    || rows.iter().any(|p| !u.part_ids.contains(&p.part_id))
+                {
+                    return Err("Inconsistent manufacturing unit".into());
+                }
+                rows
+            }
+            (Some(pid), None) => {
+                let p = asm
+                    .parts
+                    .iter()
+                    .find(|p| p.part_id == pid)
+                    .ok_or("Unknown part")?;
+                if asm
+                    .units
+                    .iter()
+                    .any(|u| u.unit_id == p.unit_id && u.locked_indivisible)
+                {
+                    asm.parts
+                        .iter()
+                        .filter(|other| other.unit_id == p.unit_id)
+                        .collect()
+                } else {
+                    if asm
+                        .units
+                        .iter()
+                        .any(|u| u.unit_id == default_unit_id(process) && u.locked_indivisible)
+                    {
+                        return Err("Cannot add members to a locked manufacturing unit".into());
+                    }
+                    vec![p]
+                }
+            }
+            _ => return Err("Select exactly one part or unit".into()),
+        };
+        solid_moldflow::member::check_assignment(&members, process)?;
 
         let mut updated = Vec::new();
         if let Some(uid) = unit_id_opt {

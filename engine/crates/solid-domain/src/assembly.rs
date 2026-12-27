@@ -244,7 +244,6 @@ impl PartNode {
         self.options
             .iter()
             .find(|o| o.process == self.assigned_process)
-            .or_else(|| self.options.first())
     }
 }
 

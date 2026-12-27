@@ -190,3 +190,60 @@ fn engine_session_zoom_and_moldflow_fast_linkage() {
     assert!((g1.m02_piece_cost_cny.unwrap() - 54.0).abs() < 1e-6);
     assert!((s.model.compute_bom_ledger().unit_tco_cny - 1666.0).abs() < 1e-6);
 }
+
+#[test]
+fn assembly_previews_and_invalid_assignments_leave_live_prices_and_approvals_intact() {
+    use solid_domain::{DecisionState, ProcessKind as K};
+    let dir = study_files::StudyFiles::new().unwrap();
+    let path = dir.path().join("rail.stl");
+    solid_occt::dfm_mesh::write_binary_stl(
+        &solid_ingest::assembly::make_box_triangles([300., 25., 10.]),
+        &path,
+    )
+    .unwrap();
+    let mut s = EngineSession::default();
+    let model = s
+        .cad_load_assembly(&path, 200, Some(dir.path()), None)
+        .unwrap();
+    let id = &model.assembly.parts[0].part_id;
+    let before = serde_json::to_value(&s.assembly).unwrap();
+    let cache = std::fs::read(&model.assembly_json_path).unwrap();
+    let (quote, _, _, batch) = s.node_explore_options(id, Some(5000)).unwrap();
+    assert_eq!(batch, 5000);
+    assert_ne!(
+        quote.selected_quote().unwrap().unit_cost_cny,
+        model.assembly.parts[0]
+            .selected_quote()
+            .unwrap()
+            .unit_cost_cny
+    );
+    assert!(s.node_explore_options("missing", Some(5000)).is_err());
+    for kind in [K::Fdm, K::Sla, K::StandardHardware] {
+        assert!(s
+            .node_commit_decision(Some(id), None, kind, None, DecisionState::Committed)
+            .is_err());
+        assert!(s
+            .assembly_group_atomic(Some("locked"), "locked", &[id.clone()], true, Some(kind))
+            .is_err());
+    }
+    assert!(s
+        .node_commit_decision(
+            Some(id),
+            None,
+            K::Cnc,
+            Some("pc_abs"),
+            DecisionState::Committed
+        )
+        .is_err());
+    assert_eq!(before, serde_json::to_value(&s.assembly).unwrap());
+    assert_eq!(cache, std::fs::read(&model.assembly_json_path).unwrap());
+    s.node_commit_decision(
+        Some(id),
+        None,
+        K::Cnc,
+        Some("al6061"),
+        DecisionState::Committed,
+    )
+    .unwrap();
+    assert_eq!(s.assembly.as_ref().unwrap().rollup.committed_parts, 1);
+}
