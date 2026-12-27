@@ -336,11 +336,7 @@ impl ProjectManager {
         if self.has_workspace() {
             return;
         }
-        if !solid_domain::passed_all_gates(&new_state.gates)
-            || !new_state.last_delivery.as_ref().is_some_and(|d| {
-                !d.reference_only && d.all_gates_passed && solid_domain::passed_all_gates(&d.gates)
-            })
-        {
+        if !new_state.has_current_delivery() {
             self.mark_state_mutated("Delivery gates incomplete", true, new_state);
             return;
         }

@@ -329,3 +329,36 @@ pub struct StudioState {
     pub gates: Vec<GateCheck>,
     pub last_delivery: Option<DeliveryManifest>,
 }
+
+impl StudioState {
+    /// Only a recorded choice in the current batch and plan is an approval.
+    /// Empty, duplicate, superseded and contradictory reports are inconclusive.
+    pub fn approved_option(&self, id: &str) -> Option<&str> {
+        if self.dfm.batch_volume != self.batch_volume
+            || self.dfm.plan_id != self.selected_plan_id
+            || self.dfm.action_required.iter().any(|f| f.id == id)
+        {
+            return None;
+        }
+        let mut rows = self.dfm.passed.iter().filter(|f| f.id == id);
+        let row = rows.next()?;
+        let option = row.selected_option.as_deref()?;
+        (row.resolved
+            && !row.action_required
+            && !option.trim().is_empty()
+            && rows.next().is_none()
+            && row.options.iter().any(|o| o.id == option))
+        .then_some(option)
+    }
+
+    pub fn has_current_delivery(&self) -> bool {
+        passed_all_gates(&self.gates)
+            && self.last_delivery.as_ref().is_some_and(|d| {
+                !d.reference_only
+                    && d.all_gates_passed
+                    && d.batch_volume == self.batch_volume
+                    && passed_all_gates(&d.gates)
+                    && !d.files.is_empty()
+            })
+    }
+}

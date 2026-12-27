@@ -113,13 +113,15 @@ pub fn list_projects_in_workspace(projects_root: &Path) -> Vec<ProjectHubCard> {
             continue;
         }
         let pj = p.join("project.json");
-        if !pj.symlink_metadata().is_ok_and(|m| m.is_file()) {
+        if !pj.symlink_metadata().is_ok_and(|m| m.is_file())
+            || solid_domain::storage::check_tree(&p).is_err()
+        {
             continue;
         }
         let Ok(raw) = fs::read_to_string(&pj) else {
             continue;
         };
-        let Ok(m) = serde_json::from_str::<ProjectManifest>(&raw) else {
+        let Ok(m) = parse_and_migrate_manifest(&raw, &p) else {
             continue;
         };
         let counts = count_manifest_stages(&m.manifest_entries);
@@ -134,8 +136,7 @@ pub fn list_projects_in_workspace(projects_root: &Path) -> Vec<ProjectHubCard> {
             zoom_level: m.zoom_level,
             batch_volume: m.studio_state.batch_volume,
             unit_tco_cny: m.studio_state.bom.unit_tco_cny,
-            all_gates_passed: solid_domain::passed_all_gates(&m.studio_state.gates)
-                && !m.delivery_stale,
+            all_gates_passed: m.studio_state.has_current_delivery() && !m.delivery_stale,
             counts,
             dirty: m.dirty,
             delivery_stale: m.delivery_stale,

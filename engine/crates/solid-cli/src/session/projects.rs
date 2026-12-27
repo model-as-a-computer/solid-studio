@@ -64,18 +64,8 @@ impl EngineSession {
             }
         }
 
-        // An absent report does not certify any decision.
-        let approved = |id: &str| {
-            !st.dfm.action_required.iter().any(|f| f.id == id)
-                && st.dfm.passed.iter().any(|f| {
-                    f.id == id
-                        && f.resolved
-                        && !f.action_required
-                        && f.selected_option.as_deref().is_some_and(|s| !s.is_empty())
-                })
-        };
-        model.m02_confirmed = approved("m02_sliders");
-        model.m04_draft_fixed = approved("m04_draft");
+        model.m02_confirmed = st.approved_option("m02_sliders") == Some(model.m02_decision.as_str());
+        model.m04_draft_fixed = st.approved_option("m04_draft") == Some("auto_draft_2deg");
 
         // A reference budget can be selected before G7 signoff. Older
         // manifests only recorded the runner name in the signed G7 text.

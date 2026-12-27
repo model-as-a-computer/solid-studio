@@ -182,24 +182,25 @@ impl ProjectManager {
                 .insert("signed_off".to_string(), serde_json::json!(false));
         }
 
-        self.active_root = Some(canonical_root.clone());
-        self.manifest = Some(manifest.clone());
-        self.active_assembly = restored_asm;
-        self.workspace_base = Some(sha256_bytes(raw.as_bytes()));
-        self.incompatible_changes = false;
-        if !log {
-            return Ok((manifest, integrity));
+        let opened = ProjectManager {
+            active_root: Some(canonical_root),
+            manifest: Some(manifest.clone()),
+            active_assembly: restored_asm,
+            workspace_base: Some(sha256_bytes(raw.as_bytes())),
+            incompatible_changes: false,
+        };
+        if log {
+            opened.write_audit(
+                "project_load",
+                "project.json",
+                None,
+                &format!(
+                    "Loaded '{}' (verified={}, modified={}, missing={})",
+                    manifest.name, verified, modified, missing
+                ),
+            )?;
         }
-        self.write_audit(
-            "project_load",
-            "project.json",
-            None,
-            &format!(
-                "Loaded '{}' (verified={}, modified={}, missing={})",
-                manifest.name, verified, modified, missing
-            ),
-        )?;
-
+        *self = opened;
         Ok((manifest, integrity))
     }
 
@@ -213,6 +214,15 @@ impl ProjectManager {
         let mut staged = sandbox::FileBatch::default();
         let mut next = self.manifest.clone().ok_or(ProjectError::NoActiveProject)?;
         let manifest = &mut next;
+        if manifest
+            .ui_compat
+            .get("snapshots")
+            .is_some_and(|v| !v.is_array() && !v.is_null())
+        {
+            return Err(ProjectError::InvalidProject(
+                "Malformed snapshot index".into(),
+            ));
+        }
         let mut assembly = self.active_assembly.clone();
         let ts = now_utc_iso();
         manifest.updated_at_utc = ts.clone();
@@ -243,7 +253,7 @@ impl ProjectManager {
         .map_err(|e| ProjectError::Io(e.to_string()))?;
 
         let ship_json = serde_json::to_vec_pretty(&serde_json::json!({
-            "all_gates_passed": solid_domain::passed_all_gates(&manifest.studio_state.gates) && !manifest.delivery_stale,
+            "all_gates_passed": manifest.studio_state.has_current_delivery() && !manifest.delivery_stale,
             "gates": manifest.studio_state.gates,
             "last_delivery": manifest.studio_state.last_delivery,
         }))

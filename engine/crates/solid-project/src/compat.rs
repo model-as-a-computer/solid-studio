@@ -193,40 +193,26 @@ pub(super) fn build_ui_compat_map(
     let counts = count_manifest_stages(&manifest.manifest_entries);
     let batch = manifest.studio_state.batch_volume;
     let tco = manifest.studio_state.bom.unit_tco_cny.round() as u64;
-    let all_gates =
-        solid_domain::passed_all_gates(&manifest.studio_state.gates) && !manifest.delivery_stale;
-    let is_steel = batch >= 2400;
-    let is_l2_proto = manifest.template == "so102_shoulder_proto"
-        || manifest.zoom_level == ZoomLevel::L2SubAssembly && batch <= 50;
-
-    let display_name = match manifest.name.as_str() {
-        "AdoraNano_SO102" => "Adora Nano · SO-102 强化升级".to_string(),
-        "AdoraNano_5k_Steel" => "Adora Nano · 5k 永久钢模量产版".to_string(),
-        "SO-102_Shoulder_Proto" => "SO-ARM102 · 双侧轴承环试产验证".to_string(),
-        other => other.to_string(),
-    };
-    let (status_badge, status_tone, preview) = if is_l2_proto {
-        ("CNC 样件待验收", "Warn", "ZoomL2")
-    } else if is_steel {
-        ("另存分支 · 718H 钢模", "Accent", "Moldflow")
-    } else if all_gates {
+    let st = &manifest.studio_state;
+    let all_gates = st.has_current_delivery() && !manifest.delivery_stale;
+    let is_blank_tmpl = matches!(
+        manifest.template.trim().to_ascii_lowercase().as_str(),
+        "empty" | "blank" | "universal" | "v3"
+    );
+    let is_steel = st.approved_option("m02_sliders") == Some("steel_718h");
+    let display_name = &manifest.name;
+    let (status_badge, status_tone, preview) = if all_gates {
         ("8/8 门禁通过", "Ok", "Hero")
+    } else if st.gates.is_empty() {
+        ("尚未校验", "Warn", "Hero")
     } else {
-        ("DFM 精调中", "Warn", "Hero")
+        ("需要复核", "Warn", "Hero")
     };
-
-    let (cost_prefix, cost_accent) = if is_l2_proto {
-        (format!("小批试产 {} 台 · 单肩 ", batch), "¥148".to_string())
-    } else if is_steel {
-        (
-            format!("放量 {} 台 · 单台 ", fmt_thousands(batch as u64)),
-            format!("¥{}", fmt_thousands(tco)),
-        )
+    let cost_prefix = format!("批量 {} 台 · 单台 ", fmt_thousands(batch as u64));
+    let cost_accent = if tco == 0 {
+        "待核算".to_owned()
     } else {
-        (
-            format!("首批 {} 台 · 单台 ", fmt_thousands(batch as u64)),
-            format!("¥{}", fmt_thousands(tco)),
-        )
+        format!("¥{}", fmt_thousands(tco))
     };
 
     let stage_variant = match manifest.active_stage {
@@ -277,10 +263,6 @@ pub(super) fn build_ui_compat_map(
     snap_map.insert("zone_avoid_on".into(), serde_json::json!(true));
     snap_map.insert("zone_grow_on".into(), serde_json::json!(true));
     snap_map.insert("zone_scope".into(), serde_json::json!({ "DualArm": [] }));
-    let is_blank_tmpl = matches!(
-        manifest.template.trim().to_ascii_lowercase().as_str(),
-        "empty" | "blank" | "universal" | "v3"
-    );
     snap_map.insert(
         "zone_prompt".into(),
         serde_json::json!(if is_blank_tmpl {
@@ -293,28 +275,24 @@ pub(super) fn build_ui_compat_map(
     snap_map.insert("selected_plan".into(), serde_json::json!({ "PlanB": [] }));
     snap_map.insert("ghost_enabled".into(), serde_json::json!(true));
     snap_map.insert("closeup_mode".into(), serde_json::json!(false));
-    snap_map.insert("proposal_accepted".into(), serde_json::json!(true));
+    snap_map.insert(
+        "proposal_accepted".into(),
+        serde_json::json!(
+            !st.active_proposal.proposal_id.is_empty()
+                && st.active_proposal.status == solid_domain::ProposalStatus::Accepted
+        ),
+    );
     snap_map.insert(
         "m02_choice".into(),
         serde_json::json!({ m02_choice_variant: [] }),
     );
     snap_map.insert(
         "m02_confirmed".into(),
-        serde_json::json!(!manifest
-            .studio_state
-            .dfm
-            .action_required
-            .iter()
-            .any(|f| f.id == "m02_sliders")),
+        serde_json::json!(st.approved_option("m02_sliders").is_some()),
     );
     snap_map.insert(
         "m04_fixed".into(),
-        serde_json::json!(!manifest
-            .studio_state
-            .dfm
-            .action_required
-            .iter()
-            .any(|f| f.id == "m04_draft")),
+        serde_json::json!(st.approved_option("m04_draft") == Some("auto_draft_2deg")),
     );
     snap_map.insert("dfm_passed_expanded".into(), serde_json::json!(false));
     snap_map.insert(
@@ -354,6 +332,19 @@ pub(super) fn build_ui_compat_map(
     snap_map.insert("moldflow_progress".into(), serde_json::json!(1.0));
     snap_map.insert("moldflow_playing".into(), serde_json::json!(false));
 
+    if is_blank_tmpl {
+        // The old sketch only describes the Adora reference plan. Do not
+        // invent a robot, a paid mold, a filled study or approved assignments.
+        snap_map.retain(|key, _| {
+            !key.starts_with("moldflow_")
+                && !key.starts_with("bom_")
+                && !matches!(
+                    key.as_str(),
+                    "zone_scope" | "m02_choice" | "selected_bucket" | "selected_plan"
+                )
+        });
+        snap_map.insert("ghost_enabled".into(), serde_json::json!(false));
+    }
     let obj = serde_json::json!({
         "dir_name": dir_name,
         "display_name": display_name,
@@ -370,7 +361,7 @@ pub(super) fn build_ui_compat_map(
             "tune": counts.tune,
             "ship": counts.ship,
         },
-        "stage_progress": if all_gates { 3 } else { 2 },
+        "stage_progress": if all_gates { 3 } else if st.gates.is_empty() { 0 } else { 2 },
         "stage_tune_tone": { status_tone: [] },
         "signed_off": all_gates,
         "updated_epoch_secs": epoch_secs(),

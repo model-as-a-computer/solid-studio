@@ -14,6 +14,10 @@ fn blank_projects_and_repeated_gates_never_certify_a_release() {
     let (mut pm, root, ws) = project();
     let m = pm.manifest.as_ref().unwrap();
     assert_eq!(m.ui_compat["signed_off"], false);
+    for key in ["proposal_accepted", "m02_confirmed", "m04_fixed"] {
+        assert_eq!(m.ui_compat["snapshot"][key], false, "{key}");
+    }
+    assert!(m.ui_compat["snapshot"]["bom_m02_proc"].is_null());
     assert_eq!(m.ui_compat["snapshots"].as_array().unwrap().len(), 0);
     assert!(!list_projects_in_workspace(&ws)[0].all_gates_passed);
     let mut gates = vec![
