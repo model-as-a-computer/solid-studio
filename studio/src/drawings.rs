@@ -190,6 +190,6 @@ impl StudioState {
         {
             return Err("图纸文件、网格标识或 SHA-256 校验失败".into());
         }
-        Ok(format!("已核对 {id} 的 A3 图纸 · {}", path.display()))
+        Ok(format!("已核对 {id} 的 A3 图纸 · {}", crate::paths::output_location(path)))
     }
 }

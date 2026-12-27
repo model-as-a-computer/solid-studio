@@ -23,6 +23,8 @@ python3 tools/solid-jit.py --offline
 
 This opens a persistent workspace in `~/.local/share/solid-studio-jit/workspace`. The earlier Studio, MCP and generator executables are archived outside the working tree. The installed OCCT helper is reused. Use `--workspace /absolute/path` to choose a different persistent workspace. Opening a project in a normal interactive session can write preferences and edits.
 
+Studio accepts a literal `$SOLIDWORKS_HOME/` prefix in file path fields for documents under the workspace. It expands this specific prefix without running a shell. Isolated runs show workspace-relative paths so captured dialogs and messages keep the useful part of the filename. Copying a path to the clipboard still provides the absolute filename.
+
 The project Hub shows the current directory above its search box. It lists six projects per page. Search by display name or folder name, use **清除** to show the full list and **刷新** to rescan after a move. Projects under another root stay in place. Use **选择工程** to open their `.solidproj` folder or pass the workspace that contains `projects/`. In an interactive window, `~/` in the path field resolves to the launching user’s home. A new JIT window uses a fresh code snapshot. Save changes in an earlier window before editing the same project elsewhere.
 
 For a model, put Studio arguments after `--`. To try the app without a model, use the sample in the project hub.

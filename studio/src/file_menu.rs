@@ -111,7 +111,7 @@ impl App {
                 if let Some(path) = menu.missing.as_ref().and_then(|r| r.archive.as_ref()) {
                     self.ui
                         .text_input(cx, ids!(doc_input))
-                        .set_text(cx, &path.to_string_lossy());
+                        .set_text(cx, &crate::paths::document_input(path));
                 }
             }
             Mode::Migrate => {
@@ -258,7 +258,7 @@ impl App {
                 Ok(path) => {
                     self.ui
                         .text_input(cx, ids!(doc_input))
-                        .set_text(cx, &path.to_string_lossy());
+                        .set_text(cx, &crate::paths::document_input(&path));
                     self.documents.copied = Some(path);
                     self.documents.error.clear();
                     "simulation"
@@ -558,7 +558,7 @@ impl App {
         if let Some(path) = &menu.copied {
             self.ui
                 .label(cx, ids!(doc_inspect))
-                .set_text(cx, &path.to_string_lossy());
+                .set_text(cx, &crate::paths::output_location(path));
         } else if let Some(i) = menu
             .selected
             .filter(|_| matches!(menu.mode, Mode::Criteria | Mode::References))
@@ -569,7 +569,7 @@ impl App {
         } else if let Some(item) = selected {
             self.ui
                 .label(cx, ids!(doc_inspect))
-                .set_text(cx, &item.path.to_string_lossy());
+                .set_text(cx, &crate::paths::output_location(&item.path));
             self.ui.button(cx, ids!(doc_jump)).set_text(
                 cx,
                 if item.snapshot.is_some() {
@@ -579,7 +579,7 @@ impl App {
                 },
             );
         }
-        self.ui.label(cx, ids!(doc_problem)).set_text(cx, &menu.error);
+        self.ui.label(cx, ids!(doc_problem)).set_text(cx, &crate::paths::diagnostic(&menu.error));
         self.ui
             .widget(cx, ids!(doc_problem))
             .set_visible(cx, !menu.error.is_empty());
@@ -618,7 +618,7 @@ impl App {
                         if self.documents.link.is_none() {
                             self.ui
                                 .text_input(cx, ids!(doc_input))
-                                .set_text(cx, &p.to_string_lossy());
+                                .set_text(cx, &crate::paths::document_input(&p));
                             self.submit_document(cx);
                         }
                     } else {
@@ -861,7 +861,7 @@ impl App {
                 self.documents.error.clear();
                 if matches!(self.documents.mode, Mode::New | Mode::Open) {
                     let input = self.ui.text_input(cx, ids!(doc_input));
-                    input.set_text(cx, &self.documents.entries[i].path.to_string_lossy());
+                    input.set_text(cx, &crate::paths::document_input(&self.documents.entries[i].path));
                     input.set_key_focus(cx);
                 }
                 self.sync_ui(cx);

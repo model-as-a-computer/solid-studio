@@ -163,7 +163,7 @@ impl App {
                     "study"
                 }
                 Err(e) => {
-                    p.error = format!("未打开档案 · {e}");
+                    p.error = format!("未打开档案 · {}", crate::paths::diagnostic(&e));
                     "study-rejected"
                 }
             };

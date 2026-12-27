@@ -10,7 +10,7 @@
 @238-browse-projects
 key c=Escape wait=1
 !hub_cad_input
-type %APP%/qa/not-present.stl
+type $SOLIDWORKS_HOME/qa/not-present.stl
 !btn_hub_new_proj
 ~350
 @239-hub-missing

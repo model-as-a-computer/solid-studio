@@ -362,7 +362,7 @@ fn import_message(error: &str) -> String {
 
 pub(super) fn input_error(path: &Path, error: &str) -> String {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let error = import_message(error);
+    let error = import_message(&crate::paths::diagnostic(error));
     if name.is_empty() || error.contains(name.as_ref()) {
         error
     } else {
@@ -395,7 +395,7 @@ impl StudioState {
                 return;
             }
             if !path.exists() {
-                return self.cancel_launch(format!("找不到模型 · {}", path.display()));
+                return self.cancel_launch(format!("找不到模型 · {}", crate::paths::output_location(&path)));
             }
             let remote = intent.remote;
             self.deferred_cli = Some(intent);

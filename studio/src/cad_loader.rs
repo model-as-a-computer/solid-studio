@@ -558,7 +558,9 @@ pub fn normalize_user_path(raw: &str) -> PathBuf {
         s = s[1..s.len() - 1].trim();
     }
 
-    let expanded = if s == "~" {
+    let expanded = if let Some(path) = paths::workspace_input(s) {
+        path
+    } else if s == "~" {
         paths::input_home().unwrap_or_else(|| PathBuf::from(s))
     } else if let Some(tail) = s.strip_prefix("~/") {
         if let Some(home) = paths::input_home() {
@@ -883,6 +885,17 @@ mod tests {
 
     #[test]
     fn normalize_user_path_handles_tilde_quotes_and_whitespace() {
+        let selection = paths::solidworks_home().join("projects/试制 A/example.stl");
+        let alias = "$SOLIDWORKS_HOME/projects/试制 A/example.stl";
+        assert_eq!(normalize_user_path(alias), selection);
+        assert_eq!(normalize_user_path(&paths::document_input(&selection)), selection);
+        assert!(paths::workspace_input("$HOME/foo").is_none());
+        assert!(paths::workspace_input("$SOLIDWORKS_HOME_OTHER/foo").is_none());
+        assert!(paths::workspace_input("$SOLIDWORKS_HOME/../foo").is_none());
+        if std::env::var_os("SOLID_ISOLATED_WORKSPACE").is_some() {
+            assert_eq!(paths::document_input(&selection), alias);
+            assert_eq!(paths::diagnostic(&format!("error: {}",selection.display())),format!("error: {alias}"));
+        }
         if let Some(home) = paths::input_home() {
             assert_eq!(normalize_user_path("  ~/demo/part.stl \r\n"), home.join("demo/part.stl"));
             assert_eq!(normalize_user_path("'~/demo/part.stl'"), home.join("demo/part.stl"));

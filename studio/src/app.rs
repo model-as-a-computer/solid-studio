@@ -514,7 +514,7 @@ impl App {
         if has_msg {
             self.ui
                 .label(cx, ids!(lbl_hub_status))
-                .set_text(cx, &self.state.hub_status);
+                .set_text(cx, &paths::diagnostic(&self.state.hub_status));
             let sw = self.ui.widget(cx, ids!(lbl_hub_status));
             let col = if self.state.hub_status_is_err {
                 vec4(0.97, 0.48, 0.44, 1.0)

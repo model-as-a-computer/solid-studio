@@ -229,7 +229,8 @@ def portable(workspace, name):
 def hub(workspace, output):
     home = view(output,236)
     require("0 " in home["lbl_hub_proj_count"], "Recent projects are not isolated")
-    require("not-present.stl" in view(output,239)["lbl_hub_status"] and
+    require(view(output,239)["hub_cad_input"] == "$SOLIDWORKS_HOME/qa/not-present.stl"
+            and "$SOLIDWORKS_HOME/qa/not-present.stl" in view(output,239)["lbl_hub_status"] and
             not (workspace/"projects/not-present.solidproj").exists(), "A failed New request substituted a file")
     for frame, expected in [(242,200),(245,200),(247,5000)]:
         require(view(output,frame)["lbl_alloc_batch"].startswith(str(expected)+" "), "Wrong quantity after close")
@@ -602,7 +603,7 @@ def goals(workspace, output):
     doc = view(output, 471)
     confirmed = view(output, 472)
     require("工程内核对通过的副本" in doc["doc_caption"] and
-            "01_brief" in doc["doc_input"] and revision["source_sha256"] in doc["doc_input"] and
+            doc["doc_input"].startswith("$SOLIDWORKS_HOME/projects/") and "01_brief" in doc["doc_input"] and revision["source_sha256"] in doc["doc_input"] and
             confirmed["imp_purpose"] == frames[467]["imp_purpose"] and
             confirmed["imp_form"] == "解锁外形" and confirmed["imp_batch"] == "300"
             and "58.00 × 32.00 × 12.00 mm" in confirmed["imp_selection"],

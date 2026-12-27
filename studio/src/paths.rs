@@ -26,6 +26,38 @@ pub fn input_home() -> Option<PathBuf> {
         .or_else(user_home)
 }
 
+/// Inputs supplied by the file picker still have to resolve to the same file
+/// on resubmission. Only the workspace token is special. There is no shell
+/// expansion and this cannot turn an absolute suffix into another root.
+const WORKSPACE: &str = "$SOLIDWORKS_HOME";
+
+pub fn document_input(path: &Path) -> String {
+    if std::env::var_os("SOLID_ISOLATED_WORKSPACE").is_some() {
+        if let Ok(relative) = path.strip_prefix(solidworks_home()) {
+            return Path::new(WORKSPACE).join(relative).display().to_string();
+        }
+    }
+    path.display().to_string()
+}
+
+pub fn workspace_input(text: &str) -> Option<PathBuf> {
+    let relative = Path::new(text).strip_prefix(WORKSPACE).ok()?;
+    if !relative.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+        return None;
+    }
+    Some(solidworks_home().join(relative))
+}
+
+pub fn diagnostic(message: &str) -> String {
+    if std::env::var_os("SOLID_ISOLATED_WORKSPACE").is_some() {
+        if let Some(root) = solidworks_home().to_str().filter(|s| !s.is_empty()) {
+            let prefix = format!("{root}{}", std::path::MAIN_SEPARATOR);
+            return message.replace(&prefix, &format!("{WORKSPACE}/"));
+        }
+    }
+    message.to_owned()
+}
+
 /// Keep disposable capture roots out of screenshots. Interactive launches
 /// still show the full output path for copying into a file manager.
 pub fn output_location(path: &std::path::Path) -> String {
