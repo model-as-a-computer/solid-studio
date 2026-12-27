@@ -7,7 +7,14 @@ until fdm
 !btn_adapt_unit_lock
 ~740
 @69-lock-fdm
-disabled btn_proc_sla
+!btn_proc_sla
+until sla
+~560
+@69a-lock-sla-study
+disabled btn_review_cta
+!btn_proc_fdm
+until fdm
+~500
 disabled btn_review_cta
 ~1200
 @70-lock-fdm-failed
@@ -23,7 +30,14 @@ until sla
 !btn_adapt_unit_lock
 ~700
 @71-lock-resin
-disabled btn_proc_fdm
+!btn_proc_fdm
+until fdm
+~480
+@71a-lock-fdm-study
+disabled btn_review_cta
+!btn_proc_sla
+until sla
+~450
 disabled btn_sla_sa
 disabled btn_review_cta
 ~1400

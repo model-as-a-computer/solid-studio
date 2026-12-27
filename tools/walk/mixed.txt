@@ -87,6 +87,24 @@ type QA spacer 6x6x3 POM
 !imp_buy
 ~500
 @197d-purchase-confirmed
+# Compare a purchased component after the five manufactured members have
+# been reviewed. Returning to sourcing must preserve both the SKU and proofs.
+!stage_btn_adapt
+until fdm
+~520
+@197e-purchase-study
+!btn_compare_cnc
+until cnc_analyze_toolpath
+~540
+@197f-purchase-cnc
+!btn_review_cta
+~500
+@197g-purchase-inspect
+!btn_review_cta
+~380
+!btn_review_sec
+~500
+@197h-purchase-return
 !stage_btn_ship
 ~950
 @198-mixed-ship

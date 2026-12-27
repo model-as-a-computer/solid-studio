@@ -34,6 +34,7 @@ def inputs(root, qa):
     intake_models(qa, make)
     (qa / "bearing.stl").write_bytes((qa / "m03.stl").read_bytes())
     write = make["write_mesh"]
+    write(qa/"coupling.stl", make["bore"](52,44,11,16))
     group = qa/"assemblylot"
     group.mkdir()
     write(group/"tray.stl", make["box"](0,0,0,1,2,1))
@@ -407,13 +408,14 @@ def validate_presets(workspace):
 
 def validate_oversize(workspace, output):
     import verify_controls as live
-    for frame in (69, 70, 71, 72):
+    for frame, route in [(69,"FDM"), ("69a-lock-sla-study","SLA"), (70,"FDM"),
+                         (71,"SLA"), ("71a-lock-fdm-study","FDM"), (72,"SLA")]:
+        screen = live.browsable(output, frame)
         controls = live.controls(output, frame)
-        expect(all(controls[k]["disabled"] for k in ("btn_proc_fdm", "btn_proc_sla", "btn_review_cta"))
-               and all(not controls[k]["disabled"] for k in ("btn_proc_sls", "btn_proc_cnc", "btn_proc_mold"))
-               and "组内" in controls["lbl_process_unavailable"]["name"]
-               and ("FDM" if frame <= 70 else "SLA") in controls["lbl_review_pill"]["name"],
-               f"Locked group lost its selection or enabled a blocked process in {frame}")
+        expect(controls["btn_review_cta"]["disabled"] and "组内" in screen["lbl_process_unavailable"]
+               and screen["lbl_review_pill"] == "仅预览" and route in screen["lbl_review_summary"]
+               and "定型" in screen["btn_review_cta"],
+               f"Locked group lost its preview or enabled a blocked assignment in {frame}")
     save = workspace / "projects/oversize-pair.solidproj/project.json"
     record = json.loads(save.read_text())["workspace_revision"]
     states = record["engineering"]["part_states"]
@@ -719,6 +721,8 @@ def walkthrough(capture, root, workspace, output, scenario=None, env=None, asset
         ("section", "crosscut.stl", "--stage import --stl-unit mm", lambda ws: live.section(ws,output)),
         ("camera", "camera.stl", "--stage import --stl-unit mm", lambda ws: live.camera(ws,output)),
         ("document", "chain/semantic.urdf", "--stage import", validate_project),
+        ("compare", "coupling.stl", "--stage adapt --process fdm --batch 200 --stl-unit mm",
+         lambda ws: live.process_comparison(ws, output, checkpoints.independent_study(ws, env))),
         ("fdm", "hole22.stl", "--stage adapt --process fdm --stl-unit mm", lambda ws: validate_job(ws,output)),
         ("compact", "plain.stl", "--stage allocate --stl-unit mm", None),
         ("overlap", "overlap.stl", "--stage adapt --subtab fit --stl-unit mm", validate_draft),
@@ -893,6 +897,13 @@ def walkthrough(capture, root, workspace, output, scenario=None, env=None, asset
             frame = "200-mixed-inventory"
             label = control(output, frame, "lbl_ship_yield_cost")
             expect("¥"+checked["unit_cny"] in label and "无配合对" in label, "Yield or price disagrees with receipt")
+            for key in ("197e-purchase-study","197f-purchase-cnc","197g-purchase-inspect"):
+                preview = live.browsable(output,key)
+                expect(all("外购中" in preview["btn_compare_"+p] and "¥" in preview["btn_compare_"+p]
+                           for p in live.ROUTES) and preview["btn_review_sec"] == "核对采购与自制"
+                       and "未改变分配" in preview["lbl_review_summary"], f"Purchase mutated at {key}")
+            expect("采购规格已确认" in control(output,"197h-purchase-return","imp_sourcing_hint"),
+                   "Returning from trial lost the purchase specification")
             expect("尚有 1 件待确认" in control(output, "197a-mixed-unconfirmed", "lbl_ship_sub") and
                    "小件候选" in control(output, "197b-purchase-pending", "imp_sourcing_hint") and
                    "自制件" in control(output, "197c-purchase-make", "imp_sourcing_hint") and

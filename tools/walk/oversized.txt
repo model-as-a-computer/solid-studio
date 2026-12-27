@@ -2,7 +2,12 @@ until engine
 until failure fdm
 ~370
 @629-over-failed
-disabled btn_proc_fdm
+disabled btn_fdm_fb
+!btn_process_compare
+~400
+@629a-over-compare
+!btn_process_compare
+~320
 !btn_review_cta
 until failure fdm
 ~390

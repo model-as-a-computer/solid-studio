@@ -60,32 +60,41 @@ def verify_inventory(manifest):
     require(len(set(committed)) == len(committed) and set(committed) <= part_processes.keys() and
             m["pending_parts"] == len(part_processes)-len(committed) == gates[1]["pending_parts"] and
             gates[1]["passed"] == (m["pending_parts"] == 0), "Pending items or confirmation gate incorrect")
+    unpriced = {k for k, v in m["geometry"].items() if v["volume_cm3"] is None}
+    require(unpriced == set(m["unpriced_part_ids"]) and len(unpriced) == len(m["unpriced_part_ids"])
+            and unpriced.isdisjoint(rates) and bool(unpriced) == m["inspection_only"],
+            "An open mesh received a member quote")
     for r in rows:
         u = units[r["unit_id"]]
-        price = Decimal(r["current_unit_cny"])
+        price = Decimal(str(u["unit_cost_cny"]))
+        setup_cost = Decimal(str(u["tooling_cost_cny"]))
         members = r["part_ids"].split("|")
         require(members == u["part_ids"] and r["unit_name"] == u["display_name"] and
                 r["scope"] == scope and r["process"] == u["process"] and
                 int(r["batch_qty"]) == m["batch_qty"] and
                 len(members) == int(r["part_count"]) == u["total_count"] and
                 r["indivisible_lock"] == str(u["locked_indivisible"]).lower() and
-                price == Decimal(str(u["unit_cost_cny"])) and
-                Decimal(r["mold_capex_cny"]) == Decimal(str(u["tooling_cost_cny"])) and
                 all(part_processes[p] == r["process"] for p in members), f"Wrong quantities or quote {r}")
-        if f'qty_{m["batch_qty"]}_cny' in r:
+        if unpriced:
+            require(all(not v for k, v in r.items() if k.endswith("_cny") or k == "lead_time_days"),
+                    "Inspection sheet should have no commercial terms")
+        else:
+            require(price == Decimal(r["current_unit_cny"]) and setup_cost == Decimal(r["mold_capex_cny"]),
+                    "Current price or setup differs from the unit")
+        if not unpriced and f'qty_{m["batch_qty"]}_cny' in r:
             require(price == Decimal(r[f'qty_{m["batch_qty"]}_cny']), "Quantity column differs")
         confirmed = sum(p in committed for p in members)
         require(u["committed_count"] == confirmed and
                 u["deliverable_ready"] == (not m["inspection_only"] and confirmed == len(members)),
                 "Unit approval counts are stale")
         for qty in {50, 200, 1000, 5000, m["batch_qty"]}:
-            prices = [independent_price(rates[p], r["process"], qty) for p in members]
-            cost, setup = map(sum, zip(*prices))
+            prices = [independent_price(rates[p], r["process"], qty) for p in members if p not in unpriced]
+            cost, setup = map(sum, zip(*prices)) if prices else (0, 0)
             key = f"qty_{qty}_cny"
-            if key in r:
+            if not unpriced and key in r:
                 require(Decimal(r[key]) == cost, f"{r['unit_id']} incorrect price at {qty} units")
             if qty == m["batch_qty"]:
-                require(cost == price and setup == Decimal(r["mold_capex_cny"]), "Incorrect setup amortisation")
+                require(cost == price and setup == setup_cost, "Incorrect setup amortisation")
                 capex += setup
         total += price
         seen.extend(members)
@@ -105,8 +114,9 @@ def verify_inventory(manifest):
             "Unmeasured assemblies cannot be reported as 0 or 100 percent yield")
     require(reports[2]["members"] == part_processes, "Fit used different parts")
     return m, reports, {"files": m["total_files"], "status": m["status"], "parts": part_processes,
-                        "unit_cny": str(total), "tooling_cny": str(capex),
-                        "batch_cny": str(total*m["batch_qty"]), "passed": m["release_gates_passed"],
+                        "unit_cny": "" if unpriced else str(total),
+                        "tooling_cny": "" if unpriced else str(capex),
+                        "batch_cny": "" if unpriced else str(total*m["batch_qty"]), "passed": m["release_gates_passed"],
                         "failed": [g["id"] for g in gates if not g["passed"]]}
 
 

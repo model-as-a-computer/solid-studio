@@ -1,0 +1,34 @@
+# Imported, non-robot through-bore plate. Compare five routes without assigning one.
+until engine
+until fdm
+~530
+@642-coupling-ready
+!btn_process_compare
+~400
+@643-compare
+!btn_compare_mold
+~530
+@644-compare-mold
+!btn_compare_cnc
+until cnc_analyze_toolpath
+~500
+@645-compare-cnc
+!btn_compare_sla
+until sla
+~490
+@646-compare-sla
+!btn_compare_sls
+until powder
+~510
+@647-compare-sls
+!btn_compare_fdm
+until fdm
+~440
+@648-compare-fdm
+!btn_review_cta
+~400
+@649-compare-return
+key c=KeyS logo=1 wait=1
+await projects/coupling.solidproj/project.json
+~630
+@650-compare-saved

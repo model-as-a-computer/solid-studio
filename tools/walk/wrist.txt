@@ -23,7 +23,28 @@ until failure fdm
 !inspection_back
 ~410
 disabled btn_fdm_fb
-disabled btn_proc_sla
+# The damaged mesh must remain inspectable in all five workbenches.
+!btn_proc_mold
+~460
+@623a-wrist-mold
+!btn_proc_cnc
+~420
+@623b-wrist-cnc
+!btn_review_cta
+~420
+@623c-wrist-section
+!btn_review_cta
+~350
+!btn_proc_sla
+until failure sla
+~460
+@623d-wrist-sla
+!btn_proc_sls
+until failure powder
+~460
+@623e-wrist-powder
+!btn_proc_fdm
+until failure fdm
 ~320
 @623-wrist-change
 !btn_fdm_alternative

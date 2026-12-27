@@ -122,24 +122,91 @@ def no_fdm_paths(screen, running=False):
                     f"False slicing indicator in {field}")
 
 
+ROUTES = ("fdm", "mold", "cnc", "sla", "sls")
+
+
+def browsable(output, frame):
+    buttons = controls(output, frame)
+    require(all(not buttons["btn_proc_"+route]["disabled"] for route in ROUTES),
+            f"Lost a simulation tab at {frame}")
+    return {key:row["name"] for key,row in buttons.items()}
+
+
+def process_comparison(workspace, output, study):
+    """Compare displayed quotes with both engines, then inspect the saved assignment."""
+    quotes = {row["process"].removesuffix("_mjf"):row for row in study["processes"]}
+    require(quotes.keys() == set(ROUTES), "A process was missing or repeated")
+    baseline = None
+    for frame, route in zip(range(643,649), (*ROUTES,"fdm")):
+        screen = browsable(output, frame)
+        require(screen["lbl_adapt_part_name"] == "coupling" and
+                screen["lbl_compare_heading"] == "本件预估 · 200 件 · 元/件" and
+                "未改变分配" in screen["lbl_review_summary"] and
+                screen["btn_review_cta"] == "返回工艺仿真", f"Lost trial mode at {frame}")
+        rows = {key:screen["btn_compare_"+key] for key in ROUTES}
+        require([key for key,row in rows.items() if row.startswith("▸ ")] == [route] and
+                [key for key,row in rows.items() if "已选" in row] == ["fdm"],
+                f"Trial and assigned processes were confused at {frame}")
+        amounts = {key:float(re.search(r"¥([\d.]+)",row)[1]) for key,row in rows.items()}
+        if baseline is None:
+            baseline = amounts
+        require(amounts == baseline and all(v > 0 for v in amounts.values()), "Quotes changed while browsing")
+        batch = screen["lbl_compare_budget"]
+        total = float(re.search(r"整批 ¥([\d.]+)", batch)[1])
+        require(abs(total - 200*amounts[route]) <= 1.01 and
+                ("已含模费" in batch) == (route == "mold") and
+                ("相对已选 FDM" in batch) == (route != "fdm") and
+                screen["lbl_compare_guidance"] and "开模费" in screen["lbl_compare_basis"],
+                f"Inconsistent unit cost, tooling or guidance for {route}")
+        quote = quotes[route]
+        tool = float(re.search(r"已含模费 ¥([\d.]+)", batch)[1]) if route == "mold" else 0.
+        require(quote["geometry_block"] is None and quote["assigned"] == (route == "fdm")
+                and quote["unit_cost_cny"] == amounts[route] and quote["batch_cost_cny"] == total
+                and quote["tooling_included_cny"] == tool
+                and quote["next_check"] in screen["lbl_compare_guidance"],
+                f"Desktop and engine trial disagree for {route}")
+        if route != "fdm":
+            delta = float(re.search(r"FDM\s+([+-][\d.]+)",batch)[1])
+            require(abs(delta - (amounts[route]-amounts["fdm"])) < 0.011 and
+                    delta == quote["difference_per_piece_cny"], "Wrong delta vs assignment")
+    for frame in (642,649,650):
+        screen = browsable(output, frame)
+        require("btn_compare_mold" not in screen and "btn_beads_play" in screen
+                and screen["lbl_adapt_part_name"] == "coupling", "Comparison lost the real FDM preview")
+    data = read(workspace/"projects/coupling.solidproj/project.json")
+    saved = data["workspace_revision"]
+    engineering = saved["engineering"]
+    require(saved["process"] == "Fdm" and engineering["part_states"] == [["coupling","Fdm","Pending"]]
+            and not engineering.get("print_proofs") and not data.get("signed_off"),
+            "Comparison applied an assignment, proof or approval")
+    return {"processes":list(ROUTES), "unit_cost_cny":baseline, "batch":200, "approved":False,
+            "study":study}
+
+
 def fdm_limit(workspace, output):
     for frame in ("629-over-failed", "630-over-retry"):
-        screen = view(output, frame)
-        require(controls(output, frame)["btn_proc_fdm"]["disabled"], "Oversized FDM selection still enabled")
+        screen = browsable(output, frame)
+        require(controls(output, frame)["btn_fdm_fb"]["disabled"]
+                and "300.0" in screen["lbl_process_unavailable"]
+                and "拆分" in screen["lbl_process_unavailable"], "Missing build restriction or remedy")
         no_fdm_paths(screen)
         require(screen["lbl_review_pill"] == "切片失败" and "256 mm" in screen["lbl_fdm_reason"]
                 and "300.00" in screen["lbl_fdm_reason"] and screen["btn_review_cta"] == "重新切片",
                 "A worker error was hidden, scaled away or presented as a running request")
+    trial = browsable(output, "629a-over-compare")
+    require("超尺寸" in trial["btn_compare_fdm"] and "¥" in trial["btn_compare_fdm"]
+            and "可试算" in trial["btn_compare_sls"] and "未计改造" in trial["lbl_compare_basis"]
+            and trial["btn_review_cta"] == "返回工艺仿真", "The estimate concealed the FDM size limit")
     require(not list((workspace / "out/v2_cache").glob("*/*/oversized.beads")), "Oversized preview leaked")
     return {"requested_mm": 300, "limit_mm": 256, "failed_attempts": 2}
 
 
 def fdm_wrist(workspace, output):
     for index in (619, 620, 621, 622, 623, 627):
-        screen = view(output, index)
+        screen = browsable(output, index)
         buttons = controls(output, index)
-        require(all(buttons["btn_proc_"+key]["disabled"] for key in ("fdm","mold","cnc","sla","sls"))
-                and "网格" in screen["lbl_process_unavailable"] and not buttons["btn_review_cta"]["disabled"],
+        require(buttons["btn_fdm_fb"]["disabled"] and "网格" in screen["lbl_process_unavailable"]
+                and not buttons["btn_review_cta"]["disabled"],
                 "An open surface enabled manufacturing or lost section inspection")
         no_fdm_paths(screen)
         require(screen["lbl_review_pill"] == "未切片" and "修复" in screen["lbl_fdm_reason"]
@@ -148,6 +215,20 @@ def fdm_wrist(workspace, output):
         if index != 627:
             require(screen["lbl_adapt_part_name"] == "left_wrist_pitch" and "9991" in screen["lbl_fdm_reason"]
                     and "left_finger_a" in screen["btn_fdm_alternative"], "Unexpected wrist or alternate selection")
+    for step in ("623a-wrist-mold","623b-wrist-cnc","623c-wrist-section","623d-wrist-sla","623e-wrist-powder"):
+        trial = browsable(output, step)
+        require("left_wrist_pitch" == trial["lbl_adapt_part_name"] and
+                "9991" in trial["lbl_process_unavailable"] and
+                not {"btn_sim_play", "btn_sls_commit", "btn_beads_play"}.intersection(trial),
+                f"A blocked trial changed the member or offered a toolpath in {step}")
+        if step.startswith(("623a","623b","623c")):
+            require(all("需修复" in trial["btn_compare_"+key] for key in ROUTES)
+                    and "方坯参考" in trial["lbl_compare_budget"] and
+                    trial["btn_review_cta"] == ("返回预览" if "section" in step else "检查截面"),
+                    "Unreliable volume treated as a quote or failed to open a section")
+        else:
+            require("检查截面" == trial["btn_review_cta"] and "原模型" in trial["lbl_review_summary"],
+                    "Missing read-only source display for a damaged print mesh")
     shoulder = view(output, "619b-shoulder")
     no_fdm_paths(shoulder)
     require(shoulder["lbl_adapt_part_name"] == "right_shoulder" and "839" in shoulder["lbl_fdm_reason"]

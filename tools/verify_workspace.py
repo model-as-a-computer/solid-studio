@@ -2,6 +2,7 @@
 from hashlib import sha256
 import json
 import subprocess
+import tempfile
 
 from verify_controls import portable, view
 from verify_robot import require
@@ -25,6 +26,29 @@ def requests(env, commands):
             result.append(data["structuredContent"])
     require(len(result) == len(commands), "Missing MCP response")
     return result
+
+
+def independent_study(workspace, env):
+    """Use two new engine sessions, with no access to a restored desktop assignment."""
+    source = str(workspace/"qa/coupling.stl")
+    cli = subprocess.run([env["SOLID_GEN_CLI"], "assembly", "compare", "--path", source,
+                          "--stl-unit", "mm", "--batch", "200", "--json"], text=True, env=env,
+                         stdout=subprocess.PIPE, timeout=180, check=True)
+    study = json.loads(cli.stdout)
+    with tempfile.TemporaryDirectory(dir=workspace/"qa") as scratch:
+        project, loaded, inquiry = requests(env, [
+            ("project_new", {"name": "Fixture", "root_dir": scratch}),
+            ("cad_load_assembly", {"path": source, "batch_qty": 200, "out_dir": scratch+"/meshes"}),
+            ("node_explore_options", {"part_id": "coupling", "batch_qty": 200})
+        ])
+        require(project["project"]["template"] == "blank" and not project["project"]["signed_off"]
+                and [part["part_id"] for part in loaded["assembly"]["parts"]] == ["coupling"],
+                "A new project picked up a sample or an unrelated component")
+        require(study == inquiry["study"] and study["part_id"] == "coupling"
+                and study["assignment_members"] == ["coupling"] and study["assigned"] == "fdm"
+                and study["budget_basis"] == "member" and study["batch_qty"] == 200
+                and len(study["processes"]) == 5, "The CLI and MCP disagree on the selected member")
+        return study
 
 
 def exchange(workspace, env):
