@@ -798,7 +798,7 @@ impl ProjectManager {
         Ok(next)
     }
 
-    fn reserve_current(&self, root: &Path) -> Result<fs::File> {
+    fn reserve_current(&self, root: &Path) -> Result<solid_domain::storage::ProjectLock> {
         let lock = sandbox::lock_project(root).map_err(ProjectError::Io)?;
         solid_domain::storage::check_tree(root).map_err(ProjectError::SandboxViolation)?;
         let path = root.join("project.json");
@@ -1188,7 +1188,7 @@ impl ProjectManager {
         stage_opt: Option<&str>,
     ) -> Result<ManifestEntry> {
         let root = self.active_root()?.to_path_buf();
-        let _lock = sandbox::lock_project(&root).map_err(ProjectError::Io)?;
+        let _lock = self.reserve_current(&root)?;
         let target_rel = prefix_stage_if_needed(rel_path, stage_opt);
         let sp = resolve_sandboxed_path(&root, &target_rel).map_err(ProjectError::SandboxViolation)?;
         reject_reserved_internal_path(&sp.rel_posix)?;
@@ -1247,7 +1247,7 @@ impl ProjectManager {
         display_sub: Option<&str>,
     ) -> Result<ManifestEntry> {
         let root = self.active_root()?.to_path_buf();
-        let _lock = sandbox::lock_project(&root).map_err(ProjectError::Io)?;
+        let _lock = self.reserve_current(&root)?;
         if !source_abs_path.is_file() {
             return Err(ProjectError::NotFound(format!(
                 "External asset not found: {}",
@@ -1352,7 +1352,7 @@ impl ProjectManager {
         mode: &str,
     ) -> Result<ManifestEntry> {
         let root = self.active_root()?.to_path_buf();
-        let _lock = sandbox::lock_project(&root).map_err(ProjectError::Io)?;
+        let _lock = self.reserve_current(&root)?;
         let src =
             resolve_sandboxed_path(&root, src_rel_path).map_err(ProjectError::SandboxViolation)?;
         let dst =
@@ -1426,7 +1426,7 @@ impl ProjectManager {
         restore_from_trash: bool,
     ) -> Result<FsDeleteResult> {
         let root = self.active_root()?.to_path_buf();
-        let _lock = sandbox::lock_project(&root).map_err(ProjectError::Io)?;
+        let _lock = self.reserve_current(&root)?;
         let trash_dir = resolve_sandboxed_path(&root, ".trash").map_err(ProjectError::SandboxViolation)?.abs_path;
         fs::create_dir_all(&trash_dir).map_err(|e| ProjectError::Io(e.to_string()))?;
 

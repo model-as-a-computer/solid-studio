@@ -125,19 +125,48 @@ pub struct DocumentScope {
     pub destination: Option<PathBuf>,
 }
 
-/// A lock belongs to an open file description. Its filename stays in place
-/// so a competing writer cannot create and lock a second inode. The OS
-/// releases ownership on process exit, including abnormal termination.
-pub fn lock_project(root: &Path) -> Result<File, String> {
+/// Locks are released by the OS even when the process terminates mid-save.
+/// On Unix the directory is a stable inode across project.json replacements.
+/// This also permits branching from a read-only source without writing a marker.
+#[derive(Debug)]
+pub struct ProjectLock {
+    _primary: File,
+    #[cfg(unix)]
+    _legacy: Option<File>,
+}
+
+pub fn lock_project(root: &Path) -> Result<ProjectLock, String> {
     let path = checked_child(root, Path::new(".studio-saving"))?;
-    let file = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(path)
-        .map_err(|e| format!("Cannot open project lock: {e}"))?;
-    file.try_lock()
-        .map_err(|e| format!("Cannot reserve project {}: {e}", root.display()))?;
-    Ok(file)
+    let reserve = |result: io::Result<File>| {
+        let file = result.map_err(|e| format!("Cannot open project lock: {e}"))?;
+        file.try_lock()
+            .map_err(|e| format!("Cannot reserve project {}: {e}", root.display()))?;
+        Ok::<_, String>(file)
+    };
+    #[cfg(unix)]
+    {
+        let directory = reserve(File::open(root))?;
+        // Respect existing marker locks without creating a new file or
+        // unlinking a marker another process may still have open.
+        let marker = match File::open(path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            file => Some(reserve(file)?),
+        };
+        Ok(ProjectLock {
+            _primary: directory,
+            _legacy: marker,
+        })
+    }
+    #[cfg(not(unix))]
+    {
+        let marker = reserve(
+            fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(path),
+        )?;
+        Ok(ProjectLock { _primary: marker })
+    }
 }
