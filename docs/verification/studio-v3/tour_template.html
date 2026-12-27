@@ -11,6 +11,9 @@ body,h1,h2,p,figure{margin:0}
 a{color:#b7d6ff;text-decoration-color:#648aba;text-underline-offset:3px}
 a:hover{text-decoration-color:currentColor}
 button,select,input{background:#222b36;min-width:0;max-width:100%;color:var(--ink);border:1px solid #414f5e;font:inherit;border-radius:7px;padding:7px 11px}
+select{appearance:none;overflow:hidden;text-overflow:ellipsis;min-height:40px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-size:5px 5px;background-position:right 17px center,right 12px center;background-repeat:no-repeat}
+select,#frame{padding-inline-end:34px}
+@media(forced-colors:active){select{appearance:auto;background-image:none}}
 button,select,summary{cursor:pointer}
 button:disabled{color:var(--muted);opacity:.5;cursor:default}button:hover:enabled,select:hover,summary:hover{background:var(--hover)}
 :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
@@ -117,6 +120,7 @@ td.pass{color:var(--mint)}td.fail,.amber{color:var(--amber)}
   .test{grid-template-columns:1fr;gap:6px}
   #summaryLink{display:block;margin:8px 0}
 }
+@media(max-width:520px){#filters{grid-template-columns:1fr}}
 footer{border-top:1px solid var(--line);padding-block:16px;margin-top:4px}
 footer span{margin-right:auto}
 #compact{display:none}
@@ -453,7 +457,8 @@ function renderTests(){
   const info=$('caseInfo')
   info.textContent=count?count+' of '+cases.length+' tests':'No tests match these filters.'
   if(n){
-    const a=link('Read finding '+n,'#review-'+n)
+    const title=$('finding').selectedOptions[0].text.replace(/^\d+\s+/,'')
+    const a=link('Read finding '+n+' · '+title,'#review-'+n)
     a.id='summaryLink'
     info.append(a)
   }

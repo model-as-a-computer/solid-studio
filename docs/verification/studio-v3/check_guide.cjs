@@ -266,6 +266,8 @@ async function checkTour(page,url,routes,report){
    assert.ok(group.length>0)
    assert.deepEqual(await page.locator("#cases .test").evaluateAll(t=>t.map(el=>el.dataset.name)),group.map(row=>row.name))
    assert.equal(await page.getAttribute("#summaryLink","href"),"#review-"+n)
+   const title=(await page.textContent("#review-"+n+" summary")).trim().replace(/^\d+\s+/,"")
+   assert((await page.textContent("#summaryLink")).endsWith(title))
    assert.equal(await page.getAttribute("#review-"+n+" .testsLink","href"),"#tests/"+n)
  }
  await page.selectOption("#finding","9")
@@ -287,7 +289,7 @@ async function checkTour(page,url,routes,report){
  assert.equal(await page.inputValue("#suite"),"")
  assert.equal(await page.locator("#cases .test").count(),guide.cases.filter(row=>row.findings.includes(9)).length)
  console.log("Verified "+sources.length+" named tests, their source locations and the filters for all 22 findings")
- for(const width of [320,390,768,875,1080,1440]){
+ for(const width of [320,390,520,521,768,810,811,875,1080,1440]){
    await page.setViewportSize({width,height:840})
    for(const hash of ["release","review-9","tests/9","wrist","compact"]){
      await page.goto(tour+"#"+hash)
@@ -295,6 +297,27 @@ async function checkTour(page,url,routes,report){
        key.startsWith("tests/")?!document.querySelector("#results").hidden&&document.querySelector("#finding").value==="9":
        key.startsWith("review-")?document.getElementById(key).open:document.querySelector("#list [aria-current=step]").hash==="#"+key,hash)
      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),hash+" at "+width)
+     assert(await page.evaluate(()=>[...document.querySelectorAll("select")].every(s=>!s.offsetHeight||s.offsetHeight>=40)),
+       "Small menu target at "+hash+" "+width)
+     if(hash==="tests/9"){
+       // A native select can fit its cell and still make the page scroll
+       // horizontally when WebKit lays out the selected option's text.
+       const overflows=await page.evaluate(()=>{
+         const bad=[]
+         for(const select of document.querySelectorAll("#filters select")){
+           const saved=select.selectedIndex
+           for(const option of select.options){
+             select.selectedIndex=option.index
+             const label=select.parentElement
+             if(label.scrollWidth>label.clientWidth+1||document.documentElement.scrollWidth>innerWidth+1)
+               bad.push([select.id,option.text])
+           }
+           select.selectedIndex=saved
+         }
+         return bad
+       })
+       assert.deepEqual(overflows,[],"Test filter overflow at "+width)
+     }
    }
  }
  // An accelerated key repeat must not overload the browser history API.
