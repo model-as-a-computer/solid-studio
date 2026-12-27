@@ -128,7 +128,6 @@ impl AssemblyContactFitReport {
     pub fn snap_matches(&self) -> bool {
         if let Some(issue) = crate::SnapWindow::review(&self.snap_windows) {
             if !self.snap_issues.contains(&issue)
-                || !self.snap_fits.is_empty()
                 || !self.snap_windows.iter().all(|s| {
                     s.valid()
                         && (self.joint.is_some()
@@ -142,18 +141,22 @@ impl AssemblyContactFitReport {
         if self.snap_fits.is_empty() {
             return self.mean_insertion_force_n == 0. && !self.snap_comfort_pass;
         }
-        let [snap] = self.snap_fits.as_slice() else {
-            return false;
-        };
-        self.snap_issues.is_empty()
-            && self.joint.is_none()
-            && self.translations_mm.len() == 2
-            && self.translations_mm.contains_key(&snap.part_id)
-            && self.translations_mm.contains_key(&snap.counterpart_id)
-            && snap.trace_ok()
-            && self.mean_insertion_force_n == snap.insertion_force_n
-            && self.snap_comfort_pass
-                == (snap.in_comfort_band && snap.max_strain_pct < snap.elastic_limit_pct)
+        let mut used=BTreeSet::new();
+        let mut total=0.;
+        let mut pass=self.snap_issues.is_empty();
+        for snap in &self.snap_fits {
+            if self.joint.is_some() || !self.translations_mm.contains_key(&snap.part_id)
+                || !self.translations_mm.contains_key(&snap.counterpart_id)
+                || !used.insert(&snap.part_id) || !used.insert(&snap.counterpart_id)
+                || snap.feature_id!=format!("hook:{}:{}",snap.part_id,snap.counterpart_id)
+                || !snap.trace_ok() {
+                return false;
+            }
+            total+=snap.insertion_force_n;
+            pass &= snap.in_comfort_band && snap.max_strain_pct<snap.elastic_limit_pct;
+        }
+        (self.mean_insertion_force_n-total/self.snap_fits.len() as f64).abs()<1e-8
+            && self.snap_comfort_pass==pass
     }
     pub fn both_paths_pass(&self) -> bool {
         self.motion_pass()

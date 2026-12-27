@@ -291,6 +291,7 @@ pub fn audit_assembly(
         .map(|(p,m)| (p.part_id.as_str(), m)));
     if let Some(reason) = solid_domain::SnapWindow::review(&original.snap_windows) {
         original.snap_issues.push(reason);
+        original.snap_comfort_pass=false;
     }
     let predicted=if let Some(fit)=static_fit{
         let mut out=Vec::new();

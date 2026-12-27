@@ -63,6 +63,7 @@ impl StudioState {
             self.refresh_v3_analyses();
             self.push_receipt(format!("✓ 已切换精调部件：{pname}"));
         } else {
+            if self.adapt_sub_tab==AdaptSubTab::PhysicalFit {self.refresh_v3_analyses();}
             self.push_receipt(format!("✓ 已聚焦同组部件：{pname}（双击直接进入单件精调）"));
         }
     }

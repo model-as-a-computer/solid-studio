@@ -484,7 +484,7 @@ impl StudioState {
         let fit_playing = self.physical_fit.playing;
         let fit_phase = self.physical_fit.phase_t;
         let mut fit = fit_reports(self.current_report("assembly_verify_deformed_fit"),
-            self.current_report("assembly_monte_carlo_yield"),self.current_report("assembly_simulate_contact_fit"),&self.workspace.part_map,self.physical_fit.display);
+            self.current_report("assembly_monte_carlo_yield"),self.current_report("assembly_simulate_contact_fit"),&self.workspace.part_map,self.physical_fit.display,&self.selected_part_id);
         fit.snap_mode=self.physical_fit.snap_mode && fit.snap.is_some();
         fit.try_snap_active = try_snap && fit.snap_mode;
         fit.try_sweep_active = try_sweep;

@@ -2831,6 +2831,71 @@ fn clip_fixture(t: f32, offset: f32) -> PathBuf {
 }
 
 #[test]
+fn measured_clip_handles_retriangulation_multiple_pairs_and_an_obstructed_stroke(){
+    let path=clip_fixture(2.5,0.);
+    let original=fs::read(&path).unwrap();
+    let mut data=vec![0u8;84];
+    fn push(data:&mut Vec<u8>,points:[[f32;3];3]){
+        data.extend([0u8;12]);
+        for p in points.into_iter().flatten(){data.extend(p.to_le_bytes());}
+        data.extend([0u8;2]);
+    }
+    let midpoint=|a:[f32;3],b:[f32;3]|std::array::from_fn(|i|(a[i]+b[i])*0.5);
+    let shifted=|tri:&[u8],offset:[f32;3]|->[[f32;3];3]{
+        std::array::from_fn(|i|std::array::from_fn(|j|{
+            let k=12+i*12+j*4;
+            f32::from_le_bytes(tri[k..k+4].try_into().unwrap())+offset[j]
+        }))
+    };
+    for dx in [0.,60.]{
+        for tri in original[84..].chunks_exact(50){
+            let [a,b,c]=shifted(tri,[dx,0.,0.]);
+            let (d,e,f)=(midpoint(a,b),midpoint(b,c),midpoint(c,a));
+            for points in [[a,d,f],[d,b,e],[f,e,c],[d,e,f]] {push(&mut data,points);}
+        }
+    }
+    for blocked in [false,true]{
+        if blocked {
+            let obstacle=fs::read(fixture("blocker",[1.;3],None)).unwrap();
+            for t in obstacle[84..].chunks_exact(50){push(&mut data,shifted(t,[22.,5.,7.]));}
+        }
+        let count=((data.len()-84)/50)as u32;
+        data[80..84].copy_from_slice(&count.to_le_bytes());
+        let input=path.with_file_name(format!("two-{blocked}.stl"));
+        fs::write(&input,&data).unwrap();
+        let mut s=StudioState::new();
+        s.load_cad_path(&input).unwrap();
+        s.enter_adapt_sub_tab(AdaptSubTab::PhysicalFit);
+        wait_for(&mut s,|s|s.engine_ready() && !s.engineering_pending("assembly_simulate_contact_fit"));
+        let mut report:solid_domain::AssemblyContactFitReport=serde_json::from_value(
+            s.current_report("assembly_simulate_contact_fit").expect("contact report").clone()).unwrap();
+        assert!(report.snap_matches() && report.frames_match());
+        let early=crate::v3_engine::fit_reports(None,None,s.current_report("assembly_simulate_contact_fit"),
+            &s.workspace.part_map,crate::v3_engine::FitDisplay::Predicted,&s.selected_part_id);
+        assert!(early.snap.is_some() && early.pair_count.is_none() && early.measured_min.is_none());
+        wait_for(&mut s,|s| !s.engineering_pending("assembly_verify_deformed_fit")
+            && !s.engineering_pending("assembly_monte_carlo_yield"));
+        assert_eq!(report.snap_fits.len(),if blocked{1}else{2},"{:?}",report.snap_issues);
+        assert_eq!(!report.snap_issues.is_empty(),blocked);
+        assert_eq!(report.snap_comfort_pass,!blocked);
+        for curve in &report.snap_fits{
+            assert!((curve.insertion_force_n-22.15).abs()<0.1);
+            let id=s.workspace.part_map.iter().find(|(_,id)|**id==curve.part_id).unwrap().0.clone();
+            let before=s.engineering_fingerprint();
+            s.select_part_in_adapt(&id);
+            assert_eq!(before,s.engineering_fingerprint());
+            assert!(report.frames_match());
+            assert_eq!(s.physical_fit.snap.as_ref().map(|c|c.part_id.clone()),Some(id),
+                "blocked={blocked}, count={}, pair_count={:?}, fit={}, motion={}, reason={}",s.physical_fit.snap_count,
+                s.physical_fit.pair_count,s.current_report("assembly_verify_deformed_fit").is_some(),
+                s.current_report("assembly_simulate_contact_fit").is_some(),s.engineering_error());
+        }
+        report.snap_fits.push(report.snap_fits[0].clone());
+        assert!(!report.snap_matches());
+    }
+}
+
+#[test]
 fn measured_clip_curve_uses_actual_geometry_and_pause_does_not_edit() {
     let mut s = StudioState::new();
     let mut force = 0.;

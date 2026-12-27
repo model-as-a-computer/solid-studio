@@ -411,6 +411,7 @@ pub struct PhysicalFitState {
     pub snap_force_n: Option<f32>,
     pub snap:Option<solid_domain::SnapFitForceResult>,
     pub snap_issue:String,
+    pub snap_count:usize,
     pub snap_mode:bool,
     pub sweep_clearance_mm: f32,
     pub tip_drift_mm: f32,
@@ -514,13 +515,17 @@ impl PhysicalFitState {
 
 #[cfg(test)]
 pub fn fit_from_reports(fit:Option<&Value>,mc:Option<&Value>,motion:Option<&Value>,map:&PartMap)->PhysicalFitState{
-    fit_reports(fit,mc,motion,map,FitDisplay::Predicted)
+    fit_reports(fit,mc,motion,map,FitDisplay::Predicted,"")
 }
-pub fn fit_reports(fit:Option<&Value>,mc:Option<&Value>,motion:Option<&Value>,map:&PartMap,display:FitDisplay)->PhysicalFitState{
+pub fn fit_reports(fit:Option<&Value>,mc:Option<&Value>,motion:Option<&Value>,map:&PartMap,display:FitDisplay,selected:&str)->PhysicalFitState{
     let mut f=PhysicalFitState::default();
     f.display=display;
-    let Some(pairs)=fit.and_then(|r|r["pairs"].as_array()) else{return f;};
-    f.pair_count=Some(pairs.len());
+    // A verified nominal sweep and its independent clip curves can
+    // complete before the static fit study. Keep yield and measured gaps
+    // unavailable until their own revision-bound reports arrive.
+    let pairs=fit.and_then(|r|r["pairs"].as_array());
+    f.pair_count=pairs.map(Vec::len);
+    let pairs=pairs.map(Vec::as_slice).unwrap_or_default();
     if let Some(meta)=fit{
         f.revision=meta["studio_revision"].as_str().unwrap_or("").into();
         let mut fields=serde_json::from_value::<std::collections::BTreeMap<String,solid_domain::fit_field::ManufacturingField>>(meta["fields"].clone()).unwrap_or_default();
@@ -575,14 +580,24 @@ pub fn fit_reports(fit:Option<&Value>,mc:Option<&Value>,motion:Option<&Value>,ma
     }
     if let Some(m)=motion {
         let Ok(report)=serde_json::from_value::<solid_domain::AssemblyContactFitReport>(m.clone()) else{return f;};
-        if !report.frames_match(){return f}
-        f.snap=report.snap_fits.first().cloned();
+        if !report.frames_match() || (report.joint.is_none() &&
+            (map.len()!=report.translations_mm.len() ||
+                map.values().any(|id|!report.translations_mm.contains_key(id)))) {return f;}
+        let focus=map.get(selected).map(String::as_str).unwrap_or(selected);
+        f.snap_count=report.snap_fits.len();
+        f.snap=report.snap_fits.iter().find(|s|s.part_id==focus || s.counterpart_id==focus)
+            .or_else(||report.snap_fits.first()).cloned();
+        if let Some(s)=&mut f.snap {
+            for key in [&mut s.part_id,&mut s.counterpart_id] {
+                if let Some((id,_))=map.iter().find(|(_,external)|*external==key){*key=id.clone();}
+            }
+        }
         f.snap_issue=report.snap_issues.join(" · ");
         f.joints=report.joints.clone();
         f.selected_joint=report.joint.clone();
         f.nominal_ok=(!report.path_unresolved).then(||report.motion_pass());
         f.predicted_ok=report.manufactured.as_ref().filter(|p|!p.path_unresolved).map(|p|p.motion_pass());
-        f.snap_force_n=f.snap.as_ref().map(|_|report.mean_insertion_force_n as f32);
+        f.snap_force_n=f.snap.as_ref().map(|s|s.insertion_force_n as f32);
         f.missing_studies=report.missing_member_studies.clone();
         let drift=report.coupled_tip_drift_mm.filter(|x|x.is_finite() && *x>=0.);
         f.tip_drift_mm=drift.unwrap_or_default() as f32;

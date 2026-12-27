@@ -396,10 +396,11 @@ impl App {
         let mut line=if fit.snap.is_some(){format!("刚体拆装 · {}",fit.motion_label())}else{fit.motion_label()};
         if fit.frames>0{line=format!("{}\n{line}",fit.path_summary());}
         if let Some(s)=&fit.snap{
+            if fit.snap_count>1 {line.push_str(&format!(" · {} / {} 组",s.part_id,fit.snap_count));}
             let band=if s.max_strain_pct>=s.elastic_limit_pct{"超过弹性范围"}else if s.in_comfort_band{"压入范围内"}else{"压入范围外"};
             line.push_str(&format!("\n无摩擦估算 · 压入 {:.2} N · 拔出 {:.2} N\n{band} · 12–25 N · 拖动挡块或按钩尖",s.insertion_force_n,s.retention_force_n));
-        }else if !fit.snap_issue.is_empty(){line.push_str(&format!("\n{}",fit.snap_issue));}
-        else{line.push_str(" · 卡扣力 —");}
+        }else if fit.snap_issue.is_empty(){line.push_str(" · 卡扣力 —");}
+        if !fit.snap_issue.is_empty(){line.push_str(&format!("\n{}",fit.snap_issue));}
         if fit.selected_joint.is_some(){line.push_str(&format!("\n{} 次帧间检查 · 拖动零件或进度条",fit.extra_checks));}
         if !fit.joints.unresolved.is_empty(){line.push_str(&format!("\n{} 个关节缺少可验证的运动范围",fit.joints.unresolved.len()));}
         if let Some([a,b])=&fit.first_contact_pair {
