@@ -156,7 +156,9 @@ def build(args, stage):
     for name in read(ROOT / VERIFY / "sources.json"):
         if name.startswith("docs/ux/ld/"):
             payload["solidworks/" + name] = ROOT / relative(name)
-    for folder in (VERIFY, REVIEW):
+    # Include historical captures kept outside the source tree. Enumerate
+    # the named media roots explicitly without following arbitrary symlinks.
+    for folder in (VERIFY, REVIEW, REVIEW+"/frames", *(VERIFY+"/"+k for k in ("frames","startup","dimensions","metal"))):
         for file in (ROOT / folder).rglob("*"):
             if file.is_file() and file.name != ".DS_Store" and "__pycache__" not in file.parts:
                 payload["solidworks/" + file.relative_to(ROOT).as_posix()] = file

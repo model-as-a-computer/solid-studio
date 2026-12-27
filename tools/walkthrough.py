@@ -710,7 +710,7 @@ def walkthrough(capture, root, workspace, output, scenario=None, env=None, asset
     from verify_milling import bore_checks
     import verify_references as inputs_check
     robot = workspace / "refs/adora-nano/adora_nano/adora_nano.urdf"
-    study = assets / "out/moldflow_3d"
+    study = assets / "projects/AdoraNano_5k_Steel.solidproj/03_tune/moldflow_3d_fields"
     for name, model, options, verify in [
         ("hub", None, "", lambda ws: live.hub(ws,output)),
         ("references", "module.stl", "--stage import --batch 200 --stl-unit mm", lambda ws: inputs_check.verify(ws,output)),
@@ -775,7 +775,7 @@ def walkthrough(capture, root, workspace, output, scenario=None, env=None, asset
         if name == "references":
             inputs_check.inputs(root,qa)
         if name == "study":
-            live.study_inputs(qa, study)
+            live.study_inputs(qa, study, assets / "projects")
         if name.startswith("tabs_"):
             proc = name.split("_")[1]
             (qa / model).write_bytes((qa / "plain.stl").read_bytes())

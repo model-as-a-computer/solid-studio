@@ -851,10 +851,9 @@ def layer_endpoints(output, name):
     return [last,1,2]
 
 
-def study_inputs(qa, source):
+def study_inputs(qa, source, projects):
     """Copy only the study fixture. Never follow baked-in machine paths."""
     (qa/"study.stl").write_bytes((qa/"stages.stl").read_bytes())
-    projects = source.parents[1] / "projects"
     shell = projects / "AdoraNano_5k_Steel.solidproj"
     pptx = shell / "01_brief/主体模流分析-prt0001.pptx"
     (qa/"factory.pptx").write_bytes(pptx.read_bytes())

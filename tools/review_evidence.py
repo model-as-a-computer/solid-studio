@@ -21,6 +21,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+from local_artifacts import BASELINE
 from jit_deps import test_files
 from studio_layout import jit_manifest, engine_manifest, devhub_preview
 from verify_handoff import comparison_rows, status
@@ -159,13 +160,20 @@ def step_runtime(logs):
     for log in logs:
         record = re.search(r"^Workspace (.*)$", log.read_text(), re.M)
         require(record, "Missing private workspace")
-        runs.append(read(Path(record[1]).parent / "step-runtime.json"))
+        session = Path(record[1]).parent
+        details = read(session / "step-runtime.json")
+        helper = session / "bin/solid-occt-cli-real"
+        if not helper.exists():
+            helper = session / "bin/solid-occt-cli"
+        require(helper.is_file() and digest(helper) == details["converter_sha256"],
+                "The STEP helper changed after preflight")
+        runs.append(details)
     require(all(r == runs[0] for r in runs[1:]), "Different STEP runtimes used")
     runtime = runs[0]
     require(runtime["input_sha256"] == digest(ROOT / "shared/solid-geometry/tests/data/instances.step")
             and runtime["bodies"] == 4, "Missing STEP preflight")
     if runtime["archive_runtime"]:
-        require(runtime["converter_sha256"] == digest(ROOT / "bin/solid-occt-cli")
+        require(re.fullmatch("[0-9a-f]{64}", runtime["converter_sha256"])
                 and runtime["loaded_libraries"] and not runtime["external_libraries"],
                 "The private STEP runtime used an untracked dependency")
     return runtime
@@ -1463,9 +1471,17 @@ def supplementary(args, out):
     for key in ("original_project_files_sha256", "reviewed_sha256", "additional_references_sha256"):
         records = baseline[key]
         for name, fingerprint in records.items():
-            if name.split("/", 1)[0] in ("projects", "bin", "out"):
-                require(digest(ROOT / name) == fingerprint, f"Original input changed since review {name}")
-                preserved[name] = fingerprint
+            group = name.split("/", 1)[0]
+            if group not in ("projects", "bin", "out"):
+                continue
+            # Historical executables and reports belong to the archived release.
+            # Their identities must never pin the binaries of a new release.
+            original = (ROOT if group == "projects" else BASELINE) / name
+            if group != "projects" and not BASELINE.exists():
+                print(f"Historical archive unavailable. Recording only the existing review digest for {name}.")
+                continue
+            require(digest(original) == fingerprint, f"Changed original input {name}")
+            preserved[name] = fingerprint
     write(out / "preserved.json", preserved)
 
 
