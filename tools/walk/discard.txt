@@ -1,0 +1,10 @@
+until engine
+~800
+!btn_batch_50
+~290
+@116-exit-changed
+quit
+~350
+@117-exit-discard
+key c=KeyD logo=1 wait=0
+expect-exit

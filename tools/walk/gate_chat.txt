@@ -1,0 +1,57 @@
+until engine
+!btn_ai_toggle
+until fill
+~520
+!btn_fill_1
+~460
+@517-gate-before
+!ai_input
+type move gate 1 to 8, 18, 11 mm
+!btn_ai_send
+~400
+@518-gate-invalid
+!ai_input
+type 不要移动浇口 1 到 8, 18, 12 mm
+!btn_ai_send
+~400
+@519-gate-negated
+!ai_input
+type move gate 1 to (8, 18, 12) mm
+!btn_ai_send
+~490
+@520-gate-proposal
+!btn_reject_proposal
+~420
+@521-gate-rejected
+!ai_input
+type 移动浇口 1 到 8，18，12 毫米
+!btn_ai_send
+~520
+@522-gate-cn
+!btn_accept_proposal
+~620
+@523-gate-moved
+!btn_proj_undo
+until fill
+~490
+@524-gate-undone
+!ai_input
+type redo
+!btn_ai_send
+until fill
+~610
+@525-gate-redone
+!ai_input
+type show weld lines
+!btn_ai_send
+~420
+@526-gate-weld
+!ai_input
+type 查看困气
+!btn_ai_send
+~510
+@527-gate-vents
+!btn_proj_save
+until saved
+~430
+@528-gate-saved

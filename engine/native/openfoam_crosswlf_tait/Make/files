@@ -1,0 +1,3 @@
+solidCrossWLFTait.C
+
+LIB = $(FOAM_USER_LIBBIN)/libsolidCrossWLFTait

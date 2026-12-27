@@ -1,0 +1,51 @@
+until engine
+!btn_ai_toggle
+~290
+until cnc_analyze_toolpath
+~550
+@83-cnc
+!btn_cnc_sub_col
+until cnc_analyze_toolpath
+~500
+@84-cnc-check
+!btn_cnc_ca
+!btn_review_cta
+until machining
+until cnc_analyze_toolpath
+~450
+@85-five-axis
+!btn_cnc_feature
+~350
+@568-feature-five-axis
+!btn_cnc_feature
+~180
+!btn_cnc_cc
+!btn_review_cta
+until machining
+until cnc_analyze_toolpath
+~450
+@86-preserve-corner
+!btn_cnc_feature
+~350
+@569-feature-preserve-corner
+!btn_cnc_feature
+~180
+!btn_cnc_cb
+!btn_review_cta
+until machining
+until cnc_analyze_toolpath
+~650
+@87-round-corner
+!btn_cnc_feature
+~350
+@570-feature-round-corner
+!btn_cnc_feature
+~180
+!stage_btn_ship
+~1550
+@88-cnc-sheet
+!btn_review_cta
+until issued
+await out/deliverables/*/*/files/04_cnc/angle_features.json
+~650
+@89-cnc-report

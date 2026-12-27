@@ -1,0 +1,88 @@
+# Four independently selected STEP bodies, plus the 1 kg rejection control.
+until engine
+!btn_ai_toggle
+~290
+~1100
+!btn_adv_apply_mix
+until rejected mdo_recommend_process_mix
+~350
+@150-enclosure-overload
+!btn_review_sec
+~650
+!imp_kg
+key c=KeyA logo=1 wait=1
+type 0.1
+~340
+!imp_solve
+until rejected mdo_recommend_process_mix
+~460
+@150b-enclosure-no-cut
+# At 100 g, the board cannot meet deflection with the available processes.
+# 40 g is a separate light-duty scenario. Keep both negative controls.
+!btn_review_sec
+~650
+!imp_kg
+key c=KeyA logo=1 wait=1
+type 0.04
+~340
+!imp_solve
+~780
+@151-enclosure-light
+until mdo_recommend_process_mix
+~320
+@152-enclosure-frontier
+!btn_review_cta
+~780
+!btn_review_cta
+~980
+!btn_subtab_wall
+until fea_size_wall_anisotropic
+~370
+@153-enclosure-tray
+!btn_wall_opt_2
+~230
+!btn_review_cta
+~850
+@154-enclosure-tray-applied
+# Pick the lid in its original unit. Its process changed, the group did not.
+!stage_btn_allocate
+~660
+!alloc_name_1
+~460
+!stage_btn_adapt
+~540
+!btn_subtab_wall
+until fea_size_wall_anisotropic
+~490
+@155-enclosure-lid
+!btn_wall_opt_2
+~210
+!btn_review_cta
+~900
+@156-enclosure-lid-applied
+!btn_subtab_datum
+until datum_lock_and_offset
+~310
+@157-enclosure-datum
+!btn_subtab_fit
+until assembly_verify_deformed_fit
+until assembly_simulate_contact_fit
+~520
+@158-enclosure-fit
+key c=KeyE logo=1 wait=1
+~1110
+@158a-enclosure-review
+!btn_ship_commit_all
+until prints
+~510
+@159-enclosure-approved
+key c=KeyS logo=1 wait=1
+await projects/e04.solidproj/project.json
+~1600
+!btn_review_cta
+until issued
+~480
+@160-enclosure-issued
+!btn_ship_view_guide
+~280
+@161-enclosure-guide

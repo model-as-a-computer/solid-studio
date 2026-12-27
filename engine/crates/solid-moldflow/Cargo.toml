@@ -1,0 +1,21 @@
+[package]
+name = "solid-moldflow"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+contact-dynamics = ["dep:rapier3d"]
+
+[dependencies]
+rapier3d = { version = "0.34.0", optional = true }
+solid-domain.workspace = true
+solid-ingest.workspace = true
+makepad-zune-png = { path = "../../../makepad/libs/zune/zune-png", default-features = false }
+xml-rs = "0.8.28"
+sha2.workspace = true
+serde.workspace = true
+solid-geometry = { path = "../../../shared/solid-geometry" }
+serde_json.workspace = true
+zip.workspace = true
+thiserror.workspace = true

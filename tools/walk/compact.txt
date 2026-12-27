@@ -1,0 +1,97 @@
+until engine
+~520
+@443-default
+!btn_ai_toggle
+~400
+@15-allocate
+window k=resize width=1392 height=860 wait=1
+~300
+@444-two-panes
+window k=resize width=1391 height=860 wait=1
+~300
+@445-one-pane
+!btn_left_toggle
+~270
+window k=resize width=1280 height=800 wait=1
+~290
+@449-previous-wide
+window k=resize width=1180 height=730 wait=1
+~290
+@450-previous-standard
+window k=resize width=1168 height=730 wait=1
+~280
+@446-above-threshold
+window k=resize width=1167 height=730 wait=1
+~300
+@447-former-crash
+!btn_document
+until indexed
+~250
+@448-compact-files
+key c=Escape wait=1
+window k=resize width=1152 height=730 wait=1
+~280
+@451-previous-narrow
+window k=resize width=1024 height=680 wait=1
+~350
+576 489
+~1150
+@16-compact
+!btn_ai_toggle
+~260
+@17-octos
+!btn_left_toggle
+~260
+@18-controls
+!btn_review_cta
+until fdm
+~330
+@19-compact-adapt
+!btn_subtab_wall
+until fea_size_wall_anisotropic
+~350
+@452-compact-wall
+!btn_subtab_datum
+until datum_lock_and_offset
+~320
+@453-compact-datums
+!btn_subtab_fit
+until assembly_verify_deformed_fit
+until assembly_simulate_contact_fit
+~380
+@454-compact-fit
+!stage_btn_import
+~400
+@455-compact-import
+!stage_btn_ship
+~440
+!btn_ship_view_bom
+~260
+@20-compact-bom
+!btn_ship_view_guide
+~260
+@21-compact-guide
+!btn_ship_view_dual
+~350
+@456-compact-split
+window k=resize width=800 height=600 wait=1
+~340
+@457-small-split
+!btn_ship_view_bom
+~280
+@458-small-bom
+!btn_ship_view_guide
+~290
+@459-small-guide
+!stage_btn_allocate
+~440
+@460-small-chart
+!btn_ai_toggle
+~320
+@461-small-chat
+!btn_left_toggle
+!stage_btn_ship
+!btn_ship_view_guide
+window k=resize width=1920 height=1080 wait=1
+~400
+@22-large

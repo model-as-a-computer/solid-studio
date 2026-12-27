@@ -1,0 +1,13 @@
+[package]
+name = "solid-occt"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+solid-domain.workspace = true
+solid-ingest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+solid-geometry = { path = "../../../shared/solid-geometry" }

@@ -1,0 +1,46 @@
+until engine
+!btn_ai_toggle
+~290
+until fdm
+until presets
+~450
+@62-presets
+1080 269
+~390
+@380-last-layer
+mouse k=down x=1080 y=275 b=0 wait=1
+mouse k=move x=1080 y=332 b=0 wait=1
+mouse k=move x=1080 y=389 b=0 wait=1
+mouse k=move x=1080 y=445 b=0 wait=1
+mouse k=move x=1080 y=502 b=0 wait=1
+mouse k=up x=1080 y=502 b=0 wait=1
+~430
+@381-first-layer
+key c=ArrowUp wait=1
+~340
+@382-second-layer
+!btn_fdm_fb
+until fdm
+~450
+@63-quick
+!btn_fdm_noz_06
+until fdm
+until presets
+~450
+@64-nozzle
+!btn_fdm_fc
+until fdm
+~550
+@65-fine
+!btn_review_cta
+until prints
+~600
+@66-fine-confirmed
+!stage_btn_ship
+~1200
+@67-fine-ship
+!btn_review_cta
+until issued
+await out/deliverables/*/verified-*/files/02_fdm/plain.gcode.3mf
+~750
+@68-fine-archive

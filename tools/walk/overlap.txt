@@ -1,0 +1,13 @@
+until engine
+!btn_ai_toggle
+~290
+~4800
+@23-overlap
+!stage_btn_ship
+~1900
+@24-no-approval
+!btn_review_cta
+until issued
+await out/deliverables/*/draft-*/files/manifest.json
+~700
+@25-gate-failure

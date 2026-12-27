@@ -1,0 +1,35 @@
+until engine
+!btn_ai_toggle
+~490
+@484-base
+!ai_input
+type section @elbow
+!btn_ai_send
+~1350
+@485-section
+!inspection_cut
+~620
+@486-focused
+!inspection_back
+~1230
+@487-returned
+!ai_input
+type 定位 @upper
+!btn_ai_send
+~1270
+@488-upper
+key c=Escape wait=1
+~1420
+@489-escape-back
+!btn_ai_follow
+!ai_input
+type section @elbow
+!btn_ai_send
+~420
+@490-review-follow
+!btn_accept_proposal
+~1280
+@491-allowed
+!inspection_back
+~1220
+@492-after-review

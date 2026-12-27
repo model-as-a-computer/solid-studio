@@ -1,0 +1,19 @@
+until engine
+!btn_ai_toggle
+~290
+~650
+!btn_batch_1000
+~390
+@112-exit-changed
+quit
+~500
+@113-exit-prompt
+key c=Escape wait=1
+~380
+@114-exit-cancel
+quit
+~380
+@115-exit-prompt-again
+key c=Return wait=1
+await projects/close.solidproj/project.json
+expect-exit

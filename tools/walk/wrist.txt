@@ -1,0 +1,59 @@
+# Same input and selection as the live 5000-unit wrist report. Never commit
+# an alternate part. Check the transient section and the real planner separately.
+until engine
+until failure fdm
+~480
+@619-wrist-blocked
+!btn_adapt_next_part
+until failure fdm
+~480
+@619a-wrist-roll
+!btn_adapt_prev_part
+until failure fdm
+~430
+!btn_ai_toggle
+~390
+@620-wrist-docked
+!btn_review_cta
+~750
+@621-wrist-cut
+!section_y
+~430
+@622-wrist-axis
+!inspection_back
+~410
+disabled btn_fdm_fb
+disabled btn_proc_sla
+~320
+@623-wrist-change
+!btn_fdm_alternative
+~270
+@624-finger-request
+!btn_fdm_stop
+~350
+@624a-finger-cancelled
+# The open wrist could not change presets. Select the fast profile here on
+# the closed part and verify its real path, playback and cached return.
+!btn_fdm_fb
+until fdm
+until presets
+~470
+@625-finger-ready
+!btn_beads_play
+~340
+@626-finger-play
+!btn_adapt_prev_part
+until failure fdm
+~460
+@627-wrist-switch
+!btn_adapt_next_part
+until fdm
+~490
+@628-finger-cache
+!btn_fdm_fc
+until fdm
+~440
+@628a-finger-detail
+!btn_flay_ghost
+~490
+@628b-finger-exposed

@@ -1,0 +1,39 @@
+# Confirm that all six buttons route to the active engineering tab.
+until engine
+~520
+@tabs-PROCESS-source
+!btn_subtab_wall
+until fea_size_wall_anisotropic
+~350
+!btn_wall_opt_2
+~320
+@tabs-PROCESS-limit
+!btn_review_cta
+until wall-applied
+~400
+@tabs-PROCESS-edit
+!btn_review_sec
+until datum_lock_and_offset
+~380
+@tabs-PROCESS-reference
+!btn_review_cta
+until datum_lock_and_offset
+~290
+@tabs-PROCESS-datum
+!btn_review_sec
+until assembly_verify_deformed_fit
+until assembly_simulate_contact_fit
+~320
+@tabs-PROCESS-trial
+!btn_review_cta
+until assembly_verify_deformed_fit
+until assembly_simulate_contact_fit
+~350
+@tabs-PROCESS-fit
+!btn_review_sec
+~420
+@tabs-PROCESS-ship
+key c=KeyS logo=1 wait=1
+await projects/tabs_PROCESS.solidproj/project.json
+~510
+@tabs-PROCESS-save

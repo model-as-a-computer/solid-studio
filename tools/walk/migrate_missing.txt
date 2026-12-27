@@ -1,0 +1,9 @@
+until relink
+~540
+@424-missing
+drop path=%APP%/projects/AdoraNano_5k_Steel.solidproj/01_brief/dz-gdb_2026-12-4.stp x=626 y=480 wait=1
+~300
+@425-unrelated
+key c=Escape wait=1
+~460
+@426-refused

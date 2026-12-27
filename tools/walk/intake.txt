@@ -1,0 +1,110 @@
+~650
+@289-scale
+!btn_units_mm
+until engine
+~650
+@290-small
+!btn_proj_save
+until saved
+!btn_proj_close
+~650
+drop path=%APP%/qa/partial.urdf x=530 y=312 wait=1
+~650
+@291-incomplete
+drop path=%APP%/qa/metric.stl x=530 y=312 wait=1
+~650
+@292-metres
+!btn_units_m
+until engine
+~650
+@293-mm
+!btn_proj_save
+until saved
+!btn_proj_close
+~650
+!hub_cad_input
+type %APP%/qa/centi.stl
+key c=Return wait=1
+!btn_units_cm
+until engine
+~650
+@294-cm
+!btn_proj_save
+until saved
+!btn_proj_close
+~650
+!btn_hub_browse
+~650
+type %APP%/qa/inches.stl
+!doc_submit
+!btn_units_in
+until engine
+~650
+@295-inches
+!btn_proj_save
+until saved
+!btn_proj_close
+~650
+drop path=%APP%/qa/instances.3mf x=620 y=240 wait=1
+until engine
+~650
+@296-two-instances
+!btn_proj_save
+until saved
+!btn_proj_close
+~650
+!hub_cad_input
+type %APP%/qa/instances.3mf
+!btn_hub_load
+until engine
+~650
+@297-instances-by-path
+!btn_proj_close
+~650
+drop path=%APP%/qa/forty.stl x=620 y=240 wait=1
+until engine
+!imp_assets
+~650
+@298-forty
+!btn_parts_next
+!btn_parts_next
+!btn_parts_next
+!btn_parts_next
+~650
+@299-page-5
+!btn_proj_save
+until saved
+!btn_proj_close
+~650
+drop path=%APP%/qa/rev1/part.stl x=580 y=340 wait=1
+until engine
+~650
+@300-first-revision
+!btn_proj_save
+until saved
+!btn_proj_close
+~650
+drop path=%APP%/qa/rev2/part.stl x=580 y=340 wait=1
+until engine
+~650
+@301-second-revision
+!btn_proj_save
+until saved
+!btn_proj_close
+~650
+drop path=%APP%/projects/metric.solidproj x=530 y=310 wait=1
+until engine
+~650
+@302-project-drop
+!btn_proj_close
+~650
+drop path=%APP%/projects/centi.solidproj x=510 y=410 wait=1
+until engine
+~650
+@314-reopen-cm
+!btn_proj_close
+~650
+drop path=%APP%/projects/inches.solidproj x=510 y=410 wait=1
+until engine
+~650
+@315-reopen-inches

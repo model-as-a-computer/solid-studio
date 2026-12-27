@@ -1,0 +1,41 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/solid-domain",
+    "crates/solid-ingest",
+    "crates/solid-physics",
+    "crates/solid-dfm-tco",
+    "crates/solid-occt",
+    "crates/solid-moldflow",
+    "crates/solid-deliver",
+    "crates/solid-project",
+    "crates/solid-cli",
+]
+
+[workspace.package]
+version = "3.0.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+# Gate diameters and proof values must survive a JSON echo bit-for-bit.
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
+thiserror = "2.0"
+sha2 = "0.10"
+# The spreadsheet reader uses the ZipFile API through 2.5.
+zip = { version = "=2.5.0", default-features = false, features = ["deflate"] }
+clap = { version = "4.5", features = ["derive"] }
+solid-domain = { path = "crates/solid-domain" }
+solid-ingest = { path = "crates/solid-ingest" }
+solid-physics = { path = "crates/solid-physics" }
+solid-dfm-tco = { path = "crates/solid-dfm-tco" }
+solid-occt = { path = "crates/solid-occt" }
+solid-moldflow = { path = "crates/solid-moldflow" }
+solid-deliver = { path = "crates/solid-deliver" }
+solid-project = { path = "crates/solid-project" }
+
+[profile.release]
+lto = false
+codegen-units = 16
+opt-level = 2

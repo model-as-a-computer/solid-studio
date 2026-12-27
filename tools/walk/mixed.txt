@@ -1,0 +1,119 @@
+# Six different solids from one STEP entry. Use a separate process for each.
+until engine
+!btn_ai_toggle
+~290
+~720
+!imp_assets
+~370
+@192-mixed-list
+!part_btn_0
+~510
+!btn_proc_fdm
+until fdm
+~550
+@193-mixed-filament
+!btn_review_cta
+until prints
+!stage_btn_import
+~500
+!imp_assets
+!part_btn_1
+!imp_dfm
+~420
+!btn_proc_mold
+~550
+!btn_mold_sub_flow
+until fill
+~340
+!btn_fill_1
+~540
+@194-mixed-fill
+!btn_review_cta
+until machining
+~460
+!stage_btn_import
+!imp_assets
+!part_btn_2
+!imp_dfm
+~420
+!btn_proc_cnc
+until cnc_analyze_toolpath
+~460
+@195-mixed-cnc
+!btn_review_cta
+until machining
+~480
+!stage_btn_import
+!imp_assets
+!part_btn_3
+!imp_dfm
+~400
+!btn_proc_sla
+until sla
+~550
+@196-mixed-resin
+!btn_review_cta
+until prints
+~400
+!stage_btn_import
+!imp_assets
+!part_btn_4
+!imp_dfm
+~360
+!btn_proc_sls
+until powder
+~540
+@197-mixed-powder
+!btn_review_cta
+until prints
+~530
+!stage_btn_ship
+~950
+@198-mixed-ship
+!btn_ship_commit_all
+until prints
+~620
+key c=KeyS logo=1 wait=1
+await projects/mixed.solidproj/project.json
+~1800
+@199-mixed-approved
+!btn_ship_export
+until issued
+await projects/mixed.solidproj/04_ship/*/files/manifest.json
+~580
+@200-mixed-inventory
+!btn_ship_view_bom
+~540
+@201b-mixed-bom
+!btn_ship_view_dual
+~360
+!ship_row_0
+~390
+@303-member-0
+!ship_row_1
+~390
+@303-member-1
+!ship_row_2
+~390
+@303-member-2
+!ship_row_3
+~390
+@303-member-3
+!ship_row_4
+~390
+@303-member-4
+!ship_row_5
+~390
+@303-member-5
+!btn_ship_view_guide
+~360
+@304-guide
+!btn_prn_form4
+~330
+@307-form4
+!btn_prn_union
+~310
+@308-union
+!btn_prn_bambu
+~360
+@309-bambu

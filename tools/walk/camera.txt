@@ -1,0 +1,37 @@
+until engine
+~620
+@507-cube
+1380 128
+~470
+@508-cube-top
+1402 206
+~460
+@509-cube-ortho
+874 435
+~640
+@510-cube-through
+700 435
+~410
+@511-cube-pick
+key c=Escape wait=1
+~510
+1380 150
+~510
+@512-cube-bottom
+1357 206
+~720
+@513-cube-reset
+!btn_ai_toggle
+!ai_input
+type 正交投影
+!btn_ai_send
+~410
+!ai_input
+type right view
+!btn_ai_send
+~430
+@514-cube-side
+!btn_proj_save
+until saved
+~500
+@515-cube-saved

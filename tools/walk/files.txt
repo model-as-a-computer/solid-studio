@@ -1,0 +1,87 @@
+# Open by keyboard and menu, then navigate by files and restore a saved snapshot.
+until engine
+!btn_ai_toggle
+~290
+~510
+!btn_document
+until indexed
+!doc_new
+~260
+@357-make-project
+key c=Escape wait=1
+!btn_document
+until indexed
+!doc_open
+~250
+@358-open-list
+!doc_cancel
+!btn_document
+until indexed
+!doc_save
+until saved
+~450
+!btn_document
+until indexed
+!doc_take
+~280
+type Baseline 200
+!doc_submit
+until saved
+~440
+@359-snapshot
+!btn_batch_5000
+!btn_document
+until indexed
+!doc_save
+until saved
+~450
+!btn_document
+until indexed
+!doc_1
+!doc_f0
+~310
+!doc_copy
+~330
+@360-file-source
+!doc_3
+~340
+@363-file-adjustments
+!doc_4
+~310
+@364-file-shipment
+!doc_2
+~290
+@365-file-index
+!doc_f1
+~280
+@366-file-snapshot
+!doc_jump
+~490
+@367-file-restored
+!btn_proj_undo
+~410
+@370-file-undo
+key c=KeyZ logo=1 shift=1 wait=1
+~420
+@371-file-redo
+!btn_document
+until indexed
+!doc_branch
+~300
+type SnapshotCopy
+!doc_submit
+until saved
+~350
+@372-file-copy
+!btn_document
+until indexed
+!doc_close
+~390
+@373-file-hub
+key c=KeyO logo=1 wait=1
+~360
+type %APP%/projects/archive.solidproj
+key c=Return wait=1
+until engine
+~480
+@374-file-parent

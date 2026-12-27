@@ -1,0 +1,13 @@
+[package]
+name = "solid-dfm-tco"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+solid-domain.workspace = true
+solid-ingest.workspace = true
+solid-moldflow.workspace = true
+solid-physics.workspace = true
+thiserror.workspace = true
+solid-geometry = { path = "../../../shared/solid-geometry" }

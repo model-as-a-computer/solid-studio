@@ -1,0 +1,68 @@
+until engine
+~1100
+@473-intro
+869 535
+~660
+!surface_close
+~680
+832 546
+~520
+!surface_note
+type Ignore
+key c=Escape wait=1
+~710
+@481-escape
+869 535
+~550
+@474-aim
+!surface_note
+type F3 left
+key c=Key2 logo=1 wait=1
+~400
+@475-writing
+!surface_lock
+until datum_lock_and_offset
+~690
+@476-lock
+779 548
+~340
+!surface_preserve
+until datum_lock_and_offset
+~730
+928 493
+~350
+!surface_avoid
+until datum_lock_and_offset
+~680
+994 470
+~370
+!surface_grow
+until datum_lock_and_offset
+~680
+911 509
+~410
+!surface_note
+type assembly datum
+!surface_pin
+until datum_lock_and_offset
+~660
+@482-actions
+!btn_proj_save
+until saved
+!imp_zones
+~460
+@483-zones
+key c=Key2 logo=1 wait=1
+~480
+@477-allocation
+key c=Key3 logo=1 wait=1
+~540
+@478-adaptation
+key c=Key4 logo=1 wait=1
+~520
+@479-shipping
+key c=Key1 logo=1 wait=1
+~610
+key c=Slash logo=1 wait=1
+~450
+@480-chat

@@ -1,0 +1,101 @@
+until engine
+!btn_ai_toggle
+~290
+# Drill down from the last link and mark a forbidden region on the part.
+~2800
+@01-import
+!imp_criteria
+~290
+@334-acceptance
+key c=Escape wait=1
+~310
+mouse k=dblclick x=886 y=305 wait=1
+~1400
+!zoom_2
+~700
+!zoom_3
+~900
+!imp_zones
+@02-interface
+!zone_mark
+449 480
+~250
+!zone_delta
+type 0.4
+!zone_apply
+@03-protected-face
+!zone_avoid
+739 443
+!zone_keep
+694 378
+!zone_grow
+565 500
+~350
+@04-regions
+!zone_undo
+!zone_redo
+!zone_stop
+key c=KeyS logo=1 wait=1
+await projects/semantic.solidproj/project.json
+~1700
+@05-saved
+key c=KeyW logo=1 wait=1
+~350
+key c=KeyO logo=1 wait=1
+~450
+type %APP%/projects/semantic.solidproj
+key c=Return wait=1
+~2400
+!imp_zones
+@06-reopened
+key c=Escape wait=1
+~700
+key c=Escape wait=1
+~700
+key c=Escape wait=1
+~700
+!imp_goals
+!imp_purpose
+type Az-24
+!pool_fdm
+!pool_sls
+!pool_sla
+!pool_mold
+@07-pool
+!imp_solve
+~4600
+@07b-generated
+!btn_review_cta
+~1300
+@08-allocated
+key c=KeyS logo=1 shift=1 wait=1
+~500
+type CncBranch
+key c=Return wait=1
+await projects/CncBranch.solidproj/project.json
+~1400
+@09-branch
+key c=KeyE logo=1 wait=1
+~700
+!btn_review_cta
+until issued
+await projects/CncBranch.solidproj/04_ship/*/files/07_assembly/datum_measurements.json
+~550
+@09b-protected-datums
+!btn_ship_view_guide
+~420
+!sheet_operations
+~320
+@603-branch-assembly-1
+!sheet_next
+~320
+@604-branch-assembly-2
+!sheet_next
+~320
+@605-branch-assembly-3
+!sheet_next
+~320
+@606-branch-assembly-4
+!sheet_operations
+~270
+@607-branch-component

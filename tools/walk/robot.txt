@@ -1,0 +1,134 @@
+# An assembly with split visuals and nonmanifold members. Keep all links and
+# motion, reject incomplete analyses, and verify the inspection-only export.
+until engine
+!btn_ai_toggle
+~290
+~570
+@173-robot-allocation
+!btn_adv_apply_mix
+until rejected mdo_recommend_process_mix
+~500
+@174-robot-infeasible
+!btn_review_cta
+~960
+@175-robot-adapt
+!btn_subtab_wall
+until rejected fea_size_wall_anisotropic
+~440
+@176-robot-wall
+!btn_subtab_datum
+until datum_lock_and_offset
+~440
+@177-robot-datum
+!btn_subtab_fit
+until assembly_verify_deformed_fit
+until assembly_simulate_contact_fit
+~580
+@178-robot-fit
+key c=KeyE logo=1 wait=1
+~1100
+@179-robot-inspection
+!btn_review_cta
+~1500
+@180-robot-export
+until issued
+~690
+@181-robot-manifest
+!btn_ship_view_guide
+~980
+@182-robot-guide
+!sheet_turn
+~370
+@306-page
+!sheet_operations
+~370
+@581-assembly-01
+!sheet_next
+~370
+@582-assembly-02
+!sheet_next
+~370
+@583-assembly-03
+!sheet_next
+~370
+@584-assembly-04
+!sheet_next
+~370
+@585-assembly-05
+!sheet_next
+~370
+@586-assembly-06
+!sheet_next
+~370
+@587-assembly-07
+!sheet_next
+~370
+@588-assembly-08
+!sheet_next
+~370
+@589-assembly-09
+!sheet_next
+~370
+@590-assembly-10
+!sheet_next
+~370
+@591-assembly-11
+!sheet_next
+~370
+@592-assembly-12
+!sheet_next
+~370
+@593-assembly-13
+!sheet_next
+~370
+@594-assembly-14
+!sheet_next
+~300
+@595-assembly-wrap
+!sheet_prev
+~300
+@596-assembly-last
+!sheet_operations
+~350
+@597-return-to-part
+!btn_ship_criteria
+~400
+!doc_f0
+~300
+@183-robot-travel
+!doc_next
+~320
+@184-robot-other-arm
+!doc_next
+~320
+!doc_f1
+~300
+@185-robot-extension
+!doc_next
+~320
+!doc_f0
+~300
+@186-robot-inserts
+!doc_next
+~320
+@187-robot-mount
+!doc_next
+~320
+@188-robot-visuals
+!doc_next
+~320
+@189-robot-final
+key c=Escape wait=1
+~330
+!btn_ship_robot
+~340
+@190-robot-copy
+!doc_submit
+until simulation
+await out/simulation/inspection-*/handoff.json
+~440
+@191-robot-local
+!doc_submit
+~310
+@375-robot-path
+key c=Escape wait=1

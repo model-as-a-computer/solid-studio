@@ -1,0 +1,42 @@
+until migration
+until engine
+~500
+@421-conflict
+!doc_submit
+~300
+@422-incomplete
+key c=Escape wait=1
+~400
+key c=KeyS logo=1 wait=1
+until migration
+~260
+@432-again
+key c=Escape wait=1
+~370
+!btn_proj_save_as
+~350
+@433-fork
+key c=Escape wait=1
+~270
+!stage_btn_allocate
+~340
+!btn_batch_5000
+!btn_proj_close
+~280
+!btn_guard_save_proceed
+until migration
+~450
+@434-confirm-exit
+key c=Escape wait=1
+~300
+@435-resumed
+!btn_guard_save_proceed
+until migration
+~300
+!doc_input
+key c=KeyA logo=1 wait=1
+type 20
+!doc_submit
+until saved
+~520
+@423-prototype

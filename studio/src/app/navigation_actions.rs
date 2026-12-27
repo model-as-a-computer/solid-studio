@@ -1,0 +1,505 @@
+//! Viewport gestures, project intake, import and allocation actions.
+use super::*;
+
+impl App {
+    pub(super) fn viewport_actions(&mut self, cx: &mut Cx, actions: &Actions) -> bool {
+        let mut dirty = false;
+        for action in actions {
+            if let Some(wa) = action.as_widget_action() {
+                match wa.cast::<Viewport3DAction>() {
+                    Viewport3DAction::CameraView(view) => {
+                        if self.surface.is_some() { self.dismiss_surface(cx); }
+                        self.state.change_camera(view);
+                        dirty = true;
+                    }
+                    Viewport3DAction::CameraChanged {
+                        yaw,
+                        pitch,
+                        distance,
+                        pan_x,
+                        pan_y,
+                    } => {
+                        self.state.cam_yaw = yaw;
+                        self.state.cam_pitch = pitch;
+                        self.state.cam_distance = distance;
+                        self.state.cam_pan_x = pan_x;
+                        self.state.cam_pan_y = pan_y;
+                        if self.surface.is_some(){self.dismiss_surface(cx);dirty=true;}
+                    }
+                    Viewport3DAction::PartClicked {
+                        part_id,
+                        double_click,
+                        surface_mm,
+                    } => {
+                        if self.surface.is_some(){self.dismiss_surface(cx);}
+                        if self.state.top_stage == TopStage::Adapt
+                            && self.state.adapt_scope == AdaptScopeMode::IndivisibleUnit
+                        {
+                            if double_click {
+                                self.state.drill_into_single_part_from_group(&part_id);
+                            } else {
+                                self.state.select_part_in_adapt(&part_id);
+                            }
+                        } else if double_click && matches!(self.state.top_stage,TopStage::Import|TopStage::Allocate)
+                            && self.state.brief.view.level<3{
+                            self.state.zoom_to(self.state.brief.view.level+1,&part_id);
+                        } else if double_click {
+                            let proc = self
+                                .state
+                                .graph
+                                .as_ref()
+                                .and_then(|g| g.part_by_id(&part_id))
+                                .map(|p| AdaptProcess::from_process_kind(p.assigned_process))
+                                .unwrap_or(AdaptProcess::Fdm);
+                            self.state.adapt_scope = AdaptScopeMode::SinglePart;
+                            self.state.enter_adapt_process(proc, Some(&part_id));
+                        } else {
+                            self.state.select_part(&part_id);
+                            if self.state.top_stage==TopStage::Import && !double_click{
+                                if let Some(point)=surface_mm{self.preview_surface(cx,part_id,point);}
+                            }
+                        }
+                        dirty = true;
+                    }
+                    Viewport3DAction::BeadLayerChanged { layer } => {
+                        if self.state.top_stage==TopStage::Adapt {
+                            self.state.set_active_layer(layer);
+                            dirty = true;
+                        }
+                    }
+                    Viewport3DAction::SlaLayerChanged { t } => {
+                        self.state.set_sla_layer_phase(t);
+                        dirty = true;
+                    }
+                    Viewport3DAction::SnapFrame(phase)=>{
+                        self.state.scrub_snap(phase);
+                        dirty=true;
+                    }
+                    Viewport3DAction::MotionFrame(phase)=>{
+                        self.state.scrub_fit(phase);
+                        dirty=true;
+                    }
+                    Viewport3DAction::WallPicked{part,hit}=>{
+                        if part==self.state.selected_part_id {
+                            if let Some((i,p))=hit{self.state.wall_hit(i,p);}
+                            else{self.state.push_receipt("请点选原实体的面");}
+                            dirty=true;
+                        }
+                    }
+                    Viewport3DAction::GateMoved{key,gate,hit,finished}=>{
+                        self.state.move_fill_gate(&key,gate,hit,finished);
+                        dirty=true;
+                    }
+                    Viewport3DAction::SpatialPinDropped { part_id, world_pos } => {
+                        let target=if self.state.top_stage==TopStage::Import{ids!(zone_note)}else{ids!(datum_pin_input)};
+                        let note_raw = self.ui.text_input(cx,target).text();
+                        let custom = if note_raw.trim().is_empty() {
+                            None
+                        } else {
+                            Some(note_raw.as_str())
+                        };
+                        self.state.drop_spatial_comment_pin(&part_id, world_pos, custom);
+                        if custom.is_some() {
+                            self.ui.text_input(cx,target).set_text(cx, "");
+                        }
+                        dirty = true;
+                    }
+                    Viewport3DAction::None => {}
+                }
+                if let SectionAction::Move(value,finished)=wa.cast::<SectionAction>() {
+                    if let Some(plane)=self.state.current_section(){
+                        self.state.move_section(plane.axis,value,plane.reverse,finished);
+                        dirty=true;
+                    }
+                }
+                match wa.cast::<TcoChartAction>(){
+                    TcoChartAction::BatchSelected(qty)=>{self.state.set_global_batch(qty);dirty=true;}
+                    TcoChartAction::MixSelected(axis,idx)=>{self.state.explore_mix(axis,Some(idx));dirty=true;}
+                    _=>{}
+                }
+            }
+        }
+        dirty
+    }
+
+    pub(super) fn hub_actions(&mut self, cx: &mut Cx, actions: &Actions) -> bool {
+        let mut dirty = false;
+        let search = self.ui.text_input(cx, ids!(hub_project_search));
+        if let Some(query) = search.changed(actions) {
+            self.state.hub_projects.search(&query);
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_hub_clear_search)).clicked(actions) {
+            search.set_text(cx, "");
+            self.state.hub_projects.search("");
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_hub_refresh)).clicked(actions) {
+            self.state.refresh_hub_discovery();
+            dirty = true;
+        }
+        for (id, forward) in [(ids!(btn_hub_prev), false), (ids!(btn_hub_next), true)] {
+            if self.ui.button(cx, id).clicked(actions) {
+                self.state.hub_projects.advance(forward);
+                dirty = true;
+            }
+        }
+        if self.ui.button(cx,ids!(btn_hub_units)).clicked(actions){
+            self.state.ask_stl_units=!self.state.ask_stl_units;
+            self.state.hub_status="STL 未标注源单位。默认按毫米载入，尺寸异常时自动询问。".into();
+            self.state.hub_status_is_err=false;
+            dirty=true;
+        }
+        if self.ui.button(cx, ids!(btn_hub_load)).clicked(actions) {
+            let raw = self.ui.text_input(cx, ids!(hub_cad_input)).text();
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                self.state.hub_status =
+                    "请输入本地 .urdf / .stl / .step / .3mf / .solidproj 路径，或点击「浏览文件...」选择模型。".to_string();
+                self.state.hub_status_is_err = true;
+            } else {
+                let norm = normalize_user_path(trimmed);
+                match self.state.load_cad_path(&norm) {
+                    Ok(()) => self.ui.text_input(cx, ids!(hub_cad_input)).set_text(cx, ""),
+                    Err(e) => {
+                        self.state.hub_status = format!("载入失败：{e}");
+                        self.state.hub_status_is_err = true;
+                    }
+                }
+            }
+            dirty = true;
+        }
+        if let Some((submitted, _)) = self
+            .ui
+            .text_input(cx, ids!(hub_cad_input))
+            .returned(actions)
+        {
+            let trimmed = submitted.trim();
+            if !trimmed.is_empty() {
+                let norm = normalize_user_path(trimmed);
+                match self.state.load_cad_path(&norm) {
+                    Ok(()) => self.ui.text_input(cx, ids!(hub_cad_input)).set_text(cx, ""),
+                    Err(e) => {
+                        self.state.hub_status = format!("载入失败：{e}");
+                        self.state.hub_status_is_err = true;
+                    }
+                }
+                dirty = true;
+            }
+        }
+        if self.ui.button(cx, ids!(btn_hub_browse)).clicked(actions) {
+            self.choose_model(cx,false);
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_hub_new_proj)).clicked(actions) {
+            let typed = self.ui.text_input(cx, ids!(hub_cad_input)).text();
+            let hint_pb = if !typed.trim().is_empty() {
+                Some(normalize_user_path(&typed))
+            } else {
+                None
+            };
+            match self.state.create_new_project_from_source(hint_pb.as_deref()) {
+                Ok(_) => self.ui.text_input(cx, ids!(hub_cad_input)).set_text(cx, ""),
+                Err(e) => {
+                    self.state.hub_status = format!("新建工程失败：{e}");
+                    self.state.hub_status_is_err = true;
+                }
+            }
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_hub_browse_proj)).clicked(actions) {
+            self.choose_model(cx,true);
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_hub_synthetic)).clicked(actions) {
+            self.state.generate_and_load_synthetic_sample();
+            dirty = true;
+        }
+        for (i, id) in [
+            ids!(btn_hub_cad_0),
+            ids!(btn_hub_cad_1),
+            ids!(btn_hub_cad_2),
+            ids!(btn_hub_cad_3),
+            ids!(btn_hub_cad_4),
+            ids!(btn_hub_cad_5),
+            ids!(btn_hub_cad_6),
+            ids!(btn_hub_cad_7),
+        ]
+        .iter()
+        .enumerate()
+        {
+            if self.ui.button(cx, *id).clicked(actions) {
+                if let Some(p) = self.state.discovered_cad_files.get(i).cloned() {
+                    if let Err(e) = self.state.load_cad_path(&p) {
+                        self.state.hub_status = format!("载入失败：{e}");
+                        self.state.hub_status_is_err = true;
+                    }
+                    dirty = true;
+                }
+            }
+        }
+        for (i, id) in [
+            ids!(btn_hub_proj_0),
+            ids!(btn_hub_proj_1),
+            ids!(btn_hub_proj_2),
+            ids!(btn_hub_proj_3),
+            ids!(btn_hub_proj_4),
+            ids!(btn_hub_proj_5),
+        ]
+        .iter()
+        .enumerate()
+        {
+            if self.ui.button(cx, *id).clicked(actions) {
+                self.state.load_discovered_project(i);
+                dirty = true;
+            }
+        }
+        dirty
+    }
+
+    pub(super) fn import_actions(&mut self, cx: &mut Cx, actions: &Actions) -> bool {
+        let mut dirty = false;
+        if self.ui.button(cx, ids!(btn_wb_lock)).clicked(actions) {
+            self.state.toggle_active_unit_lock();
+            dirty = true;
+        }
+        for (button,alloc,next) in [
+            (ids!(unit_prev),false,false),(ids!(unit_next),false,true),
+            (ids!(alloc_prev),true,false),(ids!(alloc_next),true,true)
+        ]{
+            if self.ui.button(cx,button).clicked(actions){
+                let page=if alloc{&mut self.state.allocation_page}else{&mut self.state.unit_page};
+                *page=if next{page.saturating_add(1)}else{page.saturating_sub(1)};
+                dirty=true;
+            }
+        }
+        for (i, id) in [
+            ids!(unit_btn_0),
+            ids!(unit_btn_1),
+            ids!(unit_btn_2),
+            ids!(unit_btn_3),
+            ids!(unit_btn_4),
+        ]
+        .iter()
+        .enumerate()
+        {
+            if self.ui.button(cx, *id).clicked(actions) {
+                let uid_opt=self.import_ids.get(i).cloned();
+                if let Some(uid) = uid_opt {
+                    let hero_part = self.state.hero_part_for_unit(&uid);
+                    let now = Cx::monotonic_now();
+                    let is_dbl = uid == self.last_unit_click_id
+                        && (now - self.last_unit_click_time) < 0.60;
+                    if is_dbl {
+                        self.last_unit_click_time = 0.0;
+                        self.last_unit_click_id.clear();
+                        if let Some((pid, proc)) = hero_part {
+                            self.state.enter_adapt_process(
+                                AdaptProcess::from_process_kind(proc),
+                                Some(&pid),
+                            );
+                        }
+                    } else {
+                        self.last_unit_click_id = uid.clone();
+                        self.last_unit_click_time = now;
+                        self.state.select_unit(&uid);
+                    }
+                    dirty = true;
+                }
+            }
+        }
+        if let Some(txt) = self.ui.text_input(cx, ids!(part_filter_input)).changed(actions) {
+            self.state.set_part_filter_query(&txt);
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_parts_scope)).clicked(actions) {
+            self.state.toggle_part_scope();
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_parts_prev)).clicked(actions) {
+            self.state.step_part_page(-1, 8);
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_parts_next)).clicked(actions) {
+            self.state.step_part_page(1, 8);
+            dirty = true;
+        }
+        for (i, id) in [
+            ids!(part_btn_0),
+            ids!(part_btn_1),
+            ids!(part_btn_2),
+            ids!(part_btn_3),
+            ids!(part_btn_4),
+            ids!(part_btn_5),
+            ids!(part_btn_6),
+            ids!(part_btn_7),
+        ]
+        .iter()
+        .enumerate()
+        {
+            if self.ui.button(cx, *id).clicked(actions) {
+                let target = {
+                    let filtered = self.state.filtered_import_parts();
+                    let max_page = filtered.len().div_ceil(8).saturating_sub(1);
+                    let start = self.state.part_page.min(max_page) * 8;
+                    filtered
+                        .get(start + i)
+                        .map(|p| (p.part_id.clone(), p.assigned_process))
+                };
+                if let Some((pid, proc)) = target {
+                    if self.state.selected_part_id == pid {
+                        self.state
+                            .enter_adapt_process(AdaptProcess::from_process_kind(proc), Some(&pid));
+                    } else {
+                        self.state.select_part(&pid);
+                    }
+                    dirty = true;
+                }
+            }
+        }
+        if self.ui.button(cx, ids!(btn_fea_05)).clicked(actions) {
+            self.state.set_fea_load_kg(0.5);
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_fea_10)).clicked(actions) {
+            self.state.set_fea_load_kg(1.0);
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_fea_20)).clicked(actions) {
+            self.state.set_fea_load_kg(2.0);
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_fea_upgrade_cnc)).clicked(actions) {
+            self.state.strengthen_risky_parts_to_cnc();
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_jump_tiny)).clicked(actions) {
+            self.state.show_smallest_hardware();
+            dirty=true;
+        }
+        dirty
+    }
+
+    pub(super) fn allocation_actions(&mut self, cx: &mut Cx, actions: &Actions) -> bool {
+        let mut dirty = false;
+        for (qty, id) in [
+            (50u32, ids!(btn_batch_50)),
+            (200, ids!(btn_batch_200)),
+            (1000, ids!(btn_batch_1000)),
+            (5000, ids!(btn_batch_5000)),
+        ] {
+            if self.ui.button(cx, id).clicked(actions) {
+                self.state.set_global_batch(qty);
+                dirty = true;
+            }
+        }
+        if self.ui.button(cx, ids!(btn_strat_zero)).clicked(actions) {
+            self.state.apply_global_strategy(GlobalStrategy::ZeroMold);
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_strat_hybrid)).clicked(actions) {
+            self.state
+                .apply_global_strategy(GlobalStrategy::HybridOptimal);
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_strat_steel)).clicked(actions) {
+            self.state.apply_global_strategy(GlobalStrategy::AllSteel);
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_adv_scenario)).clicked(actions) {
+            self.state.cycle_advisor_scenario();
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_adv_surface)).clicked(actions) {
+            self.state.cycle_advisor_surface();
+            dirty = true;
+        }
+        if self.ui.button(cx,ids!(btn_adv_lock)).clicked(actions){
+            self.state.toggle_exclusion();dirty=true;
+        }
+        for (axis,id) in [(TradeAxis::Batch,ids!(trade_cost)),(TradeAxis::Score,ids!(trade_score)),(TradeAxis::Displacement,ids!(trade_disp))]{
+            if self.ui.button(cx,id).clicked(actions){
+                self.state.explore_mix(axis,None);
+                dirty=true;
+            }
+        }
+        for (forward,id) in [(true,ids!(trade_next)),(false,ids!(trade_prev))]{
+            if self.ui.button(cx,id).clicked(actions){
+                let p=self.state.trade_plot();
+                let n=p.points.len();
+                if n>0{
+                    let i=p.selected.map_or(if forward{0}else{n-1},|i|if forward{(i+1)%n}else{(i+n-1)%n});
+                    self.state.explore_mix(p.axis,Some(i));dirty=true;
+                }
+            }
+        }
+        if self.ui.button(cx, ids!(btn_adv_apply_mix)).clicked(actions) {
+            let budget=self.ui.text_input(cx,ids!(adv_budget)).text();
+            let scale=self.ui.text_input(cx,ids!(adv_scale)).text();
+            match self.state.set_constraints(&budget,&scale) {
+                Ok(())=>{
+                    self.ui.text_input(cx,ids!(adv_budget)).set_text(cx,"");
+                    self.ui.text_input(cx,ids!(adv_scale)).set_text(cx,"");
+                    self.state.request_advisor_mix();
+                }
+                Err(e)=>{self.state.status_toast=e.clone();self.state.push_receipt(e);}
+            }
+            dirty = true;
+        }
+        for (i, id) in [
+            ids!(alloc_name_0),
+            ids!(alloc_name_1),
+            ids!(alloc_name_2),
+            ids!(alloc_name_3),
+            ids!(alloc_name_4),
+            ids!(alloc_name_5),
+        ]
+        .iter()
+        .enumerate()
+        {
+            if self.ui.button(cx, *id).clicked(actions) {
+                let uid_opt=self.allocation_ids.get(i).cloned();
+                if let Some(uid) = uid_opt {
+                    let hero_part = self.state.hero_part_for_unit(&uid);
+                    let now = Cx::monotonic_now();
+                    let is_dbl = uid == self.last_alloc_click_id
+                        && (now - self.last_alloc_click_time) < 0.60;
+                    if is_dbl {
+                        self.last_alloc_click_time = 0.0;
+                        self.last_alloc_click_id.clear();
+                        if let Some((pid, proc)) = hero_part {
+                            self.state.enter_adapt_process(
+                                AdaptProcess::from_process_kind(proc),
+                                Some(&pid),
+                            );
+                        }
+                    } else {
+                        self.last_alloc_click_id = uid.clone();
+                        self.last_alloc_click_time = now;
+                        self.state.select_unit(&uid);
+                    }
+                    dirty = true;
+                }
+            }
+        }
+        for (i, id) in [
+            ids!(btn_alloc_proc_0),
+            ids!(btn_alloc_proc_1),
+            ids!(btn_alloc_proc_2),
+            ids!(btn_alloc_proc_3),
+            ids!(btn_alloc_proc_4),
+            ids!(btn_alloc_proc_5),
+        ]
+        .iter()
+        .enumerate()
+        {
+            if self.ui.button(cx, *id).clicked(actions) {
+                if let Some(uid)=self.allocation_ids.get(i) {
+                    self.state.cycle_unit_process(uid);
+                }
+                dirty = true;
+            }
+        }
+        dirty
+    }
+}

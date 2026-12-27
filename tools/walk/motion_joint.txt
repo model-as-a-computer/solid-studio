@@ -1,0 +1,39 @@
+until engine
+!btn_ai_toggle
+~290
+!btn_subtab_fit
+until assembly_verify_deformed_fit
+until assembly_simulate_contact_fit
+~710
+@350-hinge
+!btn_fit_next
+until assembly_simulate_contact_fit
+~520
+@355-next-axis
+!btn_fit_try_sweep
+~1160
+@351-sweep
+670 787
+~360
+@352-midpoint
+mouse k=down x=733 y=400 b=0 wait=1
+mouse k=move x=700 y=389 b=0 wait=1
+mouse k=move x=667 y=378 b=0 wait=1
+mouse k=move x=634 y=367 b=0 wait=1
+mouse k=move x=602 y=357 b=0 wait=1
+mouse k=move x=569 y=346 b=0 wait=1
+mouse k=move x=536 y=335 b=0 wait=1
+mouse k=move x=503 y=324 b=0 wait=1
+mouse k=move x=470 y=313 b=0 wait=1
+mouse k=up x=470 y=313 b=0 wait=1
+~460
+@353-rotate
+window k=resize width=1024 height=680 wait=1
+~470
+@354-compact
+window k=resize width=1440 height=900 wait=1
+~470
+!btn_fit_previous
+until assembly_simulate_contact_fit
+~520
+@356-first-axis

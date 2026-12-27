@@ -1,0 +1,30 @@
+until engine
+!btn_ai_toggle
+~280
+until cnc_analyze_toolpath
+~220
+!btn_cnc_cc
+!btn_review_cta
+until machining
+until cnc_analyze_toolpath
+~650
+@571-bores-check
+!btn_cnc_feature
+~370
+@572-bores-feature-1
+!btn_cnc_feature
+~370
+@573-bores-feature-2
+!btn_cnc_feature
+~370
+@574-bores-feature-3
+!btn_cnc_feature
+~370
+@575-bores-feature-4
+!stage_btn_ship
+~1350
+!btn_review_cta
+until issued
+await out/deliverables/*/*/files/04_cnc/bores_features.json
+~330
+@576-bores-draft

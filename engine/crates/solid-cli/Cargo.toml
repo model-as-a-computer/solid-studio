@@ -1,0 +1,25 @@
+[package]
+name = "solid-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "solid-gen"
+path = "src/bin/solid-gen.rs"
+
+[[bin]]
+name = "solid-mcp"
+path = "src/bin/solid-mcp.rs"
+
+[dependencies]
+solid-domain.workspace = true
+solid-ingest.workspace = true
+solid-physics.workspace = true
+solid-dfm-tco.workspace = true
+solid-occt.workspace = true
+solid-moldflow = { workspace = true, features = ["contact-dynamics"] }
+solid-deliver.workspace = true
+solid-project.workspace = true
+serde_json.workspace = true
+clap.workspace = true

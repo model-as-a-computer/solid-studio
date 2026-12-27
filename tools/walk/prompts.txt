@@ -1,0 +1,76 @@
+until engine
+!btn_ai_toggle
+~290
+until fea_analyze_load
+~540
+@272-proposal-before
+!btn_ai_follow
+!ai_input
+type Do not set batch to 5000
+!btn_ai_send
+~240
+@273-negation
+!ai_input
+type 请问可以改为5000台吗
+key c=Return wait=1
+~290
+@274-question
+!ai_input
+type please set batch to 5,000 units
+!btn_ai_send
+~330
+@275-suggested
+!btn_reject_proposal
+~250
+@276-rejected
+!ai_input
+type 请把批量改为5,000台
+!btn_ai_send
+~320
+@277-chinese
+!btn_accept_proposal
+~360
+@278-accepted
+!ai_input
+type undo
+key c=Return wait=1
+~430
+@279-reverted
+!btn_ai_clear
+!btn_ai_follow
+!btn_chip_0
+~330
+@280-quick-batch
+!btn_chip_1
+~390
+@281-quick-strategy
+!btn_chip_2
+until octos_optimize_design
+~460
+@282-options
+!btn_opt_plan_0
+~300
+@283-plan-a
+!btn_decline_plan
+!btn_opt_plan_1
+~300
+@284-plan-b
+!btn_opt_plan_2
+~300
+@285-plan-c
+!btn_accept_plan
+~550
+@286-reviewed-plan
+!btn_proj_save
+until saved
+~470
+@287-plan-persisted
+!btn_ai_clear
+!btn_proj_close
+~330
+!hub_cad_input
+type %APP%/qa/plain.stl
+!btn_hub_load
+until engine
+~370
+@288-other-document

@@ -1,0 +1,38 @@
+{
+  "brotli": {
+    "version": "1.2.1",
+    "url": "https://ghcr.io/v2/homebrew/core/brotli/blobs/sha256:c5a6fba2965b2423acfbf5084a4d8291bf95b96bbc64b534c8ef83a480413e49",
+    "size": 791883,
+    "sha256": "c5a6fba2965b2423acfbf5084a4d8291bf95b96bbc64b534c8ef83a480413e49"
+  },
+  "fontconfig": {
+    "version": "2.18.4",
+    "url": "https://ghcr.io/v2/homebrew/core/fontconfig/blobs/sha256:3eee46f2e8f28d1afc33ca4cecdddfc7af61bbb91a63909e35b4801e788f088c",
+    "size": 453924,
+    "sha256": "3eee46f2e8f28d1afc33ca4cecdddfc7af61bbb91a63909e35b4801e788f088c"
+  },
+  "freetype": {
+    "version": "2.15.0",
+    "url": "https://ghcr.io/v2/homebrew/core/freetype/blobs/sha256:ebd689edade12b47b19101a31ee018dc6c156b0f4fb2f852741c0c44fbf99fd0",
+    "size": 1057779,
+    "sha256": "ebd689edade12b47b19101a31ee018dc6c156b0f4fb2f852741c0c44fbf99fd0"
+  },
+  "libpng": {
+    "version": "1.6.59",
+    "url": "https://ghcr.io/v2/homebrew/core/libpng/blobs/sha256:de1c24778cb63a442682c1e6a391560662046a68c2f0c207ecb4abbc81e98cff",
+    "size": 459437,
+    "sha256": "de1c24778cb63a442682c1e6a391560662046a68c2f0c207ecb4abbc81e98cff"
+  },
+  "opencascade": {
+    "version": "8.0.2",
+    "url": "https://ghcr.io/v2/homebrew/core/opencascade/blobs/sha256:4b60bc448ae6929579db7ee1cd510dfa536699da041c7a18edd998a8d77b88b9",
+    "size": 42656610,
+    "sha256": "4b60bc448ae6929579db7ee1cd510dfa536699da041c7a18edd998a8d77b88b9"
+  },
+  "tbb": {
+    "version": "2023.3.0",
+    "url": "https://ghcr.io/v2/homebrew/core/tbb/blobs/sha256:bb0da2f6a4f2d9360ef732529c401ba9d3b6b3323d6612136a3f5ceb69e52ae8",
+    "size": 599665,
+    "sha256": "bb0da2f6a4f2d9360ef732529c401ba9d3b6b3323d6612136a3f5ceb69e52ae8"
+  }
+}

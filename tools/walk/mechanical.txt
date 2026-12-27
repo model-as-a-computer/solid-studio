@@ -1,0 +1,62 @@
+until engine
+!btn_ai_toggle
+~290
+~1030
+!btn_adv_apply_mix
+until mdo_recommend_process_mix
+~560
+@162-mach-frontier
+# Leave the suggestion unapplied. Review the assigned powder process.
+!stage_btn_adapt
+~1150
+@163-mach-process
+!btn_subtab_wall
+until fea_size_wall_anisotropic
+~480
+@164-mach-wall
+!btn_subtab_datum
+until datum_lock_and_offset
+~520
+@165-mach-datum
+!btn_subtab_fit
+until assembly_verify_deformed_fit
+until assembly_simulate_contact_fit
+~390
+@166-mach-fit
+!btn_subtab_sim
+~830
+!btn_proc_sls
+until powder
+~640
+@167-mach-powder
+!btn_adapt_unit_lock
+until powder
+~490
+@168-mach-group
+!btn_review_cta
+until prints
+~720
+@169-mach-confirm
+key c=KeyE logo=1 wait=1
+~1030
+key c=KeyS logo=1 wait=1
+await projects/bearing.solidproj/project.json
+~1650
+@170-mach-ready
+!btn_review_cta
+until issued
+~580
+@171-mach-issued
+!btn_ship_view_guide
+~400
+@172-mach-guide
+
+!btn_ship_view_dual
+~380
+@312-mechanical-sheet
+!sheet_next
+~390
+@305-guide-next
+!sheet_prev
+~390
+@313-guide-previous

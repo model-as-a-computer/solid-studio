@@ -1,0 +1,29 @@
+until engine
+!btn_ai_toggle
+~290
+!btn_subtab_fit
+until assembly_verify_deformed_fit
+until assembly_simulate_contact_fit
+~560
+@345-latch
+mouse k=down x=892 y=391 b=0 wait=1
+mouse k=move x=892 y=396 b=0 wait=1
+mouse k=move x=892 y=400 b=0 wait=1
+mouse k=move x=892 y=405 b=0 wait=1
+mouse k=move x=892 y=409 b=0 wait=1
+mouse k=move x=892 y=414 b=0 wait=1
+mouse k=move x=892 y=418 b=0 wait=1
+mouse k=up x=892 y=418 b=0 wait=1
+~300
+@346-press
+815 787
+~230
+@347-release
+!btn_fit_try_snap
+~1300
+@348-clip-play
+!btn_fit_fix
+until assembly_verify_deformed_fit
+until assembly_simulate_contact_fit
+~450
+@349-snap-repeat

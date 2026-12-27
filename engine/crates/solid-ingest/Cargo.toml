@@ -1,0 +1,16 @@
+[package]
+name = "solid-ingest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+solid-domain.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+xml-rs = "0.8.28"
+sha2.workspace = true
+zip.workspace = true
+thiserror.workspace = true
+solid-geometry = { path = "../../../shared/solid-geometry" }
+calamine = { version = "=0.26.1", default-features = false }

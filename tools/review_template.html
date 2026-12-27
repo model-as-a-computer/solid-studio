@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Solid Studio · Verification</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:dark;--bg:#17191d;--panel:#202329;--text:#edf0f4;--soft:#aeb7c2;--line:#383e47;--mint:#86e2bd;--orange:#f5bd77;background:var(--bg);color:var(--text);font:15px/1.55 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+body,h1,h2,h3,p,figure{margin:0}body{display:grid;grid-template-columns:minmax(278px,23vw) 1fr}
+a{color:#9fc5ff;text-underline-offset:3px;text-decoration-color:#506d95}a:hover,a:focus{color:white}button,select,input{font:inherit;color:inherit;background:#292d34;border:1px solid var(--line);border-radius:7px;padding:7px 11px}button,select{cursor:pointer}button:hover{background:#373e47}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+aside{position:sticky;top:0;height:100dvh;background:#1b1e23;padding:24px 14px 0;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:12px;min-height:0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:680;font-size:17px;letter-spacing:-.2px;padding:0 5px}.brand svg{color:var(--mint)}
+.segment,.filters,.nav,.buttons{display:flex;gap:6px;align-items:center}.segment{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.segment button{flex:1;font-size:13px;padding:8px 5px}button[aria-pressed=true]{background:#334539;border-color:#50745e;color:#a6f2ca}
+input{width:100%}select{width:100%;min-width:0}.nav{justify-content:space-between;color:var(--soft);font-variant-numeric:tabular-nums;font-size:13px}
+#list{overflow:auto;flex:1;min-height:0;padding:0 4px 18px 2px;scrollbar-width:thin;scrollbar-color:#404650 transparent}
+#list a{padding:11px 12px 13px;display:block;border:1px solid transparent;border-radius:8px;text-decoration:none;color:#d5dae2;font-size:13px;font-weight:510;line-height:1.37;margin-bottom:4px}
+#list a:hover{background:#242932}#list a[aria-current=true]{border-color:#4a596d;background:#293442;color:white}
+.meta{display:flex;align-items:center;gap:11px;flex-wrap:wrap;font-size:12px;margin-bottom:6px;color:var(--soft)}.meta .last{margin-left:auto}.code{font:580 12px ui-monospace,monospace;letter-spacing:.4px}
+.pass{color:var(--mint)}.risk{color:var(--orange)}main{min-width:0;padding:23px clamp(18px,3.3vw,64px) 70px;max-width:1680px}
+header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:space-between;font-size:13px;color:var(--soft);padding-bottom:18px;border-bottom:1px solid var(--line)}
+h1{font-size:clamp(25px,2.3vw,37px);line-height:1.18;letter-spacing:-.6px;margin:8px 0 15px;font-weight:650}h2{font-size:20px;margin:22px 0 10px}h3{font-weight:600;font-size:14px;margin-bottom:6px;color:var(--soft)}
+#panel{padding:25px 0 12px}.lead{max-width:88ch;font-size:17px;color:#d7dde4}.limit{padding:10px 14px;border-left:3px solid #c28c49;border-radius:2px 7px 7px 2px;background:#302a23;color:#f0d6af;margin:17px 0 4px}
+.compare,.details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:24px 0 18px}
+.frame{background:var(--panel);border:1px solid var(--line);border-radius:11px;overflow:hidden}
+.frame figcaption{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:10px 14px;font-size:13px;font-weight:600}
+.frame a.hero{display:flex;align-items:center;justify-content:center;aspect-ratio:1.6;background:#111316;cursor:zoom-in}.hero img{width:100%;height:100%;object-fit:contain;min-height:0}
+.picks{min-height:49px;padding:9px 12px;display:flex;gap:5px;flex-wrap:wrap;align-items:center}.picks button{font:12px ui-monospace,monospace;padding:5px 9px}
+.details{padding:17px 0;color:#d0d6dd;font-size:14px;overflow-wrap:anywhere;border-top:1px solid var(--line)}
+.links{display:flex;gap:8px 14px;flex-wrap:wrap;margin:10px 0 15px}.note,small{font-size:13px;color:var(--soft)}
+footer{padding:20px 0;border-top:1px solid var(--line)}details{margin:14px 0}summary{color:#bcd3eb;font-weight:540;cursor:pointer}
+.gates{min-width:610px}.gates :is(th,td){padding:8px 6px}.gates tr>*:nth-child(n+4){text-align:center}
+.gates tr>*:nth-child(n+5){font-size:14px}.gates .risk,.gates .pass{font-weight:650}
+.gates td:nth-child(4){white-space:nowrap}
+.measures{min-width:660px}.measures td{vertical-align:top}.measures code{display:block;margin:4px 0 2px;white-space:nowrap}.measures button{font-size:13px;padding:5px 8px;margin-bottom:4px;color:var(--mint)}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line)}th{color:var(--soft)}.scroll{overflow:auto}
+@media(max-width:1080px){.compare{grid-template-columns:1fr}main{padding-inline:20px}}
+@media(max-width:760px){body{display:block}aside{position:static;padding-top:14px;height:360px;border-right:none;border-bottom:1px solid var(--line)}.details{grid-template-columns:1fr}.nav{font-size:12px}.brand{font-size:16px}#panel{padding-top:16px}}
+.scene{margin:16px 0 24px}.scene a.hero{height:clamp(190px,58vw,68vh);width:100%;aspect-ratio:auto}
+.scene figcaption{flex-wrap:wrap;gap:6px 22px}.scene a.hero img{max-height:100%}
+.screen-nav{display:flex;align-items:center;gap:8px;padding:12px}.screen-nav select{flex:1;min-width:0;text-overflow:ellipsis}
+.screen-nav button{padding:6px 11px}.screen-nav button:hover{color:var(--mint)}
+#panel pre{border:1px solid var(--line);border-radius:10px;background:#12151a;color:#e3e8ec;font:13px/1.6 ui-monospace,monospace;padding:14px;max-height:54vh;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}
+#panel details h3{margin:15px 0 4px}#panel .run-links{margin-bottom:20px}
+#panel,#list a,.frame,.details>div{min-width:0;overflow-wrap:anywhere}
+@media(max-width:760px){main{padding-inline:14px}.screen-nav{gap:5px;padding:8px}.scene a.hero{height:59vw}.segment button{font-size:13px}#panel .lead{font-size:15px}}
+#panel .source-map{margin:12px 0 18px}
+#panel .source-map a{display:block;padding:8px 0;border-top:1px solid var(--line);font-weight:500}
+#panel .source-map code,#panel .source-map small{display:block;white-space:normal;overflow-wrap:anywhere}
+#panel .source-map small{margin-top:3px;color:var(--soft);font-size:12px}
+#panel .spec pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 system-ui,sans-serif;background:var(--panel);border-left:3px solid var(--line);padding:1em}
+.design-set{margin:18px 0 25px}
+.design-set .compare{margin:10px 0}
+.design-set figcaption{flex-wrap:wrap}
+.design-set .pair-note{max-width:90ch}
+.design-set .ref-tag{color:#efc793}
+</style>
+<aside aria-label="Review navigation">
+<div class="brand"><svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M16 2 29 9v14l-13 7L3 23V9Zm0 28V16L3 9m13 7 13-7M9.5 5.5l13 7V19L16 22.5l-6.5-3.6V13"/></svg>Solid Studio <small>v3</small></div>
+<div class="segment"><button id="issues">Findings</button><button id="adrs">Decisions</button><button id="runs">Scenarios</button><button id="starts">Launches</button></div>
+<input id="search" type="search" aria-label="Search results" placeholder="Search by ID, feature or file">
+<div class="filters"><select id="filter" aria-label="Filter results"></select></div>
+<div class="nav"><span id="count"></span><div class="buttons"><button id="prev" aria-label="Previous item">↑</button><button id="next" aria-label="Next item">↓</button></div></div>
+<nav id="list" aria-label="Matching items"></nav>
+</aside>
+<main>
+<header><b class="risk">Factory release on hold</b><span id="stats"></span><a href="index.md">Full index</a></header>
+<section id="panel" aria-live="polite"></section>
+<footer>
+<details id="gate"><summary>Package results and outstanding gates</summary>
+</details>
+<div class="links"><a href="handoff.html" lang="zh-CN">本机验收与待同步清单</a><a href="README.md">Scope and reproduction</a><a href="results.json">Scenario results</a><a href="coverage.json">Controls</a><a href="tests.json">Test names</a><a href="startup.json">Launch trace</a><a href="dimensions.json">Toolpath measurements</a><a href="inventory.json">File checks</a><a href="mesh-audit.json">Robot mesh checks</a><a href="materials.json">Material checks</a><a href="step-runtime.json">STEP runtime</a><a href="../../review/studio-v3/walkthrough.html">Original walkthrough</a></div>
+<p class="note">These are isolated, local JIT runs. No physical printer was used. A passing test may establish that Studio correctly refused a release.</p>
+</footer>
+</main>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const data=JSON.parse($("data").textContent);
+const original="../../review/studio-v3/";
+function el(tag,text,cls){const n=document.createElement(tag); if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
+function link(text,url){const a=el("a",text);a.href=url;return a}
+function refs(pairs){const box=el("div","","links");for(const [name,url] of pairs)box.append(link(name,url));return box}
+function tone(status){return status==="Verified"?"pass":"risk"}
+function metadata(d){const div=el("div","","meta");
+ if(d.launch){div.append(el("span",d.id,"code"),el("span",d.group),el("span","Verified","last pass"));return div}
+ if(d.frames&&d.key){div.append(el("span",d.group,"code"),el("span",Object.keys(d.frames).length+" frames","last"));return div}
+ div.append(el("span",d.id,"code"),el("span",d.priority||"ADR"),el("span",d.priority&&d.status==="Verified"?"Fix verified":d.status,"last "+tone(d.status)));return div}
+const launchFrames=new Set(data.starts.flatMap(item=>item.current));
+function repeated(name){return launchFrames.has(name)||/^[FG]\d\d\.png$/.test(name)}
+function capturePath(name){
+ if(launchFrames.has(name))return "startup/";
+ if(/^[FGPQ]\d\d[ab]?\.png$/.test(name))return "dimensions/";
+ return "frames/"
+}
+function card(d,which){
+ const prior=which==="prior",repeats=d.priority?d.prior.filter(repeated):[];
+ const set=prior||!repeats.length?d[which]:repeats.concat(d.controls||[],d.current);
+ const fig=el("figure",null,"frame"),caption=el("figcaption");
+ caption.append(el("span",prior?"Original desktop":"Updated JIT desktop"),el("span",prior?"Recorded review":"Verified run",prior?"note":"pass"));
+ fig.append(caption);
+ if(!set.length){const box=el("div",null,"picks");box.append(link("Read the original engine control",original+d.chapter));fig.append(box);return fig}
+ const hero=el("a",null,"hero"),img=el("img"),bar=el("div","","picks");
+ hero.target="_blank";hero.rel="noopener";hero.append(img);
+ const pick=(name,b,match=false)=>{
+  img.alt=(prior?"Original capture ":"Updated capture ")+name.slice(0,-4);
+  hero.href=(prior?original+"frames/":capturePath(name))+name;
+  img.src=hero.href;
+  for(const btn of bar.children)btn.setAttribute("aria-pressed",String(btn===b));
+  if(match){
+   const control=/^([PQ])(\d\d)[ab]\.png$/.exec(name);
+   const required=control?(control[1]==="P"?"F":"G")+control[2]+".png":name;
+   if(!repeated(required))return;
+   const peer=Array.from(fig.parentElement.querySelectorAll(".picks button")).find(other=>!fig.contains(other)&&other.title===required);
+   if(peer&&peer.getAttribute("aria-pressed")!=="true")peer.selectFrame()
+  }
+ };
+ for(const name of set){const btn=el("button",name.split(/[-.]/)[0]);btn.title=name;btn.setAttribute("aria-label","Open frame "+name);btn.selectFrame=()=>pick(name,btn,false);btn.onclick=()=>pick(name,btn,true);bar.append(btn)}
+ pick(set[0],bar.firstChild);fig.append(hero,bar);return fig
+}
+let mode="",shown=[],current="";
+const options={starts:["All launches","Original launch","Repeated action","Additional control"],issues:["All findings","P0","P1","Verified","Contained","Partial"],adrs:["All decisions","Verified","Scoped","Partial"],runs:["All scenarios",...new Set(data.runs.map(r=>r.group))]};
+function setMode(name){
+ if(name===mode)return;
+ mode=name;$("search").value="";$("filter").replaceChildren();
+ for(const [i,text] of options[mode].entries()){const opt=el("option",text);opt.value=i?text:"";$("filter").append(opt)}
+ for(const key of Object.keys(options))$(key).setAttribute("aria-pressed",String(mode===key));
+}
+function rows(){return mode==="issues"?data.findings:mode==="adrs"?data.decisions:mode==="starts"?data.starts:data.runs}
+function scene(d){
+ const panel=$("panel"),names=Object.keys(d.frames),hero=el("a",null,"hero"),img=el("img");
+ const label=el("span"),dims=el("span",null,"note"),caption=el("figcaption"),audit=el("a","Inspect bounds ↗");
+ const fig=el("figure",null,"frame scene"),controls=el("div",null,"screen-nav");
+ const prev=el("button","←"),next=el("button","→"),select=el("select");
+ const pos=Number(location.hash.split("/")[1])-1;
+ let index=Number.isInteger(pos)&&pos>=0&&pos<names.length?pos:0;
+ const title=s=>s.replace(/\.png$/,"").replace(/^\d+-/,"").replace(/[-_]/g," ");
+ for(const [i,s] of names.entries()){
+  const option=el("option",String(i+1).padStart(2,"0")+" · "+title(s));option.value=i;select.append(option)
+ }
+ function view(n,save=true){
+  if(n<0||n>=names.length)return;
+  index=n;const name=names[n];select.selectedIndex=n;prev.disabled=n===0;next.disabled=n===names.length-1;
+  label.textContent=(n+1)+" / "+names.length+" · "+name;dims.textContent=d.frames[name].join(" × ")+" px";
+  img.alt=d.title+" · "+title(name);hero.href="frames/"+name;img.src=hero.href;
+  audit.href="layout.html#frames/"+name;
+  if(save)history.replaceState(null,"","#"+d.id+"/"+(n+1));
+ }
+ prev.setAttribute("aria-label","Previous screen");next.setAttribute("aria-label","Next screen");
+ select.setAttribute("aria-label","Captured screen");
+ prev.onclick=()=>view(index-1);next.onclick=()=>view(index+1);select.onchange=()=>view(select.selectedIndex);
+ hero.target="_blank";hero.rel="noopener";hero.append(img);caption.append(label,audit,dims);
+ controls.append(prev,select,next);fig.append(caption,hero,controls);view(index,false);
+ panel.replaceChildren(metadata(d),el("h1",d.title),el("p",d.events+" recorded events · Select a frame or use ← and →. Open the image at its original size for details.","note"),fig);
+ if(d.manifests){
+  for(const m of d.manifests)panel.append(refs([[m.status+" · "+m.passed+"/8 gates",m.screen],
+   ["Original manifest · "+m.files+" files",m.receipt]]))
+ }
+ const checked=el("details"),log=el("details");
+ checked.append(el("summary","Measured results"),el("pre",JSON.stringify(d.checks,null,2)));
+ log.append(el("summary","Scripts and observed controls"));
+ for(const s of d.scripts){
+  const h=el("h3");h.append(link(s.label+" · "+s.events.length+" events","../../../tools/walk/"+s.file));
+  log.append(h,el("pre",s.events.map(([action,id],j)=>(j+1)+"   "+action+"   "+id).join("\n")||"No logged controls"))
+ }
+ panel.append(checked,log);
+ const related=items=>items.filter(r=>r.scenarios.split(" ").includes(d.key));
+ for(const [title,items] of [["Findings",related(data.findings)],["Decisions",related(data.decisions)]]){
+  if(items.length){panel.append(el("h3",title));for(const r of items)panel.append(refs([[r.id+" · "+r.title,"#"+r.id]]))}
+ }
+ if(d.key==="folder")panel.append(el("h3","Second run on Metal"),refs(names.map(n=>[title(n),"metal/"+n])));
+ if(d.key==="mold")panel.append(refs([["Checks across all 50 catalog entries","materials.json"]]));
+ if(d.key==="robot")panel.append(refs([["Independent comparison of the original and exported meshes","mesh-audit.json"]]));
+}
+function launch(d){
+ const elem=$("panel"),s=d.launch;
+ elem.replaceChildren(metadata(d),el("h1",d.title),el("p",d.verification,"lead"));
+ const compare=el("div",null,d.prior.length?"compare":"");
+ if(d.prior.length)compare.append(card(d,"prior"));
+ compare.append(card(d,"current"));
+ elem.append(compare,el("h3","Startup options"),el("pre",d.command||"Default launch"));
+ const calls=s.requests.slice(3),methods=calls.map(r=>r.tool);
+ elem.append(el("p",calls.length+" tool calls after initialization · "+s.packages.length+" packages","note"));
+ if(methods.length)elem.append(el("pre",methods.join(" → ")));
+ if(d.id==="E14")elem.append(el("p","The original repeat clicked Export. With the input rejected there is no button to click. Both images show the unchanged Hub.","note"));
+ for(const [name,value] of [["Recorded requests",s.requests],["Test actions",s.replay],["Observed controls",s.screens],["Package receipts",s.packages]]){
+  const detail=el("details");detail.append(el("summary",name),el("pre",JSON.stringify(value,null,2)));elem.append(detail)
+ }
+ elem.append(refs([["Startup findings","#SS-55"],["Quantity check","#SS-56"],["Launch audit","startup_audit.py"],["Full trace","startup.json"]]));
+}
+function measurements(d,compare){
+ const box=el("div",null,"scroll"),table=el("table"),head=el("tr");
+ table.className="measures";
+ for(const s of ["Input in mm","Original path","Launch repeated","FDM confirmed"])head.append(el("th",s));
+ table.append(head);
+ function pick(frame,updated=frame){
+  const figures=compare.querySelectorAll("figure");
+  for(const [index,key] of [frame,updated].entries()){
+   const b=figures[index].querySelector('button[title="'+key+'.png"]');
+   if(b)b.click()
+  }
+ }
+ for(const row of d.measurements){
+  const tr=el("tr"),name=el("td"),select=el("button",row.code+" · "+row.name);
+  select.onclick=()=>pick(row.code);
+  name.append(select,el("div",row.dimensions,"note"));
+  const confirm=el("td"),job=el("button",row.explicit+" · "+row.decision);
+  job.onclick=()=>row.explicit==="G02"?pick("G06"):pick(row.code,row.explicit+"b");
+  confirm.append(job,el("div",row.fdm));
+  const actual=el("td",row.current);
+  actual.append(el("div",row.status,"note"));
+  const prior=el("td",row.prior);
+  if(row.hashes.length){
+   [prior,actual,confirm].forEach((cell,i)=>cell.append(el("code",row.hashes[i],"note")))
+  }
+  tr.append(name,prior,actual,confirm);
+  table.append(tr)
+ }
+ box.append(table);
+ if(d.id==="SS-58")box.append(el("p","The short IDs are prefixes of the G-code SHA-256. Compare F06 and F07 in one workspace with G01 in a clean workspace.","note"));
+ return box
+}
+function gateTable(){
+ const labels=["Cost and BOM","Decisions","Interfaces","Fit and motion","Engineering","Guide","File checks","Inventory"];
+ const section=el("div"),wrap=el("div",null,"scroll"),table=el("table",null,"gates"),header=el("tr");
+ for(const h of ["Case","Package","Files","Passed"])header.append(el("th",h));
+ labels.forEach((name,i)=>{const h=el("th","G"+(i+1));h.title=name;header.append(h)});
+ table.append(header);
+ for(const c of data.cases){
+  const tr=el("tr"),name=el("td"),passed=el("td");
+  name.append(link(c.name,c.screen));
+  if(c.before)passed.append(link(c.previous+"/8",c.before)," → ");
+  passed.append(link(c.passed+"/8",c.screen));
+  const status=el("td"),manifest=link(c.status,c.receipt);
+  manifest.className=c.failed.length?"risk":"pass";
+  manifest.title="Original package manifest";
+  status.append(manifest);
+  tr.append(name,status,el("td",c.files),passed);
+  labels.forEach((label,i)=>{
+   const open=c.failed.includes("G"+(i+1)),td=el("td",open?"×":"✓",open?"risk":"pass");
+   td.title=label+" · "+(open?"Unresolved":"Passed");
+   td.setAttribute("aria-label",td.title);
+   tr.append(td)
+  });
+  table.append(tr)
+ }
+ wrap.append(table);
+ section.append(wrap,el("p",labels.map((s,i)=>"G"+(i+1)+" "+s).join("  ·  "),"note"),
+   el("p","Select a score to inspect the desktop at that stage, or a package status to read its manifest. The revised enclosure and bracket cleared G3. The links below show simulated passes per 1,000 fit trials.","note"));
+ for(const c of data.cases.filter(c=>c.before)){
+  const drift="Estimated drift "+c.drift.toFixed(2)+" mm exceeds the "+c.limit.toFixed(2)+" mm limit. ";
+  const risk=c.contact.length?"Contact between "+c.contact.join(" and ")+".":"Structural review open for "+c.risk_members.join(", ")+".";
+  section.append(refs([[c.name+" · "+c.samples[0]+" before",c.before],[c.samples[1]+" after",c.screen],
+   ["Initial manifest",c.prior_receipt]]),el("p",drift+risk,"note"))
+ }
+ section.append(refs([["All "+data.stats.packages+" manifests and recorded decisions","index.md#all-package-manifests"]]));
+ return section
+}
+function codeMap(d){
+ const map=d.implementation,box=el("details",null,"source-map");
+ box.append(el("summary","Implementation and regression tests · "+map.code.length+" functions · "+map.tests.length+(map.tests.length===1?" test":" tests")));
+ const note=el("p",map.scope,"note");note.lang="zh-CN";box.append(note);
+ for(const [title,items] of [["Source locations",map.code],["Tests passed in this run",map.tests]]){
+   box.append(el("h3",title));
+   for(const entry of items){
+     const a=link(null,"../../../"+entry.path+"#L"+entry.line);
+     a.target="_blank";a.rel="noopener";
+     a.append(el("code",entry.case||entry.name+"()"),
+       el("small",(entry.suite?entry.suite+" · ":"")+entry.path+" · L"+entry.line));
+     box.append(a);
+   }
+ }
+ return box;
+}
+function designReview(d){
+ const group=el("section",null,"design-set"),spec=el("details",null,"spec");
+ const source=el("pre",d.specification);
+ source.lang="zh-CN";
+ spec.append(el("summary","Read the original decision · 中文原文"),source);
+ group.append(spec,codeMap(d),link("Compare each requirement · 逐条核对","adr.html#"+d.id),el("h2","Design and implementation"),
+   el("p","The design illustrates the intended interaction. The JIT capture records a real test with its own model and viewport. Select an image for full resolution.","note"));
+ for(const p of d.comparisons){
+   const box=el("div",null,"compare");
+   for(const ref of [true,false]){
+     const fig=el("figure",null,"frame"),caption=el("figcaption"),a=el("a",null,"hero"),img=el("img");
+     const label=ref?"Design reference":"Tested desktop";
+     const name=ref?p.reference:p.frame;
+     caption.append(el("span",label,ref?"ref-tag":"pass"),el("span",ref?p.code:name,"note"));
+     a.href=(ref?"../../ux/ld/":"frames/")+name;
+     a.target="_blank";a.rel="noopener";
+     img.alt=label+" · "+d.title+" · "+name;
+     img.src=a.href;
+     a.append(img);fig.append(caption,a);box.append(fig);
+   }
+   group.append(box,el("p",p.review,"pair-note"),
+     refs([["Open this step in the test run",p.route],["中文对照","handoff.html#"+p.code]]));
+ }
+ return group
+}
+function expanded(d){
+ if(d.launch)return launch(d);
+ if(d.key)return scene(d);
+ const elem=$("panel");elem.replaceChildren(metadata(d),el("h1",d.title),el("p",d.verification||d.verified,"lead"));
+ if(d.remaining)elem.append(el("p",d.remaining,"limit"));
+ if(d.priority){
+  if(d.prior.some(n=>launchFrames.has(n)))elem.append(el("p","Select a D or E capture to compare that launch on both desktops.","note"));
+  if(d.measurements)elem.append(el("p","F and G repeat the original launches. P and Q show separate runs with FDM confirmed in Adapt.","note"));
+  const compare=el("div",null,"compare");compare.append(card(d,"prior"),card(d,"current"));elem.append(compare);
+  if(d.measurements)elem.append(el("h3","Positive extrusion spans in mm"),measurements(d,compare),
+   el("p","Select an input or FDM result to change the screens above. The outer wall centreline is 0.21 mm inside each edge. The updated jobs use 0.20 mm layers. These are digital measurements.","note"),
+   refs([["Measured paths and hashes","dimensions.json"],["Method and frames","index.md#toolpath-measurements"]]));
+  const group=el("div",null,"details");
+  for(const [title,body] of [["Original observation",d.observed],["Acceptance test",d.acceptance]]){
+   const block=el("div");block.append(el("h3",title),el("p",body));group.append(block)}
+  elem.append(group,el("h3","Implementation"),refs(d.implementation.split(" ").map(s=>[s.split("/").at(-1),"../../../"+s])),
+    el("h3","Related decisions"),refs((d.decisions.match(/ADR-\d+/g)||[]).map(s=>[s,"#"+s])),
+    refs([["Original record",original+d.walkthrough],["Review chapter",original+d.chapter]]));
+ }else{
+  elem.append(refs([["Open decision","../../product/PRD_AND_ADR.md#L"+d.line]]),el("p","Original assessment · "+d.before,"note"));
+  elem.append(designReview(d));
+  if(["ADR-08","ADR-24"].includes(d.id))elem.append(el("h2","Release checks by package"),gateTable());
+  elem.append(el("h2","Related findings"));
+  const related=data.findings.filter(r=>r.decisions.includes(d.id));
+  if(!related.length)elem.append(el("p","This decision was evaluated separately from the numbered findings."));
+  for(const r of related)elem.append(refs([[r.id+" · "+r.title,"#"+r.id]]));
+ }
+ const codes={"SS-01":["D14"],"SS-03":["D02"],"SS-14":["D05","E05"],"SS-18":["D04","D11"],
+ "SS-26":["D10","D25"],"SS-30":["D12","D20","D21","D24","D28","D29"],"SS-32":["D13","E13"],"SS-33":["D14","D15","D16"],
+ "SS-46":["D15","D16","E16"],"SS-48":["D28","D29","D30"],"SS-49":["D14","E14"],"SS-51":["D17","D18","D19"],
+ "SS-55":["D05","D11","D13","D14","E05","E13","E14","E16"],"SS-56":["D03","D05","D22","E05"]}[d.id];
+ if(codes)elem.append(el("h3","Launch evidence"),refs(codes.map(code=>[code,"#"+code])));
+ elem.append(el("h3","Desktop scenarios"));
+ for(const key of d.scenarios.split(" ")){
+  const run=data.runs.find(r=>r.key===key);
+  if(run)elem.append(refs([[run.title+" · "+Object.keys(run.frames).length+" frames","#"+run.id]]));
+ }
+}
+function refresh(target,changeURL=false){
+ const text=$("search").value.toLowerCase().trim(),filter=$("filter").value;
+ shown=rows().filter(d=>(!filter||d.priority===filter||d.status===filter||d.group===filter)&&(!text||JSON.stringify(Object.values(d)).toLowerCase().includes(text)));
+ const d=shown.find(x=>x.id===target)||shown[0],idx=shown.indexOf(d);
+ current=d?.id||"";
+ $("list").replaceChildren();
+ for(const r of shown){const a=link("","#"+r.id);a.append(metadata(r),el("span",r.title));a.setAttribute("aria-current",String(r===d));$("list").append(a)}
+ $("prev").disabled=idx<=0;$("next").disabled=idx<0||idx>=shown.length-1;
+ $("count").textContent=shown.length?(idx+1)+" / "+shown.length+" shown":"No matches";
+ if(!d){$("panel").replaceChildren(el("h2","No matching records"),el("p","Try another term or clear the filter."));return}
+ const nav=$("list"),active=nav.children[idx],r=active.getBoundingClientRect(),b=nav.getBoundingClientRect();
+ if(r.top<b.top||r.bottom>b.bottom)nav.scrollTop+=r.top-b.top-(b.height-r.height)/2;
+ expanded(d);
+ if(changeURL)history.replaceState(null,"","#"+current)
+}
+function jump(){const id=location.hash.slice(1).split("/")[0]||"SS-01";
+ setMode(/^[DE]\d{2}$/.test(id)?"starts":id.startsWith("run-")?"runs":id.startsWith("ADR-")?"adrs":"issues");
+ if(!shown.some(d=>d.id===id)){$("filter").value="";$("search").value=""}
+ refresh(id);if(scrollY>0||innerWidth<=760&&location.hash)$("panel").scrollIntoView()}
+function step(n){const row=shown[shown.findIndex(d=>d.id===current)+n];if(row)location.hash=row.id}
+$("prev").onclick=()=>step(-1);$("next").onclick=()=>step(1);
+for(const [section,start] of [["issues","SS-01"],["adrs","ADR-01"],["runs","run-hub"],["starts","D01"]]){
+ $(section).onclick=()=>{mode="";location.hash=start;jump()}
+}
+$("search").oninput=$("filter").onchange=()=>refresh(current,true);
+addEventListener("hashchange",jump);
+addEventListener("keydown",e=>{if(["INPUT","BUTTON","SELECT","TEXTAREA"].includes(e.target.tagName)||e.altKey||e.metaKey||e.ctrlKey)return;
+ if(mode==="runs"&&["ArrowLeft","ArrowRight"].includes(e.key)){
+  e.preventDefault();document.querySelector(e.key==="ArrowLeft"?".screen-nav button:first-child":".screen-nav button:last-child")?.click()
+ }
+ if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();step(e.key==="ArrowDown"?1:-1)}});
+const st=data.stats;$("stats").textContent=st.scenarios+" scenarios  ·  "+st.captures+" captures  ·  "+st.actions.toLocaleString("en")+" events";
+$("gate").append(gateTable());
+jump();
+</script>
+</html>

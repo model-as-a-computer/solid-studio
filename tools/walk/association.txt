@@ -1,0 +1,27 @@
+until engine
+!btn_ai_toggle
+~290
+until fill
+~600
+!btn_document
+~450
+!doc_link
+~400
+@96-link-dialog
+drop path=%APP%/qa/different.step x=700 y=460 wait=1
+until step-unmatched
+~300
+@97-reject-body
+drop path=%APP%/qa/pair.step x=700 y=460 wait=1
+until step-linked
+~450
+@98-linked-body
+!btn_fill_1
+~500
+!btn_review_cta
+until machining
+~550
+key c=KeyS logo=1 wait=1
+await projects/linked.solidproj/project.json
+~1250
+@99-stored-reference

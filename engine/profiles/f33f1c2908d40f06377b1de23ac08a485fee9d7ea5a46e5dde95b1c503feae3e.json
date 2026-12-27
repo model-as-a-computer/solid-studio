@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "version": 1,
+  "name": "Adora Nano · R8.1",
+  "source_sha256": "f33f1c2908d40f06377b1de23ac08a485fee9d7ea5a46e5dde95b1c503feae3e",
+  "mount": {
+    "pivots": ["left_shoulder_fixed", "right_shoulder_fixed"],
+    "span_mm": 460,
+    "tolerance_um": 1
+  },
+  "protected_links": [
+    "base_link", "base_cover", "screen_frame", "screen_surface",
+    "wheel_1", "wheel_2", "wheel_3", "head_mount", "head_pan", "head_tilt"
+  ],
+  "arms": [
+    {
+      "joints": ["left_j1_yaw", "left_j2_pitch", "left_j3_pitch", "left_j4_pitch", "left_j5_roll"],
+      "tool": "left_tool_mount_fixed",
+      "min_travel_deg": 352,
+      "reference": "机械臂-1031.stp"
+    },
+    {
+      "joints": ["right_j1_yaw", "right_j2_pitch", "right_j3_pitch", "right_j4_pitch", "right_j5_roll"],
+      "tool": "right_tool_mount_fixed",
+      "min_travel_deg": 352,
+      "reference": "机械臂-1031.stp"
+    }
+  ],
+  "full_extension": {"min_payload_g": 300, "max_deflection_um": 3500},
+  "purchases": [
+    {"spec": "M3×8", "quantity": 78, "members": []},
+    {"spec": "M2×6", "quantity": 18, "members": []}
+  ],
+  "required_reviews": [
+    "STS3250 舵机安装孔、花键、行程与额定扭矩",
+    "SO-ARM102 防断裂强化结构对照",
+    "原始底座与原机外观对照（含镜像安装）",
+    "铝模与钢模双方案 DFM",
+    "热熔螺母安装位置与成本对账"
+  ]
+}

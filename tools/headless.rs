@@ -1,0 +1,421 @@
+//! Drive only the instance started by this command. Executed through Relax JIT.
+use makepad_remote::{app, Client};
+use std::{
+    env, fs,
+    path::Path,
+    process::{Child, Command, Stdio},
+    thread::sleep,
+    time::{Duration, Instant},
+};
+
+fn valid_frame(file: &Path) -> bool {
+    fs::read(file).is_ok_and(|data| data.len() >= 33 && data.starts_with(b"\x89PNG\r\n\x1a\n"))
+}
+
+fn connect(child: &mut Child) -> Result<Client, String> {
+    let start = Instant::now();
+    let deadline = start + Duration::from_secs(120);
+    let pid = child.id().to_string();
+    let mut attempt = 0;
+    loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            return Err(format!("Studio exited during startup ({status})"));
+        }
+        match Client::connect(&pid) {
+            Ok(client) => {
+                // Relax registers its control socket before Makepad starts. Wait until
+                // the actual Studio window is producing frames before delivering input.
+                // Glyphs and the first HAL grab can take longer than 10 seconds
+                // on a busy host. Keep the overall deadline and never accept an
+                // earlier launch's grab as proof of this window being ready.
+                let budget = deadline.saturating_duration_since(Instant::now());
+                if budget.is_zero() {
+                    client.close();
+                    return Err("Studio startup deadline exceeded".into());
+                }
+                client.set_timeout(Some(budget.min(Duration::from_secs(60))));
+                attempt += 1;
+                let probe = env::temp_dir().join(format!("ready-{pid}-{attempt}.png"));
+                if probe.symlink_metadata().is_ok() {
+                    return Err(format!("Unexpected existing startup probe {}", probe.display()));
+                }
+                let args = vec![
+                    "grab".to_string(),
+                    format!("out={}", probe.display()),
+                    "scale=0.25".to_string(),
+                ];
+                let mut reply = String::new();
+                let ready = app::run(&client, &args, &mut |s| {
+                    reply = s.to_string();
+                    true
+                });
+                if matches!(ready, Ok(false)) && !reply.contains("\"err\"") && valid_frame(&probe) {
+                    let _ = fs::remove_file(&probe);
+                    println!("[studio-first-frame] {:.3} s", start.elapsed().as_secs_f64());
+                    client.set_timeout(Some(Duration::from_secs(60)));
+                    return Ok(client);
+                }
+                client.close();
+                if Instant::now() > deadline {
+                    return Err(format!("Studio did not produce a frame ({reply})"));
+                }
+                sleep(Duration::from_millis(350));
+            }
+            Err(e) if Instant::now() > deadline => return Err(format!("Studio did not connect ({e:?})")),
+            _ => sleep(Duration::from_millis(150)),
+        }
+    }
+}
+
+// Paths are relative to the private workspace. A '*' matches one
+// published directory entry. Skip symlinks and hidden staging areas.
+fn present(root: &Path, components: &[&str]) -> bool {
+    if components.is_empty() {
+        return root.is_file();
+    }
+    let (prefix, suffix) = components[0].split_once('*').unwrap_or((components[0], ""));
+    let Ok(entries) = root.read_dir() else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let matched = if components[0].contains('*') {
+            (!name.starts_with('.') || prefix.starts_with('.'))
+                && name.len() >= prefix.len() + suffix.len()
+                && name.starts_with(prefix)
+                && name.ends_with(suffix)
+        } else {
+            name == components[0]
+        };
+        matched
+            && entry.file_type().is_ok_and(|ty| !ty.is_symlink())
+            && present(&entry.path(), &components[1..])
+    })
+}
+
+fn controls() -> Result<serde_json::Value, String> {
+    let dir = std::path::PathBuf::from(env::var_os("SOLID_CAPTURE_ROOT").ok_or("Missing capture directory")?);
+    let file = dir.join("inspected.json");
+    if file.is_file() {
+        fs::remove_file(&file).map_err(|e| e.to_string())?;
+    }
+    fs::write(dir.join("inspect.request"), []).map_err(|e| e.to_string())?;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        if file.is_file() {
+            let bytes = fs::read(&file).map_err(|e| e.to_string())?;
+            let rows: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+            if rows.as_array().is_none_or(|v| v.is_empty()) {
+                return Err("No visible controls".into());
+            }
+            return Ok(rows);
+        }
+        if Instant::now() > deadline {
+            return Err("Studio did not report its visible controls".into());
+        }
+        sleep(Duration::from_millis(20));
+    }
+}
+
+fn click_visible(id: &str, expect_disabled: bool) -> Result<Vec<String>, String> {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        let tree = controls()?;
+        let mut matches = tree.as_array().unwrap().iter().filter(|w| w["id"] == id);
+        if let Some(row) = matches.next() {
+            if matches.next().is_some() {
+                return Err(format!("Ambiguous control {id}"));
+            }
+            if row["disabled"] != expect_disabled {
+                return Err(format!("Control {id} should have disabled={expect_disabled}"));
+            }
+            let [x, y, w, h]: [f64; 4] =
+                serde_json::from_value(row["bounds"].clone()).map_err(|e| e.to_string())?;
+            if !(x >= 0. && y >= 0. && w > 1. && h > 1.) {
+                return Err(format!("Empty control {id}"));
+            }
+            return Ok(vec![
+                "click".into(),
+                format!("x={}", x + w / 2.),
+                format!("y={}", y + h / 2.),
+                "wait=1".into(),
+            ]);
+        }
+        if Instant::now() > deadline {
+            return Err(format!("No visible control {id}"));
+        }
+        sleep(Duration::from_millis(95));
+    }
+}
+
+fn drive(client: &Client, script: &str, out: &Path, workspace: &str) -> Result<(), String> {
+    let mut count = 0;
+    let mut seen = std::collections::HashMap::<&str, usize>::new();
+    let log = Path::new(&env::var("SOLID_CAPTURE_ROOT").map_err(|e| e.to_string())?).join("logs/studio.log");
+    for (index, action) in script.lines().enumerate() {
+        let line = action.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line == "restore engine" && script.starts_with("withhold engine\n") {
+            // Only restore the link in the new session. The actual worker
+            // wrapper and every other Studio process stay untouched.
+            let root = env::var("SOLID_CAPTURE_ROOT").map_err(|e| e.to_string())?;
+            let bin = Path::new(&root).join("bin");
+            fs::hard_link(bin.join("solid-mcp"), bin.join("test-restored-mcp")).map_err(|e| e.to_string())?;
+            println!("{}  {line}  ok", index + 1);
+            continue;
+        }
+        if line == "withhold engine" && index == 0 {
+            continue;
+        }
+        if let Some(millis) = line.strip_prefix('~') {
+            let value = millis
+                .trim()
+                .parse::<u64>()
+                .map_err(|_| format!("Invalid delay {line}"))?;
+            sleep(Duration::from_millis(value));
+            continue;
+        }
+        // A painted frame and a validated model are separate milestones.
+        // Only count acknowledgements emitted after UI-side validation,
+        // once per receipt, in this private process's fresh log.
+        if let Some(event) = line.strip_prefix("until ") {
+            let (event, expect_failure) = match event.trim().strip_prefix("failure ") {
+                Some(event) => (event, true),
+                None => (event.trim(), false),
+            };
+            let marker = format!("[studio-ready] {event}");
+            let failure = format!("[studio-failed] {event} ");
+            let count = seen.entry(event).or_default();
+            let deadline = Instant::now() + Duration::from_secs(120);
+            loop {
+                let log = fs::read_to_string(&log).map_err(|e| e.to_string())?;
+                if let Some(error) = log.lines().find(|s| jit_failure(s)) {
+                    return Err(format!(
+                        "Worker startup failed while waiting for {event}: {error}"
+                    ));
+                }
+                // Consume successes and failures in the order observed. A
+                // deliberate offline rejection cannot satisfy a later retry.
+                if let Some(next) = log
+                    .lines()
+                    .filter(|s| s.ends_with(&marker) || s.starts_with(&failure))
+                    .nth(*count)
+                {
+                    if next.starts_with(&failure) != expect_failure {
+                        return Err(format!("Unexpected result for {line}: {next}"));
+                    }
+                    *count += 1;
+                    break;
+                }
+                if Instant::now() > deadline {
+                    return Err(format!("Missing Studio acknowledgement for {event}"));
+                }
+                sleep(Duration::from_millis(130));
+            }
+            println!("{}  {line}  ok", index + 1);
+            continue;
+        }
+        if let Some(pattern) = line.strip_prefix("await ") {
+            let parts = pattern.split('/').collect::<Vec<_>>();
+            let deadline = Instant::now() + Duration::from_secs(240);
+            while !present(Path::new(workspace), &parts) {
+                if pattern.contains("/files/") || pattern.starts_with("out/deliverables/") {
+                    let status = fs::read_to_string(&log).map_err(|e| e.to_string())?;
+                    if let Some(failure) = status.lines().find(|s| s.starts_with("[studio-failed] issued ")) {
+                        return Err(failure.to_owned());
+                    }
+                }
+                if Instant::now() > deadline {
+                    return Err(format!("Timed out waiting for {pattern}"));
+                }
+                sleep(Duration::from_millis(175));
+            }
+            println!("{}  {line}  ok", index + 1);
+            continue;
+        }
+        let mut target = None;
+        let args = if let Some(name) = line.strip_prefix('@') {
+            if name.is_empty()
+                || !name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            {
+                return Err(format!("Invalid capture name {name}"));
+            }
+            let file = out.join(format!("{name}.png"));
+            if file.symlink_metadata().is_ok() {
+                return Err(format!("Capture already exists at {}", file.display()));
+            }
+            let argv = vec![
+                "grab".to_string(),
+                format!("out={}", file.display()),
+                "scale=1".to_string(),
+            ];
+            target = Some(file);
+            argv
+        } else if let Some(id) = line.strip_prefix('!') {
+            click_visible(id, false)?
+        } else if let Some(id) = line.strip_prefix("disabled ") {
+            // Require a visibly disabled control, then click its physical
+            // center anyway. The subsequent capture verifies that it was inert.
+            click_visible(id, true)?
+        } else if let Some(text) = line.strip_prefix("type ") {
+            vec![
+                "text".to_string(),
+                format!("t={}", text.replace("%APP%", workspace)),
+                "wait=1".to_string(),
+            ]
+        } else {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            if words.len() == 2 && words.iter().all(|v| v.parse::<u32>().is_ok()) {
+                vec![
+                    "click".to_owned(),
+                    format!("x={}", words[0]),
+                    format!("y={}", words[1]),
+                    "wait=1".to_owned(),
+                ]
+            } else if matches!(
+                words[0],
+                "mouse" | "click" | "key" | "drop" | "text" | "window" | "settled" | "ping" | "quit"
+            ) {
+                words.iter().map(|s| s.replace("%APP%", workspace)).collect()
+            } else {
+                return Err(format!("Invalid action on line {} ({line})", index + 1));
+            }
+        };
+        print!("{}  {line}  ", index + 1);
+        let mut received = false;
+        let failed = app::run(client, &args, &mut |s| {
+            println!("{s}");
+            received = true;
+            true
+        })
+        .map_err(|e| format!("{line} failed ({e:?})"))?;
+        if failed || !received {
+            return Err(format!("Studio did not acknowledge {line}"));
+        }
+        if let Some(file) = target {
+            if !valid_frame(&file) {
+                return Err(format!("Invalid frame {}", file.display()));
+            }
+            let tree = file.with_extension("ui.json");
+            let data = serde_json::to_vec_pretty(&controls()?).map_err(|e| e.to_string())?;
+            fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(tree)
+                .and_then(|mut f| std::io::Write::write_all(&mut f, &data))
+                .map_err(|e| e.to_string())?;
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return Err("No screenshot requested. Include @name on its own line.".to_owned());
+    }
+    Ok(())
+}
+
+// A lazy JIT can paint a window even after reporting a bad import in
+// another workbench. A successful screenshot cannot clear that diagnostic.
+fn jit_failure(line: &str) -> bool {
+    line.starts_with("error: could not compile")
+        || (line.starts_with("relax: ")
+            && (line.contains("build script failed")
+                || line.contains("name resolution error")
+                || line.contains("crate substitution:")))
+}
+
+fn run() -> Result<(), String> {
+    let root = env::var("SOLID_CAPTURE_ROOT").unwrap();
+    let out = env::var("SOLID_CAPTURE_DIR").unwrap();
+    let workspace = env::var("SOLIDWORKS_HOME").unwrap();
+    let log = Path::new(&root).join("logs/studio.log");
+    let script = match env::var_os("SOLID_CAPTURE_ACTIONS") {
+        Some(path) => fs::read_to_string(path).map_err(|e| e.to_string())?,
+        None => "~5000\n@startup\n".to_string(),
+    };
+    let file = fs::File::create(&log).map_err(|e| e.to_string())?;
+    let mut command = Command::new(Path::new(&root).join("bin/solid-studio"));
+    if script.starts_with("withhold engine\n") {
+        let withheld = Path::new(&root).join("bin/test-restored-mcp");
+        if withheld.symlink_metadata().is_ok() {
+            return Err("Recovery exercise needs a fresh temporary directory".into());
+        }
+        command.env("SOLID_MCP_CLI", withheld);
+    }
+    let mut child = command
+        .current_dir(&workspace)
+        .arg("--remote")
+        .args(env::args_os().skip(1))
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(file.try_clone().map_err(|e| e.to_string())?))
+        .stderr(Stdio::from(file))
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let result = connect(&mut child).and_then(|client| {
+        let expected = script.trim_end().strip_suffix("\nexpect-exit");
+        let result = drive(&client, expected.unwrap_or(&script), Path::new(&out), &workspace);
+        if expected.is_some() && result.is_ok() {
+            client.close();
+            let until = Instant::now() + Duration::from_secs(30);
+            loop {
+                if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+                    if status.success() {
+                        println!("Studio exited cleanly");
+                        return Ok(());
+                    }
+                    return Err(format!("Studio quit with {status}"));
+                }
+                if Instant::now() >= until {
+                    return Err("Studio did not quit after confirmation".into());
+                }
+                sleep(Duration::from_millis(100));
+            }
+        }
+        // Capture always runs in a fresh, private workspace. Leave saved
+        // documents intact and discard only transient state of our own child.
+        let _ = app::run_line(&client, "quit", &mut |_| true);
+        sleep(Duration::from_millis(420));
+        if child.try_wait().ok().flatten().is_none() {
+            let _ = app::run_line(&client, "key c=KeyD logo=1 wait=0", &mut |_| true);
+        }
+        client.close();
+        result
+    });
+    for _ in 0..60 {
+        if child.try_wait().ok().flatten().is_some() {
+            break;
+        }
+        sleep(Duration::from_millis(50));
+    }
+    if child.try_wait().ok().flatten().is_none() {
+        let _ = child.kill();
+    }
+    let _ = child.wait();
+    let result = result.and_then(|()| {
+        let data = fs::read_to_string(&log).map_err(|e| e.to_string())?;
+        match data.lines().find(|s| jit_failure(s)) {
+            Some(error) => Err(format!("Studio JIT diagnostic: {error}")),
+            None => Ok(()),
+        }
+    });
+    if result.is_err() {
+        if let Ok(data) = fs::read_to_string(log) {
+            let lines: Vec<_> = data.lines().collect();
+            for line in &lines[lines.len().saturating_sub(10)..] {
+                eprintln!("{line}");
+            }
+        }
+    }
+    result
+}
+
+fn main() {
+    if let Err(msg) = run() {
+        eprintln!("Capture failed. {msg}");
+        std::process::exit(1);
+    }
+}

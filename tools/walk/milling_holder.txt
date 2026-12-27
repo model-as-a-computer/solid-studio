@@ -1,0 +1,24 @@
+until engine
+!btn_ai_toggle
+~280
+until cnc_analyze_toolpath
+~220
+!btn_cnc_cc
+!btn_review_cta
+until machining
+until cnc_analyze_toolpath
+~650
+@577-holder-check
+!btn_cnc_feature
+~370
+@578-holder-feature-1
+!btn_cnc_feature
+~370
+@579-holder-feature-2
+!stage_btn_ship
+~1350
+!btn_review_cta
+until issued
+await out/deliverables/*/*/files/04_cnc/deepbore_features.json
+~330
+@580-holder-draft

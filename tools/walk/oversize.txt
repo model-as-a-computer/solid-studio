@@ -1,0 +1,34 @@
+until engine
+!btn_ai_toggle
+~290
+until fdm
+~600
+# A common process is an unlocked suggestion until the user groups it.
+!btn_adapt_unit_lock
+~740
+@69-lock-fdm
+disabled btn_proc_sla
+disabled btn_review_cta
+~1200
+@70-lock-fdm-failed
+# Only the unlocked first piece can select a resin pose.
+!btn_adapt_unit_lock
+~500
+!btn_proc_sla
+until sla
+~350
+!btn_sla_sc
+until sla
+~400
+!btn_adapt_unit_lock
+~700
+@71-lock-resin
+disabled btn_proc_fdm
+disabled btn_sla_sa
+disabled btn_review_cta
+~1400
+@72-lock-resin-failed
+key c=KeyS logo=1 wait=1
+await projects/oversize-pair.solidproj/project.json
+~650
+@73-lock-no-change

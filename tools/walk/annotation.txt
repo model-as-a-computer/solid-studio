@@ -1,0 +1,77 @@
+until engine
+!btn_ai_toggle
+~290
+~570
+@333-intent
+!imp_form
+~450
+@335-outer
+!imp_form
+!imp_lock
+~290
+@336-fixed
+!imp_lock
+!imp_fos
+key c=KeyA logo=1 wait=1
+type 2
+!imp_batch
+key c=KeyA logo=1 wait=1
+type 300
+!imp_scale
+key c=KeyA logo=1 wait=1
+type 3000
+!imp_price
+type 60
+!pool_cnc
+!imp_keep
+~450
+@337-goals
+!imp_region
+!zone_note
+type surface
+!zone_radius
+type 2
+!zone_freeze
+!zone_stop
+!zone_datum
+until datum_lock_and_offset
+~680
+@338-datum
+!btn_datum_explode
+!btn_datum_explode
+!btn_datum_pin_mode
+!btn_datum_pin_mode
+!datum_pin_input
+type Height reference
+!pin_radius
+type 2
+!pin_note
+~250
+715 411
+~470
+@339-marked
+!pin_delta
+type 0.4
+!pin_apply
+~620
+@340-adjusted
+!pin_avoid
+!pin_grow
+!pin_keep
+!pin_freeze
+!btn_datum_drop_pin
+~440
+@341-protected
+!pin_apply
+~280
+@342-locked
+!btn_proj_save
+until saved
+~460
+@343-annotation
+!btn_proj_close
+~420
+drop path=%APP%/projects/annotated.solidproj x=520 y=340 wait=1
+until engine
+~730
+@344-replayed

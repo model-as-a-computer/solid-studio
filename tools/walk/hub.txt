@@ -1,0 +1,242 @@
+# The hidden session uses the same path and document list as Command-O.
+~680
+@236-home
+!btn_hub_browse
+~300
+@237-browse
+!doc_cancel
+!btn_hub_browse_proj
+~280
+@238-browse-projects
+key c=Escape wait=1
+!hub_cad_input
+type %APP%/qa/not-present.stl
+!btn_hub_new_proj
+~350
+@239-hub-missing
+!hub_cad_input
+key c=KeyA logo=1 wait=1
+type ~/plain.stl
+!btn_hub_units
+!btn_hub_load
+~350
+@240-hub-units
+!btn_units_cancel
+!hub_cad_input
+key c=KeyA logo=1 wait=1
+type %APP%/qa/plain.stl
+!btn_hub_new_proj
+!btn_units_mm
+until engine
+until saved
+~480
+@241-hub-created
+!stage_btn_allocate
+~390
+!btn_batch_5000
+!btn_proj_undo
+!btn_batch_200
+!btn_proj_save
+until saved
+~340
+@242-hub-saved
+!btn_batch_5000
+!btn_brand_hub
+~290
+@243-hub-question
+!btn_guard_cancel
+!btn_proj_close
+!btn_guard_discard
+~510
+@244-hub-discarded
+!btn_hub_proj_0
+until engine
+~340
+@245-hub-reopened
+!stage_btn_allocate
+!btn_batch_5000
+!btn_proj_close
+!btn_guard_save_proceed
+until saved
+~560
+@246-hub-saved-close
+!btn_hub_proj_0
+until engine
+~420
+@247-hub-updated
+!btn_proj_save_as
+~250
+type HubCopy1
+!doc_submit
+until saved
+~300
+@248-1-copy
+!btn_proj_save_as
+~250
+type HubCopy2
+!doc_submit
+until saved
+~300
+@248-2-copy
+!btn_proj_save_as
+~250
+type HubCopy3
+!doc_submit
+until saved
+~300
+@248-3-copy
+!btn_proj_save_as
+~250
+type HubCopy4
+!doc_submit
+until saved
+~300
+@248-4-copy
+!btn_proj_save_as
+~250
+type HubCopy5
+!doc_submit
+until saved
+~300
+@248-5-copy
+!btn_proj_close
+~390
+@249-hub-projects
+!btn_hub_proj_0
+until engine
+~240
+@250-project-0
+!btn_proj_close
+~290
+!btn_hub_proj_1
+until engine
+~240
+@250-project-1
+!btn_proj_close
+~290
+!btn_hub_proj_2
+until engine
+~240
+@250-project-2
+!btn_proj_close
+~290
+!btn_hub_proj_3
+until engine
+~240
+@250-project-3
+!btn_proj_close
+~290
+!btn_hub_proj_4
+until engine
+~240
+@250-project-4
+!btn_proj_close
+~290
+!btn_hub_proj_5
+until engine
+~240
+@250-project-5
+!btn_proj_save_as
+~250
+type zBench
+!doc_submit
+until saved
+~300
+@631-seventh-saved
+!btn_proj_close
+~340
+@632-hub-seven
+!btn_hub_next
+~240
+@633-hub-next
+!btn_hub_proj_0
+until engine
+~300
+@634-seventh-open
+!btn_proj_close
+~320
+!btn_hub_prev
+~240
+@635-hub-back
+!hub_project_search
+type no-match-9082
+~260
+@636-hub-no-match
+!btn_hub_clear_search
+!hub_project_search
+type hUBcoPy4.solidproj
+~250
+@637-hub-filter
+!btn_hub_proj_0
+until engine
+~300
+@638-filtered-open
+!btn_proj_close
+~300
+!btn_hub_clear_search
+!btn_hub_refresh
+~290
+@639-hub-refreshed
+window k=resize width=800 height=600 wait=1
+~350
+@640-small-projects
+!btn_hub_next
+~290
+@641-small-next
+!btn_hub_prev
+window k=resize width=1440 height=900 wait=1
+~330
+!btn_hub_units
+@251-hub-models
+!btn_hub_cad_0
+until engine
+~270
+@252-cad-0
+!btn_proj_close
+~320
+!btn_hub_cad_1
+until engine
+~270
+@252-cad-1
+!btn_proj_close
+~320
+!btn_hub_cad_2
+until engine
+~270
+@252-cad-2
+!btn_proj_close
+~320
+!btn_hub_cad_3
+until engine
+~270
+@252-cad-3
+!btn_proj_close
+~320
+!btn_hub_cad_4
+until engine
+~270
+@252-cad-4
+!btn_proj_close
+~320
+!btn_hub_cad_5
+until engine
+~270
+@252-cad-5
+!btn_proj_close
+~320
+!btn_hub_cad_6
+until engine
+~270
+@252-cad-6
+!btn_proj_close
+~320
+!btn_hub_cad_7
+until engine
+~270
+@252-cad-7
+!btn_proj_close
+~320
+!btn_hub_synthetic
+until engine
+~340
+@253-hub-new-sample

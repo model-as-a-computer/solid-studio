@@ -1,0 +1,17 @@
+<robot name="导轨与双滑块">
+  <link name="slide.01"><visual><geometry><box size="0.022 0.017 0.006"/></geometry></visual></link>
+  <link name="slide 01"><visual><geometry><box size="0.019 0.017 0.006"/></geometry></visual></link>
+  <link name="导轨原点"/>
+  <link name="底座"><visual><geometry><box size="0.088 0.032 0.008"/></geometry></visual></link>
+  <joint name="进给" type="prismatic">
+    <parent link="导轨原点"/><child link="slide.01"/>
+    <origin xyz="-0.019 0 0"/><axis xyz="1 0 0"/><limit lower="-0.005" upper="0.012" effort="10" velocity="0.12"/>
+  </joint>
+  <joint name="调节" type="prismatic">
+    <parent link="导轨原点"/><child link="slide 01"/>
+    <origin xyz="0.019 0 0"/><axis xyz="1 0 0"/><limit lower="-0.002" upper="0.009" effort="10" velocity="0.12"/>
+  </joint>
+  <joint name="定位" type="fixed">
+    <parent link="底座"/><child link="导轨原点"/><origin xyz="0 0 0.008"/>
+  </joint>
+</robot>

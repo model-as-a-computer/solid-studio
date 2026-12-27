@@ -1,0 +1,42 @@
+# A separate app session starts with an unsigned draft. Keep the earlier files.
+until engine
+~1200
+!stage_btn_allocate
+~600
+!alloc_name_0
+~350
+!stage_btn_adapt
+~750
+!btn_subtab_datum
+until datum_lock_and_offset
+~650
+!btn_adapt_next_part
+~840
+!btn_adapt_next_part
+~940
+@614-module-gap
+!btn_allowance
+until datum_lock_and_offset
+~1150
+@615-module-adjusted
+!btn_subtab_fit
+until assembly_verify_deformed_fit
+until assembly_simulate_contact_fit
+~750
+@616-module-fit
+!btn_fit_try_snap
+~600
+@617-enclosure-square-hooks
+!stage_btn_ship
+~1200
+@617a-module-review
+!btn_ship_commit_all
+until prints
+~1200
+key c=KeyS logo=1 wait=1
+until saved
+~450
+!btn_review_cta
+until issued
+~550
+@618-module-draft

@@ -1,0 +1,40 @@
+# Run the audited trajectory from both surfaces. Apply the trial through
+# the real UI, undo and redo. Save the design and check the persisted plan.
+until engine
+!btn_ai_toggle
+~290
+~800
+!btn_subtab_fit
+until assembly_verify_deformed_fit
+until assembly_simulate_contact_fit
+~420
+@35-plan
+!btn_fit_5x
+~300
+@36-overlay
+704 787
+~290
+@37-manufactured
+!btn_fit_nominal
+~290
+@38-nominal
+!btn_fit_predicted
+~250
+!btn_fit_apply
+until assembly_verify_deformed_fit
+until assembly_simulate_contact_fit
+~320
+@39-applied
+key c=KeyZ logo=1 wait=1
+until assembly_verify_deformed_fit
+~370
+@40-undo
+key c=KeyZ logo=1 shift=1 wait=1
+until assembly_verify_deformed_fit
+until assembly_simulate_contact_fit
+~450
+@41-redo
+key c=KeyS logo=1 wait=1
+await projects/stack.solidproj/project.json
+~1000
+@42-saved

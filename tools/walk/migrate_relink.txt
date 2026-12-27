@@ -1,0 +1,11 @@
+until relink
+~350
+drop path=%APP%/qa/manual-robot/adora_nano.urdf x=650 y=418 wait=1
+until migration
+until engine
+~510
+@427-steel-confirm
+!doc_submit
+until saved
+~450
+@428-steel-branch

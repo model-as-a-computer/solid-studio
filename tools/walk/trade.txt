@@ -1,0 +1,49 @@
+until engine
+!btn_ai_toggle
+~290
+# Review the six-factor and stiffness curves and apply only the chosen point.
+~4200
+!btn_adv_apply_mix
+until mdo_recommend_process_mix
+~650
+@26-score
+!trade_next
+~350
+@310-cost-next
+!trade_prev
+!trade_cost
+!trade_score
+~310
+@311-score-again
+399 790
+~360
+@27-low-cost
+!trade_disp
+~430
+@28-stiffness
+!btn_acol_trace
+~310
+@29-physical-scale
+!btn_acol_trace
+~210
+!btn_acol_trace
+~360
+!btn_acol_fea
+@30-proposal-load
+window k=resize width=1167 height=768 wait=1
+~360
+@31-trade-compact
+window k=resize width=1024 height=680 wait=1
+~360
+!btn_review_cta
+~370
+@32-reviewed
+!btn_review_cta
+~1100
+@33-applied
+window k=resize width=1440 height=900 wait=1
+~360
+key c=KeyS logo=1 wait=1
+await projects/m03.solidproj/project.json
+~2100
+@34-saved

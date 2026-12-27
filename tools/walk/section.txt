@@ -1,0 +1,58 @@
+until engine
+~420
+@493-section-model
+!btn_view_section
+~450
+!section_y
+~300
+!section_x
+~300
+@494-section-x
+!section_y
+~250
+@495-section-y
+!section_z
+~350
+@496-section-z
+mouse k=down x=809 y=772 b=0 wait=1
+mouse k=move x=818 y=772 b=0 wait=1
+mouse k=move x=830 y=772 b=0 wait=1
+mouse k=move x=837 y=772 b=0 wait=1
+mouse k=up x=837 y=772 b=0 wait=1
+~420
+@497-section-75
+!section_flip
+~300
+@498-section-reverse
+window k=resize width=800 height=680 wait=1
+~480
+@499-section-narrow
+!section_close
+~450
+@500-section-closed
+window k=resize width=1440 height=900 wait=1
+~500
+!btn_ai_toggle
+!ai_input
+type 剖切 Z 25%
+!btn_ai_send
+~400
+@501-section-chat
+!ai_input
+type do not section x 15%
+!btn_ai_send
+~450
+@502-section-held
+!btn_ai_follow
+!ai_input
+type section x 40%
+!btn_ai_send
+~420
+@503-section-offer
+!btn_accept_proposal
+~380
+@504-section-accepted
+!btn_proj_save
+until saved
+~390
+@505-section-saved

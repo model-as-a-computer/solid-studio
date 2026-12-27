@@ -1,0 +1,112 @@
+# Solve both orientations on a real beam. Pick each end from opposite sides.
+until engine
+!btn_ai_toggle
+~290
+until fea_size_wall_anisotropic
+~390
+@201-beam-original
+!btn_wall_fixed
+517 560
+until fea_size_wall_anisotropic
+~360
+@202-beam-fixed
+mouse k=down x=651 y=501 b=0 wait=1
+mouse k=move x=693 y=502 b=0 wait=1
+mouse k=move x=735 y=503 b=0 wait=1
+mouse k=move x=777 y=504 b=0 wait=1
+mouse k=move x=819 y=506 b=0 wait=1
+mouse k=move x=861 y=507 b=0 wait=1
+mouse k=move x=903 y=508 b=0 wait=1
+mouse k=move x=945 y=509 b=0 wait=1
+mouse k=move x=987 y=510 b=0 wait=1
+mouse k=up x=987 y=510 b=0 wait=1
+!btn_wall_loaded
+# A load on the long top surface overlaps the fixed end. The rejection
+# must remain visible and must not authorize an old result.
+600 520
+until rejected fea_size_wall_anisotropic
+~400
+@202a-beam-conflict
+# Square up the free end before picking it. A grazing view leaves it
+# less than four pixels wide and a dock resize can hit the top instead.
+mouse k=down x=602 y=486 b=0 wait=1
+mouse k=move x=632 y=475 b=0 wait=1
+mouse k=move x=662 y=464 b=0 wait=1
+mouse k=move x=692 y=453 b=0 wait=1
+mouse k=move x=722 y=442 b=0 wait=1
+mouse k=move x=752 y=432 b=0 wait=1
+mouse k=up x=752 y=432 b=0 wait=1
+!btn_wall_loaded
+~360
+@202b-beam-end
+678 527
+until fea_size_wall_anisotropic
+~360
+@203-beam-faces
+!wall_kg
+type 0.5
+!wall_fos
+type 2
+!wall_mm
+type 2
+!btn_wall_solve
+until fea_size_wall_anisotropic
+~360
+!btn_wall_opt_2
+~250
+@204-beam-flat
+!btn_wall_angle
+until fea_size_wall_anisotropic
+~360
+!btn_wall_opt_0
+!btn_wall_opt_1
+!btn_wall_opt_3
+~200
+@205-beam-creep
+!btn_wall_apply
+~330
+@206-beam-blocked
+!btn_wall_opt_4
+!btn_wall_opt_2
+~220
+@207-beam-upright
+!btn_wall_apply
+until wall-applied
+~370
+@208-beam-revised
+!btn_review_sec
+until datum_lock_and_offset
+!btn_review_sec
+until assembly_verify_deformed_fit
+until assembly_simulate_contact_fit
+!btn_review_sec
+~710
+!btn_ship_commit_all
+until prints
+~720
+@209-beam-ship
+key c=KeyS logo=1 wait=1
+await projects/beam.solidproj/project.json
+~940
+!btn_review_cta
+until issued
+await projects/beam.solidproj/04_ship/*/files/manifest.json
+~560
+@210-beam-issued
+
+# Change boundary conditions on the active revision. The old receipt is
+# historical and must lose print eligibility.
+!stage_btn_adapt
+~330
+!btn_subtab_wall
+~520
+!btn_wall_auto
+~320
+!btn_wall_case
+~310
+!btn_wall_axis
+~550
+@211-beam-new-case
+key c=KeyE logo=1 wait=1
+~760
+@212-beam-withdrawn

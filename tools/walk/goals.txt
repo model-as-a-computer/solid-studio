@@ -1,0 +1,37 @@
+until engine
+~340
+@463-intake
+!imp_purpose
+type Don't change the batch, load 2 kg
+!imp_parse
+~350
+@464-declined
+!imp_reset
+~290
+!imp_purpose
+type 轻量化外壳，负载 750g，安全系数 2，锁定所选外形，首批 300，放量 5k，单件预算 ¥160，仅用 FDM/CNC
+!imp_parse
+~480
+@465-chinese
+!imp_form
+~290
+@466-free
+!imp_reset
+~300
+!imp_purpose
+type New casing, payload 750g, FoS 2, lock selected shape, batch 300 -> 5,000, budget 160 CNY, only FDM/CNC
+!imp_parse
+~480
+@467-english
+!imp_keep
+until datum_lock_and_offset
+~610
+@468-confirmed
+!btn_proj_undo
+~590
+@469-undo
+key c=KeyZ logo=1 shift=1 wait=1
+~650
+@470-redo
+!btn_proj_save
+until saved

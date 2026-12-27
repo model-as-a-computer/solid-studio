@@ -1,0 +1,69 @@
+until engine
+~520
+!imp_references
+~230
+@400-evidence
+drop path=%APP%/qa/history/invalid.xls x=600 y=380 wait=1
+until references-rejected
+~250
+@401-invalid-xls
+drop path=%APP%/qa/history/parts.xls x=600 y=380 wait=1
+until references
+!doc_f0
+~230
+@402-legacy-bom
+drop path=%APP%/qa/history/parts.xls x=600 y=380 wait=1
+until references-rejected
+~250
+@403-duplicate
+!doc_input
+type %APP%/qa/history/second list.xlsx
+!ref_read
+until references
+!doc_f1
+~330
+@404-sheet
+drop path=%APP%/qa/history/cabinet.step x=600 y=380 wait=1
+until references
+!doc_f3
+~300
+@405-reference-step
+drop path=%APP%/qa/history/chain/semantic.urdf x=600 y=380 wait=1
+until references
+!doc_f0
+~320
+@406-reference-arm
+!ref_detach
+~250
+@407-detach
+key c=Escape wait=1
+~320
+@408-cancel
+drop path=%APP%/qa/history/parts.xls x=610 y=370 wait=1
+until references
+drop path=%APP%/qa/history/chain/semantic.urdf x=607 y=325 wait=1
+until references
+drop path=%APP%/qa/history/cabinet.step x=620 y=318 wait=1
+until references
+!doc_input
+type %APP%/qa/history/second list.xlsx
+key c=Return wait=1
+until references
+!ref_back
+!ref_forward
+!doc_f0
+~250
+@409-target
+!ref_locate
+~440
+@410-applied
+!btn_proj_undo
+~310
+@411-reverted
+key c=KeyZ logo=1 shift=1 wait=1
+~410
+@412-restored
+key c=KeyS logo=1 wait=1
+until saved
+~470
+@413-refs-saved

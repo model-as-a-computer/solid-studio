@@ -1,0 +1,39 @@
+until engine
+!btn_ai_toggle
+~290
+until powder
+~480
+# A common process is an unlocked suggestion until the user groups it.
+!btn_adapt_unit_lock
+~740
+@51-powder-unit
+# Apply one grade to the pair. Release the lock, change the second member only.
+!btn_sls_mat_pa12
+~640
+@52-powder-pa12
+!btn_sls_commit
+~950
+!btn_adapt_unit_lock
+~750
+@53-powder-unlocked
+!btn_adapt_next_part
+~620
+!btn_sls_mat_gf
+~780
+@54-powder-glass
+!btn_sls_commit
+~800
+!btn_adapt_unit_lock
+~670
+@55-mixed-lock-refused
+!btn_adapt_prev_part
+~740
+@56-powder-original
+!stage_btn_ship
+~1700
+@57-powder-ship
+!btn_review_cta
+until issued
+await out/deliverables/*/*/files/06_sls_mjf/sls_powder_escape_checklist.md
+~900
+@58-powder-issued

@@ -1,0 +1,25 @@
+until engine
+~1400
+@100-restored-reference
+key c=KeyS logo=1 shift=1 wait=1
+~500
+type LinkedCopy
+key c=Return wait=1
+await projects/LinkedCopy.solidproj/project.json
+~1250
+@101-copied-reference
+!stage_btn_ship
+~1600
+!btn_review_cta
+until issued
+await projects/LinkedCopy.solidproj/04_ship/*/files/03_mold/linked_thermal.json
+~950
+@102-cavity-from-step
+!btn_document
+~240
+!doc_link
+~260
+@368-step-association
+!doc_unlink
+~340
+@369-no-link

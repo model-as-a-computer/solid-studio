@@ -1,0 +1,61 @@
+until engine
+!btn_ai_toggle
+~290
+until sla
+~400
+@74-resin-vat
+1080 269
+~390
+@383-last-layer
+mouse k=down x=1080 y=275 b=0 wait=1
+mouse k=move x=1080 y=332 b=0 wait=1
+mouse k=move x=1080 y=389 b=0 wait=1
+mouse k=move x=1080 y=445 b=0 wait=1
+mouse k=move x=1080 y=502 b=0 wait=1
+mouse k=up x=1080 y=502 b=0 wait=1
+~430
+@384-first-layer
+key c=ArrowUp wait=1
+~340
+@385-second-layer
+!btn_sla_jump_peak
+~500
+@75-resin-peak35
+!btn_sla_sub_hollow
+~650
+@76-resin-section
+!btn_sla_sb
+until sla
+~600
+!btn_sla_jump_peak
+~470
+@77-resin-peak45
+!btn_sla_sc
+until sla
+~900
+!btn_sla_jump_peak
+~500
+@78-resin-flat
+!btn_sla_arch_laser
+until sla
+~850
+!btn_sla_jump_peak
+~450
+@79-resin-laser
+!btn_sla_arch_msla
+until sla
+~850
+!btn_sla_jump_peak
+~550
+@80-resin-msla
+!btn_review_cta
+until prints
+~700
+@81-resin-adopt
+!stage_btn_ship
+~1450
+!btn_review_cta
+until issued
+await out/deliverables/*/draft-*/files/05_sla/vat.ctb
+~700
+@82-resin-gate

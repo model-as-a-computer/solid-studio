@@ -1,0 +1,5 @@
+until engine
+~500
+!stage_btn_allocate
+~500
+@431-upgrade-reopened

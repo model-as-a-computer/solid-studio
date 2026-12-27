@@ -1,0 +1,51 @@
+until engine
+~440
+@414-relocated
+!imp_references
+until references
+!doc_f0
+~280
+@415-reopened-sheet
+!ref_forward
+!doc_f0
+~290
+@416-reopened-datum
+!ref_forward
+!doc_f3
+~380
+@417-reopened-step
+!ref_forward
+!doc_f2
+~340
+@418-reopened-xlsx
+!ref_detach
+!doc_submit
+~350
+@419-shortened
+key c=KeyS logo=1 shift=1 wait=1
+~290
+type ThreeOnly
+key c=Return wait=1
+until saved
+~380
+@420-evidence-branch
+!btn_document
+until indexed
+!doc_take
+~280
+type Three sources
+!doc_submit
+until saved
+~300
+!imp_references
+until references
+!ref_detach
+!doc_submit
+~350
+key c=KeyS logo=1 shift=1 wait=1
+~300
+type WithHistory
+key c=Return wait=1
+until saved
+~380
+@442-kept-for-snapshot

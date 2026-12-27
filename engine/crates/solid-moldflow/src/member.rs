@@ -1,0 +1,160 @@
+//! A single material / load audit for allocation, optimization and delivery.
+//! Each non-purchased member is checked against the specified static demand.
+//! This is not an assembly contact or multi-body load distribution solve.
+use crate::{
+    mechanics::{Programs, Spec},
+    structural_fea::compare_processes,
+};
+use serde_json::{json, Value};
+use solid_domain::{AssemblyGraph, FeaLoadReport, PartNode, ProcessKind};
+use std::{collections::BTreeMap, path::Path};
+
+pub const MANUFACTURED: [ProcessKind; 5] = [
+    ProcessKind::Fdm,
+    ProcessKind::SlsMjf,
+    ProcessKind::Sla,
+    ProcessKind::Cnc,
+    ProcessKind::Mold,
+];
+pub type Results = BTreeMap<ProcessKind, FeaLoadReport>;
+
+// Allocation quotes the unchanged part with the default Ø6 setup.
+// A different cutter or an R3 redesign needs an explicit Adapt operation.
+// Cache exclusions per member for all points on both frontiers.
+fn cnc_check(p: &PartNode) -> Result<(), String> {
+    use solid_geometry::{
+        dfm::{self, Method, Recipe},
+        mill_access,
+    };
+    let mesh = solid_ingest::indexed_mesh::read_part_mm(p)?
+        .into_iter()
+        .map(|t| t.map(|p| p.map(|x| x as f32)))
+        .collect::<Vec<_>>();
+    let method = Method::FiveAxis;
+    let (_, m) = dfm::manufacture(&mesh, Recipe::cnc(method))?;
+    let narrow = m.cnc_features.as_ref().ok_or("缺少机加特征报告")?.undersize(3.);
+    if narrow > 0 {
+        return Err(format!("Ø6 刀具 · {narrow} 处需小刀或清根"));
+    }
+    if !m.accessible() {
+        return Err(format!("{} 面刀轴不可达", m.inaccessible_faces.len()));
+    }
+    let check = mill_access::survey(&mesh, method, 6.)?;
+    if !check.passed() {
+        return Err(check.description());
+    }
+    Ok(())
+}
+
+pub struct Study {
+    cnc_blocks: BTreeMap<String, String>,
+    pub rows: BTreeMap<String, Results>,
+    pub errors: BTreeMap<String, String>,
+    pub force: f64,
+    pub target: f64,
+}
+impl Study {
+    pub fn run(
+        g: &AssemblyGraph,
+        inputs: Option<&Programs>,
+        force: f64,
+        target: f64,
+        all: bool,
+    ) -> Result<Self, String> {
+        if !(0.05..=50_000.).contains(&force) || !(1.0..=10.).contains(&target) {
+            return Err("Invalid load or safety factor".into());
+        }
+        let mut rows = BTreeMap::new();
+        let mut errors = BTreeMap::new();
+        let default = Spec::default();
+        let bodies = g.parts.iter().filter(|p| !p.metrics.is_tiny_hardware);
+        if inputs.is_some_and(|map| {
+            map.len() != bodies.clone().count() || bodies.clone().any(|p| !map.contains_key(&p.part_id))
+        }) {
+            return Err("Mechanical settings must match each manufactured part exactly".into());
+        }
+        for p in bodies {
+            let spec = inputs.and_then(|m| m.get(&p.part_id)).unwrap_or(&default);
+            let choices = if all {
+                &MANUFACTURED[..]
+            } else {
+                std::slice::from_ref(&p.assigned_process)
+            };
+            let path = Path::new(&p.meshbin_path);
+            let report = if p.metrics.is_watertight {
+                compare_processes(path, &p.part_id, spec, force, target, choices)
+            } else {
+                Err("实体不封闭或法向不一致".into())
+            };
+            match report {
+                Err(e) => {
+                    errors.insert(p.part_id.clone(), e);
+                }
+                Ok(result) if result.is_empty() => {
+                    errors.insert(p.part_id.clone(), "材料或工艺缺少力学参数".into());
+                }
+                Ok(result) => {
+                    rows.insert(p.part_id.clone(), result);
+                }
+            }
+        }
+        let mut cnc_blocks = BTreeMap::new();
+        if all && errors.is_empty() {
+            for p in g.parts.iter().filter(|p| !p.metrics.is_tiny_hardware) {
+                if let Err(e) = cnc_check(p) {
+                    cnc_blocks.insert(p.part_id.clone(), e);
+                }
+            }
+        }
+        Ok(Self {
+            cnc_blocks,
+            rows,
+            errors,
+            force,
+            target,
+        })
+    }
+    pub fn process_limit(&self, p: &PartNode, k: ProcessKind) -> Option<&str> {
+        if k == ProcessKind::Cnc {
+            return self.cnc_blocks.get(&p.part_id).map(String::as_str);
+        }
+        build_limit(p, k)
+    }
+    pub fn get(&self, p: &PartNode, k: ProcessKind) -> Option<&FeaLoadReport> {
+        self.rows.get(&p.part_id)?.get(&k)
+    }
+    pub fn status(&self, g: &AssemblyGraph) -> Value {
+        let mut members = json!({});
+        let mut pending = self.errors.clone();
+        let mut risks = vec![];
+        for p in &g.parts {
+            if p.metrics.is_tiny_hardware {
+                continue;
+            }
+            let k = p.assigned_process;
+            let Some(r) = self.get(p, k) else {
+                pending
+                    .entry(p.part_id.clone())
+                    .or_insert_with(|| "缺少当前材料的结果".into());
+                continue;
+            };
+            if r.verdict != "PASS" {
+                risks.push(p.part_id.clone());
+            }
+            members[&p.part_id] = json!({"process":k.as_str(),"result":r});
+        }
+        let complete = pending.is_empty() && !self.rows.is_empty();
+        json!({"load_n":self.force,"target_fos":self.target,"members":members,"errors":pending,
+            "risks":risks,"complete":complete,"passed":complete && risks.is_empty(),
+            "scope":"independent_member_static_load"})
+    }
+}
+
+pub fn build_limit(p: &PartNode, k: ProcessKind) -> Option<&'static str> {
+    let [x, y, z] = p.metrics.bbox_size_mm;
+    match k {
+        ProcessKind::Fdm if x > 256. || y > 256. || z > 256. => Some("超出 FDM 成形范围"),
+        ProcessKind::SlsMjf if x > 340. || y > 340. || z > 340. => Some("超出粉箱净尺寸"),
+        _ => None,
+    }
+}

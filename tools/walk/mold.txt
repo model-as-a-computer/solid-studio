@@ -1,0 +1,49 @@
+until engine
+!btn_ai_toggle
+~290
+until fill
+~500
+@43-gate-layouts
+mouse k=down x=610 y=516 b=0 wait=1
+mouse k=move x=582 y=503 b=0 wait=1
+mouse k=move x=555 y=489 b=0 wait=1
+mouse k=move x=527 y=476 b=0 wait=1
+mouse k=move x=499 y=462 b=0 wait=1
+mouse k=up x=499 y=462 b=0 wait=1
+~550
+@44-moved-gate
+!btn_fill_c
+~300
+@45-temperature
+!btn_fill_p
+!btn_sim_p4
+~350
+@46-pressure
+!btn_fill_w
+~390
+@46a-fronts
+!btn_fill_v
+~390
+@46b-late
+!btn_fill_p
+!btn_review_sec
+until cooling
+~400
+@47-conformal
+!btn_cool_straight
+until cooling
+~400
+@48-straight
+!btn_mold_sub_flow
+until fill
+~600
+@49-repriced
+!btn_review_cta
+~1800
+!stage_btn_ship
+~1700
+!btn_review_cta
+until issued
+await out/deliverables/*/draft-*/files/03_mold/gated_fill.json
+~700
+@50-sink-blocked

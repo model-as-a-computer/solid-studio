@@ -1,0 +1,21 @@
+withhold engine
+~1160
+@376-offline
+!btn_batch_5000
+!btn_proj_save
+until failure saved
+~450
+@377-unconfirmed
+window k=resize width=800 height=680 wait=1
+~450
+@377a-offline-compact
+restore engine
+!btn_mcp_retry
+until engine
+window k=resize width=1440 height=900 wait=1
+~670
+@378-online
+!btn_proj_save
+until saved
+~400
+@379-confirmed

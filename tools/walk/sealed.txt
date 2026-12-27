@@ -1,0 +1,15 @@
+until engine
+!btn_ai_toggle
+~290
+until powder
+~600
+@59-powder-sealed
+disabled btn_sls_commit
+~720
+disabled btn_review_cta
+~600
+@60-powder-refused
+key c=KeyS logo=1 wait=1
+await projects/sealed.solidproj/project.json
+~500
+@61-powder-saved

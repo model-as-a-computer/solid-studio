@@ -1,0 +1,179 @@
+# A running design retains unsaved edits while inspecting an unrelated M02 report.
+until engine
+!btn_ai_toggle
+~290
+!btn_batch_5000
+~550
+@386-before-study
+drop path=%APP%/qa/reference/reconciliation_3d.json x=610 y=380 wait=1
+until study
+~370
+@387-study-arrival
+!study_g1
+!study_heat
+~270
+@388-study-heat
+!study_g2
+!study_pressure
+~240
+@389-study-pressure
+!study_g3
+!study_front
+!study_start
+!study_play
+~650
+!study_play
+@390-study-pause
+!study_prev
+@391-study-previous
+!study_next
+@392-study-next
+!study_finish
+mouse k=down x=480 y=350 b=0 wait=1
+mouse k=move x=444 y=375 b=0 wait=1
+mouse k=move x=408 y=400 b=0 wait=1
+mouse k=move x=371 y=425 b=0 wait=1
+mouse k=move x=335 y=450 b=0 wait=1
+mouse k=up x=335 y=450 b=0 wait=1
+~220
+@393-study-rotated
+!study_reset
+window k=resize width=1024 height=680 wait=1
+~300
+@394-study-small
+!study_g0
+key c=ArrowLeft wait=1
+~200
+@395-study-key
+key c=ArrowRight wait=1
+key c=Space wait=1
+~480
+key c=Space wait=1
+key c=KeyS logo=1 wait=1
+~250
+@396-study-space
+!study_query
+type G2 温度第 6 帧
+key c=Return wait=1
+~220
+@543-study-request
+!study_query
+type G0 G1 pressure
+!study_send
+~200
+@544-study-ambiguous
+!study_query
+type 网格
+!study_send
+~220
+@545-study-topology
+!study_source
+~215
+@546-study-attach
+window k=resize width=1440 height=900 wait=1
+~260
+drop path=%APP%/qa/swapped.pptx x=610 y=380 wait=1
+until study-report
+~265
+@547-study-swapped
+drop path=%APP%/qa/factory.pptx x=610 y=380 wait=1
+until study-report
+~245
+@548-study-actual-report
+drop path=%APP%/qa/no-settings.pptx x=610 y=380 wait=1
+until study-input-rejected
+~250
+@549-study-no-settings
+drop path=%APP%/qa/wrong.step x=610 y=380 wait=1
+until study-input-rejected
+~240
+@550-study-wrong-part
+!study_query
+key c=KeyA logo=1 wait=1
+type %APP%/qa/tool.step
+key c=Return wait=1
+until study-step
+~275
+@551-study-tool
+!study_g0
+!study_heat
+~310
+@552-study-g0
+!study_g1
+!study_pressure
+~285
+@553-study-g1
+!study_g2
+!study_front
+~280
+@554-study-g2
+!study_g3
+~250
+@555-study-g3
+!study_query
+type compare G1 pressure 1s
+!study_send
+~245
+@556-study-compare
+!study_start
+!study_play
+~690
+!study_play
+~150
+@557-study-step-play
+!study_query
+type mesh
+key c=Return wait=1
+~195
+@558-study-step-mesh
+!study_source
+~320
+@559-study-archive
+!study_query
+type source
+!study_send
+~230
+@560-study-origin
+!study_source
+!study_finish
+~250
+@561-study-back
+window k=resize width=1024 height=680 wait=1
+~340
+@562-study-compact
+drop path=%APP%/qa/warmer.pptx x=410 y=320 wait=1
+until study-report
+~275
+@563-study-warmer
+drop path=%APP%/qa/wrong-grade.pptx x=410 y=320 wait=1
+until study-input-rejected
+~290
+@564-study-grade
+!study_query
+type source
+!study_send
+~240
+@565-study-warm-hash
+window k=resize width=800 height=680 wait=1
+~315
+@566-study-narrow
+window k=resize width=1440 height=900 wait=1
+~240
+drop path=%APP%/qa/factory.pptx x=410 y=320 wait=1
+until study-report
+~300
+@567-study-cold-restored
+!study_close
+window k=resize width=1440 height=900 wait=1
+~380
+@397-after-study
+key c=KeyO logo=1 wait=1
+~350
+type %APP%/qa/invalid-field/reconciliation_3d.json
+key c=Return wait=1
+until study-rejected
+~320
+@398-study-rejected
+key c=Escape wait=1
+~340
+@399-after-error

@@ -1,0 +1,23 @@
+until engine
+!btn_ai_toggle
+~360
+!stage_btn_ship
+~1800
+!btn_ship_view_guide
+~520
+!sheet_operations
+~380
+@598-guide-base
+!sheet_next
+~380
+@599-guide-origin
+!sheet_next
+~380
+@600-guide-siblings
+!sheet_operations
+~380
+@601-guide-member
+!btn_review_cta
+until issued
+~420
+@602-guide-package

@@ -1,0 +1,26 @@
+[package]
+name = "solid-deliver"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+solid-domain.workspace = true
+solid-ingest.workspace = true
+solid-physics.workspace = true
+solid-dfm-tco.workspace = true
+solid-occt.workspace = true
+solid-moldflow = { workspace = true, features = ["contact-dynamics"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+zip.workspace = true
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+thiserror.workspace = true
+makepad-fab-slicer = { path = "../../../makepad/apps/apps/fab/slicer" }
+makepad-fab-toolpath = { path = "../../../makepad/apps/apps/fab/toolpath" }
+makepad-fab-gcode = { path = "../../../makepad/apps/apps/fab/gcode" }
+makepad-fab-settings = { path = "../../../makepad/apps/apps/fab/settings" }
+makepad-fab-package = { path = "../../../makepad/apps/apps/fab/package" }
+solid-geometry = { path = "../../../shared/solid-geometry" }
+solid-fab = { path = "../../../shared/solid-fab" }

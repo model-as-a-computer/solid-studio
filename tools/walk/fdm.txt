@@ -1,0 +1,101 @@
+until engine
+!btn_ai_toggle
+~290
+# Check the selected bore, enter Ship and generate the verified package.
+~4200
+@10-filament
+!btn_review_cta
+~1500
+!btn_subtab_datum
+~2200
+!btn_allowance
+~2800
+@11-bore
+!stage_btn_ship
+~2000
+@12-ship
+# Export just the drawing. Inspect exactly the same body in the A4 review.
+!sheet_pdf
+await out/drawings/*/fdm-*.pdf
+~1000
+@12a-drawing
+!btn_ship_view_guide
+~900
+@12b-guide
+!btn_ship_commit_all
+~1100
+!btn_review_cta
+until issued
+await out/deliverables/*/verified-*/studio-*.zip
+~700
+@13-verified
+# Queue a virtual job. This instance has no hardware transport.
+!btn_ship_dispatch_print
+await out/print_bay/jobs.json
+until queued
+~550
+@14-queued
+!btn_virtual_run
+until virtual-running
+~780
+@529-virtual-print
+!btn_virtual_pause
+until virtual-paused
+~480
+@530-virtual-paused
+~830
+@531-virtual-held
+!btn_ship_view_guide
+~350
+@539-paused-guide
+!btn_virtual_view
+~520
+@540-paused-layer
+!btn_virtual_pause
+until virtual-running
+~5900
+@532-virtual-resume
+!btn_virtual_stop
+until virtual-cancelled
+~360
+@533-virtual-stop
+!ai_input
+type do not start virtual print
+!btn_ai_send
+~500
+@534-virtual-no
+!ai_input
+type 开始虚拟打印
+!btn_ai_send
+~580
+@535-virtual-review
+!btn_accept_proposal
+until virtual-running
+~630
+!ai_input
+type pause virtual print
+!btn_ai_send
+until virtual-paused
+~470
+@536-virtual-chat-pause
+!ai_input
+type 继续虚拟打印
+!btn_ai_send
+until virtual-running
+~820
+!ai_input
+type 虚拟打印进度
+!btn_ai_send
+~450
+@537-virtual-chat-progress
+!btn_virtual_end
+until virtual-finished
+~680
+@538-virtual-finished
+
+!btn_ship_view_dual
+~490
+@541-virtual-sheet
+!btn_virtual_view
+~490
+@542-virtual-return

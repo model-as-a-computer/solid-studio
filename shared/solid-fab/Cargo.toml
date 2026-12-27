@@ -1,0 +1,15 @@
+[package]
+name = "solid-fab"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+solid-geometry = { path = "../solid-geometry" }
+sha2 = "0.10"
+makepad-fab-slicer = { path = "../../makepad/apps/apps/fab/slicer" }
+makepad-fab-toolpath = { path = "../../makepad/apps/apps/fab/toolpath" }
+makepad-fab-gcode = { path = "../../makepad/apps/apps/fab/gcode" }
+makepad-fab-settings = { path = "../../makepad/apps/apps/fab/settings" }
+makepad-fab-package = { path = "../../makepad/apps/apps/fab/package" }
+fab-printer-link = { path = "../../makepad/apps/apps/fab/printer_link" }

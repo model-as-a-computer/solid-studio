@@ -1,0 +1,97 @@
+until engine
+!btn_ai_toggle
+~290
+~540
+@316-explore
+!btn_wb_collapse
+~360
+@317-right-only
+!btn_left_toggle
+~310
+!btn_fullscreen
+~410
+@318-canvas
+key c=KeyF wait=1
+~450
+!zoom_1
+~670
+@319-branch
+!zoom_0
+!btn_col_material
+!btn_view_interior
+~240
+@320-interior
+!btn_view_section
+~410
+@321-section
+!btn_col_progress
+!btn_view_peel
+!btn_peel_0
+!btn_peel_45
+!btn_peel_75
+~290
+@322-peel
+!btn_peel_100
+!btn_view_full
+!btn_col_process
+!imp_assets
+~350
+!btn_jump_tiny
+~740
+@323-off-the-shelf
+!zoom_0
+!imp_assets
+!unit_btn_0
+window k=resize width=1440 height=1180 wait=1
+~440
+!btn_col_stress
+until fea_analyze_load
+~510
+@324-heat
+!imp_force
+until fea_analyze_load
+~360
+!btn_fea_05
+until fea_analyze_load
+~360
+@325-half
+!btn_fea_10
+until fea_analyze_load
+~360
+@326-kilogram
+!btn_fea_20
+until fea_analyze_load
+~360
+@327-double
+!btn_fea_upgrade_cnc
+until fea_analyze_load
+~360
+@328-strengthened
+!btn_rollup_pill
+~520
+!btn_acol_heat
+~310
+@329-cost
+!btn_acol_process
+!btn_adv_scenario
+!btn_adv_surface
+!btn_adv_lock
+~360
+@330-pinned
+!btn_adv_lock
+!btn_strat_steel
+!btn_strat_zero
+!btn_strat_hybrid
+!adv_budget
+key c=KeyA logo=1 wait=1
+type 23
+!adv_scale
+key c=KeyA logo=1 wait=1
+type 4000
+!btn_adv_apply_mix
+until rejected mdo_recommend_process_mix
+~420
+@331-constraints
+!btn_deliver_top
+~620
+@332-unissued

@@ -1,0 +1,51 @@
+until engine
+!btn_ai_toggle
+~290
+until fdm
+~400
+!btn_adapt_group
+~260
+@103-group
+type TraySet
+!doc_f2
+~170
+!doc_next
+~330
+!doc_f2
+~190
+@104-page-two
+!doc_submit
+~480
+@105-group-locked
+key c=KeyZ logo=1 wait=1
+~530
+@106-group-undo
+key c=KeyZ logo=1 shift=1 wait=1
+~530
+@107-group-redo
+key c=KeyS logo=1 wait=1
+await projects/lot.solidproj/project.json
+~970
+key c=KeyW logo=1 wait=1
+~420
+key c=KeyO logo=1 wait=1
+~310
+type %APP%/projects/lot.solidproj
+key c=Return wait=1
+until engine
+~950
+@108-restored-group
+!btn_proc_sls
+until powder
+~520
+@109-group-powder
+!btn_review_cta
+~1050
+@110-group-powder-applied
+key c=KeyS logo=1 shift=1 wait=1
+~350
+type TrayBranch
+key c=Return wait=1
+await projects/TrayBranch.solidproj/project.json
+~1200
+@111-group-branch

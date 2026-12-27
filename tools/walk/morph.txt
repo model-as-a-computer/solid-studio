@@ -1,0 +1,32 @@
+until engine
+!btn_ai_toggle
+~290
+~550
+@90-before-shell
+!btn_review_cta
+until machining
+~550
+@91-original
+!btn_morph_shell
+!btn_review_cta
+until machining
+~550
+@92-shell
+!btn_morph_pass
+!btn_review_cta
+until machining
+~600
+@93-through
+!btn_morph_fillet
+!btn_morph_draft
+!btn_review_cta
+until machining
+~600
+@94-draft-and-fillet
+!stage_btn_ship
+~1450
+!btn_review_cta
+until issued
+await out/deliverables/*/*/files/03_mold/housing_thermal.json
+~700
+@95-revised-cavity
