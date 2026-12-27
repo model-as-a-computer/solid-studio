@@ -305,16 +305,29 @@ function route(){
     if($('top').getBoundingClientRect().top<0)window.scrollTo(0,0)
   }
 }
+// Update the current topic synchronously. A quick capture selection after
+// a search must use the new topic even before a queued hashchange runs.
+function navigate(fragment){
+  const dest='#'+fragment
+  if(location.hash!==dest)history.pushState(null,'',dest)
+  route()
+}
+document.addEventListener('click',e=>{
+  const a=e.target.closest('a[href^="#"]')
+  if(!a||e.button!==0||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.defaultPrevented)return
+  e.preventDefault()
+  navigate(a.hash.slice(1))
+})
 function step(delta){
   const stop=stops[active+delta]
-  if(stop)location.hash=stop.key
+  if(stop)navigate(stop.key)
 }
-function show(n){location.hash=stops[active].key+'/'+n}
+function show(n){navigate(stops[active].key+'/'+n)}
 $('prev').onclick=()=>step(-1)
 $('next').onclick=()=>step(1)
 $('earlier').onclick=()=>show(frame-1)
 $('later').onclick=()=>show(frame+1)
-$('compact').onchange=e=>{location.hash=e.target.value}
+$('compact').onchange=e=>navigate(e.target.value)
 $('frame').onchange=e=>show(e.target.value)
 $('search').oninput=renderList
 $('clear').onclick=()=>{$('search').value='';renderList();$('search').focus()}

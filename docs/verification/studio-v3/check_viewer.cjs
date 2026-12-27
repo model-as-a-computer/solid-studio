@@ -453,10 +453,21 @@ async function checkViewportColors(page, url){
  for(const key of ["wrist_refusal_s","engine_ready_s"])
    assert((await page.textContent("#wristStart")).includes(report.timing.median_s.default[key].toFixed(2)+" s"))
  assert.equal(await page.locator("#profiles code").count(),3)
- await page.click('#cool [data-case="baseline"]')
- assert.match(await page.locator("#coolDetail").innerText(),/快 2\.54 s/)
- await page.click('#cool [data-case="slow"]')
- assert.match(await page.locator("#coolDetail").innerText(),/慢 4\.62 s/)
+ const water=JSON.parse(readFileSync(new URL("materials.json",url),"utf8")).water_boundary.cases
+ assert.deepEqual(water,report.materials.water.cases)
+ assert.equal(await page.locator("#cool tbody tr").count(),5)
+ for(const [key,pair] of Object.entries(water)){
+   const a=pair.straight,b=pair.conformal
+   const delta=Math.round(b.cooling_s*100)-Math.round(a.cooling_s*100)
+   assert.equal(Math.sign(delta),key==="slow"?1:-1,"Cooling trend changed for "+key)
+   const button=page.locator('#cool button[data-case="'+key+'"]')
+   await button.click()
+   const cells=await button.evaluate(btn=>[...btn.closest('tr').cells].slice(1).map(c=>c.textContent))
+   assert.deepEqual(cells,[String(a.inlet_c),String(a.flow_lpm),a.cooling_s.toFixed(2),b.cooling_s.toFixed(2)])
+   const detail=await page.locator("#coolDetail").innerText()
+   assert(detail.includes((delta>0?"慢 ":"快 ")+(Math.abs(delta)/100).toFixed(2)+" s"))
+   assert(detail.includes(b.outlet_c.toFixed(2)+" °C 和 "+a.outlet_c.toFixed(2)+" °C"))
+ }
  for(const link of await page.locator("a[href]").evaluateAll(links=>links.map(a=>a.href))){
    const href=new URL(link)
    assert.equal(href.protocol,"file:")
