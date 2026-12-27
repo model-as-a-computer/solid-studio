@@ -1,18 +1,30 @@
-//! ADR-15 Universal Zero-Hardcoding CAD Assembly Loader (`.urdf` / `.stl` / `.stp`).
-//!
-//! Dynamically parses ANY external CAD assembly down to the smallest washer/spacer,
-//! computes exact 3D mesh geometry metrics, mathematically derives 5-process quotes
-//! (`Mold`, `Cnc`, `Fdm`, `Sla`, `StandardHardware`), computes geometrical Click-to-Peel
-//! displacement vectors, bakes world-space millimeter `SM3D` v2 `.meshbin` files per part,
-//! and constructs the universal `AssemblyGraph` with zero product-specific hardcoding.
+//! Read CAD geometry and build a graph of individually priced, placed members.
+//! Public import, quote and export entry points stay under assembly.
+
+mod geometry;
+mod options;
+mod transforms;
+mod urdf;
+
+pub use geometry::{compute_part_metrics, compute_tris_geometry_sha256, export_sm3d_v2_mm};
+pub use options::{
+    base_options, default_unit_id, default_unit_name, is_hardware, outer_cover, quote_part_options,
+    quote_tooling,
+};
+use transforms::Mat4;
+pub(crate) use urdf::archived_absolute;
+use urdf::load_urdf_assembly;
+pub use urdf::{
+    criteria, guide, has_local_visuals, make_box_triangles, make_cylinder_triangles, motion_joints,
+    referenced_files, resolve_urdf_mesh_local, urdf_package, visual_files,
+};
 
 use crate::{IngestError, Result};
-use xml::{EventReader as Reader,reader::XmlEvent as Event};
 use solid_domain::{
     AssemblyGraph, AssemblyRollup, ColorCodeMode, DecisionState, ManufacturingUnit,
-    PartGeometryMetrics, PartNode, PeelViewMode, ProcessKind, ProcessOptionQuote,
+    PartGeometryMetrics, PartNode, PeelViewMode, ProcessKind,
 };
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub const SM3D_MAGIC: &[u8; 4] = b"SM3D";
@@ -35,10 +47,18 @@ impl RawPartMesh {
     /// A part may enter fabrication only when both representations are solid.
     pub fn import_metrics(&self) -> PartGeometryMetrics {
         let mut m = compute_part_metrics(&self.triangles_mm, &self.part_id, &self.source_mesh_path);
-        if m.is_watertight && m.volume_cm3 > 0.
-            && self.triangles_mm.iter().flatten().flatten().any(|&x| (x as f32) as f64 != x)
+        if m.is_watertight
+            && m.volume_cm3 > 0.
+            && self
+                .triangles_mm
+                .iter()
+                .flatten()
+                .flatten()
+                .any(|&x| (x as f32) as f64 != x)
         {
-            let stored: Vec<_> = self.triangles_mm.iter()
+            let stored: Vec<_> = self
+                .triangles_mm
+                .iter()
                 .map(|tri| tri.map(|p| p.map(|x| (x as f32) as f64)))
                 .collect();
             let packed = compute_part_metrics(&stored, &self.part_id, &self.source_mesh_path);
@@ -68,26 +88,49 @@ pub fn load_universal_assembly(
     out_dir: &Path,
     assembly_name_override: Option<&str>,
 ) -> Result<LoadedAssemblyOutput> {
-    load_assembly_with_units(source_path,batch_qty,out_dir,assembly_name_override,1.)
+    load_assembly_with_units(source_path, batch_qty, out_dir, assembly_name_override, 1.)
 }
 
-pub fn load_assembly_with_units(source_path:&Path,batch_qty:u32,out_dir:&Path,assembly_name_override:Option<&str>,stl_unit_mm:f64)->Result<LoadedAssemblyOutput>{
+pub fn load_assembly_with_units(
+    source_path: &Path,
+    batch_qty: u32,
+    out_dir: &Path,
+    assembly_name_override: Option<&str>,
+    stl_unit_mm: f64,
+) -> Result<LoadedAssemblyOutput> {
     let before = source_sha256(source_path)?;
-    let (format,name,parts)=read_geometry_with_units(source_path,out_dir,stl_unit_mm)?;
-    let result = build_graph(source_path,batch_qty,out_dir,assembly_name_override,format,name,parts)?;
+    let (format, name, parts) = read_geometry_with_units(source_path, out_dir, stl_unit_mm)?;
+    let result = build_graph(
+        source_path,
+        batch_qty,
+        out_dir,
+        assembly_name_override,
+        format,
+        name,
+        parts,
+    )?;
     if result.assembly.loaded_source_sha256 != before {
-        return Err(IngestError::MissingAsset("Source changed during import. Reload the assembly.".into()));
+        return Err(IngestError::MissingAsset(
+            "Source changed during import. Reload the assembly.".into(),
+        ));
     }
     Ok(result)
 }
 
 /// Materialize the source once in assembly millimetres, without baking a
 /// renderer-specific cache or starting a second project.
-pub fn read_cad_geometry(source_path:&Path, out_dir:&Path) -> Result<(String,String,Vec<RawPartMesh>)>{
-    read_geometry_with_units(source_path,out_dir,1.)
+pub fn read_cad_geometry(
+    source_path: &Path,
+    out_dir: &Path,
+) -> Result<(String, String, Vec<RawPartMesh>)> {
+    read_geometry_with_units(source_path, out_dir, 1.)
 }
 
-pub fn read_geometry_with_units(source_path:&Path, out_dir:&Path, stl_unit_mm:f64) -> Result<(String,String,Vec<RawPartMesh>)>{
+pub fn read_geometry_with_units(
+    source_path: &Path,
+    out_dir: &Path,
+    stl_unit_mm: f64,
+) -> Result<(String, String, Vec<RawPartMesh>)> {
     if !source_path.exists() {
         return Err(IngestError::MissingAsset(format!(
             "CAD source path does not exist: {}",
@@ -141,35 +184,75 @@ pub fn read_geometry_with_units(source_path:&Path, out_dir:&Path, stl_unit_mm:f6
         }
     };
 
-    if stl_unit_mm!=1.0 {
-        if !matches!(source_format.as_str(),"stl"|"stl_dir") || ![10.,25.4,1000.].contains(&stl_unit_mm){
-            return Err(IngestError::MissingAsset("STL scale requires explicit mm, cm, inch or metre units".into()));
+    if stl_unit_mm != 1.0 {
+        if !matches!(source_format.as_str(), "stl" | "stl_dir")
+            || ![10., 25.4, 1000.].contains(&stl_unit_mm)
+        {
+            return Err(IngestError::MissingAsset(
+                "STL scale requires explicit mm, cm, inch or metre units".into(),
+            ));
         }
-        for p in &mut raw_parts{for n in p.triangles_mm.iter_mut().flatten().flatten(){*n*=stl_unit_mm;}}
+        for p in &mut raw_parts {
+            for n in p.triangles_mm.iter_mut().flatten().flatten() {
+                *n *= stl_unit_mm;
+            }
+        }
     }
-    let mut ids=std::collections::HashSet::new();
-    for (i,p) in raw_parts.iter_mut().enumerate(){
-        if p.triangles_mm.is_empty() || p.triangles_mm.iter().flatten().flatten().any(|x|!(*x as f32).is_finite()){
-            return Err(IngestError::MissingAsset(format!("Invalid geometry for {}",p.part_id)));
+    let mut ids = std::collections::HashSet::new();
+    for (i, p) in raw_parts.iter_mut().enumerate() {
+        if p.triangles_mm.is_empty()
+            || p.triangles_mm
+                .iter()
+                .flatten()
+                .flatten()
+                .any(|x| !(*x as f32).is_finite())
+        {
+            return Err(IngestError::MissingAsset(format!(
+                "Invalid geometry for {}",
+                p.part_id
+            )));
         }
-        if source_format!="step" {
+        if source_format != "step" {
             crate::winding::orient_single_shell(&mut p.triangles_mm);
         }
-        p.part_id=member_id(&p.part_id,i+1,&mut ids);
+        p.part_id = member_id(&p.part_id, i + 1, &mut ids);
     }
-    Ok((source_format,default_name,raw_parts))
+    Ok((source_format, default_name, raw_parts))
 }
 
-pub fn load_tessellated_assembly(step:&Path,batch:u32,out_dir:&Path,name:&str,manifest:&solid_geometry::step::Manifest)->Result<LoadedAssemblyOutput>{
-    let result = build_graph(step,batch,out_dir,None,"step".into(),name.into(),step_parts(manifest)?)?;
+pub fn load_tessellated_assembly(
+    step: &Path,
+    batch: u32,
+    out_dir: &Path,
+    name: &str,
+    manifest: &solid_geometry::step::Manifest,
+) -> Result<LoadedAssemblyOutput> {
+    let result = build_graph(
+        step,
+        batch,
+        out_dir,
+        None,
+        "step".into(),
+        name.into(),
+        step_parts(manifest)?,
+    )?;
     if result.assembly.loaded_source_sha256 != manifest.input_sha256 {
-        return Err(IngestError::MissingAsset("STEP changed during tessellation. Reload the file.".into()));
+        return Err(IngestError::MissingAsset(
+            "STEP changed during tessellation. Reload the file.".into(),
+        ));
     }
     Ok(result)
 }
 
-fn build_graph(source_path:&Path,batch_qty:u32,out_dir:&Path,assembly_name_override:Option<&str>,
-    source_format:String,default_name:String,raw_parts:Vec<RawPartMesh>)->Result<LoadedAssemblyOutput>{
+fn build_graph(
+    source_path: &Path,
+    batch_qty: u32,
+    out_dir: &Path,
+    assembly_name_override: Option<&str>,
+    source_format: String,
+    default_name: String,
+    raw_parts: Vec<RawPartMesh>,
+) -> Result<LoadedAssemblyOutput> {
     let batch = batch_qty.clamp(1, 1_000_000);
     let meshes_dir = out_dir.join("meshes");
     std::fs::create_dir_all(&meshes_dir).map_err(|e| IngestError::Io {
@@ -222,13 +305,16 @@ fn build_graph(source_path:&Path,batch_qty:u32,out_dir:&Path,assembly_name_overr
 
     let one_body = raw_parts.len() == 1;
     for (rp, mut metrics) in raw_parts.into_iter().zip(preliminary_metrics) {
-        let part_id=rp.part_id.clone();
+        let part_id = rp.part_id.clone();
 
         let dx = metrics.centroid_mm[0] as f64 - asm_center[0];
         let dy = metrics.centroid_mm[1] as f64 - asm_center[1];
         let dz = metrics.centroid_mm[2] as f64 - asm_center[2];
         let radial = (dx * dx + dy * dy + dz * dz).sqrt();
-        metrics.is_outer_cover=outer_cover(&metrics,Some((asm_min.map(|x|x as f32),asm_max.map(|x|x as f32))));
+        metrics.is_outer_cover = outer_cover(
+            &metrics,
+            Some((asm_min.map(|x| x as f32), asm_max.map(|x| x as f32))),
+        );
 
         // Geometrical peel vector: radial away from assembly center + upward Z lift for covers.
         let peel_scale = if one_body {
@@ -261,10 +347,12 @@ fn build_graph(source_path:&Path,batch_qty:u32,out_dir:&Path,assembly_name_overr
         let meshbin_path = meshes_dir.join(format!("{}.meshbin", part_id));
         export_sm3d_v2_mm(&rp.triangles_mm, &meshbin_path)?;
 
-        let mut basis=metrics.clone();
+        let mut basis = metrics.clone();
         // A lone small solid is normally a design to manufacture. Keep
         // its measured catalogue eligibility available for explicit review.
-        if one_body {basis.is_tiny_hardware=false;}
+        if one_body {
+            basis.is_tiny_hardware = false;
+        }
         let (recommended_process, options) = quote_part_options(&basis, batch);
         let unit_id = default_unit_id(recommended_process);
         unit_buckets
@@ -354,960 +442,37 @@ fn build_graph(source_path:&Path,batch_qty:u32,out_dir:&Path,assembly_name_overr
     })
 }
 
-/// Prices here include batch discounts and tooling amortization. The
-/// desktop works from the same rates before applying its quantity and
-/// profile settings. Measured slices and gate studies supersede estimates.
-pub fn quote_part_options(m:&PartGeometryMetrics,batch_qty:u32)->(ProcessKind,Vec<ProcessOptionQuote>){
-    quote_tooling(m,batch_qty,None)
-}
-
-/// A fixed mold family overrides the default startup tool.
-pub fn quote_tooling(m:&PartGeometryMetrics,batch_qty:u32,explicit_tool:Option<bool>)
-    ->(ProcessKind,Vec<ProcessOptionQuote>){
-    let (rec,mut options)=base_options(m,batch_qty,explicit_tool);
-    use solid_domain::mold_inputs::ToolMetal;
-    let metal=if explicit_tool==Some(true){ToolMetal::Steel718H}else{ToolMetal::Alu7075};
-    for q in &mut options{
-        (q.unit_cost_cny,q.tooling_cost_cny)=solid_domain::pricing::quote(
-            q.process==ProcessKind::Mold,q.unit_cost_cny,q.tooling_cost_cny,metal.capacity(1),batch_qty as f64);
-    }
-    (rec,options)
-}
-
-/// Return planning prices before quantity discount and amortization. The
-/// recommendation itself compares estimates at the requested quantity.
-/// There is no name, path or product type in this interface.
-pub fn base_options(m:&PartGeometryMetrics,batch_qty:u32,explicit_tool:Option<bool>)
-    ->(ProcessKind,Vec<ProcessOptionQuote>){
-    use solid_domain::mold_inputs::{MoldVariant,ToolMetal};
-    use solid_domain::pricing::{Part,quote};
-    use solid_geometry::printing;
-    let part=Part::from(m);
-    let n=batch_qty.max(1) as f64;
-    let steel=explicit_tool.unwrap_or(false);
-    let vol=m.volume_cm3.max(0.05);
-    let area=m.surface_area_cm2;
-    let max_dim=m.bbox_size_mm.into_iter().fold(0.,f32::max) as f64;
-    let overhang=m.overhang_ratio as f64;
-    let std_mass_g=round2(vol*7.85);
-    let std_unit=round2(if vol<0.3{0.05}else{(0.15+vol*0.45).min(12.)});
-    let (fdm_unit,fdm_mass_g,minutes)=printing::preliminary(false,vol,area);
-    let fdm_time_min=minutes.unwrap_or_default();
-    let (sla_unit,sla_mass_g,_)=printing::preliminary(true,vol,area);
-    let (sls_unit,sls_mass_g)=printing::powder_quote(printing::GF,vol,area).expect("default powder grade");
-    let cnc=part.cnc(solid_geometry::dfm::Method::FiveAxis,0,"al6061").expect("default CNC alloy");
-    let bbox_vol_cm3=cnc.stock_cm3;
-    let cnc_mass_g=round2(vol*2.7);
-    let cnc_unit=cnc.single_piece_cny;
-
-    let resin=crate::resins::find_resin_by_id("pc_abs");
-    let mold_mass_g=m.volume_cm3*resin.density_g_cm3 as f64;
-    let metal=if steel{ToolMetal::Steel718H}else{ToolMetal::Alu7075};
-    let rates=part.mold(resin.density_g_cm3 as f64,resin.cost_cny_per_kg as f64,metal,1,true,MoldVariant::WithSliders);
-    let (mold_piece,mold_tooling)=(rates.piece,rates.tool);
-    let (mold_unit,paid)=rates.quote(n);
-    let price=|q|quote(false,q,0.,0,n).0;
-    let fdm=price(fdm_unit);
-    let sla=price(sla_unit);
-    let powder=price(sls_unit);
-    let cnc=price(cnc_unit);
-    // A provisional starting process is distinct from the constrained
-    // advisor and from approval. Reserve non-desktop builds for review.
-    let recommended=if m.is_tiny_hardware{
-        ProcessKind::StandardHardware
-    }else if (max_dim>=195. && n>=100.) || max_dim>256. ||
-        (m.is_thin_shell && mold_unit<=fdm*1.20 && n>=80.){
-        ProcessKind::Mold
-    }else if !m.is_thin_shell && vol>=8. && max_dim<=200. && overhang<0.22 &&
-        cnc<=mold_unit && cnc<=fdm*1.35 && n>=50.{
-        ProcessKind::Cnc
-    }else if (50..=600).contains(&batch_qty) && max_dim<=340. && vol>=6.
-        && powder<=cnc*0.8 && powder<=mold_unit*0.90 && overhang>=0.14{
-        ProcessKind::SlsMjf
-    }else if max_dim<120. && overhang>0.38 && vol<25. && sla<=fdm*1.35{
-        ProcessKind::Sla
-    }else{
-        [(ProcessKind::Fdm,fdm),(ProcessKind::SlsMjf,powder),
-            (ProcessKind::Sla,if max_dim<120.{sla}else{f64::INFINITY}),
-            (ProcessKind::Cnc,cnc),(ProcessKind::Mold,mold_unit)]
-            .into_iter().min_by(|a,b|a.1.total_cmp(&b.1)).unwrap().0
-    };
-
-    let options = vec![
-        ProcessOptionQuote {
-            steel_tool:explicit_tool,
-            process: ProcessKind::Mold,
-            label: if steel {
-                "注塑开模 (718H 钢模)".to_string()
-            } else {
-                "注塑开模 (7075 铝模/镶件)".to_string()
-            },
-            recommended: recommended == ProcessKind::Mold,
-            unit_cost_cny: mold_piece,
-            tooling_cost_cny: mold_tooling,
-            lead_time_label: if steel {
-                "25–30 天".to_string()
-            } else {
-                "12–16 天".to_string()
-            },
-            print_time_min: None,
-            mass_g: mold_mass_g,
-            rationale: format!(
-                "件费 ¥{:.1} + 模摊 ¥{:.1}（首批 {} 台），适合大壳/大批量",
-                mold_piece,
-                paid / n,
-                batch_qty
-            ),
-        },
-        ProcessOptionQuote {
-            steel_tool:None,
-            process: ProcessKind::Cnc,
-            label: "CNC 金属机加 (6061-T6)".to_string(),
-            recommended: recommended == ProcessKind::Cnc,
-            unit_cost_cny: cnc_unit,
-            tooling_cost_cny: 0.0,
-            lead_time_label: "5–7 天".to_string(),
-            print_time_min: None,
-            mass_g: cnc_mass_g,
-            rationale: format!(
-                "零开模费，毛坯包络 {:.1} cm³，适合承力结构与高精度孔位",
-                bbox_vol_cm3
-            ),
-        },
-        ProcessOptionQuote {
-            steel_tool:None,
-            process: ProcessKind::SlsMjf,
-            label: "SLS/MJF 尼龙烧结 (PA12-GF)".to_string(),
-            recommended: recommended == ProcessKind::SlsMjf,
-            unit_cost_cny: sls_unit,
-            tooling_cost_cny: 0.0,
-            lead_time_label: "3–5 天".to_string(),
-            print_time_min: None,
-            mass_g: sls_mass_g,
-            rationale: format!(
-                "零开模费免支撑，单重约 {:.1} g，需核对装箱与清粉",
-                sls_mass_g
-            ),
-        },
-        ProcessOptionQuote {
-            steel_tool:None,
-            process: ProcessKind::Fdm,
-            label: "FDM 3D 打印 (PETG-CF / Gyroid)".to_string(),
-            recommended: recommended == ProcessKind::Fdm,
-            unit_cost_cny: fdm_unit,
-            tooling_cost_cny: 0.0,
-            lead_time_label: "当日直打".to_string(),
-            print_time_min: Some(fdm_time_min),
-            mass_g: fdm_mass_g,
-            rationale: if max_dim > 256.0 {
-                format!("尺寸 {:.0} mm 超出 256 mm 单盘热床，需拆件拼接", max_dim)
-            } else {
-                format!(
-                    "零模费，单件耗材 {:.1} g / {:.0} min，支持 Makepad Fab 直连切片",
-                    fdm_mass_g, fdm_time_min
-                )
-            },
-        },
-        ProcessOptionQuote {
-            steel_tool:None,
-            process: ProcessKind::Sla,
-            label: "SLA 光敏树脂打印".to_string(),
-            recommended: recommended == ProcessKind::Sla,
-            unit_cost_cny: sla_unit,
-            tooling_cost_cny: 0.0,
-            lead_time_label: "1–2 天".to_string(),
-            print_time_min: None,
-            mass_g: sla_mass_g,
-            rationale: format!(
-                "表面光洁度高，适合精细曲面与 {:.0}% 悬垂特征",
-                overhang * 100.0
-            ),
-        },
-        ProcessOptionQuote {
-            steel_tool:None,
-            process: ProcessKind::StandardHardware,
-            label: "外购标准件 / 紧固件".to_string(),
-            recommended: recommended == ProcessKind::StandardHardware,
-            unit_cost_cny: std_unit,
-            tooling_cost_cny: 0.0,
-            lead_time_label: "交期待核".to_string(),
-            print_time_min: None,
-            mass_g: std_mass_g,
-            rationale: if m.is_tiny_hardware {
-                format!(
-                    "小尺寸候选（体积 {:.2} cm³，最大边 {:.1} mm），需核实采购规格和单价",
-                    m.volume_cm3, max_dim
-                )
-            } else {
-                "非标定制件，仅作外购件/沿用成本参考".to_string()
-            },
-        },
-    ];
-
-    (recommended, options)
-}
-
-pub fn default_unit_id(p: ProcessKind) -> String {
-    format!("unit_{}", p.as_str())
-}
-
-pub fn default_unit_name(p: ProcessKind) -> &'static str {
-    match p {
-        ProcessKind::Mold => "注塑开模单元 (Mold)",
-        ProcessKind::Cnc => "CNC 机加单元 (CNC)",
-        ProcessKind::SlsMjf => "SLS/MJF 尼龙烧结单元 (SLS/MJF)",
-        ProcessKind::Fdm => "FDM 3D 打印单元 (FDM)",
-        ProcessKind::Sla => "SLA 光敏单元 (SLA)",
-        ProcessKind::StandardHardware => "外购标准件单元 (COTS)",
-    }
-}
-
-/// Procurement candidates are small, closed parts. An identifier is
-/// never evidence of a supplier, a load requirement or a manufacturing role.
-pub fn is_hardware(_id:&str,volume_cm3:f64,max_mm:f32,min_mm:f32)->bool{
-    volume_cm3>0. && ((volume_cm3<0.8 && max_mm<25.) || (max_mm<18. && min_mm<=4.))
-}
-
-pub fn outer_cover(m:&PartGeometryMetrics,assembly:Option<([f32;3],[f32;3])>)->bool{
-    if m.is_tiny_hardware {return false}
-    let Some((lo,hi))=assembly else{return m.is_thin_shell};
-    let dims=[0,1,2].map(|i|(hi[i]-lo[i]).max(1.));
-    let span=m.bbox_size_mm.into_iter().fold(0.,f32::max);
-    let broad=span>dims[0].max(dims[1])*0.42;
-    let at_surface=(0..3).any(|i|(hi[i]-m.bbox_max_mm[i]).min(m.bbox_min_mm[i]-lo[i])<dims[i]*0.14);
-    broad && at_surface && (m.is_thin_shell || span>90.)
-}
-
-#[test]
-fn allocation_and_sizing_use_the_same_default_grade_and_quantity_schedule() {
-    use solid_domain::{materials::lookup_material_50, pricing::Part, mold_inputs::ToolMetal};
-    for size in [[1.,1.,1.],[95.,37.,4.],[280.,100.,90.]] {
-        let m=compute_part_metrics(&make_box_triangles(size),"test","");
-        for qty in [1,199,200,999,1000,4999,5000,ToolMetal::Alu7075.capacity(1)+1] {
-            let (_,options)=quote_part_options(&m,qty);
-            for (process,id) in [(ProcessKind::Mold,"pc_abs"),(ProcessKind::Fdm,"petg_cf"),
-                (ProcessKind::SlsMjf,"pa12_gf"),(ProcessKind::Cnc,"al6061"),(ProcessKind::Sla,"sla_tough_2000")] {
-                let grade=lookup_material_50(id).unwrap();
-                let report=Part::from(&m).estimate(process,&grade,qty).unwrap();
-                let selected=options.iter().find(|option|option.process==process).unwrap();
-                assert_eq!(report,selected.unit_cost_cny,"{size:?}, qty={qty}, {id}");
-            }
-        }
-    }
-}
-
-#[test]
-fn part_names_do_not_change_the_make_or_buy_screen(){
-    for name in ["bearing-mount-insert","pin_casing","m6-bolt","gear","cam","垫片",""]{
-        assert!(!is_hardware(name,37.,60.,12.));
-        assert!(!is_hardware(name,1.5,36.,6.));
-        assert!(is_hardware(name,0.12,10.,1.5));
-    }
-}
-
-pub fn compute_part_metrics(
-    tris_mm: &[[[f64; 3]; 3]],
-    part_id: &str,
-    _source_path: &str,
-) -> PartGeometryMetrics {
-    let mut bmin = [f64::MAX; 3];
-    let mut bmax = [f64::MIN; 3];
-    let mut area_sum = 0.0_f64;
-    let mut area_centroid = [0.0_f64; 3];
-
-    for tri in tris_mm {
-        let [a, b, c] = *tri;
-        for p in [a, b, c] {
-            for k in 0..3 {
-                bmin[k] = bmin[k].min(p[k]);
-                bmax[k] = bmax[k].max(p[k]);
-            }
-        }
-        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-        let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-        let cr = [
-            u[1] * v[2] - u[2] * v[1],
-            u[2] * v[0] - u[0] * v[2],
-            u[0] * v[1] - u[1] * v[0],
-        ];
-        let tri_area = 0.5 * (cr[0] * cr[0] + cr[1] * cr[1] + cr[2] * cr[2]).sqrt();
-        area_sum += tri_area;
-        let tc = [
-            (a[0] + b[0] + c[0]) / 3.0,
-            (a[1] + b[1] + c[1]) / 3.0,
-            (a[2] + b[2] + c[2]) / 3.0,
-        ];
-        for k in 0..3 {
-            area_centroid[k] += tc[k] * tri_area;
-        }
-    }
-
-    if tris_mm.is_empty() {
-        bmin = [0.0; 3];
-        bmax = [0.0; 3];
-    }
-
-    let size = [
-        (bmax[0] - bmin[0]).max(0.0),
-        (bmax[1] - bmin[1]).max(0.0),
-        (bmax[2] - bmin[2]).max(0.0),
-    ];
-    let centroid = if area_sum > 1e-9 {
-        [
-            area_centroid[0] / area_sum,
-            area_centroid[1] / area_sum,
-            area_centroid[2] / area_sum,
-        ]
-    } else {
-        [
-            (bmin[0] + bmax[0]) * 0.5,
-            (bmin[1] + bmax[1]) * 0.5,
-            (bmin[2] + bmax[2]) * 0.5,
-        ]
-    };
-
-    // P1-08: Translation-invariant signed tetrahedral volume (subtract centroid first!)
-    // + exact boundary-edge manifold check at 0.0001 mm quantization + geometry digest.
-    type QuantPt = (i64, i64, i64);
-    let mut signed_vol6 = 0.0_f64;
-    let mut edge_counts: HashMap<(QuantPt, QuantPt), (usize,i32)> =
-        HashMap::with_capacity(tris_mm.len() * 2);
-    let q_pt = |p: [f64; 3]| -> (i64, i64, i64) {
-        (
-            (p[0] * 10_000.0).round() as i64,
-            (p[1] * 10_000.0).round() as i64,
-            (p[2] * 10_000.0).round() as i64,
-        )
-    };
-    for tri in tris_mm {
-        let a = [tri[0][0] - centroid[0], tri[0][1] - centroid[1], tri[0][2] - centroid[2]];
-        let b = [tri[1][0] - centroid[0], tri[1][1] - centroid[1], tri[1][2] - centroid[2]];
-        let c = [tri[2][0] - centroid[0], tri[2][1] - centroid[1], tri[2][2] - centroid[2]];
-        let bx_cy = b[1] * c[2] - b[2] * c[1];
-        let bx_cz = b[2] * c[0] - b[0] * c[2];
-        let bx_cx = b[0] * c[1] - b[1] * c[0];
-        signed_vol6 += a[0] * bx_cy + a[1] * bx_cz + a[2] * bx_cx;
-
-        let qv = [q_pt(tri[0]), q_pt(tri[1]), q_pt(tri[2])];
-        for (e0, e1) in [(qv[0], qv[1]), (qv[1], qv[2]), (qv[2], qv[0])] {
-            let key = if e0 <= e1 { (e0, e1) } else { (e1, e0) };
-            let edge=edge_counts.entry(key).or_default();
-            edge.0+=1;
-            edge.1+=if e0<e1 {1}else{-1};
-        }
-    }
-    let boundary_edges=edge_counts.values().filter(|&&c|c!=(2,0)).count();
-    let is_watertight=boundary_edges==0 && tris_mm.len()>=4 && signed_vol6>1e-9;
-
-    let z_floor = bmin[2] + 0.5;
-    let mut overhang_area=0.;
-    for tri in tris_mm {
-        let [a, b, c] = *tri;
-        let min_tz = a[2].min(b[2]).min(c[2]);
-        if min_tz <= z_floor {
-            continue;
-        }
-        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-        let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-        let cr = [
-            u[1] * v[2] - u[2] * v[1],
-            u[2] * v[0] - u[0] * v[2],
-            u[0] * v[1] - u[1] * v[0],
-        ];
-        let len = (cr[0] * cr[0] + cr[1] * cr[1] + cr[2] * cr[2]).sqrt();
-        if len > 1e-12 && (cr[2] / len) < -0.707 {
-            overhang_area+=0.5*len;
-        }
-    }
-
-    let surface_area_cm2=area_sum/100.;
-    let raw_vol_cm3 = (signed_vol6.abs() / 6.0) / 1000.0;
-    let bbox_vol_cm3 = (size[0] * size[1] * size[2]) / 1000.0;
-    // Zero denotes an unmeasurable volume. A sheet thickness requires a
-    // design decision and may never come from the bounding box.
-    let volume_cm3=if is_watertight && raw_vol_cm3<=bbox_vol_cm3+1e-5 {raw_vol_cm3}else{0.};
-
-    let max_dim = size[0].max(size[1]).max(size[2]);
-    let min_dim = size[0].min(size[1]).min(size[2]);
-    let overhang_ratio=(overhang_area/area_sum.max(1e-9)).clamp(0.,1.) as f32;
-
-    let is_tiny_hardware=is_hardware(part_id,volume_cm3,max_dim as f32,min_dim as f32);
-    let is_thin_shell = !is_tiny_hardware
-        && ((surface_area_cm2 > 80.0 && (volume_cm3 / surface_area_cm2.max(1e-3)) < 0.42)
-            || (max_dim > 130.0 && bbox_vol_cm3 > 100.0 && (volume_cm3 / bbox_vol_cm3) < 0.28));
-
-    let geom_sha = compute_tris_geometry_sha256(tris_mm);
-
-    PartGeometryMetrics {
-        bbox_min_mm: [bmin[0] as f32, bmin[1] as f32, bmin[2] as f32],
-        bbox_max_mm: [bmax[0] as f32, bmax[1] as f32, bmax[2] as f32],
-        bbox_size_mm: [size[0] as f32, size[1] as f32, size[2] as f32],
-        centroid_mm: [centroid[0] as f32, centroid[1] as f32, centroid[2] as f32],
-        volume_cm3,
-        surface_area_cm2,
-        tri_count: tris_mm.len(),
-        overhang_ratio,
-        is_thin_shell,
-        is_outer_cover: false,
-        is_tiny_hardware,
-        is_watertight,
-        boundary_edges,
-        geometry_sha256: Some(geom_sha),
-        mesh_sha256: Some(crate::indexed_mesh::mesh_digest(tris_mm)),
-    }
-}
-
-/// Deterministic SHA-256 digest of triangle geometry (invariant under triangle reordering).
-pub fn compute_tris_geometry_sha256(tris_mm: &[[[f64; 3]; 3]]) -> String {
+pub fn source_sha256(path: &Path) -> Result<String> {
     use sha2::{Digest, Sha256};
-    let mut keys: Vec<[(i64, i64, i64); 3]> = tris_mm
-        .iter()
-        .map(|t| {
-            let mut v = [
-                ((t[0][0] * 1000.0).round() as i64, (t[0][1] * 1000.0).round() as i64, (t[0][2] * 1000.0).round() as i64),
-                ((t[1][0] * 1000.0).round() as i64, (t[1][1] * 1000.0).round() as i64, (t[1][2] * 1000.0).round() as i64),
-                ((t[2][0] * 1000.0).round() as i64, (t[2][1] * 1000.0).round() as i64, (t[2][2] * 1000.0).round() as i64),
-            ];
-            v.sort_unstable();
-            v
-        })
-        .collect();
-    keys.sort_unstable();
-    let mut hasher = Sha256::new();
-    for tri in keys {
-        for (x, y, z) in tri {
-            hasher.update(x.to_le_bytes());
-            hasher.update(y.to_le_bytes());
-            hasher.update(z.to_le_bytes());
-        }
-    }
-    crate::hex_encode(&hasher.finalize())
-}
-
-/// Export world-space millimeter triangles to exact `SM3D` `version = 2` binary format (LOSSLESS: zero stride decimation!):
-/// `[0..4] "SM3D" | [4..8] u32 version=2 | [8..12] u32 num_triangles | 3*N*(6*f32)`.
-pub fn export_sm3d_v2_mm(tris_mm: &[[[f64; 3]; 3]], out_path: &Path) -> Result<usize> {
-    // P1-08: NEVER stride-decimate triangles — preserve 100% lossless manifold topology!
-    let sampled = tris_mm;
-
-    let ntri = sampled.len();
-    let cos_crease = 52.0_f64.to_radians().cos();
-
-    // Quantize vertices on 0.01 mm grid to compute 52-degree smooth crease normals.
-    let mut face_normals: Vec<([f64; 3], f64)> = Vec::with_capacity(ntri);
-    let mut vert_faces: HashMap<(i32, i32, i32), Vec<usize>> = HashMap::with_capacity(ntri);
-
-    let qkey = |p: [f64; 3]| -> (i32, i32, i32) {
-        (
-            (p[0] * 100.0).round() as i32,
-            (p[1] * 100.0).round() as i32,
-            (p[2] * 100.0).round() as i32,
-        )
-    };
-
-    for (ti, &[a, b, c]) in sampled.iter().enumerate() {
-        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-        let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-        let nx = u[1] * v[2] - u[2] * v[1];
-        let ny = u[2] * v[0] - u[0] * v[2];
-        let nz = u[0] * v[1] - u[1] * v[0];
-        let area2 = (nx * nx + ny * ny + nz * nz).sqrt();
-        let fn_vec = if area2 > 1e-12 {
-            [nx / area2, ny / area2, nz / area2]
-        } else {
-            [0.0, 0.0, 1.0]
-        };
-        face_normals.push((fn_vec, area2));
-        for p in [a, b, c] {
-            vert_faces.entry(qkey(p)).or_default().push(ti);
-        }
-    }
-
-    let mut buf = Vec::with_capacity(12 + ntri * 72);
-    buf.extend_from_slice(SM3D_MAGIC);
-    buf.extend_from_slice(&SM3D_VERSION_MM.to_le_bytes());
-    buf.extend_from_slice(&(ntri as u32).to_le_bytes());
-
-    for (ti, &tri) in sampled.iter().enumerate() {
-        let (fn_vec, _) = face_normals[ti];
-        for p in tri {
-            let mut sx = 0.0_f64;
-            let mut sy = 0.0_f64;
-            let mut sz = 0.0_f64;
-            if let Some(adj) = vert_faces.get(&qkey(p)) {
-                for &ati in adj {
-                    let (afn, aw) = face_normals[ati];
-                    let dot = fn_vec[0] * afn[0] + fn_vec[1] * afn[1] + fn_vec[2] * afn[2];
-                    if dot >= cos_crease {
-                        sx += afn[0] * aw;
-                        sy += afn[1] * aw;
-                        sz += afn[2] * aw;
-                    }
-                }
-            }
-            let sl = (sx * sx + sy * sy + sz * sz).sqrt();
-            let (nx, ny, nz) = if sl > 1e-12 {
-                (sx / sl, sy / sl, sz / sl)
-            } else {
-                (fn_vec[0], fn_vec[1], fn_vec[2])
-            };
-            for v in [
-                p[0] as f32,
-                p[1] as f32,
-                p[2] as f32,
-                nx as f32,
-                ny as f32,
-                nz as f32,
-            ] {
-                buf.extend_from_slice(&v.to_le_bytes());
-            }
-        }
-    }
-
-    atomic_write(out_path, &buf)?;
-    Ok(ntri)
-}
-
-// =============================================================================
-// Universal Format Parsers: URDF + Multi-Shell STL + Directory + STEP
-// =============================================================================
-
-#[derive(Debug, Clone)]
-struct UrdfVisualSpec {
-    origin_xyz: [f64; 3],
-    origin_rpy: [f64; 3],
-    mesh_filename: Option<String>,
-    mesh_scale: [f64; 3],
-    box_size: Option<[f64; 3]>,
-    cyl_size: Option<(f64, f64)>,
-    sphere_r: Option<f64>,
-    material_name: Option<String>,
-    inline_rgba: Option<[f32; 4]>,
-}
-
-impl Default for UrdfVisualSpec {
-    fn default() -> Self {
-        Self {
-            origin_xyz: [0.0; 3],
-            origin_rpy: [0.0; 3],
-            mesh_filename: None,
-            mesh_scale: [1.0, 1.0, 1.0],
-            box_size: None,
-            cyl_size: None,
-            sphere_r: None,
-            material_name: None,
-            inline_rgba: None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-struct UrdfJointSpec {
-    name:String,
-    kind:String,
-    axis:[f64;3],
-    limits:Option<(f64,f64)>,
-    mimic:bool,
-    parent: String,
-    child: String,
-    origin_xyz: [f64; 3],
-    origin_rpy: [f64; 3],
-}
-
-struct Robot {
-    robot_name:String,
-    materials:HashMap<String,[f32;4]>,
-    link_order:Vec<String>,
-    link_visuals:HashMap<String,Vec<UrdfVisualSpec>>,
-    joints:Vec<UrdfJointSpec>,
-}
-
-fn parse_robot(urdf_path:&Path)->Result<Robot>{
-    let xml = std::fs::read_to_string(urdf_path).map_err(|e| IngestError::Io {
-        path: urdf_path.display().to_string(),
-        source: e,
-    })?;
-
-    let mut robot_name = String::new();
-    let mut materials: HashMap<String, [f32; 4]> = HashMap::new();
-    let mut link_order: Vec<String> = Vec::new();
-    let mut link_visuals: HashMap<String, Vec<UrdfVisualSpec>> = HashMap::new();
-    let mut joints: Vec<UrdfJointSpec> = Vec::new();
-
-    let mut cur_top_mat: Option<String> = None;
-    let mut cur_link: Option<String> = None;
-    let mut in_visual = false;
-    let mut cur_visual = UrdfVisualSpec::default();
-    let mut cur_joint: Option<UrdfJointSpec> = None;
-
-    let mut reader=Reader::from_str(&xml);
-    loop {
-        match reader.next() {
-            Ok(Event::StartElement{name,attributes:ref e,..})=>{
-                let tag=name.local_name;
-                match tag.as_str() {
-                    "robot" => {
-                        if let Some(n) = get_attr(e, "name") {
-                            robot_name = n;
-                        }
-                    }
-                    "material" => {
-                        let mname = get_attr(e, "name");
-                        if in_visual {
-                            cur_visual.material_name = mname;
-                        } else if cur_link.is_none() && cur_joint.is_none() {
-                            cur_top_mat = mname;
-                        }
-                    }
-                    "color" => {
-                        if let Some(rgba_str) = get_attr(e, "rgba") {
-                            let rgba = parse_rgba(&rgba_str);
-                            if in_visual {
-                                cur_visual.inline_rgba = Some(rgba);
-                            } else if let Some(ref m) = cur_top_mat {
-                                materials.insert(m.clone(), rgba);
-                            }
-                        }
-                    }
-                    "link" => {
-                        if let Some(n) = get_attr(e, "name") {
-                            if n.is_empty() || link_visuals.contains_key(&n){
-                                return Err(IngestError::MissingAsset(format!("Duplicate or empty URDF link {n}")));
-                            }
-                            link_order.push(n.clone());
-                            link_visuals.entry(n.clone()).or_default();
-                            cur_link = Some(n);
-                        }
-                    }
-                    "visual" if cur_link.is_some() => {
-                        in_visual = true;
-                        cur_visual = UrdfVisualSpec::default();
-                    }
-                    "joint" => {
-                        cur_joint = Some(UrdfJointSpec {
-                            name:get_attr(e,"name").unwrap_or_default(),
-                            kind:get_attr(e,"type").unwrap_or_default(),
-                            axis:[1.,0.,0.],limits:None,mimic:false,
-                            parent: String::new(),
-                            child: String::new(),
-                            origin_xyz: [0.0; 3],
-                            origin_rpy: [0.0; 3],
-                        });
-                    }
-                    "axis" if cur_joint.is_some() => {
-                        if let Some(xyz)=get_attr(e,"xyz"){cur_joint.as_mut().unwrap().axis=parse_vec3(&xyz)?;}
-                    }
-                    "limit" if cur_joint.is_some() => {
-                        let number=|key:&str|get_attr(e,key).and_then(|v|v.parse::<f64>().ok()).filter(|v|v.is_finite());
-                        cur_joint.as_mut().unwrap().limits=number("lower").zip(number("upper"));
-                    }
-                    "mimic" if cur_joint.is_some()=>{cur_joint.as_mut().unwrap().mimic=true;}
-                    "origin" => {
-                        let xyz = get_attr(e,"xyz").as_deref().map(parse_vec3).transpose()?.unwrap_or([0.;3]);
-                        let rpy = get_attr(e,"rpy").as_deref().map(parse_vec3).transpose()?.unwrap_or([0.;3]);
-                        if in_visual {
-                            cur_visual.origin_xyz = xyz;
-                            cur_visual.origin_rpy = rpy;
-                        } else if let Some(ref mut j) = cur_joint {
-                            j.origin_xyz = xyz;
-                            j.origin_rpy = rpy;
-                        }
-                    }
-                    "parent" => {
-                        if let (Some(ref mut j), Some(l)) = (&mut cur_joint, get_attr(e, "link")) {
-                            j.parent = l;
-                        }
-                    }
-                    "child" => {
-                        if let (Some(ref mut j), Some(l)) = (&mut cur_joint, get_attr(e, "link")) {
-                            j.child = l;
-                        }
-                    }
-                    "mesh" if in_visual => {
-                        cur_visual.mesh_filename = get_attr(e, "filename");
-                        if let Some(sc) = get_attr(e, "scale") {
-                            cur_visual.mesh_scale = parse_vec3(&sc)?;
-                        }
-                    }
-                    "box" if in_visual => {
-                        if let Some(sz) = get_attr(e, "size") {
-                            let dims=parse_vec3(&sz)?;
-                            if dims.iter().any(|x|*x<=0.){return Err(IngestError::MissingAsset("Invalid URDF box".into()))}
-                            cur_visual.box_size=Some(dims);
-                        }
-                    }
-                    "cylinder" if in_visual => {
-                        let r = positive_dimension(e,"radius")?;
-                        let l = positive_dimension(e,"length")?;
-                        cur_visual.cyl_size = Some((r, l));
-                    }
-                    "sphere" if in_visual => {
-                        let r = positive_dimension(e,"radius")?;
-                        cur_visual.sphere_r = Some(r);
-                    }
-                    _ => {}
-                }
-            }
-            Ok(Event::EndElement{name})=>{
-                let tag=name.local_name;
-                match tag.as_str() {
-                    "material" if !in_visual => cur_top_mat = None,
-                    "visual" => {
-                        if in_visual {
-                            if let Some(ref lname) = cur_link {
-                                if [cur_visual.mesh_filename.is_some(),cur_visual.box_size.is_some(),
-                                    cur_visual.cyl_size.is_some(),cur_visual.sphere_r.is_some()].iter().filter(|v|**v).count()!=1 {
-                                    return Err(IngestError::MissingAsset(format!("Expected one geometry in a visual for {lname}")));
-                                }
-                                link_visuals
-                                    .entry(lname.clone())
-                                    .or_default()
-                                    .push(cur_visual.clone());
-                            }
-                            in_visual = false;
-                        }
-                    }
-                    "link" => {
-                        cur_link = None;
-                        in_visual = false;
-                    }
-                    "joint" => {
-                        if let Some(j) = cur_joint.take() {
-                            if j.parent.is_empty() || j.child.is_empty(){
-                                return Err(IngestError::MissingAsset("URDF joint needs parent and child links".into()));
-                            }
-                            joints.push(j);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            Ok(Event::EndDocument) => break,
-            Err(e) => {
-                return Err(IngestError::Xml {
-                    path: urdf_path.display().to_string(),
-                    message: e.to_string(),
-                });
-            }
-            _ => {}
-        }
-    }
-
-    if cur_link.is_some()||in_visual||cur_joint.is_some()||link_order.is_empty(){
-        return Err(IngestError::MissingAsset("Incomplete URDF description".into()));
-    }
-    Ok(Robot{robot_name,materials,link_order,link_visuals,joints})
-}
-
-#[path="joints.rs"]
-mod joints;
-pub use joints::motion_joints;
-#[path="guide.rs"]
-pub mod guide;
-#[path="urdf_package.rs"]
-pub mod urdf_package;
-#[path="criteria.rs"]
-pub mod criteria;
-
-fn world_frames(link_order:&[String],link_visuals:&HashMap<String,Vec<UrdfVisualSpec>>,joints:&[UrdfJointSpec])
-    ->Result<(HashMap<String,String>,HashMap<String,Mat4>)>{
-    // Build parent-child FK tree.
-    let mut parent_of: HashMap<String, String> = HashMap::new();
-    let mut children_of: HashMap<String, Vec<&UrdfJointSpec>> = HashMap::new();
-    for j in joints {
-        if !link_visuals.contains_key(&j.parent) || !link_visuals.contains_key(&j.child)
-            || parent_of.insert(j.child.clone(),j.parent.clone()).is_some(){
-            return Err(IngestError::MissingAsset(format!("Invalid URDF joint {} -> {}",j.parent,j.child)));
-        }
-        children_of.entry(j.parent.clone()).or_default().push(j);
-    }
-
-    let mut world_tf: HashMap<String, Mat4> = HashMap::new();
-    let mut stack: Vec<(String, Mat4)> = Vec::new();
-    for link in link_order {
-        if !parent_of.contains_key(link) {
-            stack.push((link.clone(), Mat4::identity()));
-        }
-    }
-    while let Some((link, tf)) = stack.pop() {
-        world_tf.insert(link.clone(), tf);
-        if let Some(ch) = children_of.get(&link) {
-            for j in ch {
-                let jtf = Mat4::from_xyz_rpy(j.origin_xyz, j.origin_rpy);
-                stack.push((j.child.clone(), tf.mul(&jtf)));
-            }
-        }
-    }
-
-    if world_tf.len()!=link_order.len(){
-        return Err(IngestError::MissingAsset("Cyclic or unresolved URDF joint".into()));
-    }
-    Ok((parent_of,world_tf))
-}
-
-fn load_urdf_assembly(urdf_path:&Path)->Result<(String,Vec<RawPartMesh>)>{
-    let Robot{robot_name,materials,link_order,link_visuals,joints}=parse_robot(urdf_path)?;
-    let base_dir=urdf_path.parent().unwrap_or_else(||Path::new("."));
-    let (parent_of,world_tf)=world_frames(&link_order,&link_visuals,&joints)?;
-    // URDF dimensions and origins are metres. Apply the declared mesh scale
-    // before FK and convert world coordinates to millimetres exactly once.
-    let mut raw_parts: Vec<RawPartMesh> = Vec::new();
-    let mut missing_meshes: Vec<String> = Vec::new();
-
-    for link in &link_order {
-        let ltf = world_tf.get(link).copied().unwrap_or_else(Mat4::identity);
-        let visuals = match link_visuals.get(link) {
-            Some(v) if !v.is_empty() => v,
-            _ => continue,
-        };
-        for (vi, vis) in visuals.iter().enumerate() {
-            let vtf = ltf.mul(&Mat4::from_xyz_rpy(vis.origin_xyz, vis.origin_rpy));
-            let rgba = vis
-                .inline_rgba
-                .or_else(|| {
-                    vis.material_name
-                        .as_ref()
-                        .and_then(|m| materials.get(m).copied())
-                })
-                .unwrap_or([0.74, 0.77, 0.82, 1.0]);
-
-            let (mut tris, src_path) = if let Some(ref fname) = vis.mesh_filename {
-                let Some(resolved)=resolve_urdf_mesh_local(base_dir,fname) else {
-                    missing_meshes.push(format!("link '{}' -> '{}'", link, fname));
-                    continue;
-                };
-                if !resolved.extension().is_some_and(|s|s.eq_ignore_ascii_case("stl")){
-                    return Err(IngestError::MissingAsset(format!("Unsupported mesh for link {link}: {fname} (STL required)")));
-                }
-                let bytes = std::fs::read(&resolved).map_err(|e| IngestError::Io {
-                    path: resolved.display().to_string(),
-                    source: e,
-                })?;
-                let mut t = parse_stl_triangles(&bytes)?;
-                if vis.mesh_scale.iter().any(|x|!x.is_finite()||*x==0.){
-                    return Err(IngestError::MissingAsset(format!("Invalid mesh scale for {link}")));
-                }
-                if vis.mesh_scale.iter().product::<f64>()<0. { for tri in &mut t{tri.swap(1,2);} }
-                for tri in &mut t {
-                    for p in tri.iter_mut() {
-                        p[0] *= vis.mesh_scale[0];
-                        p[1] *= vis.mesh_scale[1];
-                        p[2] *= vis.mesh_scale[2];
-                    }
-                }
-                (t, resolved.display().to_string())
-            } else if let Some(sz) = vis.box_size {
-                (make_box_triangles(sz), urdf_path.display().to_string())
-            } else if let Some((r, l)) = vis.cyl_size {
-                (make_cylinder_triangles(r, l, 20), urdf_path.display().to_string())
-            } else if let Some(r) = vis.sphere_r {
-                (make_sphere_triangles(r), urdf_path.display().to_string())
-            } else {
-                return Err(IngestError::MissingAsset(format!("Invalid visual geometry on link {link}")));
-            };
-
-            if tris.is_empty() {
-                return Err(IngestError::MissingAsset(format!("Empty visual on link {link}")));
-            }
-            for tri in &mut tris {
-                for p in tri.iter_mut() {
-                    *p = vtf.transform_point(*p).map(|x|x*1000.);
-                }
-            }
-
-            let part_id = if visuals.len() == 1 {
-                link.clone()
-            } else {
-                format!("{}_v{}", link, vi + 1)
-            };
-            raw_parts.push(RawPartMesh {
-                part_id: part_id.clone(),
-                display_name: part_id,
-                parent_id: parent_of.get(link).cloned(),
-                source_mesh_path: src_path,
-                rgba_material: rgba,
-                triangles_mm: tris,
-            });
-        }
-    }
-
-    // P0-03: Fail loudly if ANY visual mesh referenced by the URDF is missing!
-    if !missing_meshes.is_empty() {
-        return Err(IngestError::MissingAsset(format!(
-            "E_URDF_MISSING_MESH: URDF {} references {} missing visual mesh(es): {}",
-            urdf_path.display(),
-            missing_meshes.len(),
-            missing_meshes.join(", ")
-        )));
-    }
-
-    Ok((robot_name, raw_parts))
-}
-
-/// Resolve every visual reference locally. Keep the URDF URI in the
-/// fingerprint so relocating the same complete package preserves its identity.
-pub fn visual_files(path:&Path)->Result<Vec<(String,PathBuf)>>{
-    let robot=parse_robot(path)?;
-    let dir=path.parent().unwrap_or_else(||Path::new("."));
-    let mut files=BTreeMap::new();
-    if robot.link_visuals.values().all(|items|items.is_empty()){
-        return Err(IngestError::MissingAsset("No URDF visuals".into()));
-    }
-    for link in robot.link_order {
-        for v in &robot.link_visuals[&link] {
-            if let Some(name)=&v.mesh_filename{
-                let file=resolve_urdf_mesh_local(dir,name)
-                    .filter(|f|f.extension().is_some_and(|s|s.eq_ignore_ascii_case("stl")))
-                    .ok_or_else(||IngestError::MissingAsset(format!("E_URDF_MISSING_MESH: {link} -> {name}")))?;
-                files.insert(name.clone(),file);
-            }
-        }
-    }
-    Ok(files.into_iter().collect())
-}
-
-/// File closure for portable projects. Collision proxies and texture
-/// images affect the handoff even though they are not billable parts.
-pub fn referenced_files(path:&Path)->Result<Vec<(String,PathBuf)>>{
-    let mut files:BTreeMap<_,_>=visual_files(path)?.into_iter().collect();
-    let dir=path.parent().unwrap_or_else(|| Path::new("."));
-    let xml=std::fs::read_to_string(path).map_err(|source|IngestError::Io{path:path.display().to_string(),source})?;
-    for e in Reader::from_str(&xml){
-        let Event::StartElement{name,attributes,..}=e.map_err(|source|IngestError::Xml{path:path.display().to_string(),message:source.to_string()})? else{continue};
-        let role=name.local_name.as_str();
-        if !matches!(role,"mesh"|"texture"){continue}
-        let Some(uri)=get_attr(&attributes,"filename") else{
-            if role=="texture"{continue}
-            return Err(IngestError::MissingAsset("Mesh without filename".into()))
-        };
-        if files.contains_key(&uri){continue}
-        let file=resolve_urdf_mesh_local(dir,&uri).ok_or_else(||IngestError::MissingAsset(
-            format!("E_URDF_MISSING_ASSET: {role} → {uri}")))?;
-        let ext=file.extension().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
-        if !matches!((role,ext.as_str()),("mesh","stl")|("texture","png"|"jpg"|"jpeg")){
-            return Err(IngestError::MissingAsset(format!("Unsupported URDF {role}: {uri}")))
-        }
-        files.insert(uri,file);
-    }
-    Ok(files.into_iter().collect())
-}
-
-pub fn has_local_visuals(urdf:&Path)->bool{referenced_files(urdf).is_ok()}
-
-pub fn source_sha256(path:&Path)->Result<String>{
-    use sha2::{Sha256,Digest};
-    let mut h=Sha256::new();
-    let files:Vec<(String,PathBuf)>=if path.is_dir(){
+    let mut h = Sha256::new();
+    let files: Vec<(String, PathBuf)> = if path.is_dir() {
         h.update(b"solid-stl-dir-v1");
-        let f=stl_files(path)?;
-        if f.is_empty(){return Err(IngestError::MissingAsset("No STL files".into()))}
-        f.into_iter().map(|p|(p.file_name().unwrap_or_default().to_string_lossy().into_owned(),p)).collect()
-    }else if path.extension().is_some_and(|e|e.eq_ignore_ascii_case("urdf")||e.eq_ignore_ascii_case("xml")){
+        let f = stl_files(path)?;
+        if f.is_empty() {
+            return Err(IngestError::MissingAsset("No STL files".into()));
+        }
+        f.into_iter()
+            .map(|p| {
+                (
+                    p.file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned(),
+                    p,
+                )
+            })
+            .collect()
+    } else if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("urdf") || e.eq_ignore_ascii_case("xml"))
+    {
         h.update(b"solid-urdf-visuals-v1");
         h.update(crate::sha256_file(path)?.1);
         referenced_files(path)?
-    }else{return Ok(crate::sha256_file(path)?.1)};
-    for (name,file) in files{
+    } else {
+        return Ok(crate::sha256_file(path)?.1);
+    };
+    for (name, file) in files {
         h.update((name.len() as u64).to_le_bytes());
         h.update(name.as_bytes());
         h.update(crate::sha256_file(&file)?.1);
@@ -1317,10 +482,10 @@ pub fn source_sha256(path:&Path)->Result<String>{
 
 #[path = "stl.rs"]
 mod stl;
-use stl::{load_stl_directory,load_stl_file_parts};
-pub use stl::{parse_stl_triangles,stl_files};
+use stl::{load_stl_directory, load_stl_file_parts};
+pub use stl::{parse_stl_triangles, stl_files};
 
-fn load_step_assembly(step_path: &Path, out_dir:&Path) -> Result<Vec<RawPartMesh>> {
+fn load_step_assembly(step_path: &Path, out_dir: &Path) -> Result<Vec<RawPartMesh>> {
     // Locate native solid-occt-cli (env override, out/bin, or build tree).
     let sw_home = solid_domain::resolve_solidworks_home();
     let occt_bin = std::env::var("SOLID_OCCT_CLI")
@@ -1345,320 +510,65 @@ fn load_step_assembly(step_path: &Path, out_dir:&Path) -> Result<Vec<RawPartMesh
         )));
     };
 
-    let result=solid_geometry::step::tessellate(&bin,step_path,&out_dir.join("step_tess"),
-        solid_geometry::step::DEFAULT_DEFLECTION).map_err(|e| IngestError::MissingAsset(format!("E_CAD_IMPORT_FAILED: {e}")))?;
+    let result = solid_geometry::step::tessellate(
+        &bin,
+        step_path,
+        &out_dir.join("step_tess"),
+        solid_geometry::step::DEFAULT_DEFLECTION,
+    )
+    .map_err(|e| IngestError::MissingAsset(format!("E_CAD_IMPORT_FAILED: {e}")))?;
     step_parts(&result.manifest)
 }
 
 /// Decode the same verified tessellation for desktop and engine import.
-pub fn step_parts(manifest:&solid_geometry::step::Manifest)->Result<Vec<RawPartMesh>>{
-    manifest.parts.iter().map(|part|{
-        let bytes=std::fs::read(&part.stl_path).map_err(|source| IngestError::Io{path:part.stl_path.clone(),source})?;
-        let triangles_mm=parse_stl_triangles(&bytes)?;
-        if triangles_mm.len()!=part.triangle_count {
-            return Err(IngestError::MissingAsset(format!("Incomplete STEP mesh: {}",part.part_id)));
-        }
-        Ok(RawPartMesh{part_id:part.part_id.clone(),display_name:part.name.clone(),parent_id:None,
-            source_mesh_path:part.source().to_owned(),rgba_material:[0.76,0.79,0.84,1.0],triangles_mm})
-    }).collect()
-}
-
-fn make_sphere_triangles(r:f64)->Vec<[[f64;3];3]>{
-    use std::f64::consts::PI;
-    let point=|i:usize,j:usize|{
-        if i==0{return [0.,0.,-r]}
-        if i==16{return [0.,0.,r]}
-        let lat=PI*(i as f64/16.-0.5);
-        let lon=PI*(j%32) as f64/16.;
-        [r*lat.cos()*lon.cos(),r*lat.cos()*lon.sin(),r*lat.sin()]
-    };
-    let mut tris=Vec::new();
-    for i in 0..16{for j in 0..32{
-        let a=point(i,j);let b=point(i,j+1);let c=point(i+1,j+1);let d=point(i+1,j);
-        if i>0{tris.push([a,b,c]);}
-        if i<15{tris.push([a,c,d]);}
-    }}
-    tris
-}
-
-/// Write a watertight box mesh centered at origin with dimensions `size`.
-pub fn make_box_triangles(size: [f64; 3]) -> Vec<[[f64; 3]; 3]> {
-    let hx = size[0] * 0.5;
-    let hy = size[1] * 0.5;
-    let hz = size[2] * 0.5;
-    let v = [
-        [-hx, -hy, -hz],
-        [hx, -hy, -hz],
-        [hx, hy, -hz],
-        [-hx, hy, -hz],
-        [-hx, -hy, hz],
-        [hx, -hy, hz],
-        [hx, hy, hz],
-        [-hx, hy, hz],
-    ];
-    let idx = [
-        [0, 2, 1],
-        [0, 3, 2],
-        [4, 5, 6],
-        [4, 6, 7],
-        [0, 1, 5],
-        [0, 5, 4],
-        [2, 3, 7],
-        [2, 7, 6],
-        [1, 2, 6],
-        [1, 6, 5],
-        [3, 0, 4],
-        [3, 4, 7],
-    ];
-    idx.iter().map(|&[a, b, c]| [v[a], v[b], v[c]]).collect()
-}
-
-/// Write a watertight closed cylinder centered at origin along Z.
-pub fn make_cylinder_triangles(radius: f64, height: f64, segs: usize) -> Vec<[[f64; 3]; 3]> {
-    let n = segs.max(8);
-    let hz = height * 0.5;
-    let mut tris = Vec::with_capacity(n * 4);
-    let top_c = [0.0, 0.0, hz];
-    let bot_c = [0.0, 0.0, -hz];
-    for i in 0..n {
-        let a0 = (i as f64 / n as f64) * std::f64::consts::TAU;
-        let a1 = (((i + 1) % n) as f64 / n as f64) * std::f64::consts::TAU;
-        let b0 = [radius * a0.cos(), radius * a0.sin(), -hz];
-        let b1 = [radius * a1.cos(), radius * a1.sin(), -hz];
-        let t0 = [radius * a0.cos(), radius * a0.sin(), hz];
-        let t1 = [radius * a1.cos(), radius * a1.sin(), hz];
-        tris.push([bot_c, b1, b0]);
-        tris.push([top_c, t0, t1]);
-        tris.push([b0, b1, t1]);
-        tris.push([b0, t1, t0]);
-    }
-    tris
-}
-
-#[derive(Debug, Clone, Copy)]
-struct Mat4([[f64; 4]; 4]);
-
-impl Mat4 {
-    fn identity() -> Self {
-        Self([
-            [1.0, 0.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 0.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ])
-    }
-
-    fn from_xyz_rpy(xyz: [f64; 3], rpy: [f64; 3]) -> Self {
-        let (sr, cr) = rpy[0].sin_cos();
-        let (sp, cp) = rpy[1].sin_cos();
-        let (sy, cy) = rpy[2].sin_cos();
-        Self([
-            [cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr, xyz[0]],
-            [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr, xyz[1]],
-            [-sp, cp * sr, cp * cr, xyz[2]],
-            [0.0, 0.0, 0.0, 1.0],
-        ])
-    }
-
-    fn mul(&self, rhs: &Self) -> Self {
-        let mut out = [[0.0; 4]; 4];
-        for r in 0..4 {
-            for c in 0..4 {
-                out[r][c] = self.0[r][0] * rhs.0[0][c]
-                    + self.0[r][1] * rhs.0[1][c]
-                    + self.0[r][2] * rhs.0[2][c]
-                    + self.0[r][3] * rhs.0[3][c];
+pub fn step_parts(manifest: &solid_geometry::step::Manifest) -> Result<Vec<RawPartMesh>> {
+    manifest
+        .parts
+        .iter()
+        .map(|part| {
+            let bytes = std::fs::read(&part.stl_path).map_err(|source| IngestError::Io {
+                path: part.stl_path.clone(),
+                source,
+            })?;
+            let triangles_mm = parse_stl_triangles(&bytes)?;
+            if triangles_mm.len() != part.triangle_count {
+                return Err(IngestError::MissingAsset(format!(
+                    "Incomplete STEP mesh: {}",
+                    part.part_id
+                )));
             }
-        }
-        Self(out)
-    }
-
-    fn transform_point(&self, p: [f64; 3]) -> [f64; 3] {
-        [
-            self.0[0][0] * p[0] + self.0[0][1] * p[1] + self.0[0][2] * p[2] + self.0[0][3],
-            self.0[1][0] * p[0] + self.0[1][1] * p[1] + self.0[1][2] * p[2] + self.0[1][3],
-            self.0[2][0] * p[0] + self.0[2][1] * p[1] + self.0[2][2] * p[2] + self.0[2][3],
-        ]
-    }
-}
-
-/// Case-insensitive file lookup: fast exact check first, then matches filename case-insensitively
-/// in the parent directory (handles `.stl` vs `.STL` and mixed-case asset names cleanly).
-fn find_file_case_insensitive(candidate: &Path) -> Option<PathBuf> {
-    if candidate.is_file() {
-        return Some(candidate.to_path_buf());
-    }
-    let fname = candidate.file_name()?.to_str()?;
-    let parent = candidate.parent()?;
-    if !parent.is_dir() {
-        return None;
-    }
-    let entries = std::fs::read_dir(parent).ok()?;
-    for ent in entries.flatten() {
-        let p = ent.path();
-        if p.is_file() && ent.file_name().to_string_lossy().eq_ignore_ascii_case(fname) {
-            return Some(p);
-        }
-    }
-    None
-}
-
-/// Build ordered relative path candidates from a URDF `<mesh filename="...">` attribute,
-/// handling `file://`, `package://pkg/...`, triple-slash `package:///foo.stl`, and relative paths.
-fn urdf_mesh_rel_candidates(raw: &str) -> (Option<PathBuf>, Vec<String>) {
-    let trimmed = raw.trim().trim_matches('\r');
-    let cleaned = if let Some(after) = trimmed.strip_prefix("file://") {
-        after.trim()
-    } else {
-        trimmed
-    };
-    if cleaned.is_empty() {
-        return (None, Vec::new());
-    }
-
-    let mut abs_cand: Option<PathBuf> = None;
-    let mut rels: Vec<String> = Vec::new();
-    let mut push_unique = |s: String| {
-        if !s.is_empty() && !rels.iter().any(|existing| existing == &s) {
-            rels.push(s);
-        }
-    };
-
-    if let Some(rest) = cleaned.strip_prefix("package://") {
-        let after = rest.trim_start_matches('/');
-        if !after.is_empty() {
-            push_unique(after.to_string());
-            if let Some((_, tail)) = after.split_once('/') {
-                let tail = tail.trim_start_matches('/');
-                if !tail.is_empty() {
-                    push_unique(tail.to_string());
-                    push_unique(format!("assets/{tail}"));
-                    push_unique(format!("meshes/{tail}"));
-                }
-            }
-            push_unique(format!("assets/{after}"));
-            push_unique(format!("meshes/{after}"));
-        }
-    } else {
-        let p = Path::new(cleaned);
-        if p.is_absolute() {
-            abs_cand = Some(p.to_path_buf());
-        } else {
-            let rel = cleaned.strip_prefix("./").unwrap_or(cleaned);
-            push_unique(rel.to_string());
-            push_unique(format!("assets/{rel}"));
-            push_unique(format!("meshes/{rel}"));
-        }
-    }
-    (abs_cand, rels)
-}
-
-/// Preserve the source XML and URI in the source digest, even for absolute
-/// filenames. The separate URI directory distinguishes identical basenames.
-pub(crate) fn archived_absolute(raw: &str) -> Option<PathBuf> {
-    use sha2::{Digest, Sha256};
-    let (absolute, _) = urdf_mesh_rel_candidates(raw);
-    let path = absolute?;
-    let key = format!("{:x}", Sha256::digest(raw.as_bytes()));
-    Some(Path::new("solid-absolute").join(key).join(path.file_name()?))
-}
-
-// Both a principal assembly and a supplementary assembly live under a
-// content-addressed project directory. Resolve their dependencies only
-// within that directory. A deleted asset cannot fall back to a live copy.
-fn source_archive_root(dir: &Path) -> Option<&Path> {
-    dir.ancestors().find(|root| {
-        let hash = root.file_name().and_then(|s|s.to_str()).unwrap_or("");
-        hash.len() == 64 && hash.bytes().all(|b|b.is_ascii_hexdigit())
-            && root.parent().is_some_and(|p| p.ends_with("01_brief") || p.ends_with("01_brief/references"))
-    })
-}
-
-/// Resolve URDF mesh and texture names in the same context used for import,
-/// archival, hashing and handoff.
-pub fn resolve_urdf_mesh_local(urdf_dir: &Path, raw: &str) -> Option<PathBuf> {
-    let (abs_cand, rels) = urdf_mesh_rel_candidates(raw);
-    let archive = source_archive_root(urdf_dir);
-    let find = |path: &Path| {
-        let file = find_file_case_insensitive(path)?;
-        if let Some(root) = archive {
-            if !file.canonicalize().ok()?.starts_with(root.canonicalize().ok()?) {return None;}
-        }
-        Some(file)
-    };
-    if let Some(abs) = abs_cand {
-        if archive.is_some() {
-            return find(&urdf_dir.join(archived_absolute(raw)?));
-        }
-        return find(&abs);
-    }
-    for root in std::iter::once(urdf_dir).chain(urdf_dir.parent()) {
-        for rel in &rels {
-            if let Some(found) = find(&root.join(rel)) {
-                return Some(found);
-            }
-        }
-    }
-    None
+            Ok(RawPartMesh {
+                part_id: part.part_id.clone(),
+                display_name: part.name.clone(),
+                parent_id: None,
+                source_mesh_path: part.source().to_owned(),
+                rgba_material: [0.76, 0.79, 0.84, 1.0],
+                triangles_mm,
+            })
+        })
+        .collect()
 }
 
 fn get_attr(e: &[xml::attribute::OwnedAttribute], name: &str) -> Option<String> {
-    e.iter().find(|a|a.name.local_name==name).map(|a|a.value.clone())
+    e.iter()
+        .find(|a| a.name.local_name == name)
+        .map(|a| a.value.clone())
 }
 
-#[path="three_mf.rs"]
+#[path = "three_mf.rs"]
 mod three_mf;
 use three_mf::load_3mf_assembly;
-pub use three_mf::{read_powder_objects,PowderObject};
+pub use three_mf::{read_powder_objects, PowderObject};
 
-fn parse_vec3(s:&str)->Result<[f64;3]>{
-    let values=s.split_whitespace().map(|s|s.parse::<f64>()).collect::<std::result::Result<Vec<_>,_>>();
-    let values=values.map_err(|_|IngestError::MissingAsset(format!("Invalid URDF vector {s}")))?;
-    if values.len()!=3 || values.iter().any(|v|!v.is_finite()){
-        return Err(IngestError::MissingAsset(format!("Invalid URDF vector {s}")));
+fn member_id(label: &str, index: usize, ids: &mut std::collections::HashSet<String>) -> String {
+    let base = sanitize_id(label, index);
+    let mut id = base.clone();
+    let mut n = 2;
+    while !ids.insert(id.clone()) {
+        id = format!("{base}_{n}");
+        n += 1;
     }
-    Ok([values[0],values[1],values[2]])
-}
-
-fn positive_dimension(e:&[xml::attribute::OwnedAttribute],name:&str)->Result<f64>{
-    get_attr(e,name).and_then(|s|s.parse::<f64>().ok()).filter(|x|x.is_finite()&&*x>0.)
-        .ok_or_else(||IngestError::MissingAsset(format!("Missing or invalid URDF {name}")))
-}
-
-fn parse_rgba(s: &str) -> [f32; 4] {
-    let vals: Vec<f32> = s
-        .split_whitespace()
-        .filter_map(|x| x.parse::<f32>().ok())
-        .collect();
-    match vals.len() {
-        4.. => [vals[0], vals[1], vals[2], vals[3]],
-        3 => [vals[0], vals[1], vals[2], 1.0],
-        _ => [0.75, 0.78, 0.84, 1.0],
-    }
-}
-
-fn member_id(label:&str,index:usize,ids:&mut std::collections::HashSet<String>)->String{
-    let base=sanitize_id(label,index);
-    let mut id=base.clone();
-    let mut n=2;
-    while !ids.insert(id.clone()){id=format!("{base}_{n}");n+=1;}
     id
-}
-
-// Match the exact ID allocation of read_geometry_with_units, including
-// collisions, translated names, and multiple visual elements per link.
-fn visual_members(order:&[String],links:&HashMap<String,Vec<UrdfVisualSpec>>)->HashMap<String,Vec<String>>{
-    let mut ids=std::collections::HashSet::new();
-    let mut out=HashMap::new();
-    for link in order {
-        let n=links[link].len();
-        let names=(1..=n).map(|i|{
-            let raw=if n==1{link.clone()}else{format!("{link}_v{i}")};
-            member_id(&raw,ids.len()+1,&mut ids)
-        }).collect();
-        out.insert(link.clone(),names);
-    }
-    out
 }
 
 fn sanitize_id(raw: &str, fallback_idx: usize) -> String {
@@ -1680,13 +590,11 @@ fn sanitize_id(raw: &str, fallback_idx: usize) -> String {
 
 fn atomic_write(target: &Path, bytes: &[u8]) -> Result<()> {
     solid_domain::storage::atomic_write(target, bytes).map_err(|source| IngestError::Io {
-        path: target.display().to_string(), source,
+        path: target.display().to_string(),
+        source,
     })
 }
 
-fn round2(v: f64) -> f64 {
-    (v * 100.0).round() / 100.0
-}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1698,9 +606,18 @@ mod tests {
             let p1 = [b[0] + shift[0], b[1] + shift[1], b[2] + shift[2]];
             let p2 = [c[0] + shift[0], c[1] + shift[1], c[2] + shift[2]];
             out.push_str("  facet normal 0 0 1\n    outer loop\n");
-            out.push_str(&format!("      vertex {:.4} {:.4} {:.4}\n", p0[0], p0[1], p0[2]));
-            out.push_str(&format!("      vertex {:.4} {:.4} {:.4}\n", p1[0], p1[1], p1[2]));
-            out.push_str(&format!("      vertex {:.4} {:.4} {:.4}\n", p2[0], p2[1], p2[2]));
+            out.push_str(&format!(
+                "      vertex {:.4} {:.4} {:.4}\n",
+                p0[0], p0[1], p0[2]
+            ));
+            out.push_str(&format!(
+                "      vertex {:.4} {:.4} {:.4}\n",
+                p1[0], p1[1], p1[2]
+            ));
+            out.push_str(&format!(
+                "      vertex {:.4} {:.4} {:.4}\n",
+                p2[0], p2[1], p2[2]
+            ));
             out.push_str("    endloop\n  endfacet\n");
         }
         out.push_str(&format!("endsolid {}\n", name));
@@ -1708,10 +625,8 @@ mod tests {
 
     #[test]
     fn universal_loader_auto_detects_tiny_washer_and_quotes_synthetic_non_adora_stl() {
-        let tmp = std::env::temp_dir().join(format!(
-            "solid_v2_synth_stl_test_{}",
-            std::process::id()
-        ));
+        let tmp =
+            std::env::temp_dir().join(format!("solid_v2_synth_stl_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
 
@@ -1771,13 +686,14 @@ mod tests {
         let urdf = solid_domain::resolve_solidworks_home()
             .join("refs/adora-nano/adora_nano/adora_nano.urdf");
         if !urdf.is_file() {
-            assert!(std::env::var_os("SOLID_STRICT").is_none(), "Missing Adora fixture");
+            assert!(
+                std::env::var_os("SOLID_STRICT").is_none(),
+                "Missing Adora fixture"
+            );
             return;
         }
-        let tmp = std::env::temp_dir().join(format!(
-            "solid_v2_adora_urdf_test_{}",
-            std::process::id()
-        ));
+        let tmp =
+            std::env::temp_dir().join(format!("solid_v2_adora_urdf_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let loaded = load_universal_assembly(&urdf, 200, &tmp, None).unwrap();
         assert_eq!(loaded.assembly.source_format, "urdf");
