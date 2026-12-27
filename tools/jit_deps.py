@@ -281,15 +281,20 @@ def linked_occt_libraries(helper):
     return None
 
 
+# The shipped converter has an absolute Homebrew install name. In a new
+# checkout the same bytes may be selected via SOLID_OCCT_CLI instead of bin/.
+MAC_ARM64_STEP_SHA256 = "1427872d2082750f70fedd5885a27a8769ff41939086ee58d2232cd170005832"
+
+
 def step_helper(root, session, cache, offline, libraries, env):
     """Preflight the exact positional CLI that both Studio and the engine use."""
     override = os.environ.get("SOLID_OCCT_CLI")
-    helper = Path(override).resolve() if override else root / "bin/solid-occt-cli"
+    helper = Path(override).expanduser().resolve() if override else root / "bin/solid-occt-cli"
     if not override and not helper.exists():
         # Historical out/bin also contains old Studio and engine binaries.
         # Reuse only the matching STEP helper and still run the shape preflight.
         legacy = root / "out/bin/solid-occt-cli"
-        if legacy.is_file() and sha256(legacy) == "1427872d2082750f70fedd5885a27a8769ff41939086ee58d2232cd170005832":
+        if legacy.is_file() and sha256(legacy) == MAC_ARM64_STEP_SHA256:
             helper = legacy
     if not helper.is_file() or not os.access(helper, os.X_OK):
         raise RuntimeError(f"Missing STEP converter {helper}. Set SOLID_OCCT_CLI.")
@@ -297,7 +302,9 @@ def step_helper(root, session, cache, offline, libraries, env):
     if not override and not arm:
         raise RuntimeError("For STEP set SOLID_OCCT_CLI to the converter for this platform.")
     linked = linked_occt_libraries(helper) if not libraries else None
-    private = not libraries and not override and not linked
+    # An explicit library directory or a working install always wins.
+    # Never inject our pinned runtime into an unrelated custom converter.
+    private = arm and not libraries and not linked and sha256(helper) == MAC_ARM64_STEP_SHA256
     if private:
         libraries = mac_libraries(session, cache, offline)
     identity = hashlib.sha256()

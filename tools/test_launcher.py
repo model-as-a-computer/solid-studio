@@ -161,6 +161,48 @@ class LauncherTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 verify_handoff.relative(name)
 
+    def test_known_converter_override_selects_the_same_runtime_as_bin(self):
+        with tempfile.TemporaryDirectory(prefix="工作站 with spaces ") as tmp:
+            root = Path(tmp)
+            shipped = root / "bin" / "solid-occt-cli"
+            shipped.parent.mkdir()
+            shipped.write_bytes(b"test converter")
+            shipped.chmod(0o700)
+            custom = root / "other"
+            custom.write_bytes(b"unrelated converter")
+            custom.chmod(0o700)
+            libs = root / "private lib"
+            libs.mkdir()
+            installed = root / "installed"
+            installed.mkdir()
+
+            def select(override, *, provided=None, linked=None):
+                with tempfile.TemporaryDirectory(dir=root) as work:
+                    session = Path(work)
+                    (session / "bin").mkdir()
+                    with mock.patch.dict(jit_deps.os.environ, SOLID_OCCT_CLI=str(override)), \
+                            mock.patch.object(jit_deps.sys, "platform", "darwin"), \
+                            mock.patch.object(jit_deps.platform, "machine", return_value="arm64"), \
+                            mock.patch.object(jit_deps, "MAC_ARM64_STEP_SHA256", jit_deps.sha256(shipped)), \
+                            mock.patch.object(jit_deps, "linked_occt_libraries", return_value=linked), \
+                            mock.patch.object(jit_deps, "mac_libraries", return_value=libs) as load, \
+                            mock.patch.object(jit_deps, "info"), \
+                            mock.patch.object(jit_deps, "preflight_step") as probe:
+                        path, key = jit_deps.step_helper(root, session, root, True, provided, {})
+                        probe.assert_called_once()
+                        self.assertIs(probe.call_args.args[-1], load.called)
+                        if load.called:
+                            load.assert_called_once_with(session, root, True)
+                        link = session / "bin" / "occt-runtime"
+                        return load.called, link.resolve() if link.exists() else None, path.read_bytes(), key
+
+            ordinary = select("")
+            self.assertEqual(ordinary[:2], (True, libs.resolve()))
+            self.assertEqual(ordinary, select(shipped))
+            self.assertEqual(select(custom)[:3], (False, None, custom.read_bytes()))
+            self.assertEqual(select(shipped, provided=installed)[:2], (False, installed.resolve()))
+            self.assertEqual(select(shipped, linked=installed)[:2], (False, None))
+
     def test_dependency_records_need_unique_checksums(self):
         with tempfile.TemporaryDirectory() as base:
             lock = Path(base) / "Cargo.lock"
