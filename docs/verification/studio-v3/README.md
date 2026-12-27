@@ -73,6 +73,8 @@ The [24-decision assessment](decisions.csv) is broader. Six decisions have direc
 
 ## Release decisions
 
+The [release table](index.html#release) links every check to its recorded measurements. Choose a check mark or dash, then select another gate or expand **Original gate record**. Compare the bracket [before](index.html#release/mechanical/10/G4) and [after](index.html#release/mechanical/21/G4) the fit adjustments. Switch to [G5](index.html#release/mechanical/21/G5) for the member with the structural risk. See the [enclosure contact](index.html#release/electronics/20/G4), [robot solids](index.html#release/robot/9/G5) and [mixed assembly resin part](index.html#release/mixed/13/G5) for other reasons an assembly can remain open.
+
 The gate sequence checks cost and BOM closure, decisions, interfaces, fit and motion, engineering evidence, the assembly guide, individual files and the package inventory. A passing test can be a verified refusal. The [index](index.md#package-results) lists gate IDs, file counts and local estimates.
 
 | Fixture | Gates | Why the result matters |

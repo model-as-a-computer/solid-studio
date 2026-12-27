@@ -76,6 +76,23 @@ th,td{padding:10px 8px;text-align:center;border-bottom:1px solid var(--line)}
 th:first-child,td:first-child{text-align:left}
 tr:hover{background:#1f2731}
 td.pass{color:var(--mint)}td.fail,.amber{color:var(--amber)}
+#rows td:is(.pass,.fail){padding:0 2px}
+#rows button{color:inherit;font-weight:650;background:transparent;border-color:transparent;min-width:35px;min-height:38px}
+#rows button:hover,#rows button:focus-visible{border-color:currentColor;background:var(--hover)}
+#receipt{width:min(740px,96vw);max-width:96vw;max-height:92dvh;color:var(--ink);background:var(--panel);border:1px solid #465466;border-radius:12px;padding:clamp(14px,3vw,25px);overflow-wrap:anywhere}
+#receipt::backdrop{background:#090c11bf}
+#receipt .mono,#receipt .links{color:#bed0df}
+#receipt h2{font-size:clamp(19px,3vw,25px);line-height:1.3}
+#receipt .links{margin:16px 0;gap:10px 20px}
+#receipt pre{font:13px/1.58 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:36dvh;overflow:auto;padding:12px;background:#141a20}
+#gateButtons{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin:17px 0}
+#gateButtons button{padding:9px 0;font-size:14px;background:#161b22}
+#gateButtons button[aria-pressed=true]{border-color:currentColor;background:#344151;font-weight:650}
+#gateButtons button:hover{background:var(--hover)}
+#gateNotes{line-height:1.45;padding-left:20px}
+#gateNotes li{margin-top:6px;white-space:pre-line}
+@media(max-width:610px){#gateButtons{grid-template-columns:repeat(4,1fr)}#dismiss{order:-1}}
+
 #legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px 14px;margin-top:18px;font-size:14px;color:#d1dbe5}
 #legend b{margin-right:6px}
 #filters{display:grid;grid-template-columns:1fr minmax(0,1.2fr) minmax(0,1.3fr) auto;gap:10px;margin:20px 0 10px;font-size:14px}
@@ -198,7 +215,7 @@ footer span{margin-right:auto}
 <section id="release" hidden>
   <h1>Release checks</h1>
   <p class="intro" id="outcome"></p>
-  <p>Choose an assembly to see its desktop receipt, or a revision to read the complete manifest. A check mark means that gate passed. A dash means it remains open. The guide covers local JIT runs and a virtual printer. Physical manufacturing and remote deployment remain unverified.</p>
+  <p>Select a check mark or dash to inspect the recorded measurements behind a passed or open gate. Select the assembly for its desktop receipt or the revision for the original manifest. The guide covers local JIT runs and a virtual printer. Physical manufacturing and remote deployment remain unverified.</p>
   <div id="legend"></div>
   <div class="table" tabindex="0" role="region" aria-label="All package revisions and release checks">
     <table>
@@ -206,6 +223,23 @@ footer span{margin-right:auto}
       <tbody id="rows"></tbody>
     </table>
   </div>
+  <dialog id="receipt" aria-labelledby="gateTitle">
+    <div class="row">
+      <span id="receiptID" class="mono"></span>
+      <button id="dismiss" autofocus>Close</button>
+    </div>
+    <div id="gateButtons" role="group" aria-label="Choose a gate"></div>
+    <div aria-live="polite">
+      <h2 id="gateTitle"></h2>
+      <ul id="gateNotes"></ul>
+    </div>
+    <div class="links">
+      <a id="gateShot">See desktop step</a>
+      <a id="gateFile">Open manifest</a>
+      <a id="gateCompare" hidden></a>
+    </div>
+    <details id="rawGate"><summary>Original gate record</summary><pre id="gateEvidence" tabindex="0"></pre></details>
+  </dialog>
   <a href="handoff.html#gateDetails" lang="zh-CN">逐项核对交付门禁</a>
 </section>
 </main>
@@ -242,6 +276,106 @@ for(const [i,title] of labels.entries()){
   item.append(el('b','G'+(i+1)),title)
   $('legend').append(item)
 }
+const records=new Map()
+const receipt=$('receipt')
+const gateRoute=(row,g)=>'#release/'+row.screen.slice('#run-'.length)+'/'+g.id
+const mark=g=>g.passed?'✓':'—'
+const verdict=g=>g.passed?'Passed':'Open'
+
+function notesFor(row,g){
+  const notes=[]
+  function members(label,names){
+    if(names?.length)notes.push(label+' · '+names.length+' · '+names.slice(0,4).join(', ')+(names.length>4?' …':''))
+  }
+  switch(g.id){
+    case 'G1':
+      notes.push(g.passed?'The component prices agree with the bill of materials. Costs are estimates.':'Review the bill of materials and its totals.')
+      members('Missing purchase specifications',g.missing_purchase_specs)
+      break
+    case 'G2':
+      notes.push(g.pending_parts+' pending part confirmations.')
+      break
+    case 'G3':
+      notes.push(g.features_measured+' measured features · '+g.details.length+' review notes.')
+      if(g.wall_changes_pending)notes.push('Wall changes are pending.')
+      notes.push(...g.details.slice(0,3))
+      break
+    case 'G4':
+      if(g.not_applicable)return ['No assembly fit trial applies to this package.']
+      notes.push(g.trials>0?g.passing_trials+' / '+g.trials+' simulated fit trials passed.':'No simulated fit trial results were recorded.')
+      notes.push(Number.isFinite(g.estimated_tip_drift_mm)
+        ?'Estimated tip drift '+g.estimated_tip_drift_mm.toFixed(2)+' mm · limit '+g.tip_drift_limit_mm.toFixed(2)+' mm.'
+        :'No tip drift estimate is available.')
+      if(g.contact_pair?.length)notes.push('Contact between '+g.contact_pair.join(' and ')+'.')
+      if(g.snap_problems?.length)notes.push('Snap-fit review required.',...g.snap_problems)
+      if(g.incomplete_surfaces?.length)notes.push(g.incomplete_surfaces.length+' incomplete surface records.')
+      if(g.untested_joints?.length)notes.push(g.untested_joints.length+' joints have no motion check.')
+      break
+    case 'G5':
+      members('Invalid solids',g.invalid_solids)
+      members('Structural risk',g.structural_risks)
+      members('Structural analysis errors',Object.keys(g.structural_errors||{}))
+      members('Machining review',g.cnc_review)
+      members('Mold review',g.mold_review)
+      members('Missing gate location',g.mold_missing_gate)
+      members('Missing mold STEP',g.mold_missing_source_step)
+      for(const part of g.sla_review||[])notes.push('SLA · '+part.part_id+' · '+part.open_review)
+      if(g.acceptance?.failed)notes.push(g.acceptance.failed+' / '+g.acceptance.checks+' assembly acceptance checks failed.')
+      if(!notes.length)notes.push(g.passed?'Process outputs and applicable structural checks passed.':'Review the process outputs and engineering results in the gate record.')
+      break
+    case 'G6':
+      notes.push(g.sequence.operations.length+' assembly steps based on '+(g.sequence.from_urdf?'the URDF hierarchy.':'the recorded geometry.'))
+      break
+    case 'G7':
+      notes.push(g.passed?'All '+row.files+' indexed files passed local validation.':'One or more files need review. Open the manifest for individual results.')
+      break
+    case 'G8':
+      notes.push('The manifest lists '+row.files+' files for this revision.')
+  }
+  return notes
+}
+
+function selectGate(hash){
+  rememberFrame(hash)
+  showReceipt(hash)
+}
+function showReceipt(hash){
+  const selected=records.get(hash)
+  if(!selected){
+    if(receipt.open)receipt.close()
+    return
+  }
+  const {row,g,index}=selected
+  $('receiptID').textContent=row.assembly+' · '+row.revision.slice(0,10)+' · '+row.passed+'/8'
+  $('gateTitle').textContent=g.id+' · '+labels[index]+' · '+verdict(g)
+  $('gateTitle').className=g.passed?'mint':'amber'
+  $('gateNotes').replaceChildren(...notesFor(row,g).map(text=>el('li',text)))
+  $('gateShot').href='walkthrough.html'+row.screen
+  $('gateFile').href=row.receipt
+  const other=gates.find(item=>item.assembly===row.assembly&&item!==row)
+  const next=$('gateCompare')
+  next.hidden=!other
+  if(other){
+    next.href=gateRoute(other,other.gates[index])
+    next.textContent='Compare '+other.revision.slice(0,10)+' ('+other.passed+'/8)'
+  }else next.removeAttribute('href')
+  for(const [i,b] of Array.from($('gateButtons').children).entries()){
+    const gate=row.gates[i]
+    b.textContent=gate.id+' '+mark(gate)
+    b.className=gate.passed?'mint':'amber'
+    b.setAttribute('aria-label',gate.id+' · '+labels[i]+' · '+verdict(gate))
+    b.setAttribute('aria-pressed',String(i===index))
+    b.onclick=()=>selectGate(gateRoute(row,gate))
+  }
+  $('gateEvidence').textContent=JSON.stringify(g,null,2)
+  $('rawGate').open=false
+  if(!receipt.open)receipt.showModal()
+  receipt.scrollTop=0
+}
+$('gateButtons').replaceChildren(...labels.map(()=>el('button')))
+$('dismiss').onclick=()=>selectGate('#release')
+receipt.oncancel=e=>{e.preventDefault();selectGate('#release')}
+
 for(const row of gates){
   const tr=el('tr'),assembly=el('td'),rev=el('td')
   assembly.append(link(row.assembly,'walkthrough.html'+row.screen))
@@ -249,9 +383,14 @@ for(const row of gates){
   rev.className='mono'
   tr.append(assembly,rev,el('td',row.files),el('td',row.passed+'/8'))
   for(const [i,g] of row.gates.entries()){
-    const td=el('td',g.passed?'✓':'—')
-    td.title=labels[i]+(g.passed?' passed':' open')
-    td.setAttribute('aria-label',td.title)
+    const td=el('td'),button=el('button',mark(g))
+    const hash=gateRoute(row,g)
+    records.set(hash,{row,g,index:i})
+    button.title=labels[i]+' · '+verdict(g)
+    button.setAttribute('aria-label',row.assembly+' · '+row.revision.slice(0,10)+' · '+g.id+' · '+button.title)
+    button.setAttribute('aria-haspopup','dialog')
+    button.onclick=()=>selectGate(hash)
+    td.append(button)
     td.className=g.passed?'pass':'fail'
     tr.append(td)
   }
@@ -384,6 +523,8 @@ function route(hash=location.hash){
   const release=key==='release'
   const testing=key==='tests'
   const entering=testing&&$('results').hidden
+  const enteringRelease=release&&$('release').hidden
+  if(!release&&receipt.open)receipt.close()
   $('results').hidden=!testing
   $('tour').hidden=review||release||testing
   $('findings').hidden=!review
@@ -398,7 +539,10 @@ function route(hash=location.hash){
   }else if(review&&key!=='review'){
     $(key).open=true
     $(key).scrollIntoView({block:'start'})
-  }else if(review||release){
+  }else if(release){
+    if(enteringRelease)window.scrollTo(0,0)
+    showReceipt(hash)
+  }else if(review){
     window.scrollTo(0,0)
   }else{
     setStop(Math.max(0,stops.findIndex(s=>s.key===key)),Number(n))

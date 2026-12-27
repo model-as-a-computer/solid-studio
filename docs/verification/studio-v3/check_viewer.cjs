@@ -4,6 +4,93 @@ const {join}=require('node:path')
 const {pathToFileURL,fileURLToPath}=require('node:url')
 const {existsSync,readFileSync}=require('node:fs')
 const assert=require('node:assert/strict')
+async function checkGates(page,tour,report){
+ const rows=report.gate_records
+ const source=rows.map(r=>JSON.parse(readFileSync(new URL(r.receipt,tour),"utf8")))
+ const route=(r,n)=>"#release/"+r.screen.slice("#run-".length)+"/G"+n
+ const links=new Set()
+ await page.goto(tour+"#release")
+ await page.waitForSelector("#rows tr")
+ const records=await page.evaluate(()=>{
+   const result=[]
+   const el=id=>document.getElementById(id)
+   for(const row of el("rows").rows){
+     for(const b of row.querySelectorAll("button")){
+       b.click()
+       if(!el("receipt").open)throw Error("Missing gate inspector")
+       const chosen=el("gateButtons").querySelectorAll("[aria-pressed=true]")
+       if(chosen.length!==1)throw Error("Wrong active gate")
+       result.push({title:el("gateTitle").textContent, id:el("receiptID").textContent,
+         current:chosen[0].textContent, note:el("gateNotes").innerText,
+         shot:el("gateShot").getAttribute("href"),file:el("gateFile").getAttribute("href"),
+         other:el("gateCompare").getAttribute("href"),gate:JSON.parse(el("gateEvidence").textContent)})
+       el("dismiss").click()
+     }
+   }
+   return result
+ })
+ assert.equal(records.length,8*rows.length)
+ for(const [i,item] of records.entries()){
+   const ri=Math.floor(i/8),gi=i%8,r=rows[ri],g=source[ri].release_gates[gi]
+   const other=rows.find(row=>row.assembly===r.assembly&&row!==r)
+   assert.deepEqual(item.gate,g)
+   assert.equal(item.shot,"walkthrough.html"+r.screen)
+   assert.equal(item.file,r.receipt)
+   assert.equal(item.other,other?route(other,gi+1):null)
+   assert(item.id.includes(source[ri].revision.slice(0,10)))
+   assert(item.title.startsWith(g.id+" · ")&&item.title.endsWith(g.passed?"Passed":"Open"))
+   assert.equal(item.current,g.id+" "+(g.passed?"✓":"—"))
+   assert(item.note.trim())
+   assert.doesNotMatch(item.note,/NaN|undefined|\[object Object\]/)
+   if(g.id==="G4"){
+     if(g.not_applicable)assert.match(item.note,/No assembly fit trial applies/)
+     else{
+       if(g.trials>0)assert(item.note.includes(g.passing_trials+" / "+g.trials))
+       if(g.estimated_tip_drift_mm!==null)assert(item.note.includes(g.estimated_tip_drift_mm.toFixed(2)+" mm"))
+     }
+   }
+   links.add(route(r,gi+1))
+ }
+ assert.equal(links.size,records.length)
+ const revised=rows.find(r=>r.assembly==="bearing"&&r.passed===6)
+ const before=rows.find(r=>r.assembly==="bearing"&&r.passed===5)
+ await page.goto(tour+route(revised,4))
+ await page.waitForSelector("#receipt[open]")
+ assert.match(await page.innerText("#gateNotes"),/994 \/ 1000.*\n.*1\.39 mm.*0\.50 mm/)
+ await page.click("#gateCompare")
+ await page.waitForURL(url=>url.hash===route(before,4))
+ assert.match(await page.textContent("#gateNotes"),/956 \/ 1000/)
+ await page.locator("#gateButtons button").nth(4).click()
+ await page.waitForURL(url=>url.hash===route(before,5))
+ await page.reload()
+ assert.match(await page.textContent("#gateNotes"),/bearing_part_03/)
+ await page.keyboard.press("Escape")
+ await page.waitForURL(url=>url.hash==="#release")
+ assert.equal(await page.locator("#receipt").isVisible(),false)
+ for(const width of [320,390,768,1440]){
+   await page.setViewportSize({width,height:800})
+   const problems=await page.evaluate(()=>{
+     const issues=[]
+     const panel=document.getElementById("receipt")
+     for(const row of document.querySelectorAll("#rows tr")){
+       row.querySelector("button").click()
+       for(const b of document.querySelectorAll("#gateButtons button")){
+         b.click()
+         document.getElementById("rawGate").open=true
+         const {x,right}=panel.getBoundingClientRect()
+         if(x<0||right>innerWidth+1||panel.scrollWidth>panel.clientWidth+1)
+           issues.push([row.cells[0].textContent,b.textContent])
+       }
+       document.getElementById("dismiss").click()
+     }
+     return issues
+   })
+   assert.deepEqual(problems,[],width+"px release inspection")
+ }
+ await page.waitForURL(url=>url.hash==="#release")
+ console.log("Verified "+records.length+" gate controls against "+rows.length+" manifests and compared both bracket revisions")
+}
+
 async function checkTour(page,url,routes,report){
  const tour=new URL("index.html",url).href
  await page.setViewportSize({width:1440,height:900})
@@ -60,6 +147,7 @@ async function checkTour(page,url,routes,report){
  })))
  const links=await page.locator('a[href]').evaluateAll(list=>list.map(a=>a.href))
  for(const path of links)assert.ok(path.startsWith('file:')&&existsSync(fileURLToPath(path)),path)
+ await checkGates(page,tour,report)
  const tests=JSON.parse(readFileSync(new URL("tests.json",tour),"utf8"))
  const expected=Object.entries({...tests.suites,Python:tests.python_cases}).flatMap(
    ([suite,names])=>names.map(name=>[suite,name])

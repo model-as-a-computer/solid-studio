@@ -1727,6 +1727,8 @@ def check_links(out):
     clauses.update(d["id"] for d in data["decisions"])
     handoff = set(re.findall(r'\bid="([\w-]+)"', (out / "handoff.html").read_text()))
     handoff.update(pair["code"] for d in data["decisions"] for pair in d["comparisons"])
+    gate_links = {f"release/{row['screen'].removeprefix('#run-')}/{gate['id']}"
+                  for row in read(out / "release.json")["gate_records"] for gate in row["gates"]}
     records_by_page = {
         "index.html": {"tests": 22, **{key: len(run["frames"]) for key, run in read(out / "results.json").items()},
                        **{key: 0 for key in ("release", "review", *(f"review-{i}" for i in range(1, 23))) }},
@@ -1748,6 +1750,8 @@ def check_links(out):
                 if number:
                     require(number.isdecimal() and 1 <= int(number) <= len(records[item].get("frames",{})),
                             "Unknown scenario frame " + anchor)
+            elif target.name == "index.html" and anchor.startswith("release/"):
+                require(anchor in gate_links, "Unknown package gate " + destination)
             elif target.name in records_by_page and anchor:
                 item, _, number = anchor.partition("/")
                 items = records_by_page[target.name]
