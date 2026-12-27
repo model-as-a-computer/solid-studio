@@ -1,5 +1,5 @@
-//! Tool 55 (`v2.4` / `v1.0.0`): `printer_dispatch_job` — Multi-Printer Job Validator,
-//! Build-Volume Checker, Persistent Queue (`out/print_bay/jobs.json`), and Honest LAN Endpoint Probe.
+//! Offline print inspection and virtual queue. Every queued plate is matched
+//! to a validated manifest, its exact G-code, profile and revision.
 
 use serde::{Deserialize, Serialize};
 use solid_domain::PrinterDispatchJobReport;
@@ -149,9 +149,16 @@ pub(crate) fn inspect_gcode_file(path: &Path) -> Result<GcodeAudit, String> {
         }
         let s = line.trim();
         if let Some(feature) = s.strip_prefix("; FEATURE: ") {
-            part_extrusion = !["Custom", "Skirt", "Brim", "Support", "Prime tower", "Wipe tower"]
-                .iter()
-                .any(|p| feature.starts_with(p));
+            part_extrusion = ![
+                "Custom",
+                "Skirt",
+                "Brim",
+                "Support",
+                "Prime tower",
+                "Wipe tower",
+            ]
+            .iter()
+            .any(|p| feature.starts_with(p));
         } else if let Some(w) = s.strip_prefix("; LINE_WIDTH: ") {
             width = w.parse::<f64>().map_err(|_| "Invalid line width")?;
             if !width.is_finite() || !(0.0..=10.).contains(&width) {
@@ -193,11 +200,17 @@ pub(crate) fn inspect_gcode_file(path: &Path) -> Result<GcodeAudit, String> {
                 for tok in toks {
                     if let Some(v) = tok.strip_prefix('X').and_then(|n| n.parse::<f64>().ok()) {
                         off[0] = cur[0] - v;
-                    } else if let Some(v) = tok.strip_prefix('Y').and_then(|n| n.parse::<f64>().ok()) {
+                    } else if let Some(v) =
+                        tok.strip_prefix('Y').and_then(|n| n.parse::<f64>().ok())
+                    {
                         off[1] = cur[1] - v;
-                    } else if let Some(v) = tok.strip_prefix('Z').and_then(|n| n.parse::<f64>().ok()) {
+                    } else if let Some(v) =
+                        tok.strip_prefix('Z').and_then(|n| n.parse::<f64>().ok())
+                    {
                         off[2] = cur[2] - v;
-                    } else if let Some(v) = tok.strip_prefix('E').and_then(|n| n.parse::<f64>().ok()) {
+                    } else if let Some(v) =
+                        tok.strip_prefix('E').and_then(|n| n.parse::<f64>().ok())
+                    {
                         cur_e = v;
                     }
                 }
@@ -213,17 +226,23 @@ pub(crate) fn inspect_gcode_file(path: &Path) -> Result<GcodeAudit, String> {
                         min_v[0] = min_v[0].min(cur[0]);
                         max_v[0] = max_v[0].max(cur[0]);
                         had_xyz = true;
-                    } else if let Some(v) = tok.strip_prefix('Y').and_then(|n| n.parse::<f64>().ok()) {
+                    } else if let Some(v) =
+                        tok.strip_prefix('Y').and_then(|n| n.parse::<f64>().ok())
+                    {
                         cur[1] = if rel_xyz { cur[1] + v } else { v + off[1] };
                         min_v[1] = min_v[1].min(cur[1]);
                         max_v[1] = max_v[1].max(cur[1]);
                         had_xyz = true;
-                    } else if let Some(v) = tok.strip_prefix('Z').and_then(|n| n.parse::<f64>().ok()) {
+                    } else if let Some(v) =
+                        tok.strip_prefix('Z').and_then(|n| n.parse::<f64>().ok())
+                    {
                         cur[2] = if rel_xyz { cur[2] + v } else { v + off[2] };
                         min_v[2] = min_v[2].min(cur[2]);
                         max_v[2] = max_v[2].max(cur[2]);
                         had_xyz = true;
-                    } else if let Some(v) = tok.strip_prefix('E').and_then(|n| n.parse::<f64>().ok()) {
+                    } else if let Some(v) =
+                        tok.strip_prefix('E').and_then(|n| n.parse::<f64>().ok())
+                    {
                         if rel_e {
                             de = v;
                         } else {
@@ -276,8 +295,8 @@ pub(crate) fn inspect_gcode_file(path: &Path) -> Result<GcodeAudit, String> {
     })
 }
 
-/// Validate local artifacts for an offline print preview or virtual queue.
-/// MCP callers must additionally present a verified release receipt.
+/// A standalone preview may inspect an unissued artifact. It can never
+/// append to the queue, even when requested by an older caller.
 pub fn printer_dispatch_job(
     file_path: &Path,
     printer_profile: &str,
@@ -285,6 +304,9 @@ pub fn printer_dispatch_job(
     endpoint_url: Option<&str>,
     jobs_db_override: Option<&Path>,
 ) -> Result<PrinterDispatchJobReport, String> {
+    if !mode.trim().eq_ignore_ascii_case("dry_run") {
+        return Err("Missing package manifest".into());
+    }
     dispatch_checked(
         file_path,
         printer_profile,
@@ -295,9 +317,42 @@ pub fn printer_dispatch_job(
     )
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct Receipt<'a> {
+    pub manifest: &'a Path,
+    pub sha256: &'a str,
+    pub revision: &'a str,
+}
+
+/// The only public entry point for persistent jobs, shared by CLI and MCP.
+pub fn dispatch_released(
+    file_path: &Path,
+    printer_profile: &str,
+    mode: &str,
+    endpoint_url: Option<&str>,
+    jobs_db_override: Option<&Path>,
+    receipt: Receipt<'_>,
+) -> Result<PrinterDispatchJobReport, String> {
+    let approved = crate::release::verify_job(
+        receipt.manifest,
+        receipt.sha256,
+        receipt.revision,
+        file_path,
+        printer_profile,
+    )?;
+    dispatch_checked(
+        file_path,
+        printer_profile,
+        mode,
+        endpoint_url,
+        jobs_db_override,
+        Some(&approved),
+    )
+}
+
 /// Bind an issued job to the exact G-code in the reviewed plate across both
 /// inventory verification and queue persistence.
-pub fn dispatch_checked(
+fn dispatch_checked(
     file_path: &Path,
     printer_profile: &str,
     mode: &str,
@@ -305,10 +360,17 @@ pub fn dispatch_checked(
     jobs_db_override: Option<&Path>,
     approved_sha256: Option<&str>,
 ) -> Result<PrinterDispatchJobReport, String> {
-    if !file_path.is_file() {
-        return Err(format!("Print file does not exist: {}", file_path.display()));
+    if !mode.trim().eq_ignore_ascii_case("dry_run") && approved_sha256.is_none() {
+        return Err("Missing verified G-code".into());
     }
-    let (file_size_bytes, file_sha256) = solid_ingest::sha256_file(file_path).map_err(|e| e.to_string())?;
+    if !file_path.is_file() {
+        return Err(format!(
+            "Print file does not exist: {}",
+            file_path.display()
+        ));
+    }
+    let (file_size_bytes, file_sha256) =
+        solid_ingest::sha256_file(file_path).map_err(|e| e.to_string())?;
     if approved_sha256.is_some_and(|digest| digest != file_sha256) {
         return Err("Print file changed after plate approval".into());
     }
@@ -340,37 +402,42 @@ pub fn dispatch_checked(
     if (spec.is_sla && ext != "stl") || (!spec.is_sla && ext != "gcode") {
         return Err(format!("Printer {} cannot accept .{} jobs", spec.id, ext));
     }
-    let (part_dims_mm, layer_count, estimated_duration_min, estimated_material_g, fits_build_volume) =
-        if ext == "gcode" {
-            let audit = inspect_gcode_file(file_path)?;
-            (
-                audit.dims(),
-                audit.layers,
-                audit.minutes,
-                audit.grams,
-                audit.fits(spec.build_volume_mm),
-            )
+    let (
+        part_dims_mm,
+        layer_count,
+        estimated_duration_min,
+        estimated_material_g,
+        fits_build_volume,
+    ) = if ext == "gcode" {
+        let audit = inspect_gcode_file(file_path)?;
+        (
+            audit.dims(),
+            audit.layers,
+            audit.minutes,
+            audit.grams,
+            audit.fits(spec.build_volume_mm),
+        )
+    } else {
+        let tris = read_triangles_mm(file_path)?;
+        let sum = summarize_tris(&tris);
+        let dims = [
+            round2(sum.dims_mm[0]),
+            round2(sum.dims_mm[1]),
+            round2(sum.dims_mm[2]),
+        ];
+        let layers = ((dims[2] / spec.layer_height_mm).ceil() as u32).max(1);
+        let vol_cm3 = sum.volume_cm3.max(1.5);
+        let grams = round2(vol_cm3 * if spec.is_sla { 1.18 } else { 0.48 * 1.25 });
+        let dur_min = round2(if spec.is_sla {
+            layers as f64 * 0.14 + 12.0
         } else {
-            let tris = read_triangles_mm(file_path)?;
-            let sum = summarize_tris(&tris);
-            let dims = [
-                round2(sum.dims_mm[0]),
-                round2(sum.dims_mm[1]),
-                round2(sum.dims_mm[2]),
-            ];
-            let layers = ((dims[2] / spec.layer_height_mm).ceil() as u32).max(1);
-            let vol_cm3 = sum.volume_cm3.max(1.5);
-            let grams = round2(vol_cm3 * if spec.is_sla { 1.18 } else { 0.48 * 1.25 });
-            let dur_min = round2(if spec.is_sla {
-                layers as f64 * 0.14 + 12.0
-            } else {
-                grams * 1.55 + 8.0
-            });
-            let fits = dims[0] <= spec.build_volume_mm[0]
-                && dims[1] <= spec.build_volume_mm[1]
-                && dims[2] <= spec.build_volume_mm[2];
-            (dims, layers, dur_min, grams, fits)
-        };
+            grams * 1.55 + 8.0
+        });
+        let fits = dims[0] <= spec.build_volume_mm[0]
+            && dims[1] <= spec.build_volume_mm[1]
+            && dims[2] <= spec.build_volume_mm[2];
+        (dims, layers, dur_min, grams, fits)
+    };
 
     let req_mode = match mode.trim().to_ascii_lowercase().as_str() {
         "dry_run" => "dry_run",
@@ -400,7 +467,7 @@ pub fn dispatch_checked(
     let jobs_db_path = jobs_db_override
         .map(PathBuf::from)
         .unwrap_or_else(|| solid_domain::resolve_solidworks_home().join("out/print_bay/jobs.json"));
-    if let Some(parent) = jobs_db_path.parent() {
+    if let Some(parent) = jobs_db_path.parent().filter(|_| status == "queued") {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
 
@@ -409,6 +476,15 @@ pub fn dispatch_checked(
     let _guard = if status == "queued" {
         let mut lock = jobs_db_path.as_os_str().to_owned();
         lock.push(".lock");
+        let target = std::path::Path::new(&lock);
+        let parent = target
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        solid_domain::storage::checked_child(
+            parent,
+            Path::new(target.file_name().ok_or("Missing queue name")?),
+        )?;
         let guard = std::fs::OpenOptions::new()
             .write(true)
             .create(true)
@@ -459,18 +535,7 @@ pub fn dispatch_checked(
             estimated_material_g,
         });
         let bytes = serde_json::to_vec_pretty(&queue).map_err(|e| e.to_string())?;
-        let tmp = jobs_db_path.with_extension(format!("json.tmp.{job_id}"));
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp)
-            .map_err(|e| e.to_string())?;
-        let result = std::io::Write::write_all(&mut file, &bytes).and_then(|_| file.sync_all());
-        drop(file);
-        if let Err(e) = result.and_then(|_| std::fs::rename(&tmp, &jobs_db_path)) {
-            let _ = std::fs::remove_file(tmp);
-            return Err(e.to_string());
-        }
+        solid_domain::storage::atomic_write(&jobs_db_path, &bytes).map_err(|e| e.to_string())?;
     }
 
     Ok(PrinterDispatchJobReport {
@@ -500,12 +565,48 @@ pub fn dispatch_checked(
 mod tests {
     use super::*;
 
+    fn append_fixture(
+        path: &Path,
+        profile: &str,
+        mode: &str,
+        endpoint: Option<&str>,
+        db: Option<&Path>,
+    ) -> Result<PrinterDispatchJobReport, String> {
+        let digest = solid_ingest::sha256_file(path).unwrap().1;
+        dispatch_checked(path, profile, mode, endpoint, db, Some(&digest))
+    }
+
+    #[test]
+    fn unissued_file_is_limited_to_preview() {
+        let tmp = std::env::temp_dir().join(format!("unissued_{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let gc = tmp.join("part.gcode");
+        std::fs::write(
+            &gc,
+            "M83\n;LAYER:0\nG1 X10 Y10 Z0.2 E1.2\nG1 X70 Y40 Z0.2 E4.5\n",
+        )
+        .unwrap();
+        let db = tmp.join("queue/jobs.json");
+        for mode in ["virtual_queue", "lan_endpoint"] {
+            assert!(printer_dispatch_job(&gc, "bambu_x1c", mode, None, Some(&db)).is_err());
+            assert!(dispatch_checked(&gc, "bambu_x1c", mode, None, Some(&db), None).is_err());
+        }
+        let preview = printer_dispatch_job(&gc, "bambu_x1c", "dry_run", None, Some(&db)).unwrap();
+        assert_eq!(preview.status, "dry_run_validated");
+        assert!(!db.parent().unwrap().exists());
+        std::fs::remove_dir_all(tmp).unwrap();
+    }
+
     #[test]
     fn independent_virtual_writers_preserve_each_others_receipts() {
         let tmp = std::env::temp_dir().join(format!("print_queue_{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
         let gc = tmp.join("bracket.gcode");
-        std::fs::write(&gc, "M83\n;LAYER:0\nG1 X10 Y10 Z0.2 E1.2\nG1 X70 Y40 Z0.2 E4.5\n").unwrap();
+        std::fs::write(
+            &gc,
+            "M83\n;LAYER:0\nG1 X10 Y10 Z0.2 E1.2\nG1 X70 Y40 Z0.2 E4.5\n",
+        )
+        .unwrap();
         let db = tmp.join("jobs.json");
         let count = 8;
         let gate = std::sync::Arc::new(std::sync::Barrier::new(count));
@@ -514,11 +615,14 @@ mod tests {
                 let (gc, db, gate) = (gc.clone(), db.clone(), gate.clone());
                 std::thread::spawn(move || {
                     gate.wait();
-                    printer_dispatch_job(&gc, "bambu_x1c", "virtual_queue", None, Some(&db)).unwrap()
+                    append_fixture(&gc, "bambu_x1c", "virtual_queue", None, Some(&db)).unwrap()
                 })
             })
             .collect::<Vec<_>>();
-        let results = workers.into_iter().map(|w| w.join().unwrap()).collect::<Vec<_>>();
+        let results = workers
+            .into_iter()
+            .map(|w| w.join().unwrap())
+            .collect::<Vec<_>>();
         let saved = std::fs::read(&db).unwrap();
         let history: Vec<PersistedJobEntry> = serde_json::from_slice(&saved).unwrap();
         assert_eq!(history.len(), count);
@@ -531,10 +635,10 @@ mod tests {
             assert_eq!(item.file_size_bytes, result.file_size_bytes);
             assert_eq!(item.file_sha256, solid_ingest::sha256_file(&gc).unwrap().1);
         }
-        let _ = printer_dispatch_job(&gc, "bambu_x1c", "dry_run", None, Some(&db)).unwrap();
+        let _ = append_fixture(&gc, "bambu_x1c", "dry_run", None, Some(&db)).unwrap();
         assert_eq!(std::fs::read(&db).unwrap(), saved);
         std::fs::write(&db, b"[").unwrap();
-        assert!(printer_dispatch_job(&gc, "bambu_x1c", "virtual_queue", None, Some(&db)).is_err());
+        assert!(append_fixture(&gc, "bambu_x1c", "virtual_queue", None, Some(&db)).is_err());
         assert_eq!(std::fs::read(&db).unwrap(), b"[");
         std::fs::remove_dir_all(tmp).unwrap();
     }
@@ -553,9 +657,17 @@ mod tests {
         .unwrap();
         let db = tmp.join("jobs.json");
 
-        assert!(dispatch_checked(&gc, "bambu_x1c", "virtual_queue", None, Some(&db), Some("wrong")).is_err());
+        assert!(dispatch_checked(
+            &gc,
+            "bambu_x1c",
+            "virtual_queue",
+            None,
+            Some(&db),
+            Some("wrong")
+        )
+        .is_err());
         assert!(!db.exists());
-        let rep = printer_dispatch_job(&gc, "bambu_x1c", "virtual_queue", None, Some(&db))
+        let rep = append_fixture(&gc, "bambu_x1c", "virtual_queue", None, Some(&db))
             .expect("dispatch must succeed");
         assert!(rep.fits_build_volume);
         assert_eq!(rep.effective_mode, "virtual_queue");
@@ -564,7 +676,7 @@ mod tests {
         assert!(db.is_file());
 
         // A legacy LAN request stays offline and virtual
-        let rep2 = printer_dispatch_job(
+        let rep2 = append_fixture(
             &gc,
             "klipper_voron",
             "lan_endpoint",

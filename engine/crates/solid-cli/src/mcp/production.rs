@@ -93,22 +93,21 @@ impl McpServer {
     pub(super) fn printer_dispatch_job(&mut self, args: &Value) -> Result<Value, ToolError> {
         let req: Dispatch = input(args)?;
         let printer_profile = req.printer_profile.unwrap_or("bambu_x1c");
-        let approved = solid_deliver::release::verify_job(
-            req.manifest_path
+        let receipt = solid_deliver::printer_dispatch::Receipt {
+            manifest: req
+                .manifest_path
                 .as_deref()
                 .ok_or("Missing package manifest")?,
-            req.manifest_sha256.ok_or("Missing manifest hash")?,
-            req.revision.ok_or("Missing revision")?,
-            &req.file_path,
-            printer_profile,
-        )?;
-        let rep = solid_deliver::printer_dispatch::dispatch_checked(
+            sha256: req.manifest_sha256.ok_or("Missing manifest hash")?,
+            revision: req.revision.ok_or("Missing revision")?,
+        };
+        let rep = solid_deliver::printer_dispatch::dispatch_released(
             &req.file_path,
             printer_profile,
             req.mode.unwrap_or("virtual_queue"),
             req.endpoint_url,
             req.jobs_db_path.as_deref(),
-            Some(&approved),
+            receipt,
         )?;
         Ok(serde_json::to_value(&rep).map_err(|e| e.to_string())?)
     }

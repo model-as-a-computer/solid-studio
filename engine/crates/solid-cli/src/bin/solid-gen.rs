@@ -556,7 +556,7 @@ enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// v2.4 Tool 55: Validate and dispatch print job to virtual queue or LAN printer endpoint
+    /// Validate a file offline or queue an approved plate in the virtual printer.
     DispatchPrint {
         #[arg(long)]
         file: String,
@@ -566,6 +566,13 @@ enum AssemblySubcommand {
         mode: String,
         #[arg(long)]
         endpoint: Option<String>,
+        /// Reviewed package required for every queue entry.
+        #[arg(long)]
+        manifest: Option<String>,
+        #[arg(long)]
+        manifest_sha256: Option<String>,
+        #[arg(long)]
+        revision: Option<String>,
         #[arg(long)]
         json: bool,
     },
@@ -2625,16 +2632,20 @@ fn handle_assembly_cmd(session: &mut EngineSession, action: AssemblySubcommand) 
             file,
             profile,
             mode,
-            endpoint,
+            endpoint, manifest, manifest_sha256, revision,
             json,
         } => {
-            let rep = session.printer_dispatch_job(
-                std::path::Path::new(&file),
-                &profile,
-                &mode,
-                endpoint.as_deref(),
-                None,
-            )?;
+            use solid_deliver::printer_dispatch::{dispatch_released, Receipt};
+            let file=std::path::Path::new(&file);
+            let rep=match (manifest.as_deref(),manifest_sha256.as_deref(),revision.as_deref()) {
+                (Some(path),Some(sha256),Some(revision))=>dispatch_released(
+                    file,&profile,&mode,endpoint.as_deref(),None,
+                    Receipt{manifest:std::path::Path::new(path),sha256,revision},
+                )?,
+                (None,None,None) if mode.trim().eq_ignore_ascii_case("dry_run")=>
+                    session.printer_dispatch_job(file,&profile,&mode,endpoint.as_deref(),None)?,
+                _=>return Err("Provide --manifest, --manifest-sha256 and --revision or use --mode dry_run for a local preview".into())
+            };
             if json {
                 println!("{}", serde_json::to_string_pretty(&rep).unwrap());
             } else {
