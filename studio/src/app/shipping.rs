@@ -16,8 +16,7 @@ impl App {
         );
         self.ui.label(cx, ids!(lbl_ship_sub)).set_text(cx, &release_msg);
         let ready=self.state.last_delivery.as_ref().filter(|_|!self.state.delivery_stale && !self.state.exporting_in_progress);
-        for (i,id) in [ids!(gate_0),ids!(gate_1),ids!(gate_2),ids!(gate_3),
-            ids!(gate_4),ids!(gate_5),ids!(gate_6),ids!(gate_7)].iter().enumerate(){
+        for (i,id) in crate::ui_dsl::ship::GATES.iter().enumerate(){
             let (caption,shade)=match ready.and_then(|d|d.gates.get(i)){
                 Some((label,true))=>(format!("✓ {label}"),vec4(0.45,0.90,0.63,1.)),
                 Some((label,false))=>(format!("× {label}"),vec4(0.99,0.61,0.48,1.)),
@@ -59,14 +58,7 @@ impl App {
             },
         );
 
-        let rows = [
-            ids!(ship_row_0),
-            ids!(ship_row_1),
-            ids!(ship_row_2),
-            ids!(ship_row_3),
-            ids!(ship_row_4),
-            ids!(ship_row_5),
-        ];
+        let rows = crate::ui_dsl::ship::ROWS;
         for (i, id) in rows.iter().enumerate() {
             if let Some(b) = self.state.advisor_result.buckets.get(i).filter(|b|b.part_count>0) {
                 let mark = if i == self.state.selected_ship_bucket { "▸ " } else { "· " };
@@ -86,8 +78,7 @@ impl App {
                 self.ui.button(cx, *id).set_visible(cx, false);
             }
         }
-        for cid in [ids!(lbl_ship_cat_0),ids!(lbl_ship_cat_1),ids!(lbl_ship_cat_2),
-            ids!(lbl_ship_cat_3),ids!(lbl_ship_cat_4),ids!(lbl_ship_cat_5),ids!(lbl_ship_cat_6)] {
+        for &cid in crate::ui_dsl::ship::CATEGORIES {
             self.ui.label(cx,cid).set_text(cx,"");
         }
         if self.state.exporting_in_progress {
@@ -107,13 +98,7 @@ impl App {
             self.ui
                 .label(cx, ids!(lbl_ship_total_badge))
                 .set_text(cx, &size_lbl);
-            let cat_ids = [
-                ids!(lbl_ship_cat_0),
-                ids!(lbl_ship_cat_1),
-                ids!(lbl_ship_cat_2),
-                ids!(lbl_ship_cat_3),
-                ids!(lbl_ship_cat_4),ids!(lbl_ship_cat_5),ids!(lbl_ship_cat_6),
-            ];
+            let cat_ids = crate::ui_dsl::ship::CATEGORIES;
             for (i, cid) in cat_ids.iter().enumerate() {
                 if let Some(c) = d.categories.get(i) {
                     let kb = c.total_bytes as f64 / 1024.0;

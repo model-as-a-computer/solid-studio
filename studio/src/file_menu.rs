@@ -492,13 +492,7 @@ impl App {
         }
         let matching = menu.matching();
         let start = menu.page * COUNT;
-        for (row, id) in [
-            ids!(doc_f0),
-            ids!(doc_f1),
-            ids!(doc_f2),
-            ids!(doc_f3),
-            ids!(doc_f4),
-        ]
+        for (row, id) in crate::ui_dsl::dialogs::FILES
         .into_iter()
         .enumerate()
         {
@@ -848,13 +842,7 @@ impl App {
             self.sync_ui(cx);
             return;
         }
-        for (row, id) in [
-            ids!(doc_f0),
-            ids!(doc_f1),
-            ids!(doc_f2),
-            ids!(doc_f3),
-            ids!(doc_f4),
-        ]
+        for (row, id) in crate::ui_dsl::dialogs::FILES
         .into_iter()
         .enumerate()
         {

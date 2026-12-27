@@ -786,18 +786,38 @@ def check_events(script, events):
                         for kind,key in remaining), f"{script.stem}: no ordered event from {control}")
 
 
+def layout_widgets(source):
+    """Inventory literal widgets and repeated IDs from the exact sources under test."""
+    definitions = {}
+    parents = {}
+    for path in [source/"ui_dsl.rs", *sorted((source/"ui_dsl").glob("*.rs"))]:
+        dsl = path.read_text()
+        parents.update(re.findall(r"\blet\s+(\w+)\s*=\s*(\w+)\s*\{", dsl))
+        # The panel macros bind one list to each $slot in the script.
+        # Reject incomplete expansion instead of silently dropping controls.
+        slots = dict(re.findall(r"\$(\w+)\s*:=\s*(\w+)", dsl))
+        groups = re.findall(r"studio_\w+_panel!\s*\{([^{}]*)\}", dsl)
+        fields = re.findall(r"(\w+):\s*\[([\w,\s]+)\]", "\n".join(groups))
+        require(len(slots) == len(fields) and slots.keys() == {k for k, _ in fields},
+                f"Unresolved repeated controls in {path.name}")
+        widgets = re.findall(r"(?<!\$)\b(\w+)\s*:=\s*(\w+)", dsl)
+        for key, ids in fields:
+            widgets.extend((name, slots[key]) for name in re.findall(r"\w+", ids))
+        for name, kind in widgets:
+            require(name not in definitions, f"Duplicate widget ID {name} in {path.name}")
+            definitions[name] = kind
+    return definitions, parents
+
+
 def coverage(root, output, complete=False, studio=None):
     """Build coverage from emitted Makepad events and the review's original control IDs."""
     records = read(output/"interactions.json")
     original = set(read(root/"docs/review/studio-v3/actions.json")["controls"])
     # Check the exact source snapshot used by the running JIT session.
     source = (studio or root/"studio")/"src"
-    dsl = "\n".join(file.read_text() for file in
-                    [source/"ui_dsl.rs", *sorted((source/"ui_dsl").glob("*.rs"))])
-    definitions = dict(re.findall(r"\b(\w+)\s*:=\s*(\w+)", dsl))
+    definitions, parents = layout_widgets(source)
     # The DSL can give a button any name. Follow aliases such as
     # SProcessTab -> STabBtn -> SBtn -> ButtonFlat before counting controls.
-    parents = dict(re.findall(r"\blet\s+(\w+)\s*=\s*(\w+)\s*\{", dsl))
 
     def derived_from(prefix):
         types = {t for t in (*definitions.values(), *parents.values()) if t.startswith(prefix)}

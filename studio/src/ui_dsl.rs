@@ -1,16 +1,19 @@
 //! Register the Studio panels after shared styles and before the root layout.
+//!
+//! Repeated rows share one list of widget IDs with their event handlers.
+//! Each panel macro expands its layout and Rust lookup tables together.
 
 use makepad_widgets::{ScriptValue, ScriptVm};
 
 mod styles;
-mod hub;
-mod intake;
-mod allocate;
-mod adapt;
-mod ship;
-mod stage;
-mod conversation;
-mod dialogs;
+pub(crate) mod hub;
+pub(crate) mod intake;
+pub(crate) mod allocate;
+pub(crate) mod adapt;
+pub(crate) mod ship;
+pub(crate) mod stage;
+pub(crate) mod conversation;
+pub(crate) mod dialogs;
 mod shell;
 
 pub fn script_mod(vm: &mut ScriptVm) -> ScriptValue {

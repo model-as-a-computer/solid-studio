@@ -168,16 +168,7 @@ impl App {
             self.state.toggle_sim_play();
             dirty = true;
         }
-        for (i, id) in [
-            ids!(btn_mv_1),
-            ids!(btn_mv_2),
-            ids!(btn_mv_3),
-            ids!(btn_mv_4),
-            ids!(btn_mv_5),
-            ids!(btn_mv_6),
-            ids!(btn_mv_7),
-            ids!(btn_mv_8),
-        ]
+        for (i, id) in crate::ui_dsl::stage::SEGMENTS
         .iter()
         .enumerate()
         {

@@ -557,16 +557,7 @@ impl App {
             self.ui.button(cx, ids!(btn_hub_next)).set_enabled(cx, list.page() < list.pages());
         }
 
-        let cad_ids = [
-            ids!(btn_hub_cad_0),
-            ids!(btn_hub_cad_1),
-            ids!(btn_hub_cad_2),
-            ids!(btn_hub_cad_3),
-            ids!(btn_hub_cad_4),
-            ids!(btn_hub_cad_5),
-            ids!(btn_hub_cad_6),
-            ids!(btn_hub_cad_7),
-        ];
+        let cad_ids = crate::ui_dsl::hub::CAD;
         for (i, id) in cad_ids.iter().enumerate() {
             if let Some(p) = self.state.discovered_cad_files.get(i) {
                 let fname = p
@@ -587,14 +578,7 @@ impl App {
             }
         }
 
-        let proj_ids = [
-            ids!(btn_hub_proj_0),
-            ids!(btn_hub_proj_1),
-            ids!(btn_hub_proj_2),
-            ids!(btn_hub_proj_3),
-            ids!(btn_hub_proj_4),
-            ids!(btn_hub_proj_5),
-        ];
+        let proj_ids = crate::ui_dsl::hub::PROJECTS;
         for (i, id) in proj_ids.iter().enumerate() {
             if let Some(pr) = list.row(i) {
                 self.ui.button(cx, *id).set_visible(cx, true);
@@ -1028,14 +1012,7 @@ impl MatchEvent for App {
         dirty |= self.cnc_actions(cx, actions);
         dirty |= self.sla_actions(cx, actions);
         // 4. Ship Workbench Controls (LD-24: 6 Factory Buckets -> Live 2D Blueprint + Release Gate!)
-        for (i, id) in [
-            ids!(ship_row_0),
-            ids!(ship_row_1),
-            ids!(ship_row_2),
-            ids!(ship_row_3),
-            ids!(ship_row_4),
-            ids!(ship_row_5),
-        ]
+        for (i, id) in crate::ui_dsl::ship::ROWS
         .iter()
         .enumerate()
         {

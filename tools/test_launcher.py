@@ -16,6 +16,24 @@ spec.loader.exec_module(launcher)
 
 
 class LauncherTests(unittest.TestCase):
+    def test_coverage_includes_repeated_controls_and_rejects_incomplete_lists(self):
+        import verify_controls
+        with tempfile.TemporaryDirectory() as base:
+            source = Path(base)
+            (source / "ui_dsl.rs").write_text("single := TextInput{}")
+            panels = source / "ui_dsl"
+            panels.mkdir()
+            panel = panels / "hub.rs"
+            template = "let Row = ButtonFlat{}\n$( $cad := Row{} )+\n"
+            panel.write_text(template + "studio_hub_panel! { cad: [cad_0, cad_1] }")
+            self.assertEqual(verify_controls.layout_widgets(source),
+                             ({"single": "TextInput", "cad_0": "Row", "cad_1": "Row"},
+                              {"Row": "ButtonFlat"}))
+            for broken in ["", "unknown: [cad_0]", "cad: [single]", "cad: [cad_0, cad_0]"]:
+                panel.write_text(template + "studio_hub_panel! { " + broken + " }")
+                with self.assertRaises(ValueError):
+                    verify_controls.layout_widgets(source)
+
     def test_only_clean_empty_filter_is_skippable(self):
         clean = [
             "running 0 tests",

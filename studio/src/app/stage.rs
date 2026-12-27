@@ -282,16 +282,7 @@ impl App {
                 self.ui
                     .label(cx, ids!(lbl_move_pct))
                     .set_text(cx, &format!("{pct}%"));
-                let seg_ids = [
-                    ids!(btn_mv_1),
-                    ids!(btn_mv_2),
-                    ids!(btn_mv_3),
-                    ids!(btn_mv_4),
-                    ids!(btn_mv_5),
-                    ids!(btn_mv_6),
-                    ids!(btn_mv_7),
-                    ids!(btn_mv_8),
-                ];
+                let seg_ids = crate::ui_dsl::stage::SEGMENTS;
                 let filled = (((cur_m as f32 / max_m as f32) * 8.0).ceil() as usize).clamp(1, 8);
                 for (i, id) in seg_ids.iter().enumerate() {
                     let w = self.ui.widget(cx, *id);

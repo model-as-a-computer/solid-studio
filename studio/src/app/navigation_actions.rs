@@ -207,16 +207,7 @@ impl App {
             self.state.generate_and_load_synthetic_sample();
             dirty = true;
         }
-        for (i, id) in [
-            ids!(btn_hub_cad_0),
-            ids!(btn_hub_cad_1),
-            ids!(btn_hub_cad_2),
-            ids!(btn_hub_cad_3),
-            ids!(btn_hub_cad_4),
-            ids!(btn_hub_cad_5),
-            ids!(btn_hub_cad_6),
-            ids!(btn_hub_cad_7),
-        ]
+        for (i, id) in crate::ui_dsl::hub::CAD
         .iter()
         .enumerate()
         {
@@ -230,14 +221,7 @@ impl App {
                 }
             }
         }
-        for (i, id) in [
-            ids!(btn_hub_proj_0),
-            ids!(btn_hub_proj_1),
-            ids!(btn_hub_proj_2),
-            ids!(btn_hub_proj_3),
-            ids!(btn_hub_proj_4),
-            ids!(btn_hub_proj_5),
-        ]
+        for (i, id) in crate::ui_dsl::hub::PROJECTS
         .iter()
         .enumerate()
         {
@@ -265,13 +249,7 @@ impl App {
                 dirty=true;
             }
         }
-        for (i, id) in [
-            ids!(unit_btn_0),
-            ids!(unit_btn_1),
-            ids!(unit_btn_2),
-            ids!(unit_btn_3),
-            ids!(unit_btn_4),
-        ]
+        for (i, id) in crate::ui_dsl::intake::UNITS
         .iter()
         .enumerate()
         {
@@ -316,16 +294,7 @@ impl App {
             self.state.step_part_page(1, 8);
             dirty = true;
         }
-        for (i, id) in [
-            ids!(part_btn_0),
-            ids!(part_btn_1),
-            ids!(part_btn_2),
-            ids!(part_btn_3),
-            ids!(part_btn_4),
-            ids!(part_btn_5),
-            ids!(part_btn_6),
-            ids!(part_btn_7),
-        ]
+        for (i, id) in crate::ui_dsl::intake::PARTS
         .iter()
         .enumerate()
         {
@@ -438,14 +407,7 @@ impl App {
             }
             dirty = true;
         }
-        for (i, id) in [
-            ids!(alloc_name_0),
-            ids!(alloc_name_1),
-            ids!(alloc_name_2),
-            ids!(alloc_name_3),
-            ids!(alloc_name_4),
-            ids!(alloc_name_5),
-        ]
+        for (i, id) in crate::ui_dsl::allocate::NAME
         .iter()
         .enumerate()
         {
@@ -474,14 +436,7 @@ impl App {
                 }
             }
         }
-        for (i, id) in [
-            ids!(btn_alloc_proc_0),
-            ids!(btn_alloc_proc_1),
-            ids!(btn_alloc_proc_2),
-            ids!(btn_alloc_proc_3),
-            ids!(btn_alloc_proc_4),
-            ids!(btn_alloc_proc_5),
-        ]
+        for (i, id) in crate::ui_dsl::allocate::PROCESS
         .iter()
         .enumerate()
         {

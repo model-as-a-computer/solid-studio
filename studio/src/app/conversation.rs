@@ -51,7 +51,7 @@ impl App {
 
         self.sync_receipts(cx);
 
-        // Latest 5 chat turns (or latest 3 when 3-plan optimizer card is open so zero overflow!)
+        // Keep two chat turns visible beside the plan cards.
         let has_opt = self.state.optimizer_result.is_some();
         let preview=self.state.plan_preview();
         self.ui.view(cx,ids!(opt_review)).set_visible(cx,preview.is_some());
@@ -61,13 +61,7 @@ impl App {
             self.ui.label(cx,ids!(lbl_opt_review)).set_text(cx,&text);
             self.ui.button(cx,ids!(btn_accept_plan)).set_visible(cx,plan.meets_cost_target && plan.meets_fos_target);
         }
-        let bubbles = [
-            (ids!(chat_bubble_0), ids!(chat_who_0), ids!(chat_txt_0)),
-            (ids!(chat_bubble_1), ids!(chat_who_1), ids!(chat_txt_1)),
-            (ids!(chat_bubble_2), ids!(chat_who_2), ids!(chat_txt_2)),
-            (ids!(chat_bubble_3), ids!(chat_who_3), ids!(chat_txt_3)),
-            (ids!(chat_bubble_4), ids!(chat_who_4), ids!(chat_txt_4)),
-        ];
+        let bubbles = crate::ui_dsl::conversation::MESSAGES;
         let max_shown = if has_opt { 2 } else { bubbles.len() };
         let total = self.state.chat.len();
         let start = total.saturating_sub(max_shown);

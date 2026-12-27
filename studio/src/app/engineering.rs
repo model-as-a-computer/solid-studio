@@ -297,7 +297,7 @@ impl App {
                 );
             }
         }
-        let ids_c = [ids!(lbl_clear_0), ids!(lbl_clear_1), ids!(lbl_clear_2), ids!(lbl_clear_3)];
+        let ids_c = crate::ui_dsl::adapt::CLEARANCES;
         for (i, id) in ids_c.iter().enumerate() {
             self.ui.label(cx,*id).set_text(cx,"");
             if let Some(row) = dl.clearance_rows.get(i) {

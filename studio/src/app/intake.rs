@@ -38,13 +38,7 @@ impl App {
             ),
         );
 
-        let unit_ids = [
-            ids!(unit_btn_0),
-            ids!(unit_btn_1),
-            ids!(unit_btn_2),
-            ids!(unit_btn_3),
-            ids!(unit_btn_4),
-        ];
+        let unit_ids = crate::ui_dsl::intake::UNITS;
         let pages=g.units.len().div_ceil(unit_ids.len()).max(1);
         let page=self.state.unit_page.min(pages-1);
         self.state.unit_page=page;
@@ -111,16 +105,7 @@ impl App {
             self.state.part_show_all_units || !self.state.part_filter_query.trim().is_empty(),
         );
 
-        let part_ids = [
-            ids!(part_btn_0),
-            ids!(part_btn_1),
-            ids!(part_btn_2),
-            ids!(part_btn_3),
-            ids!(part_btn_4),
-            ids!(part_btn_5),
-            ids!(part_btn_6),
-            ids!(part_btn_7),
-        ];
+        let part_ids = crate::ui_dsl::intake::PARTS;
         for (i, id) in part_ids.iter().enumerate() {
             if let Some(p) = filtered.get(start + i) {
                 let badge = if p.is_purchased() {
@@ -356,14 +341,7 @@ impl App {
         self.ui.label(cx, ids!(lbl_alloc_top2)).set_text(cx, "");
 
         // Render exactly the same ranked manufacturing units the action handlers select.
-        let cards = [
-            (ids!(alloc_card_0), ids!(alloc_name_0), ids!(btn_alloc_proc_0), ids!(alloc_cost_0), ids!(alloc_sub_0)),
-            (ids!(alloc_card_1), ids!(alloc_name_1), ids!(btn_alloc_proc_1), ids!(alloc_cost_1), ids!(alloc_sub_1)),
-            (ids!(alloc_card_2), ids!(alloc_name_2), ids!(btn_alloc_proc_2), ids!(alloc_cost_2), ids!(alloc_sub_2)),
-            (ids!(alloc_card_3), ids!(alloc_name_3), ids!(btn_alloc_proc_3), ids!(alloc_cost_3), ids!(alloc_sub_3)),
-            (ids!(alloc_card_4), ids!(alloc_name_4), ids!(btn_alloc_proc_4), ids!(alloc_cost_4), ids!(alloc_sub_4)),
-            (ids!(alloc_card_5), ids!(alloc_name_5), ids!(btn_alloc_proc_5), ids!(alloc_cost_5), ids!(alloc_sub_5)),
-        ];
+        let cards = crate::ui_dsl::allocate::CARDS;
         let pages=rows.len().div_ceil(cards.len()).max(1);
         let page=self.state.allocation_page.min(pages-1);
         self.state.allocation_page=page;
@@ -381,6 +359,7 @@ impl App {
                 self.ui.button(cx,*pid).set_text(cx,if g.mixed(b) {"混合"} else {b.process.short_tag()});
                 self.ui.button(cx,*pid).set_enabled(cx, self.state.next_unit_process(b).is_some());
                 let c = b.process.rgba();
+                Self::style_text_color(cx, &self.ui.widget(cx, *costid), vec4(c[0], c[1], c[2], 1.0));
                 let pw = self.ui.widget(cx, *pid);
                 Self::style_pill(
                     cx,
