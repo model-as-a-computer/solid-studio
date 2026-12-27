@@ -11,7 +11,8 @@ pub(super) enum ProjectSubcommand {
         name: String,
         #[arg(long)]
         root: Option<String>,
-        #[arg(long, default_value = "adora_nano")]
+        /// Start blank or select a reference example (adora_nano, so102_shoulder_proto)
+        #[arg(long, default_value = solid_project::DEFAULT_TEMPLATE)]
         template: String,
         #[arg(long, default_value_t = 200)]
         batch: u32,
@@ -91,15 +92,11 @@ pub(super) fn handle_project_cmd(
             batch,
             json,
         } => {
-            session
-                .model
-                .set_batch_volume(batch)
-                .map_err(|e| e.to_string())?;
             let root_pb = root
                 .map(PathBuf::from)
                 .unwrap_or_else(default_projects_root);
             let manifest = session
-                .project_new(&name, &root_pb, &template, true)
+                .project_new_with_batch(&name, &root_pb, &template, true, Some(batch))
                 .map_err(|e| e.to_string())?;
             let status = session.project_status();
             if json {

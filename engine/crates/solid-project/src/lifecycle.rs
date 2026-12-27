@@ -29,11 +29,7 @@ impl ProjectManager {
         let stem = sanitize_project_stem(name);
         let ts = now_utc_iso();
         let pid = fresh_project_id(&stem);
-        let tmpl = if template.trim().is_empty() {
-            "adora_nano".to_string()
-        } else {
-            template.trim().to_string()
-        };
+        let tmpl = canonical_template(template)?.to_owned();
 
         let manifest = ProjectManifest {
             schema_version: schema.to_owned(),
@@ -270,28 +266,28 @@ impl ProjectManager {
                 "01_brief/brief_state.json",
                 "brief",
                 "设计意图与空间约束 (.json)",
-                "原底座 460 mm 锁死 · 三色空间蒙层",
+                "项目目标与空间约束记录",
                 brief_json,
             ),
             (
                 "02_explore/zoom_l0_l3_variants.json",
                 "explore",
                 "多层级探索变体方案 (.json)",
-                "L0–L3 语义缩放与双臂冒泡账本",
+                "当前视图、候选方案与提案状态",
                 explore_json,
             ),
             (
                 "03_tune/bom_tco_ledger.json",
                 "tune",
-                "整机工艺与成本账本 (.json)",
-                "3 分组 6 项精确核算 · 96 颗热熔螺母",
+                "工艺与成本账本 (.json)",
+                "批量、物料清单与可制造性评审",
                 tune_json,
             ),
             (
                 "04_ship/signoff_8gates.json",
                 "ship",
-                "8-Gate 签核证书 (.json)",
-                "8 项门禁校验与下游交付追踪",
+                "交付检查记录 (.json)",
+                "门禁结果与交付状态",
                 ship_json,
             ),
         ];

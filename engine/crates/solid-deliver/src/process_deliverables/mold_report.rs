@@ -186,7 +186,7 @@ pub(super) fn render_mold_dfm_html(
                         .iter()
                         .filter_map(|id| map.get(id).copied())
                         .collect::<Vec<_>>();
-                    unit_quote(&members, u.process, rates, q).0
+                    unit_quote(&members, u, rates, q).0
                 })
                 .sum::<f64>(),
         )

@@ -5,6 +5,7 @@ pub mod seed;
 mod study_files;
 
 mod session;
+pub use session::comparison::{MemberStudy,RouteTrial};
 
 use solid_deliver::print_bay::VirtualPrinterSession;
 use solid_dfm_tco::adora_reference::{default_proposal_snapshot, DfmTcoModel};
@@ -66,27 +67,28 @@ pub struct EngineSession {
     pub assembly_out_dir: Option<PathBuf>,
     /// ADR-18 Parts whose DFM adaptations have been applied in this session.
     issued_edits: ledger::Issued,
-    /// True when the active project was created from a blank/universal template (zero legacy Adora strings).
+    /// True for fresh sessions, blank projects and imported assemblies.
     pub is_blank_project: bool,
 }
 
 impl Default for EngineSession {
     fn default() -> Self {
-        let (adora_dir, so102_dir) = default_refs_dirs();
+        let brief = DesignBrief::default();
+        let model = DfmTcoModel::inactive(brief.constraints.clone(), brief.constraints.initial_batch);
         Self {
             active_stage: Stage::Brief,
             viewport_mode: ViewportMode::Model,
-            selected_plan_id: "plan_b".to_string(),
+            selected_plan_id: String::new(),
             zoom_level: ZoomLevel::L0System,
-            zoom_target_id: "adora_nano_robot".to_string(),
+            zoom_target_id: String::new(),
             zoom_fullscreen: false,
             zoom_selected_variant: None,
-            brief: DesignBrief::default(),
+            brief,
             zones: default_spatial_zones(),
-            proposal: default_proposal_snapshot(),
-            model: DfmTcoModel::default(),
-            adora_dir,
-            so102_dir,
+            proposal: Self::empty_proposal_snapshot(),
+            model,
+            adora_dir: PathBuf::new(),
+            so102_dir: PathBuf::new(),
             last_delivery: None,
             projects: ProjectManager::default(),
             viewport: ViewportControlState::default(),
@@ -94,16 +96,35 @@ impl Default for EngineSession {
             assembly: None,
             assembly_out_dir: None,
             issued_edits: ledger::Issued::new(),
-            is_blank_project: false,
+            is_blank_project: true,
         }
     }
 }
 
 impl EngineSession {
+    /// Explicit legacy examples and their seed generator use this constructor.
+    /// None of the generic entry points read the robot asset directories.
+    pub fn adora_reference() -> Self {
+        let (adora_dir, so102_dir) = default_refs_dirs();
+        Self {
+            selected_plan_id: "plan_b".into(),
+            zoom_target_id: "adora_nano_robot".into(),
+            brief: solid_domain::adora_reference::brief(),
+            zones: solid_domain::adora_reference::spatial_zones(),
+            proposal: default_proposal_snapshot(),
+            model: DfmTcoModel::default(),
+            viewport: solid_domain::adora_reference::viewport(),
+            adora_dir,
+            so102_dir,
+            is_blank_project: false,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn require_reference(&self) -> Result<(), String> {
         if self.assembly.is_some() || self.is_blank_project || self.projects.has_workspace() {
             return Err(
-                "Adora reference only. Use assembly or member tools with the active design.".into(),
+                "Adora reference only. Select the adora_nano template explicitly or use assembly and member tools for the active design.".into(),
             );
         }
         Ok(())
@@ -115,16 +136,20 @@ impl EngineSession {
             st.active_stage = self.active_stage;
             st.viewport_mode = self.viewport_mode;
             st.batch_volume = self.model.batch_volume;
+            st.bom.batch_volume = st.batch_volume;
+            st.dfm.batch_volume = st.batch_volume;
             st.brief = self.brief.clone();
             st.zones = self.zones.clone();
             st.active_proposal = self.proposal.clone();
             st.last_delivery = self.last_delivery.clone();
             if let Some(ref asm) = self.assembly {
-                if !self.is_blank_project {
-                    st.brief = DesignBrief::blank(&asm.assembly_name);
-                    st.zones.clear();
-                    st.active_proposal = Self::empty_proposal_snapshot();
+                if let Ok(view) = Self::assembly_zoom(
+                    asm, self.zoom_level, &self.zoom_target_id,
+                    self.zoom_fullscreen, self.zoom_selected_variant.as_deref(),
+                ) {
+                    st.zoom = view;
                 }
+                st.dfm.batch_volume = asm.batch_qty;
                 st.last_delivery = None;
                 st.bom.unit_tco_cny = asm.rollup.total_unit_cost_cny;
                 st.bom.batch_volume = asm.batch_qty;

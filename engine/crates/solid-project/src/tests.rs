@@ -1,6 +1,6 @@
 use super::*;
 use solid_dfm_tco::adora_reference::{default_proposal_snapshot, DfmTcoModel};
-use solid_domain::{default_spatial_zones, DesignBrief, ViewportMode};
+use solid_domain::{adora_reference, ViewportMode};
 use solid_physics::adora_reference::solve_variant_physics;
 
 fn sample_studio_state() -> StudioState {
@@ -13,8 +13,8 @@ fn sample_studio_state() -> StudioState {
         viewport_mode: ViewportMode::Dfm,
         batch_volume: 200,
         selected_plan_id: "plan_b".into(),
-        brief: DesignBrief::default(),
-        zones: default_spatial_zones(),
+        brief: adora_reference::brief(),
+        zones: adora_reference::spatial_zones(),
         zoom,
         baseline_physics: baseline,
         candidates,

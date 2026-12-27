@@ -49,43 +49,54 @@ impl EngineSession {
         rule_text: String,
     ) -> Result<Vec<SpatialZone>, String> {
         let locked = matches!(zone_kind, ZoneKind::Preserve | ZoneKind::Avoid);
-        let anchor_note = anchor.clone();
-
-        // P1-17: When an assembly is loaded, strictly validate every part_id and compute real bbox center!
-        let mut computed_world_pos: Option<[f64; 3]> = None;
-        if let Some(ref asm) = self.assembly {
-            let mut sum = [0.0_f64; 3];
-            let mut matched = 0usize;
-            for pid in &part_ids {
-                let Some(part) = asm.parts.iter().find(|p| p.part_id == *pid) else {
-                    return Err(format!(
-                        "E_PART_NOT_FOUND: Part '{}' not found in active assembly '{}'",
-                        pid, asm.assembly_name
-                    ));
-                };
-                for k in 0..3 {
-                    sum[k] += 0.5
-                        * (part.metrics.bbox_min_mm[k] as f64 + part.metrics.bbox_max_mm[k] as f64);
-                }
-                matched += 1;
-            }
-            if matched > 0 {
-                computed_world_pos = Some([
-                    (sum[0] / matched as f64 * 100.0).round() / 100.0,
-                    (sum[1] / matched as f64 * 100.0).round() / 100.0,
-                    (sum[2] / matched as f64 * 100.0).round() / 100.0,
-                ]);
-            } else {
-                computed_world_pos = Some([
-                    ((asm.bbox_min_mm[0] as f64 + asm.bbox_max_mm[0] as f64) * 50.0).round()
-                        / 100.0,
-                    ((asm.bbox_min_mm[1] as f64 + asm.bbox_max_mm[1] as f64) * 50.0).round()
-                        / 100.0,
-                    ((asm.bbox_min_mm[2] as f64 + asm.bbox_max_mm[2] as f64) * 50.0).round()
-                        / 100.0,
-                ]);
-            }
+        let anchor = anchor.trim();
+        if anchor.is_empty()
+            || part_ids
+                .iter()
+                .collect::<std::collections::HashSet<_>>()
+                .len()
+                != part_ids.len()
+        {
+            return Err("Specify a nonempty anchor and distinct part IDs".into());
         }
+        let existing = self.zones.iter().find(|z| z.anchor == anchor);
+        let world_pos_mm = if let Some(asm) = &self.assembly {
+            // An edit without new members keeps the original selection and its centre.
+            let ids = if part_ids.is_empty() {
+                existing.map_or(&[][..], |z| z.part_ids.as_slice())
+            } else {
+                &part_ids
+            };
+            let mut center = [0.; 3];
+            if ids.is_empty() {
+                for (i, v) in center.iter_mut().enumerate() {
+                    *v = 0.5 * (asm.bbox_min_mm[i] as f64 + asm.bbox_max_mm[i] as f64);
+                }
+            } else {
+                for id in ids {
+                    let part = asm.parts.iter().find(|p| &p.part_id == id).ok_or_else(|| {
+                        format!(
+                            "E_PART_NOT_FOUND: Part '{id}' not found in active assembly '{}'",
+                            asm.assembly_name
+                        )
+                    })?;
+                    for (i, v) in center.iter_mut().enumerate() {
+                        *v += 0.5
+                            * (part.metrics.bbox_min_mm[i] as f64
+                                + part.metrics.bbox_max_mm[i] as f64)
+                            / ids.len() as f64;
+                    }
+                }
+            }
+            center.map(|v| (v * 100.).round() / 100.)
+        } else {
+            // Only explicit examples have known anchors before loading CAD.
+            self.require_reference()
+                .map_err(|_| "Load CAD with cad_load_assembly before placing a zone")?;
+            existing
+                .ok_or("Unknown example anchor. Load CAD to define new anchors.")?
+                .world_pos_mm
+        };
 
         if let Some(existing) = self.zones.iter_mut().find(|z| z.anchor == anchor) {
             existing.kind = zone_kind;
@@ -95,24 +106,22 @@ impl EngineSession {
             if !rule_text.is_empty() {
                 existing.rule_text = rule_text;
             }
-            if let Some(pos) = computed_world_pos {
-                existing.world_pos_mm = pos;
-            }
+            existing.world_pos_mm = world_pos_mm;
             existing.locked = locked;
         } else {
             self.zones.push(SpatialZone {
                 id: format!("zone_custom_{}", self.zones.len() + 1),
                 kind: zone_kind,
-                label: anchor.clone(),
-                anchor,
+                label: anchor.to_owned(),
+                anchor: anchor.to_owned(),
                 part_ids,
                 locked,
                 rule_text,
-                world_pos_mm: computed_world_pos.unwrap_or([111.1, 230.0, 266.15]),
+                world_pos_mm,
             });
         }
         self.viewport_mode = ViewportMode::Zones;
-        self.sync_active_project_dirty(&format!("更新空间约束区 {}", anchor_note), true);
+        self.sync_active_project_dirty(&format!("更新空间约束区 {anchor}"), true);
         Ok(self.zones.clone())
     }
 

@@ -177,9 +177,9 @@ impl Default for ViewportControlState {
             projection: "perspective".to_string(),
             section_axis: "none".to_string(),
             section_ratio: 0.50,
-            field_mode: "wavefront".to_string(),
-            playback_ratio: 0.74,
-            candidate_id: "G1".to_string(),
+            field_mode: "solid".to_string(),
+            playback_ratio: 0.,
+            candidate_id: String::new(),
         }
     }
 }

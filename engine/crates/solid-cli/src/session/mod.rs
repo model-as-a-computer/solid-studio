@@ -1,5 +1,6 @@
 //! Implementations of EngineSession grouped by operation.
 mod assembly;
+pub(crate) mod comparison;
 mod cad;
 mod design;
 mod fabrication;

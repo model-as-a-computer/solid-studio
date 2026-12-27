@@ -16,6 +16,20 @@ pub enum ProcessKind {
 }
 
 impl ProcessKind {
+    /// Recommended next checks, independent of any example model.
+    pub fn study_guidance(self) -> &'static str {
+        match self {
+            Self::Fdm => "检查层向强度和悬垂，必要时调整摆放、加支撑或分件打印。",
+            Self::Sla => "比较倾斜和贴底摆放。封闭腔体需排液、通气或取消抽壳。",
+            Self::SlsMjf => "为封闭内腔增加连通的排粉口，检查拼盘间距。",
+            Self::Cnc => "检查刀柄与深孔干涉。可比较翻面、五轴加工及放宽内角半径。",
+            Self::Mold => {
+                "检查拔模角和倒扣，尝试均匀壁厚、调整分型面或增加滑块，再复核充模和翘曲。"
+            }
+            Self::StandardHardware => "核对采购规格、设计载荷和价格。",
+        }
+    }
+
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Mold => "mold",
@@ -184,6 +198,15 @@ pub struct PartGeometryMetrics {
     pub mesh_sha256: Option<String>,
 }
 
+impl PartGeometryMetrics {
+    pub fn printable_solid(&self) -> bool {
+        self.is_watertight
+            && self.volume_cm3.is_finite()
+            && self.volume_cm3 > 0.
+            && self.bbox_size_mm.iter().all(|v| v.is_finite() && *v > 0.)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProcessOptionQuote {
     pub process: ProcessKind,
@@ -240,6 +263,13 @@ impl PartNode {
         }
     }
 
+    pub fn steel_tool(&self) -> Option<bool> {
+        self.options
+            .iter()
+            .find(|q| q.process == ProcessKind::Mold)
+            .and_then(|q| q.steel_tool)
+    }
+
     pub fn selected_quote(&self) -> Option<&ProcessOptionQuote> {
         self.options
             .iter()
@@ -272,6 +302,10 @@ pub struct AssemblyRollup {
     pub unit_count: usize,
     pub locked_atomic_count: usize,
     pub remaining_by_process: std::collections::BTreeMap<String, usize>,
+    /// Nonempty means the two cost fields are subtotals of priced members.
+    /// Never count a thickness assumption or proxy stock as a product price.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unpriced_part_ids: Vec<String>,
     pub total_unit_cost_cny: f64,
     pub total_tooling_cny: f64,
 }
@@ -297,10 +331,26 @@ pub struct AssemblyGraph {
     pub rollup: AssemblyRollup,
 }
 
+impl ManufacturingUnit {
+    /// Only a locked group spanning multiple parts has a shared tool budget.
+    pub fn shares_tool(&self) -> bool {
+        self.locked_indivisible && self.part_ids.len() > 1
+    }
+}
+
 impl AssemblyGraph {
+    pub fn shares_tool(&self, p: &PartNode) -> bool {
+        self.units
+            .iter()
+            .any(|u| u.unit_id == p.unit_id && u.shares_tool())
+    }
+
     /// Recompute per-part colors, per-unit membership/costs/commit counts, and whole-assembly rollup.
     pub fn recompute_rollup(&mut self) {
         for p in &mut self.parts {
+            if !p.metrics.printable_solid() {
+                p.options.clear();
+            }
             p.refresh_colors();
         }
         // Rebuild each unit's part_ids & totals cleanly from parts.
@@ -337,10 +387,15 @@ impl AssemblyGraph {
         for u in &mut self.units {
             u.unit_cost_cny = (u.unit_cost_cny * 100.0).round() / 100.0;
             u.tooling_cost_cny = (u.tooling_cost_cny * 100.0).round() / 100.0;
-            // For locked indivisible Mold units combining shells into one shared mold family,
-            // consolidate tooling overhead gently while keeping realistic mold tooling cost.
+            // Each member quote already includes its share of the tool.
             u.deliverable_label = u.process.deliverable_label().to_string();
-            u.deliverable_ready = u.total_count > 0 && u.committed_count == u.total_count;
+            u.deliverable_ready = u.total_count > 0
+                && u.committed_count == u.total_count
+                && self
+                    .parts
+                    .iter()
+                    .filter(|p| p.unit_id == u.unit_id)
+                    .all(|p| p.selected_quote().is_some());
         }
 
         let total_parts = self.parts.len();
@@ -387,6 +442,12 @@ impl AssemblyGraph {
             unit_count: self.units.len(),
             locked_atomic_count,
             remaining_by_process,
+            unpriced_part_ids: self
+                .parts
+                .iter()
+                .filter(|p| p.selected_quote().is_none())
+                .map(|p| p.part_id.clone())
+                .collect(),
             total_unit_cost_cny: (total_unit_cost_cny * 100.0).round() / 100.0,
             total_tooling_cny: (total_tooling_cny * 100.0).round() / 100.0,
         };

@@ -4,7 +4,7 @@ use super::*;
 struct ZonesUpdate<'a> {
     zone_kind: &'a str,
     part_ids: Option<Vec<String>>,
-    anchor: Option<&'a str>,
+    anchor: &'a str,
     rule_text: Option<&'a str>,
 }
 #[derive(Deserialize)]
@@ -77,9 +77,8 @@ impl McpServer {
             rule_text,
         } = input(args)?;
         let part_ids = part_ids.unwrap_or_default();
-        let anchor = anchor.unwrap_or("@left_shoulder_mount");
+        let anchor = anchor.trim();
         let rule_text = rule_text.unwrap_or("");
-        let anchor = anchor.to_owned();
         let rule_text = rule_text.to_owned();
         let kind = match kind_str.to_ascii_lowercase().as_str() {
             "preserve" => ZoneKind::Preserve,
@@ -89,12 +88,20 @@ impl McpServer {
         };
         let zones = self
             .session
-            .update_zone(kind, part_ids, anchor, rule_text)?;
-        Ok(json!({
+            .update_zone(kind, part_ids, anchor.to_owned(), rule_text)?;
+        let locked = zones.iter().any(|z| z.anchor == anchor && z.locked);
+        let mut reply = json!({
             "viewport_mode": "zones",
             "zones": zones,
-            "preserved_mount_locked": true,
-        }))
+            "anchor": anchor,
+            "locked": locked,
+        });
+        if self.session.require_reference().is_ok() {
+            reply["preserved_mount_locked"] = json!(zones
+                .iter()
+                .any(|z| z.anchor == "@left_shoulder_mount" && z.locked));
+        }
+        Ok(reply)
     }
 
     pub(super) fn explore_pareto(&mut self, args: &Value) -> Result<Value, ToolError> {
@@ -346,6 +353,10 @@ impl McpServer {
     }
 
     pub(super) fn moldflow_verify_3d_batch(&mut self, args: &Value) -> Result<Value, ToolError> {
+        // Reading a supplied recording is independent of the active design.
+        if args.get("recording_path").is_none() {
+            self.session.require_reference()?;
+        }
         Ok(study::batch(args)?)
     }
 }

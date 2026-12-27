@@ -3,7 +3,7 @@
 use crate::{allocation::validate, morph::Mesh, process_stages::load_triangles_mm};
 use solid_domain::{AssemblyDfmDeltaReport, AssemblyGraph, PartDfmDeltaItem, ProcessKind};
 use solid_geometry::{dfm, Changes, Triangle};
-use solid_ingest::assembly::{compute_part_metrics, quote_tooling};
+use solid_ingest::assembly::{compute_part_metrics, quote_for_unit};
 use solid_moldflow::{
     bvh_undercut::TriMeshMm,
     mechanics::{Programs, Spec},
@@ -82,7 +82,7 @@ pub fn evaluate(
             .filter(|_| kind == ProcessKind::Mold)
             .and_then(|q| q.steel_tool);
         let price = |m| {
-            quote_tooling(m, batch, family)
+            quote_for_unit(m, batch, family, asm.shares_tool(p))
                 .1
                 .into_iter()
                 .find(|q| q.process == kind)

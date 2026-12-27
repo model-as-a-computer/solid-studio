@@ -71,7 +71,7 @@ mod placement;
 pub use placement::BedPlacement;
 
 /// The planner and the process selector use the same full-scale cubic bed.
-pub const BUILD_EDGE_MM: f64 = 256.0;
+pub use solid_geometry::printing::FDM_EDGE_MM as BUILD_EDGE_MM;
 
 /// Actual planner boundaries. No synthetic percentages or time estimates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

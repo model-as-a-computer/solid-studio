@@ -114,6 +114,9 @@ fn solid_gen_cli_v12_explore_zoom_moldflow_bom_dfm_project_fs_state() {
         .expect("solid-gen project new");
     assert!(pnew.status.success(), "stderr: {}", String::from_utf8_lossy(&pnew.stderr));
     let pnew_v: Value = serde_json::from_slice(&pnew.stdout).unwrap();
+    assert_eq!(pnew_v["project"]["template"], "blank");
+    assert_eq!(pnew_v["project"]["studio_state"]["gates"], json!([]));
+    assert_eq!(pnew_v["project"]["studio_state"]["brief"]["project_name"], "CliAlpha");
     let proj_path = pnew_v["status"]["project_path"].as_str().unwrap().to_string();
 
     let fsw = Command::new(bin)
@@ -1080,4 +1083,98 @@ fn v26_sla_slice_tiles_sld1_stdio_jsonrpc_roundtrip() {
     }
 
     let _ = std::fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn solid_gen_neutral_models_and_named_example_are_independent() {
+    use std::fs;
+    let bin = env!("CARGO_BIN_EXE_solid-gen");
+    let ws = std::env::temp_dir().join(format!("solid-cli-study-{}", std::process::id()));
+    fs::create_dir(&ws).unwrap();
+    let invoke = |args: &[&str]| {
+        let output = Command::new(bin).args(args).output().unwrap();
+        assert!(
+            output.status.success(),
+            "{args:?} {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let generic = invoke(&["state", "--batch", "2", "--json"]);
+    assert_eq!(generic["candidates"], json!([]));
+    assert_eq!(generic["gates"], json!([]));
+    assert_eq!(generic["batch_volume"], 2);
+    let sample = invoke(&["state", "--template", "adora_nano", "--json"]);
+    assert_eq!(sample["gates"].as_array().unwrap().len(), 8);
+    assert!(sample["brief"]["project_name"]
+        .as_str()
+        .unwrap()
+        .contains("Adora"));
+    let project = invoke(&[
+        "project",
+        "new",
+        "--name",
+        "Tooling",
+        "--root",
+        ws.to_str().unwrap(),
+        "--batch",
+        "7",
+        "--json",
+    ]);
+    let file = project["status"]["project_path"].as_str().unwrap();
+    let reopened = invoke(&["state", "--project", file, "--json"]);
+    assert_eq!(reopened["batch_volume"], 7);
+    assert_eq!(reopened["brief"]["project_name"], "Tooling");
+    assert!(reopened["zones"].as_array().unwrap().is_empty());
+    let source = ws.join("m02.stl");
+    let path = source.to_str().unwrap();
+    let box_mesh = solid_ingest::assembly::make_box_triangles([30., 18., 4.]);
+    solid_occt::dfm_mesh::write_binary_stl(&box_mesh, &source).unwrap();
+    let before = fs::read(&source).unwrap();
+    let normal = invoke(&["assembly", "compare", "--path", path, "--json"]);
+    let scaled = invoke(&[
+        "assembly",
+        "compare",
+        "--path",
+        path,
+        "--stl-unit",
+        "cm",
+        "--json",
+    ]);
+    let trials = |study: &Value| {
+        let rows = study["processes"].as_array().unwrap();
+        assert_eq!(rows.len(), 5);
+        assert!(rows
+            .iter()
+            .all(|p| p["unit_cost_cny"].as_f64().unwrap() > 0.
+                && !p["next_check"].as_str().unwrap().is_empty()));
+        rows.iter()
+            .filter(|p| !p["geometry_block"].is_null())
+            .map(|p| p["process"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert!(trials(&normal).is_empty());
+    assert_eq!(trials(&scaled), ["fdm", "sla"]);
+    assert_eq!(normal["part_id"], "m02");
+    assert_eq!(normal["budget_basis"], "member");
+    let destination = ws.join("review");
+    let out = destination.to_str().unwrap();
+    let closed = Command::new(bin)
+        .args(["print", "slice", "--out", out, "--json"])
+        .output()
+        .unwrap();
+    assert!(!closed.status.success() && !destination.exists());
+    let plate = invoke(&[
+        "print", "slice", "--path", path, "--part", "m02", "--out", out, "--json",
+    ]);
+    assert_eq!(plate["part_count"], 1);
+    assert_eq!(plate["review_only"], true);
+    assert_eq!(plate["parts"][0]["size_mm"], json!([30., 18., 4.]));
+    assert_eq!(fs::read(&source).unwrap(), before);
+    solid_occt::dfm_mesh::write_binary_stl(&box_mesh[..11], &source).unwrap();
+    let shell = invoke(&["assembly", "compare", "--path", path, "--json"]);
+    assert_eq!(shell["budget_basis"], "solid_stock");
+    assert_eq!(trials(&shell).len(), 5);
+    assert_eq!(shell["estimated_volume_cm3"].as_f64(), Some(2.16));
+    fs::remove_dir_all(ws).unwrap();
 }

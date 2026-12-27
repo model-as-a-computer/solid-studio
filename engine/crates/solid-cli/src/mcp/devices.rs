@@ -65,10 +65,16 @@ impl McpServer {
         let include_fields = study::flag(args, "include_fields")?;
         let part_id = study::text(args, "part_id")?;
         let mesh_path = study::text(args, "mesh_path")?;
-        let member = part_id.is_some_and(|p| {
-            !matches!(p.to_ascii_lowercase().as_str(), "m02" | "m02_bottom_shell")
+        // Member IDs are opaque. An imported "m02" or "m02_bottom_shell"
+        // belongs to the user's assembly, just like any other member.
+        let reference = self.session.require_reference().is_ok();
+        let sample_name = part_id.is_none_or(|p| {
+            matches!(p.to_ascii_lowercase().as_str(), "m02" | "m02_bottom_shell")
         });
-        if mesh_path.is_some() || member {
+        if mesh_path.is_some() || !reference || !sample_name {
+            if mesh_path.is_none() && part_id.is_none() {
+                return Err("Supply a member part_id or mesh_path for the surface estimate".into());
+            }
             use solid_moldflow::surface_fill::{Layout, Surface, METHOD};
             if apply_decision {
                 return Err("Surface estimates do not approve or modify a project".into());

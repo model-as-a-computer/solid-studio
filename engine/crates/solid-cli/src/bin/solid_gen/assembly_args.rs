@@ -1,8 +1,44 @@
-use clap::Subcommand;
+use clap::{Subcommand, ValueEnum};
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(super) enum LengthUnit {
+    Mm,
+    Cm,
+    In,
+    M,
+}
+
+impl LengthUnit {
+    pub(super) fn millimetres(self) -> f64 {
+        match self {
+            Self::Mm => 1.,
+            Self::Cm => 10.,
+            Self::In => 25.4,
+            Self::M => 1000.,
+        }
+    }
+}
+
 #[derive(Subcommand)]
 pub(super) enum AssemblySubcommand {
+    /// Compare five manufacturing processes for one member without modifying the source
+    Compare {
+        #[arg(long)]
+        path: std::path::PathBuf,
+        /// Exact member ID. Optional for a file with one component.
+        #[arg(long)]
+        part_id: Option<String>,
+        #[arg(long, default_value_t = 200)]
+        batch: u32,
+        #[arg(long, value_enum, default_value = "mm")]
+        stl_unit: LengthUnit,
+        #[arg(long)]
+        json: bool,
+    },
     /// Read URDF, STEP, STL or 3MF and save the assembly graph and component meshes
     Load {
+        #[arg(long, value_enum, default_value = "mm")]
+        stl_unit: LengthUnit,
         #[arg(long)]
         path: String,
         #[arg(long, default_value_t = 200)]

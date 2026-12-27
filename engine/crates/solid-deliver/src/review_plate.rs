@@ -345,13 +345,18 @@ fn audit_members(parts: &mut [PlacedPartMesh], beads: &Path, lh: f64, nozzle: f6
     Ok(())
 }
 
+pub enum PlateSource<'a> {
+    Assembly(&'a AssemblyGraph),
+    AdoraExample,
+}
+
 pub fn slice_review_plate(
     out_dir: &Path,
     printer_id: &str,
     material: &str,
     layer_height_mm: f64,
     part_filter: Option<&[String]>,
-    assembly: Option<&AssemblyGraph>,
+    source: PlateSource<'_>,
 ) -> PrintResult<PrintPlateManifest> {
     if printer_id != "bambu_x1c_virtual" {
         return Err(PrintBayError::PrinterNotFound(printer_id.into()));
@@ -364,10 +369,9 @@ pub fn slice_review_plate(
         ));
     }
     solid_fab::filament(material).map_err(PrintBayError::Slice)?;
-    let reference = if assembly.is_none() {
-        solid_domain::resolve_adora_visual_meshes_dir()
-    } else {
-        None
+    let (assembly,reference) = match source {
+        PlateSource::Assembly(graph) => (Some(graph),None),
+        PlateSource::AdoraExample => (None,solid_domain::resolve_adora_visual_meshes_dir()),
     };
     let mut parts = collect(assembly, reference.as_deref(), part_filter).map_err(PrintBayError::Slice)?;
     let span = place(&mut parts).map_err(PrintBayError::Slice)?;
@@ -512,7 +516,7 @@ mod tests {
         let names = a.parts.iter().map(|p| p.part_id.clone()).collect::<Vec<_>>();
         assert_eq!(names.len(), 2);
         let slice =
-            |ids: &[String], h| slice_review_plate(&out, "bambu_x1c_virtual", "PETG", h, Some(ids), Some(&a));
+            |ids: &[String], h| slice_review_plate(&out, "bambu_x1c_virtual", "PETG", h, Some(ids), PlateSource::Assembly(&a));
         assert!(slice(&names, 0.6).is_err());
         assert!(slice(&[], 0.2).is_err());
         assert!(slice(&[names[0].clone(), names[0].clone()], 0.2).is_err());

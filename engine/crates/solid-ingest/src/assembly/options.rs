@@ -19,7 +19,19 @@ pub fn quote_tooling(
     batch_qty: u32,
     explicit_tool: Option<bool>,
 ) -> (ProcessKind, Vec<ProcessOptionQuote>) {
-    let (rec, mut options) = base_options(m, batch_qty, explicit_tool);
+    quote_for_unit(m, batch_qty, explicit_tool, false)
+}
+
+/// A shared mold is priced on the base tooling rate before multiplying by
+/// the number of sets and amortizing over this batch. Never discount a
+/// previously calculated unit quote when a group is edited or re-opened.
+pub fn quote_for_unit(
+    m: &PartGeometryMetrics,
+    batch_qty: u32,
+    explicit_tool: Option<bool>,
+    combined: bool,
+) -> (ProcessKind, Vec<ProcessOptionQuote>) {
+    let (rec, mut options) = rates(m, batch_qty, explicit_tool, combined);
     use solid_domain::mold_inputs::ToolMetal;
     let metal = if explicit_tool == Some(true) {
         ToolMetal::Steel718H
@@ -46,7 +58,16 @@ pub fn base_options(
     batch_qty: u32,
     explicit_tool: Option<bool>,
 ) -> (ProcessKind, Vec<ProcessOptionQuote>) {
-    use solid_domain::mold_inputs::{MoldVariant, ToolMetal};
+    rates(m, batch_qty, explicit_tool, false)
+}
+
+fn rates(
+    m: &PartGeometryMetrics,
+    batch_qty: u32,
+    explicit_tool: Option<bool>,
+    combined: bool,
+) -> (ProcessKind, Vec<ProcessOptionQuote>) {
+    use solid_domain::mold_inputs::{combined_tool, MoldVariant, ToolMetal};
     use solid_domain::pricing::{quote, Part};
     use solid_geometry::printing;
     let part = Part::from(m);
@@ -81,7 +102,7 @@ pub fn base_options(
     } else {
         ToolMetal::Alu7075
     };
-    let rates = part.mold(
+    let mut rates = part.mold(
         resin.density_g_cm3 as f64,
         resin.cost_cny_per_kg as f64,
         metal,
@@ -89,6 +110,7 @@ pub fn base_options(
         true,
         MoldVariant::WithSliders,
     );
+    rates.tool = combined_tool(rates.tool, 0., combined);
     let (mold_piece, mold_tooling) = (rates.piece, rates.tool);
     let (mold_unit, paid) = rates.quote(n);
     let price = |q| quote(false, q, 0., 0, n).0;
@@ -101,7 +123,7 @@ pub fn base_options(
     let recommended = if m.is_tiny_hardware {
         ProcessKind::StandardHardware
     } else if (max_dim >= 195. && n >= 100.)
-        || max_dim > 256.
+        || max_dim > printing::FDM_EDGE_MM
         || (m.is_thin_shell && mold_unit <= fdm * 1.20 && n >= 80.)
     {
         ProcessKind::Mold
@@ -207,8 +229,12 @@ pub fn base_options(
             lead_time_label: "当日直打".to_string(),
             print_time_min: Some(fdm_time_min),
             mass_g: fdm_mass_g,
-            rationale: if max_dim > 256.0 {
-                format!("尺寸 {:.0} mm 超出 256 mm 单盘热床，需拆件拼接", max_dim)
+            rationale: if max_dim > printing::FDM_EDGE_MM {
+                format!(
+                    "尺寸 {:.0} mm 超出 {:.0} mm 单盘热床，需拆件拼接",
+                    max_dim,
+                    printing::FDM_EDGE_MM
+                )
             } else {
                 format!(
                     "零模费，单件耗材 {:.1} g / {:.0} min，支持 Makepad Fab 直连切片",

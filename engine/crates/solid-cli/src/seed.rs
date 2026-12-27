@@ -76,7 +76,7 @@ fn seed_three_workspace_projects_into(
     // =========================================================================
     // Project 1: AdoraNano_SO102.solidproj (4 Brief + 4 Explore + 49 Tune + 4 Ship = 61)
     // =========================================================================
-    let mut s1 = EngineSession::default();
+    let mut s1 = EngineSession::adora_reference();
     let _ = s1.run_brief_ingest(None, None, None);
     let _ = s1.review_proposal("prop_so102_shoulder_v4", "accept");
     s1.model.apply_example_choices();
@@ -340,7 +340,7 @@ fn seed_three_workspace_projects_into(
     // =========================================================================
     // Project 3: SO-102_Shoulder_Proto.solidproj (20-unit L2 Shoulder, 19 linked files, ¥148/side)
     // =========================================================================
-    let mut s3 = EngineSession::default();
+    let mut s3 = EngineSession::adora_reference();
     let _ = s3.run_brief_ingest(
         None,
         None,

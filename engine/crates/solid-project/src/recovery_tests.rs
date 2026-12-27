@@ -20,6 +20,19 @@ fn blank_projects_and_repeated_gates_never_certify_a_release() {
     assert!(m.ui_compat["snapshot"]["bom_m02_proc"].is_null());
     assert_eq!(m.ui_compat["snapshots"].as_array().unwrap().len(), 0);
     assert!(!list_projects_in_workspace(&ws)[0].all_gates_passed);
+    pm.project_save(Some("Blank")).unwrap();
+    let mut restored = ProjectManager::default();
+    let (opened, _) = restored.project_load(&root, false).unwrap();
+    assert!(opened.ui_compat["snapshots"][0]["summary"]
+        .as_str()
+        .unwrap()
+        .ends_with("待核算"));
+    assert_eq!(opened.manifest_entries.len(), 4);
+    for entry in opened.manifest_entries {
+        for label in ["460 mm", "双臂", "热熔螺母", "签核证书"] {
+            assert!(!entry.display_sub.contains(label) && !entry.display_title.contains(label));
+        }
+    }
     let mut gates = vec![
         solid_domain::GateCheck {
             id: "G1".into(),

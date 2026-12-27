@@ -31,7 +31,7 @@
   },
   {
     "name": "zones_update",
-    "description": "Update three-color spatial constraint zones (preserve / avoid / grow) and semantic anchors.",
+    "description": "After cad_load_assembly, define a named preserve, avoid or grow zone at the selected member centres. Omit part_ids to create a whole-assembly zone or keep an existing selection. Explicit examples also support their saved anchors.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -276,7 +276,7 @@
   },
   {
     "name": "moldflow_run_fast",
-    "description": "Screen M02 with nominal wall and volume. May use labelled synthetic geometry. Custom gates snap to mesh vertices, have no price and cannot be applied. Only G0-G3 reference runners can set a budget. This does not approve a release.",
+    "description": "Explicit Adora or SO-102 examples only. Screen M02 with nominal wall and volume. Use moldflow_drag_gate for a loaded member. May use labelled synthetic geometry. Custom gates snap to mesh vertices, have no price and cannot be applied. Only G0-G3 reference runners can set a budget. This does not approve a release.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -345,7 +345,7 @@
   },
   {
     "name": "moldflow_verify_3d_batch",
-    "description": "Read-only M02 comparison. Supply recording_path and optionally tool_step and factory_pptx. Without recording_path export reference input templates. No volume solve or approval.",
+    "description": "Read-only M02 comparison for example projects or explicitly supplied recordings. Supply recording_path and optionally tool_step and factory_pptx. Without recording_path export reference input templates. No volume solve or approval.",
     "inputSchema": {
       "type": "object",
       "properties": {

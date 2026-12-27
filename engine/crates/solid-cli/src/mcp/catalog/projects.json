@@ -16,11 +16,12 @@
         "template": {
           "type": "string",
           "enum": [
+            "blank",
             "adora_nano",
-            "so102_shoulder_proto",
-            "blank"
+            "so102_shoulder_proto"
           ],
-          "default": "adora_nano"
+          "description": "Blank accepts any supported design. Adora Nano and SO-102 are opt-in reference examples.",
+          "default": "blank"
         },
         "force_discard_dirty": {
           "type": "boolean",

@@ -12,6 +12,18 @@ pub(super) enum PrintSubcommand {
     },
     /// Nest selected members on a full-scale review plate
     Slice {
+        /// Load a CAD file or STL directory. Required unless a sample is selected.
+        #[arg(
+            long,
+            required_unless_present = "template",
+            conflicts_with = "template"
+        )]
+        path: Option<PathBuf>,
+        /// Explicit opt-in to the Adora example plate.
+        #[arg(long, value_parser = ["adora_nano"])]
+        template: Option<String>,
+        #[arg(long, value_enum, default_value = "mm")]
+        stl_unit: super::assembly_args::LengthUnit,
         #[arg(long = "part")]
         parts: Vec<String>,
         #[arg(long, default_value = "bambu_x1c_virtual")]
@@ -86,6 +98,9 @@ pub(super) fn handle_print_cmd(
             Ok(())
         }
         PrintSubcommand::Slice {
+            path,
+            template,
+            stl_unit,
             parts,
             printer,
             material,
@@ -93,14 +108,28 @@ pub(super) fn handle_print_cmd(
             out,
             json,
         } => {
-            let out_pb = out.map(PathBuf::from);
+            let out_pb = out
+                .map(PathBuf::from)
+                .unwrap_or_else(solid_deliver::print_bay::default_print_bay_out_dir);
+            if let Some(input) = path {
+                session.cad_load_assembly_units(
+                    &input,
+                    200,
+                    Some(&out_pb.join("assembly_cache")),
+                    None,
+                    stl_unit.millimetres(),
+                )?;
+            } else if let Some(template) = template {
+                *session =
+                    EngineSession::from_template(&template, "", None).map_err(|e| e.to_string())?;
+            }
             let mf = session
                 .printer_slice_plate(
                     (!parts.is_empty()).then_some(parts.as_slice()),
                     &printer,
                     &material,
                     layer_height,
-                    out_pb.as_deref(),
+                    Some(&out_pb),
                 )
                 .map_err(|e| e.to_string())?;
             if json {

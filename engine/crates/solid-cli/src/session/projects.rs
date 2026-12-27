@@ -1,12 +1,12 @@
 use crate::EngineSession;
-use solid_dfm_tco::adora_reference::{default_proposal_snapshot, DfmTcoModel};
+use solid_dfm_tco::adora_reference::DfmTcoModel;
 use solid_domain::{
-    default_spatial_zones, DesignBrief, ManufacturingProcess, ProjectLifecycleOpReport,
-    ProposalSnapshot, ProposalStatus, Stage, ViewportControlState, ViewportMode, ZoomLevel,
+    DesignBrief, ManufacturingProcess, ProjectLifecycleOpReport, ProposalSnapshot, ProposalStatus,
+    ZoomLevel,
 };
 use solid_project::lifecycle_op::{project_lifecycle_op, ProjectLifecycleOpRequest};
 use solid_project::{
-    FsDeleteResult, FsListEntry, FsReadResult, ManifestEntry, ProjectCloseReport,
+    FsDeleteResult, FsListEntry, FsReadResult, ManifestEntry, ProjectCloseReport, ProjectError,
     ProjectIntegritySummary, ProjectManifest, ProjectStatusReport,
 };
 use std::path::Path;
@@ -15,11 +15,21 @@ impl EngineSession {
     /// Restore in-memory engine session faithfully from a loaded `.solidproj/` manifest.
     pub fn sync_session_from_manifest(&mut self, manifest: &ProjectManifest) {
         let st = &manifest.studio_state;
-        self.viewport = manifest
-            .ui_compat
-            .get("reference_viewport")
-            .and_then(|v| serde_json::from_value(v.clone()).ok())
-            .unwrap_or_default();
+        self.is_blank_project = !solid_project::is_reference_template(&manifest.template)
+            || manifest.assembly_graph_relpath.is_some()
+            || manifest.ui_compat.contains_key("workspace_revision");
+        if self.is_blank_project {
+            self.adora_dir.clear();
+            self.so102_dir.clear();
+            self.viewport = Default::default();
+        } else {
+            (self.adora_dir, self.so102_dir) = solid_ingest::default_refs_dirs();
+            self.viewport = manifest
+                .ui_compat
+                .get("reference_viewport")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_else(solid_domain::adora_reference::viewport);
+        }
         self.active_stage = manifest.active_stage;
         self.viewport_mode = st.viewport_mode;
         self.selected_plan_id = st.selected_plan_id.clone();
@@ -36,17 +46,28 @@ impl EngineSession {
         self.proposal = st.active_proposal.clone();
         self.last_delivery = st.last_delivery.clone();
 
+        if self.is_blank_project {
+            // Older releases could persist the sample brief alongside a real
+            // assembly. Preserve user-defined briefs and zones, never the
+            // sample's proposal, selected runner, cost model or approvals.
+            if !st.candidates.is_empty() || st.brief.ingest_report.is_some() {
+                self.brief = DesignBrief::blank(&manifest.name);
+                self.zones.clear();
+                self.zoom_level = ZoomLevel::L0System;
+                self.zoom_target_id = manifest.name.clone();
+                self.zoom_selected_variant = None;
+            }
+            self.selected_plan_id.clear();
+            self.proposal = Self::empty_proposal_snapshot();
+            self.last_delivery = None;
+            self.model = DfmTcoModel::inactive(self.brief.constraints.clone(), st.batch_volume);
+            return;
+        }
         let mut model = DfmTcoModel {
             constraints: st.brief.constraints.clone(),
             ..Default::default()
         };
-        if manifest.ui_compat.contains_key("workspace_revision") {
-            // The original template model only accepts 20–10k. This is a
-            // loaded workspace, whose independently validated range is wider.
-            model.batch_volume = st.batch_volume;
-        } else {
-            let _ = model.set_batch_volume(st.batch_volume);
-        }
+        let _ = model.set_batch_volume(st.batch_volume);
 
         // Restore per-line process overrides & M02 decision from BOM
         for grp in &st.bom.groups {
@@ -64,7 +85,8 @@ impl EngineSession {
             }
         }
 
-        model.m02_confirmed = st.approved_option("m02_sliders") == Some(model.m02_decision.as_str());
+        model.m02_confirmed =
+            st.approved_option("m02_sliders") == Some(model.m02_decision.as_str());
         model.m04_draft_fixed = st.approved_option("m04_draft") == Some("auto_draft_2deg");
 
         // A reference budget can be selected before G7 signoff. Older
@@ -97,13 +119,6 @@ impl EngineSession {
         }
     }
 
-    fn is_blank_template(template: &str) -> bool {
-        matches!(
-            template.trim().to_ascii_lowercase().as_str(),
-            "empty" | "blank" | "universal" | "v3"
-        )
-    }
-
     pub(crate) fn empty_proposal_snapshot() -> ProposalSnapshot {
         ProposalSnapshot {
             proposal_id: String::new(),
@@ -117,36 +132,38 @@ impl EngineSession {
         }
     }
 
-    /// Reset all in-memory session state cleanly (prevents cross-project leakage across close/new).
-    fn reset_session_state(&mut self, blank: bool, project_name: &str) {
-        self.active_stage = Stage::Brief;
-        self.viewport = ViewportControlState::default();
-        self.viewport_mode = ViewportMode::Model;
-        self.selected_plan_id = if blank {
-            String::new()
-        } else {
-            "plan_b".to_string()
-        };
-        self.zoom_level = ZoomLevel::L0System;
-        self.zoom_fullscreen = false;
-        self.zoom_selected_variant = None;
-        self.model = DfmTcoModel::default();
-        self.last_delivery = None;
-        self.assembly = None;
-        self.assembly_out_dir = None;
-        self.issued_edits.clear();
-        self.is_blank_project = blank;
-        if blank {
-            self.brief = DesignBrief::blank(project_name);
-            self.zoom_target_id = project_name.to_string();
-            self.zones = Vec::new();
-            self.proposal = Self::empty_proposal_snapshot();
-        } else {
-            self.brief = DesignBrief::default();
-            self.zoom_target_id = "adora_nano_robot".to_string();
-            self.zones = default_spatial_zones();
-            self.proposal = default_proposal_snapshot();
+    /// Construct the complete next session before creating anything on disk.
+    /// A failed switch must leave the current assembly, selections and proofs intact.
+    pub fn from_template(
+        template: &str,
+        name: &str,
+        batch: Option<u32>,
+    ) -> solid_project::Result<Self> {
+        let template = solid_project::canonical_template(template)?;
+        if solid_project::is_reference_template(template) {
+            let mut example = Self::adora_reference();
+            if let Some(qty) = batch {
+                example
+                    .model
+                    .set_batch_volume(qty)
+                    .map_err(|e| ProjectError::InvalidProject(e.to_string()))?;
+            }
+            return Ok(example);
         }
+        let mut session = Self::default();
+        session.brief.project_name = name.to_owned();
+        session.zoom_target_id = name.to_owned();
+        if let Some(qty) = batch {
+            if !(1..=1_000_000).contains(&qty) {
+                return Err(ProjectError::InvalidProject(
+                    "Batch must be 1–1000000".into(),
+                ));
+            }
+            session.model.batch_volume = qty;
+            session.model.constraints.initial_batch = qty;
+            session.brief.constraints.initial_batch = qty;
+        }
+        Ok(session)
     }
 
     pub fn project_new(
@@ -156,27 +173,36 @@ impl EngineSession {
         template: &str,
         force_discard_dirty: bool,
     ) -> solid_project::Result<ProjectManifest> {
-        // P1-09 & P1-17: Blank/universal templates ALWAYS start from clean domain-neutral state
-        // (zero legacy product strings); never mutate `self` unless `self.projects.project_new` succeeds!
-        let blank = Self::is_blank_template(template);
-        let switching = self.projects.is_open();
-        let initial = if blank {
-            solid_project::blank_studio_state(name)
-        } else if switching {
-            Self::default().snapshot_state()
+        self.project_new_with_batch(name, root_dir, template, force_discard_dirty, None)
+    }
+
+    pub fn project_new_with_batch(
+        &mut self,
+        name: &str,
+        root_dir: &Path,
+        template: &str,
+        force_discard_dirty: bool,
+        batch: Option<u32>,
+    ) -> solid_project::Result<ProjectManifest> {
+        let template = solid_project::canonical_template(template)?;
+        // The sample generator explicitly prepares a reference session before
+        // creating its bundle. No open project can seed a subsequent project.
+        let seeded = solid_project::is_reference_template(template)
+            && !self.projects.is_open()
+            && self.require_reference().is_ok()
+            && batch.is_none();
+        let mut next = if seeded {
+            None
         } else {
-            self.snapshot_state()
+            Some(Self::from_template(template, name, batch)?)
         };
+        let initial = next.as_ref().unwrap_or(self).snapshot_state();
         let manifest =
             self.projects
                 .project_new(name, root_dir, template, initial, force_discard_dirty)?;
-        if blank || switching {
-            self.reset_session_state(blank, name);
-        } else {
-            self.is_blank_project = false;
-            self.assembly = None;
-            self.assembly_out_dir = None;
-            self.issued_edits.clear();
+        if let Some(mut fresh) = next.take() {
+            fresh.projects = std::mem::take(&mut self.projects);
+            *self = fresh;
         }
         Ok(manifest)
     }
@@ -190,7 +216,7 @@ impl EngineSession {
             .projects
             .project_load(project_path, force_discard_dirty)?;
         self.sync_session_from_manifest(&manifest);
-        self.is_blank_project = Self::is_blank_template(&manifest.template);
+        self.print_bay = Default::default();
         // P1-09: Always mirror loaded project's assembly (clearing any stale previous assembly!).
         self.assembly = self.projects.active_assembly.clone();
         self.assembly_out_dir = self
@@ -250,7 +276,7 @@ impl EngineSession {
             .projects
             .project_close(save_before_close, force_discard)?;
         // P1-09: Clear all session state when project closes so nothing leaks into next project!
-        self.reset_session_state(false, "");
+        *self = Self::default();
         Ok(report)
     }
 

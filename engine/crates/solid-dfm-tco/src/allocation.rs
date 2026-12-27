@@ -4,7 +4,7 @@ use solid_domain::{
     AssemblyGraph, DecisionState, ManufacturingUnit, ParetoUnitAllocation, ProcessKind,
     ProcessMixOptimizationReport, TcoCurvePoint, TcoRampCurves,
 };
-use solid_ingest::assembly::{default_unit_id, default_unit_name, quote_tooling};
+use solid_ingest::assembly::{default_unit_id, default_unit_name, quote_for_unit};
 use solid_moldflow::{
     mechanics::Programs,
     member::{Study, MANUFACTURED},
@@ -118,7 +118,7 @@ fn plan(asm: &AssemblyGraph, groups: &[Group], n: u32, route: Route) -> (f64, Ve
         let rows = group
             .members
             .iter()
-            .map(|&i| quote_tooling(&asm.parts[i].metrics, n, Some(route.steel())).1)
+            .map(|&i| quote_for_unit(&asm.parts[i].metrics, n, Some(route.steel()), group.locked && group.members.len() > 1).1)
             .collect::<Vec<_>>();
         let options = group
             .allowed
@@ -209,7 +209,7 @@ fn assign(
         for &i in &group.members {
             let p = &mut asm.parts[i];
             let chosen = kinds[i].unwrap_or(p.assigned_process);
-            (p.recommended_process, p.options) = quote_tooling(&p.metrics, batch, Some(route.steel()));
+            (p.recommended_process, p.options) = quote_for_unit(&p.metrics, batch, Some(route.steel()), group.locked && group.members.len() > 1);
             if p.assigned_process != chosen {
                 p.assigned_process = chosen;
                 p.decision_state = DecisionState::Exploring;

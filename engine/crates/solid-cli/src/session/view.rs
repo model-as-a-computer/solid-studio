@@ -1,10 +1,106 @@
 use crate::EngineSession;
 use solid_domain::{
-    BubbleUpLedger, PartNode, Stage, ViewportControlState, ZoomBreadcrumb, ZoomLevel,
-    ZoomScopeState,
+    AssemblyGraph, BubbleUpLedger, PartNode, Stage, ViewportControlState, ZoomBreadcrumb,
+    ZoomLevel, ZoomScopeState,
 };
 
 impl EngineSession {
+    pub(crate) fn assembly_zoom(
+        asm: &AssemblyGraph,
+        level: ZoomLevel,
+        requested_target: &str,
+        fullscreen: bool,
+        variant_id: Option<&str>,
+    ) -> Result<ZoomScopeState, String> {
+        let part_unit_cost = |p: &PartNode| -> f64 {
+            p.selected_quote().map_or(0.0, |q| q.unit_cost_cny)
+        };
+        let (resolved_id, resolved_label, part_cost) = match level {
+            ZoomLevel::L0System => (
+                asm.assembly_name.clone(),
+                asm.assembly_name.clone(),
+                asm.rollup.total_unit_cost_cny,
+            ),
+            ZoomLevel::L1Module | ZoomLevel::L2SubAssembly => {
+                if requested_target.is_empty() {
+                    if let Some(u) = asm.units.first() {
+                        (u.unit_id.clone(), u.display_name.clone(), u.unit_cost_cny)
+                    } else {
+                        (
+                            asm.assembly_name.clone(),
+                            asm.assembly_name.clone(),
+                            asm.rollup.total_unit_cost_cny,
+                        )
+                    }
+                } else if let Some(u) = asm.units.iter().find(|u| u.unit_id == requested_target) {
+                    (u.unit_id.clone(), u.display_name.clone(), u.unit_cost_cny)
+                } else if let Some(p) = asm.parts.iter().find(|p| p.part_id == requested_target) {
+                    (p.part_id.clone(), p.display_name.clone(), part_unit_cost(p))
+                } else {
+                    return Err(format!(
+                        "E_PART_NOT_FOUND: Target '{}' not found in active assembly '{}'",
+                        requested_target, asm.assembly_name
+                    ));
+                }
+            }
+            ZoomLevel::L3Part => {
+                if requested_target.is_empty() {
+                    let p = asm.parts.first().ok_or_else(|| {
+                        "E_PART_NOT_FOUND: Active assembly has no parts".to_string()
+                    })?;
+                    (p.part_id.clone(), p.display_name.clone(), part_unit_cost(p))
+                } else if let Some(p) = asm.parts.iter().find(|p| p.part_id == requested_target) {
+                    (p.part_id.clone(), p.display_name.clone(), part_unit_cost(p))
+                } else {
+                    return Err(format!(
+                        "E_PART_NOT_FOUND: Part '{}' not found in active assembly '{}'",
+                        requested_target, asm.assembly_name
+                    ));
+                }
+            }
+        };
+
+        Ok(ZoomScopeState {
+            current_level: level,
+            target_id: resolved_id.clone(),
+            target_label: resolved_label.clone(),
+            fullscreen,
+            ghost_opacity: if level == ZoomLevel::L0System {
+                1.0
+            } else {
+                0.15
+            },
+            breadcrumbs: vec![
+                ZoomBreadcrumb {
+                    level: ZoomLevel::L0System,
+                    target_id: asm.assembly_name.clone(),
+                    label: asm.assembly_name.clone(),
+                },
+                ZoomBreadcrumb {
+                    level,
+                    target_id: resolved_id.clone(),
+                    label: resolved_label.clone(),
+                },
+            ],
+            frozen_interfaces: Vec::new(),
+            local_variants: Vec::new(),
+            selected_variant_id: variant_id.unwrap_or("").to_string(),
+            bubble_up_chain: BubbleUpLedger {
+                l3_part_name: resolved_label.clone(),
+                l3_part_cost_cny: part_cost,
+                l2_subassembly_name: resolved_label.clone(),
+                l2_per_side_cost_cny: part_cost,
+                l2_dual_arm_cost_cny: part_cost,
+                l1_module_name: asm.assembly_name.clone(),
+                l1_module_cost_cny: asm.rollup.total_unit_cost_cny,
+                l0_whole_robot_tco_cny: asm.rollup.total_unit_cost_cny,
+                delta_vs_baseline_plan_b_cny: 0.0,
+                symmetric_dual_arm: false,
+                reconciled: true,
+            },
+        })
+    }
+
     /// ADR-09 Semantic Zoom navigation across `L0 -> L1 -> L2 -> L3` + per-level fullscreen focus.
     /// P1-17: Strictly validates `target_id` against the loaded assembly when an external assembly is active.
     pub fn zoom_navigate(
@@ -17,105 +113,9 @@ impl EngineSession {
         let requested_target = target_id.map(str::trim).unwrap_or("");
 
         if let Some(ref asm) = self.assembly {
-            // Grounded assembly zoom (zero hardcoded Adora Nano fallback!)
-            let part_unit_cost = |p: &PartNode| -> f64 {
-                p.options
-                    .iter()
-                    .find(|o| o.process == p.assigned_process)
-                    .or_else(|| p.options.first())
-                    .map(|o| o.unit_cost_cny)
-                    .unwrap_or(0.0)
-            };
-            let (resolved_id, resolved_label, part_cost) = match level {
-                ZoomLevel::L0System => (
-                    asm.assembly_name.clone(),
-                    asm.assembly_name.clone(),
-                    asm.rollup.total_unit_cost_cny,
-                ),
-                ZoomLevel::L1Module | ZoomLevel::L2SubAssembly => {
-                    if requested_target.is_empty() {
-                        if let Some(u) = asm.units.first() {
-                            (u.unit_id.clone(), u.display_name.clone(), u.unit_cost_cny)
-                        } else {
-                            (
-                                asm.assembly_name.clone(),
-                                asm.assembly_name.clone(),
-                                asm.rollup.total_unit_cost_cny,
-                            )
-                        }
-                    } else if let Some(u) = asm.units.iter().find(|u| u.unit_id == requested_target)
-                    {
-                        (u.unit_id.clone(), u.display_name.clone(), u.unit_cost_cny)
-                    } else if let Some(p) = asm.parts.iter().find(|p| p.part_id == requested_target)
-                    {
-                        (p.part_id.clone(), p.display_name.clone(), part_unit_cost(p))
-                    } else {
-                        return Err(format!(
-                            "E_PART_NOT_FOUND: Target '{}' not found in active assembly '{}'",
-                            requested_target, asm.assembly_name
-                        ));
-                    }
-                }
-                ZoomLevel::L3Part => {
-                    if requested_target.is_empty() {
-                        let p = asm.parts.first().ok_or_else(|| {
-                            "E_PART_NOT_FOUND: Active assembly has no parts".to_string()
-                        })?;
-                        (p.part_id.clone(), p.display_name.clone(), part_unit_cost(p))
-                    } else if let Some(p) = asm.parts.iter().find(|p| p.part_id == requested_target)
-                    {
-                        (p.part_id.clone(), p.display_name.clone(), part_unit_cost(p))
-                    } else {
-                        return Err(format!(
-                            "E_PART_NOT_FOUND: Part '{}' not found in active assembly '{}'",
-                            requested_target, asm.assembly_name
-                        ));
-                    }
-                }
-            };
-
-            let scope = ZoomScopeState {
-                current_level: level,
-                target_id: resolved_id.clone(),
-                target_label: resolved_label.clone(),
-                fullscreen,
-                ghost_opacity: if level == ZoomLevel::L0System {
-                    1.0
-                } else {
-                    0.15
-                },
-                breadcrumbs: vec![
-                    ZoomBreadcrumb {
-                        level: ZoomLevel::L0System,
-                        target_id: asm.assembly_name.clone(),
-                        label: asm.assembly_name.clone(),
-                    },
-                    ZoomBreadcrumb {
-                        level,
-                        target_id: resolved_id.clone(),
-                        label: resolved_label.clone(),
-                    },
-                ],
-                frozen_interfaces: Vec::new(),
-                local_variants: Vec::new(),
-                selected_variant_id: variant_id.unwrap_or("").to_string(),
-                bubble_up_chain: BubbleUpLedger {
-                    l3_part_name: resolved_label.clone(),
-                    l3_part_cost_cny: part_cost,
-                    l2_subassembly_name: resolved_label.clone(),
-                    l2_per_side_cost_cny: part_cost,
-                    l2_dual_arm_cost_cny: part_cost,
-                    l1_module_name: asm.assembly_name.clone(),
-                    l1_module_cost_cny: asm.rollup.total_unit_cost_cny,
-                    l0_whole_robot_tco_cny: asm.rollup.total_unit_cost_cny,
-                    delta_vs_baseline_plan_b_cny: 0.0,
-                    symmetric_dual_arm: false,
-                    reconciled: true,
-                },
-            };
-
+            let scope = Self::assembly_zoom(asm, level, requested_target, fullscreen, variant_id)?;
             self.zoom_level = level;
-            self.zoom_target_id = resolved_id;
+            self.zoom_target_id = scope.target_id.clone();
             self.zoom_fullscreen = fullscreen;
             self.zoom_selected_variant = variant_id.map(|s| s.to_string());
             self.active_stage = Stage::Explore;
@@ -130,6 +130,11 @@ impl EngineSession {
             return Ok(scope);
         }
 
+        if self.require_reference().is_err() {
+            return Err(
+                "No active assembly. Load CAD with cad_load_assembly before navigating.".into(),
+            );
+        }
         self.zoom_level = level;
         self.zoom_target_id = requested_target.to_string();
         self.zoom_fullscreen = fullscreen;

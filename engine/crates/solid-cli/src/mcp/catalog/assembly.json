@@ -165,7 +165,7 @@
   },
   {
     "name": "node_explore_options",
-    "description": "Inspect a component mesh, DFM flags, estimated prices and lead times. Small hardware geometry is a hint. Confirm the specification, quantity and price before treating an item as purchased.",
+    "description": "Compare the five manufacturing processes on the selected component without assigning it. Read study.processes for per-piece and batch budgets, included tooling, geometry limits and next checks. The budget_basis identifies a measured member, hypothetical solid_stock or unavailable pricing. A trial provides no approval. Small hardware geometry is a hint. Confirm the specification, quantity and price before treating an item as purchased.",
     "inputSchema": {
       "type": "object",
       "properties": {

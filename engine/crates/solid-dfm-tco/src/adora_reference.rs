@@ -79,7 +79,7 @@ impl Default for DfmTcoModel {
             ManufacturingProcess::StandardFastener,
         );
         Self {
-            constraints: HardConstraints::default(),
+            constraints: solid_domain::adora_reference::constraints(),
             batch_volume: 200,
             m02_decision: "alu_steel_insert".to_string(),
             m02_confirmed: false,
@@ -93,6 +93,22 @@ impl Default for DfmTcoModel {
 }
 
 impl DfmTcoModel {
+    /// Compatibility data for a non-reference session. No example BOM lines,
+    /// shoulder constraints or approved decisions belong to an imported design.
+    pub fn inactive(constraints: HardConstraints, batch_volume: u32) -> Self {
+        Self {
+            constraints,
+            batch_volume,
+            m02_decision: String::new(),
+            m02_confirmed: false,
+            m04_draft_fixed: false,
+            moldflow_gate_id: None,
+            m02_piece_cost_override_cny: None,
+            m02_alu_mold_life_override: None,
+            process_overrides: BTreeMap::new(),
+        }
+    }
+
     pub fn with_batch(batch_volume: u32) -> Result<Self> {
         validate_batch(batch_volume)?;
         let mut m = Self::default();

@@ -36,7 +36,14 @@ fn main() -> ExitCode {
         }
     }
     let cli = Cli::parse();
-    let mut session = EngineSession::default();
+    // Only commands operating explicitly on the legacy examples start
+    // with a robot. Project, state, CAD, print and filesystem tools do not.
+    let mut session = match &cli.command {
+        Commands::Ingest { .. } | Commands::Explore { .. } | Commands::Zoom { .. }
+        | Commands::Moldflow { .. } | Commands::Dfm { .. } | Commands::Bom { .. }
+        | Commands::Deliver { .. } => EngineSession::adora_reference(),
+        _ => EngineSession::default(),
+    };
 
     let res: Result<(), String> = match cli.command {
         Commands::Ingest {
@@ -646,15 +653,17 @@ fn main() -> ExitCode {
                 }
             }
         }
-        Commands::State { batch, json: _ } => {
-            if let Err(e) = session.model.set_batch_volume(batch) {
-                Err(e.to_string())
+        Commands::State { project, template, batch, json: _ } => {
+            let source = if let Some(path) = project {
+                session.project_load(&path, false).map(|_| session)
             } else {
-                let _ = session.run_brief_ingest(None, None, None);
-                let state = session.snapshot_state();
-                println!("{}", serde_json::to_string_pretty(&state).unwrap());
+                EngineSession::from_template(&template, "", Some(batch))
+            };
+            source.map_err(|e| e.to_string()).and_then(|s| {
+                let text = serde_json::to_string_pretty(&s.snapshot_state()).map_err(|e| e.to_string())?;
+                println!("{text}");
                 Ok(())
-            }
+            })
         }
     };
 

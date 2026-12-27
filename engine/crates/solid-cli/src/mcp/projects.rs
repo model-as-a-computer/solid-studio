@@ -81,7 +81,7 @@ impl McpServer {
         let manifest = self.session.project_new(
             req.name,
             &root,
-            req.template.unwrap_or("adora_nano"),
+            req.template.unwrap_or(solid_project::DEFAULT_TEMPLATE),
             req.force_discard_dirty,
         )?;
         Ok(json!({
@@ -111,7 +111,6 @@ impl McpServer {
             let mut receipt = self.session.projects.save_workspace(request)?;
             if let Some(manifest) = self.session.projects.manifest.clone() {
                 self.session.sync_session_from_manifest(&manifest);
-                self.session.is_blank_project = true;
             }
             receipt["active_project_id"] = json!(self.session.project_status().project_id);
             return Ok(receipt);

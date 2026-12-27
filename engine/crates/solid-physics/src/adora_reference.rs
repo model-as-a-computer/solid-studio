@@ -353,7 +353,7 @@ mod tests {
 
     #[test]
     fn baseline_and_all_four_plans_match_engineering_targets() {
-        let c = HardConstraints::default();
+        let c = solid_domain::adora_reference::constraints();
         let orig = solve_variant_physics("orig_10_31", 300.0, &c);
         let plan_a = solve_variant_physics("plan_a", 300.0, &c);
         let plan_b = solve_variant_physics("plan_b", 300.0, &c);
@@ -391,7 +391,7 @@ mod tests {
 
     #[test]
     fn deflection_scales_monotonically_with_payload() {
-        let c = HardConstraints::default();
+        let c = solid_domain::adora_reference::constraints();
         let d0 = solve_variant_physics("plan_b", 0.0, &c).tip_deflection_mm;
         let d300 = solve_variant_physics("plan_b", 300.0, &c).tip_deflection_mm;
         let d600 = solve_variant_physics("plan_b", 600.0, &c).tip_deflection_mm;
@@ -400,7 +400,7 @@ mod tests {
 
     #[test]
     fn segment_deflections_sum_to_tip_deflection() {
-        let c = HardConstraints::default();
+        let c = solid_domain::adora_reference::constraints();
         let res = solve_variant_physics("plan_b", 300.0, &c);
         let seg_sum: f64 = res.segment_deflections_mm.iter().map(|(_, v)| *v).sum();
         assert!(
@@ -414,7 +414,7 @@ mod tests {
 
     #[test]
     fn sts3250_torque_margin_passes_while_sts3215_stalls() {
-        let c = HardConstraints::default();
+        let c = solid_domain::adora_reference::constraints();
         let orig = solve_variant_physics("orig_10_31", 300.0, &c);
         let plan_b = solve_variant_physics("plan_b", 300.0, &c);
         assert!((orig.sts3250_torque_nm - 1.86).abs() < 1e-6);

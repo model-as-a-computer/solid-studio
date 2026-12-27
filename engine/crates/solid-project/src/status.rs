@@ -81,7 +81,12 @@ impl ProjectManager {
             zoom_level: Some(m.zoom_level),
             fullscreen: m.fullscreen,
             batch_volume: Some(effective_batch),
-            unit_tco_cny: (!self.has_workspace()).then_some(effective_tco),
+            unit_tco_cny: (!self.has_workspace()
+                && self.active_assembly.as_ref().is_none_or(|a| {
+                    a.rollup.unpriced_part_ids.is_empty()
+                        && a.parts.iter().all(|p| p.metrics.printable_solid())
+                }))
+            .then_some(effective_tco),
             dirty: m.dirty,
             delivery_stale: m.delivery_stale,
             unsaved_summary: m.unsaved_summary.clone(),

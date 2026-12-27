@@ -48,6 +48,9 @@ impl EngineSession {
         assembly_name_override: Option<&str>,
         stl_unit_mm: f64,
     ) -> Result<LoadedAssemblyOutput, String> {
+        if !(1..=1_000_000).contains(&batch_qty) {
+            return Err("Batch must be 1–1000000".into());
+        }
         let out_dir = out_dir_opt
             .map(|p| p.to_path_buf())
             .or_else(|| {
@@ -65,17 +68,57 @@ impl EngineSession {
             stl_unit_mm,
         )
         .map_err(|e| e.to_string())?;
-        self.issued_edits.clear();
+        // Only carry local annotations across a reload of the same geometry.
+        // A changed unit scale or a different file with reused part IDs also
+        // changes the design. Never inherit the previous robot or its budget.
+        let graph = &loaded.assembly;
+        let same_design = self.assembly.as_ref().is_some_and(|old| {
+            !old.loaded_source_sha256.is_empty()
+                && old.loaded_source_sha256 == graph.loaded_source_sha256
+                && old.parts.len() == graph.parts.len()
+                && old.parts.iter().zip(&graph.parts).all(|(a, b)| {
+                    a.part_id == b.part_id
+                        && a.metrics.geometry_sha256.is_some()
+                        && a.metrics.geometry_sha256 == b.metrics.geometry_sha256
+                })
+        });
+        let name = self
+            .projects
+            .manifest
+            .as_ref()
+            .map(|p| &p.name)
+            .unwrap_or(&graph.assembly_name);
+        let mut next =
+            Self::from_template(solid_project::DEFAULT_TEMPLATE, name, Some(graph.batch_qty))
+                .map_err(|e| e.to_string())?;
+        if same_design || (self.is_blank_project && self.assembly.is_none()) {
+            next.brief.intent_text = self.brief.intent_text.clone();
+            if same_design {
+                next.zones = std::mem::take(&mut self.zones);
+            }
+        }
+        next.zoom_target_id = graph.assembly_name.clone();
+        next.projects = std::mem::take(&mut self.projects);
+        if let Some(m) = &mut next.projects.manifest {
+            if solid_project::is_reference_template(&m.template) {
+                m.template = solid_project::DEFAULT_TEMPLATE.to_owned();
+            }
+            m.ui_compat
+                .retain(|k, _| k != "reference_viewport" && !k.starts_with("m02_"));
+        }
+        *self = next;
         self.assembly = Some(loaded.assembly.clone());
         self.assembly_out_dir = Some(out_dir);
         self.active_stage = Stage::Brief;
-        self.sync_assembly_to_project(&format!(
+        let note = format!(
             "载入通用装配体 '{}' ({} 件, {} 制造单元, N={})",
             loaded.assembly.assembly_name,
             loaded.assembly.rollup.total_parts,
             loaded.assembly.rollup.unit_count,
             loaded.assembly.batch_qty
-        ))?;
+        );
+        self.sync_assembly_to_project(&note)?;
+        self.sync_active_project_dirty(&note, true);
         Ok(loaded)
     }
 
@@ -243,6 +286,14 @@ impl EngineSession {
                     p.decision_state = DecisionState::Pending;
                 }
                 p.unit_id = target_unit_id.clone();
+                if changed_lock || locked_indivisible {
+                    (p.recommended_process, p.options) = solid_ingest::assembly::quote_for_unit(
+                        &p.metrics,
+                        asm.batch_qty,
+                        p.steel_tool(),
+                        locked_indivisible && part_ids.len() > 1,
+                    );
+                }
                 if locked_indivisible || process_opt.is_some() {
                     if p.assigned_process != inferred_proc {
                         p.decision_state = DecisionState::Pending;
@@ -397,14 +448,19 @@ impl EngineSession {
             return Err("Invalid batch".into());
         }
         asm.batch_qty = batch;
+        let shared = asm
+            .units
+            .iter()
+            .filter(|u| u.shares_tool())
+            .map(|u| &u.unit_id)
+            .collect::<HashSet<_>>();
         for p in &mut asm.parts {
-            let steel = p
-                .options
-                .iter()
-                .find(|v| v.process == ProcessKind::Mold)
-                .and_then(|v| v.steel_tool);
-            (p.recommended_process, p.options) =
-                solid_ingest::assembly::quote_tooling(&p.metrics, batch, steel);
+            (p.recommended_process, p.options) = solid_ingest::assembly::quote_for_unit(
+                &p.metrics,
+                batch,
+                p.steel_tool(),
+                shared.contains(&p.unit_id),
+            );
         }
         let part = asm
             .parts
@@ -413,6 +469,10 @@ impl EngineSession {
             .ok_or_else(|| format!("Part '{}' not found in loaded assembly", part_id))?;
 
         let mut dfm_flags = Vec::new();
+        if !part.metrics.printable_solid() {
+            part.options.clear();
+            dfm_flags.push("网格需要修复。当前无法核价，请查看独立的方坯试算或补全厚度。".into());
+        }
         if part.metrics.is_tiny_hardware {
             dfm_flags.push(format!(
                 "小件候选 · 体积 {:.2} cm³，请核对采购规格或改为自制",
@@ -431,10 +491,9 @@ impl EngineSession {
         let max_dim = part.metrics.bbox_size_mm[0]
             .max(part.metrics.bbox_size_mm[1])
             .max(part.metrics.bbox_size_mm[2]);
-        if max_dim > 256.0 {
+        if let Some(reason) = solid_moldflow::member::build_limit(part, ProcessKind::Fdm) {
             dfm_flags.push(format!(
-                "最大尺寸 {:.1} mm 超出 256×256 mm 标准热床，优先注塑/CNC 或分件",
-                max_dim
+                "最长边 {max_dim:.1} mm，{reason}。请拆分或更换工艺。"
             ));
         }
         if dfm_flags.is_empty() {

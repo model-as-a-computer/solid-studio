@@ -187,65 +187,115 @@ impl Study {
 const SLA_SIZE: &str = "超出 SLA 成形范围，未找到适用的共同摆放角度";
 
 fn sla_fits(p: &PartNode) -> [bool; 3] {
-    let Ok(tris) = solid_ingest::indexed_mesh::read_part_mm(p) else {
-        return [false; 3];
-    };
+    poses(p, true).unwrap_or([false; 3])
+}
+
+fn poses(p: &PartNode, check_sla: bool) -> Result<[bool; 3], String> {
+    let tris = solid_ingest::indexed_mesh::read_part_mm(p)?;
+    if !check_sla {
+        return Ok([false; 3]);
+    }
     let m = &p.metrics;
     let center =
         std::array::from_fn(|i| (f64::from(m.bbox_min_mm[i]) + f64::from(m.bbox_max_mm[i])) * 0.5);
-    crate::sla_slicer::supported_poses(tris.iter().flatten().copied(), center)
+    Ok(crate::sla_slicer::supported_poses(
+        tris.iter().flatten().copied(),
+        center,
+    ))
+}
+
+/// A single pass validates the same source meshes for all requested trials.
+/// An assignment requests just one route. A study requests all five.
+pub fn assignment_blocks(
+    parts: &[&PartNode],
+    kinds: &[ProcessKind],
+) -> BTreeMap<ProcessKind, String> {
+    let mut blocks = BTreeMap::new();
+    if parts.is_empty() {
+        return kinds
+            .iter()
+            .map(|&k| (k, "No members to assign".to_owned()))
+            .collect();
+    }
+    let mut common = [true; 3];
+    for p in parts {
+        let m = &p.metrics;
+        let checked = if m.printable_solid() {
+            poses(p, kinds.contains(&ProcessKind::Sla))
+        } else {
+            Err("expected a closed solid".into())
+        };
+        let fits = match checked {
+            Ok(fits) => fits,
+            Err(error) => {
+                for &k in kinds {
+                    blocks
+                        .entry(k)
+                        .or_insert_with(|| format!("{}: {error}", p.part_id));
+                }
+                break;
+            }
+        };
+        for (can, pose) in common.iter_mut().zip(fits) {
+            *can &= pose;
+        }
+        for &kind in kinds {
+            if blocks.contains_key(&kind) {
+                continue;
+            }
+            let issue =
+                if kind == ProcessKind::StandardHardware && !m.is_tiny_hardware {
+                    Some("not a purchase candidate")
+                } else if !p.options.iter().any(|q| {
+                    q.process == kind && q.unit_cost_cny.is_finite() && q.unit_cost_cny > 0.
+                }) {
+                    Some("no price for this process")
+                } else {
+                    size_limit(m.bbox_size_mm, kind, common)
+                };
+            if let Some(reason) = issue {
+                blocks.insert(kind, format!("{}: {reason}", p.part_id));
+            }
+        }
+        if blocks.len() == kinds.len() {
+            break;
+        }
+    }
+    blocks
 }
 
 /// Validate the exact members of a proposed process change before editing
 /// the graph. Every locked SLA member must fit in the same orientation.
 pub fn check_assignment(parts: &[&PartNode], kind: ProcessKind) -> Result<(), String> {
-    if parts.is_empty() {
-        return Err("No members to assign".into());
+    match assignment_blocks(parts, &[kind]).remove(&kind) {
+        Some(reason) => Err(reason),
+        None => Ok(()),
     }
-    let mut common = [true; 3];
-    for p in parts {
-        let m = &p.metrics;
-        if !m.is_watertight
-            || !m.volume_cm3.is_finite()
-            || m.volume_cm3 <= 0.
-            || m.bbox_size_mm.iter().any(|x| !x.is_finite() || *x <= 0.)
-        {
-            return Err(format!("{}: expected a closed solid", p.part_id));
-        }
-        if kind == ProcessKind::StandardHardware && !m.is_tiny_hardware {
-            return Err(format!("{} is not a purchase candidate", p.part_id));
-        }
-        if !p
-            .options
-            .iter()
-            .any(|q| q.process == kind && q.unit_cost_cny.is_finite() && q.unit_cost_cny > 0.)
-        {
-            return Err(format!("{}: no price for this process", p.part_id));
-        }
-        if kind == ProcessKind::Sla {
-            for (can, pose) in common.iter_mut().zip(sla_fits(p)) {
-                *can &= pose
-            }
-            if !common.contains(&true) {
-                return Err(format!("{}: {SLA_SIZE}", p.part_id));
-            }
-        } else {
-            solid_ingest::indexed_mesh::read_part_mm(p)?;
-            if let Some(reason) = build_limit(p, kind) {
-                return Err(format!("{}: {reason}", p.part_id));
-            }
-        }
-    }
-    Ok(())
 }
 
 pub fn build_limit(p: &PartNode, k: ProcessKind) -> Option<&'static str> {
-    let [x, y, z] = p.metrics.bbox_size_mm;
+    let poses = if k == ProcessKind::Sla {
+        sla_fits(p)
+    } else {
+        [false; 3]
+    };
+    size_limit(p.metrics.bbox_size_mm, k, poses)
+}
+
+/// Full-scale bed and common-pose checks used by the desktop, CLI and MCP.
+/// A successful size check says nothing about strength, venting or tool access.
+pub fn size_limit(size: [f32; 3], k: ProcessKind, sla_poses: [bool; 3]) -> Option<&'static str> {
     match k {
-        ProcessKind::Sla if !sla_fits(p).contains(&true) => Some(SLA_SIZE),
-        ProcessKind::Fdm if x > 256. || y > 256. || z > 256. => Some("超出 FDM 成形范围"),
+        ProcessKind::Sla if !sla_poses.contains(&true) => Some(SLA_SIZE),
+        ProcessKind::Fdm
+            if size
+                .iter()
+                .any(|&v| f64::from(v) > solid_geometry::printing::FDM_EDGE_MM) =>
+        {
+            Some("超出 FDM 成形范围")
+        }
         ProcessKind::SlsMjf
-            if [x, y, z]
+            if size
                 .iter()
                 .any(|v| f64::from(*v) > crate::powder::BED - 2. * crate::powder::GAP + 1e-7) =>
         {

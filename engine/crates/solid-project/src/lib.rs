@@ -7,7 +7,7 @@ mod files;
 mod lifecycle;
 pub mod lifecycle_op;
 mod status;
-pub use compat::blank_studio_state;
+pub use compat::{blank_studio_state, canonical_template, is_reference_template, DEFAULT_TEMPLATE};
 use compat::{build_ui_compat_map, parse_and_migrate_manifest};
 pub use status::{
     count_manifest_stages, default_projects_root, list_projects_in_workspace, stage_counts_map,

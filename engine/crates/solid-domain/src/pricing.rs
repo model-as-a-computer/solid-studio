@@ -5,6 +5,33 @@ use crate::mold_inputs::{self as tool, MoldVariant, ToolMetal};
 use crate::{MaterialEntry50, PartGeometryMetrics, ProcessKind};
 use solid_geometry::{dfm::Method, machining, printing};
 
+/// An open surface has no reliable volume. A rectangular stock estimate
+/// uses only the measured extent, never a guessed thickness or a fabricated
+/// printable mesh. These metrics have no source, identity or mesh hash.
+pub fn stock_estimate(size: [f32; 3]) -> Option<PartGeometryMetrics> {
+    let [x, y, z] = size.map(f64::from);
+    if ![x, y, z].into_iter().all(|v| v.is_finite() && v > 0.) {
+        return None;
+    }
+    Some(PartGeometryMetrics {
+        bbox_min_mm: [0.; 3],
+        bbox_max_mm: size,
+        bbox_size_mm: size,
+        centroid_mm: size.map(|v| v * 0.5),
+        volume_cm3: x * y * z / 1000.,
+        surface_area_cm2: 2. * (x * y + y * z + z * x) / 100.,
+        tri_count: 0,
+        overhang_ratio: 0.,
+        is_thin_shell: false,
+        is_outer_cover: false,
+        is_tiny_hardware: false,
+        is_watertight: false,
+        boundary_edges: 0,
+        geometry_sha256: None,
+        mesh_sha256: None,
+    })
+}
+
 /// Return the amortized unit price and the upfront tooling payment in CNY.
 /// A tooling rate is per set. Round to cents per member, before aggregation.
 pub fn quote(mold: bool, piece: f64, tool: f64, capacity: u32, quantity: f64) -> (f64, f64) {

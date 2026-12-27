@@ -1,6 +1,28 @@
 //! Schema migration and legacy Studio metadata.
 use super::*;
 
+pub const DEFAULT_TEMPLATE: &str = "blank";
+
+/// Only these explicit examples select the old dual-arm design. A missing,
+/// future or third-party template on an existing file must never select it.
+pub fn is_reference_template(name: &str) -> bool {
+    matches!(
+        canonical_template(name),
+        Ok("adora_nano" | "so102_shoulder_proto")
+    )
+}
+
+pub fn canonical_template(name: &str) -> Result<&'static str> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "" | "blank" | "empty" | "universal" | "v3" => Ok(DEFAULT_TEMPLATE),
+        "adora_nano" => Ok("adora_nano"),
+        "so102_shoulder_proto" => Ok("so102_shoulder_proto"),
+        _ => Err(ProjectError::InvalidProject(
+            "Unknown project template. Choose blank, adora_nano or so102_shoulder_proto.".into(),
+        )),
+    }
+}
+
 /// Empty, product-neutral compatibility view for clients that predate
 /// workspace revisions. No robot brief, forces or gates have been assessed.
 pub fn blank_studio_state(project_name: &str) -> StudioState {
@@ -32,7 +54,7 @@ pub fn blank_studio_state(project_name: &str) -> StudioState {
                 l0_whole_robot_tco_cny: 0.0,
                 delta_vs_baseline_plan_b_cny: 0.0,
                 symmetric_dual_arm: false,
-                reconciled: true,
+                reconciled: false,
             },
         },
         baseline_physics: solid_domain::PhysicsResult {
@@ -41,7 +63,7 @@ pub fn blank_studio_state(project_name: &str) -> StudioState {
             arm_reach_mm: 0.0,
             tip_deflection_mm: 0.0,
             deflection_delta_pct_vs_baseline: 0.0,
-            deflection_pass: true,
+            deflection_pass: false,
             max_von_mises_mpa: 0.0,
             material_yield_mpa: 0.0,
             safety_factor: 0.0,
@@ -50,9 +72,9 @@ pub fn blank_studio_state(project_name: &str) -> StudioState {
             torque_margin_ratio: 0.0,
             gimbal_clearance_deg: 0.0,
             gimbal_clearance_mm: 0.0,
-            gimbal_clear: true,
+            gimbal_clear: false,
             segment_deflections_mm: Vec::new(),
-            fracture_risk: "low".into(),
+            fracture_risk: "unassessed".into(),
         },
         candidates: Vec::new(),
         active_proposal: solid_domain::ProposalSnapshot {
@@ -70,7 +92,7 @@ pub fn blank_studio_state(project_name: &str) -> StudioState {
             batch_volume: 200,
             action_required: Vec::new(),
             passed: Vec::new(),
-            all_resolved: true,
+            all_resolved: false,
         },
         bom: solid_domain::BomLedger {
             batch_volume: 200,
@@ -87,7 +109,7 @@ pub fn blank_studio_state(project_name: &str) -> StudioState {
             m3x8_inserts: 0,
             m2x6_inserts: 0,
             total_inserts: 0,
-            inflection_volume: 2400,
+            inflection_volume: 0,
             ramp_curve: Vec::new(),
         },
         gates: Vec::new(),
@@ -195,10 +217,9 @@ pub(super) fn build_ui_compat_map(
     let tco = manifest.studio_state.bom.unit_tco_cny.round() as u64;
     let st = &manifest.studio_state;
     let all_gates = st.has_current_delivery() && !manifest.delivery_stale;
-    let is_blank_tmpl = matches!(
-        manifest.template.trim().to_ascii_lowercase().as_str(),
-        "empty" | "blank" | "universal" | "v3"
-    );
+    let is_blank_tmpl = !is_reference_template(&manifest.template)
+        || manifest.assembly_graph_relpath.is_some()
+        || manifest.ui_compat.contains_key("workspace_revision");
     let is_steel = st.approved_option("m02_sliders") == Some("steel_718h");
     let display_name = &manifest.name;
     let (status_badge, status_tone, preview) = if all_gates {
@@ -245,7 +266,7 @@ pub(super) fn build_ui_compat_map(
             "id": format!("snap-{}", fname),
             "label": lbl,
             "created_at": "刚刚",
-            "summary": format!("N={} 台 · 单台 ¥{}", batch, fmt_thousands(tco)),
+            "summary": format!("{cost_prefix}{cost_accent}"),
             "file_name": fname,
         }));
     }
@@ -340,7 +361,11 @@ pub(super) fn build_ui_compat_map(
                 && !key.starts_with("bom_")
                 && !matches!(
                     key.as_str(),
-                    "zone_scope" | "m02_choice" | "selected_bucket" | "selected_plan"
+                    "zone_scope"
+                        | "m02_choice"
+                        | "selected_bucket"
+                        | "selected_plan"
+                        | "adopted_arm_delta_yuan"
                 )
         });
         snap_map.insert("ghost_enabled".into(), serde_json::json!(false));

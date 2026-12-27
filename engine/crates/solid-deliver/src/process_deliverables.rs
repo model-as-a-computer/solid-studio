@@ -10,7 +10,7 @@ use solid_domain::{
     AssemblyGraph, DecisionState, PartNode, ProcessDeliverableFile, ProcessDeliverablesReport,
     ProcessKind,
 };
-use solid_ingest::assembly::{load_universal_assembly, quote_part_options};
+use solid_ingest::assembly::{load_universal_assembly, quote_for_unit};
 use solid_ingest::sha256_file;
 use solid_moldflow::assembly_fit::yield_from_fit;
 use solid_moldflow::bvh_undercut::analyze_ejection_with_channels;
@@ -172,7 +172,7 @@ pub fn export_revision(
         .iter()
         .filter(|p| {
             p.assigned_process != ProcessKind::StandardHardware
-                && (!p.metrics.is_watertight || p.metrics.volume_cm3 <= 0.)
+                && !p.metrics.printable_solid()
         })
         .map(|p| p.part_id.clone())
         .collect::<Vec<_>>();
@@ -576,6 +576,7 @@ pub fn export_revision(
         "batch_qty": batch,
         "pending_parts": pending_part_count,
         "inspection_only":inspect_only,"geometry":geometry,
+        "unpriced_part_ids":asm.rollup.unpriced_part_ids,
         "batch_assembly_yield_pct": measured_yield,
         "revision":revision.map(|r| &r.revision),
         "source_sha256":publication.digest,

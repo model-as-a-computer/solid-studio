@@ -6,19 +6,73 @@ pub(super) fn handle_assembly_cmd(
     action: AssemblySubcommand,
 ) -> Result<(), String> {
     match action {
+        AssemblySubcommand::Compare {
+            path,
+            part_id,
+            batch,
+            stl_unit,
+            json,
+        } => {
+            let study = EngineSession::compare_file(
+                &path,
+                part_id.as_deref(),
+                batch,
+                stl_unit.millimetres(),
+            )?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&study).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!(
+                    "{} · {} · {} 件 · 仅试算",
+                    study.display_name, study.part_id, batch
+                );
+                println!("当前分配 · {}", study.assigned.display_zh());
+                println!("{}", study.note);
+                for item in study.processes {
+                    let unit = item
+                        .unit_cost_cny
+                        .map_or("待估".into(), |v| format!("¥{v:.2}/件"));
+                    let total = item
+                        .batch_cost_cny
+                        .map_or(String::new(), |v| format!(" · 整批 ¥{v:.2}"));
+                    let tool = item
+                        .tooling_included_cny
+                        .filter(|v| *v > 0.)
+                        .map_or(String::new(), |v| format!(" · 已含模费 ¥{v:.2}"));
+                    let delta = if item.assigned {
+                        " · 已选".to_owned()
+                    } else {
+                        item.difference_per_piece_cny
+                            .map_or(String::new(), |v| format!(" · 相对已选 {v:+.2} 元/件"))
+                    };
+                    println!("{}  {unit}{total}{tool}{delta}", item.process.display_zh());
+                    println!(
+                        "  {} · {}",
+                        item.geometry_block.as_deref().unwrap_or("待复核"),
+                        item.next_check
+                    );
+                }
+            }
+            Ok(())
+        }
         AssemblySubcommand::Load {
             path,
+            stl_unit,
             batch,
             out,
             name,
             json,
         } => {
             let out_pb = out.map(PathBuf::from);
-            let loaded = session.cad_load_assembly(
+            let loaded = session.cad_load_assembly_units(
                 std::path::Path::new(&path),
                 batch,
                 out_pb.as_deref(),
                 name.as_deref(),
+                stl_unit.millimetres(),
             )?;
             if json {
                 println!(
@@ -31,13 +85,22 @@ pub(super) fn handle_assembly_cmd(
                     "=== Loaded Universal CAD Assembly '{}' ({}, N={}) ===",
                     a.assembly_name, a.source_format, a.batch_qty
                 );
-                println!(
-                    "Parts: {} | Units: {} | Total Unit Cost: ¥{:.2} | Tooling: ¥{:.0}",
-                    a.rollup.total_parts,
-                    a.rollup.unit_count,
-                    a.rollup.total_unit_cost_cny,
-                    a.rollup.total_tooling_cny
-                );
+                if a.rollup.unpriced_part_ids.is_empty() {
+                    println!(
+                        "Parts: {} | Units: {} | Total Unit Cost: ¥{:.2} | Tooling: ¥{:.0}",
+                        a.rollup.total_parts,
+                        a.rollup.unit_count,
+                        a.rollup.total_unit_cost_cny,
+                        a.rollup.total_tooling_cny
+                    );
+                } else {
+                    println!(
+                        "Parts: {} | Units: {} | Total unavailable. Repair before pricing: {}",
+                        a.rollup.total_parts,
+                        a.rollup.unit_count,
+                        a.rollup.unpriced_part_ids.join(", ")
+                    );
+                }
                 println!("Graph: {}", loaded.assembly_json_path.display());
             }
             Ok(())

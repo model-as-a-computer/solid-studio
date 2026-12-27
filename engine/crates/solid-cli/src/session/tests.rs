@@ -4,7 +4,7 @@ use std::path::Path;
 
 #[test]
 fn engine_session_zones_and_proposal_state_transitions() {
-    let mut s = EngineSession::default();
+    let mut s = EngineSession::adora_reference();
     let zones = s
         .update_zone(
             ZoneKind::Grow,
@@ -59,7 +59,7 @@ fn blank_project_cannot_inherit_example_signoff_or_artifacts() {
 
 #[test]
 fn engine_session_snapshot_state_is_consistent() {
-    let s = EngineSession::default();
+    let s = EngineSession::adora_reference();
     let st = s.snapshot_state();
     assert_eq!(st.batch_volume, 200);
     assert_eq!(st.candidates.len(), 4);
@@ -71,7 +71,7 @@ fn engine_session_snapshot_state_is_consistent() {
 
 #[test]
 fn unpriced_custom_layout_and_preview_never_mutate_or_charge_the_reference() {
-    let mut session = EngineSession::default();
+    let mut session = EngineSession::adora_reference();
     let gate = GatePoint {
         id: "A".into(),
         label: "first".into(),
@@ -172,7 +172,7 @@ fn reference_preview_isolation_failed_commits_and_unsigned_budget_roundtrip() {
 
 #[test]
 fn engine_session_zoom_and_moldflow_fast_linkage() {
-    let mut s = EngineSession::default();
+    let mut s = EngineSession::adora_reference();
     let z2 = s
         .zoom_navigate(
             ZoomLevel::L2SubAssembly,
@@ -246,4 +246,194 @@ fn assembly_previews_and_invalid_assignments_leave_live_prices_and_approvals_int
     )
     .unwrap();
     assert_eq!(s.assembly.as_ref().unwrap().rollup.committed_parts, 1);
+}
+
+#[test]
+fn member_study_open_panel_never_receives_a_production_price() {
+    let scratch = study_files::StudyFiles::new().unwrap();
+    let mut s = EngineSession::default();
+    s.project_new("Panel", scratch.path(), "blank", false)
+        .unwrap();
+    let path = scratch.path().join("visor.stl");
+    let mut faces = solid_ingest::assembly::make_box_triangles([40., 30., 10.]);
+    faces.pop();
+    solid_occt::dfm_mesh::write_binary_stl(&faces, &path).unwrap();
+    let loaded = s.cad_load_assembly(&path, 200, None, None).unwrap();
+    let a = &loaded.assembly;
+    assert!(a.parts[0].options.is_empty());
+    assert_eq!(a.rollup.unpriced_part_ids, vec!["visor"]);
+    assert_eq!(a.rollup.total_unit_cost_cny, 0.);
+    assert!(s.project_status().unit_tco_cny.is_none());
+    let (p, u, _, qty) = s.node_explore_options("visor", None).unwrap();
+    assert!(p.options.is_empty());
+    let trial = s.member_study(&p, &u, qty).unwrap();
+    assert_eq!(trial.budget_basis, "solid_stock");
+    assert_eq!(trial.estimated_volume_cm3, Some(12.));
+    assert!(trial.processes.iter().all(|r| r.unit_cost_cny.is_some()
+        && r.difference_per_piece_cny.is_none()
+        && r.geometry_block.is_some()));
+    assert!(s.project_save(None).unwrap().studio_state.gates.is_empty());
+    let dir = s.projects.active_root().unwrap().to_owned();
+    s.project_close(false, false).unwrap();
+    s.project_load(&dir, false).unwrap();
+    assert!(s.project_status().unit_tco_cny.is_none());
+}
+
+#[test]
+fn member_study_prices_a_shared_tool_once_and_restores_independent_costs() {
+    use solid_domain::ProcessKind;
+    let scratch = study_files::StudyFiles::new().unwrap();
+    let root = scratch.path();
+    let pair = root.join("clamp");
+    std::fs::create_dir(&pair).unwrap();
+    for (name, size) in [("jaw", [48., 30., 9.]), ("base", [63., 22., 11.])] {
+        solid_occt::dfm_mesh::write_binary_stl(
+            &solid_ingest::assembly::make_box_triangles(size),
+            &pair.join(format!("{name}.stl")),
+        )
+        .unwrap();
+    }
+    let mut s = EngineSession::default();
+    let asm = s
+        .cad_load_assembly(&pair, 200, Some(&root.join("out")), None)
+        .unwrap()
+        .assembly;
+    let ids: Vec<_> = asm.parts.iter().map(|p| p.part_id.clone()).collect();
+    assert_eq!(ids.len(), 2);
+    let quote = |s: &EngineSession, qty, shared| {
+        let (part, unit, _, n) = s.node_explore_options(&ids[0], Some(qty)).unwrap();
+        let trial = s.member_study(&part, &unit, n).unwrap();
+        assert_eq!(trial.shared_tooling, shared);
+        assert_eq!(trial.note.contains("共模"), shared);
+        assert_eq!(trial.assignment_members.len(), if shared { 2 } else { 1 });
+        let row = trial
+            .processes
+            .iter()
+            .find(|p| p.process == ProcessKind::Mold)
+            .unwrap();
+        (
+            row.unit_cost_cny.unwrap(),
+            row.tooling_included_cny.unwrap(),
+        )
+    };
+    let independent = quote(&s, 200, false);
+    for lock in [true, true, false, true] {
+        let (unit, _, total, _) = s
+            .assembly_group_atomic(Some("clamp"), "Clamp", &ids, lock, Some(ProcessKind::Mold))
+            .unwrap();
+        let (cost, tool) = quote(&s, 200, lock);
+        let factor = if lock { 0.68 } else { 1. };
+        assert!((tool - independent.1 * factor).abs() < 0.011);
+        let current = s.assembly.as_ref().unwrap().parts[0]
+            .selected_quote()
+            .unwrap();
+        assert_eq!(
+            (cost, tool),
+            (current.unit_cost_cny, current.tooling_cost_cny)
+        );
+        assert_eq!(unit.tooling_cost_cny, total.total_tooling_cny);
+        assert_eq!(unit.unit_cost_cny, total.total_unit_cost_cny);
+        assert_eq!(quote(&s, 500, lock).1, tool);
+        assert!(quote(&s, 500, lock).0 < cost);
+        assert_eq!(quote(&s, 200, lock), (cost, tool));
+        assert_eq!(s.assembly.as_ref().unwrap().batch_qty, 200);
+    }
+}
+
+#[test]
+fn neutral_session_survives_reference_switch_cad_reload_and_close() {
+    use solid_occt::dfm_mesh::write_binary_stl;
+    let scratch = study_files::StudyFiles::new().unwrap();
+    let mut s = EngineSession::default();
+    let st = s.snapshot_state();
+    assert!(st.brief.intent_text.is_empty() && st.brief.constraints.servo_model.is_empty());
+    assert!(st.zones.is_empty() && st.gates.is_empty() && st.candidates.is_empty());
+    assert!(!st.dfm.all_resolved && !st.baseline_physics.deflection_pass);
+    assert_eq!(st.baseline_physics.fracture_risk, "unassessed");
+    assert!(s.model.process_overrides.is_empty() && s.adora_dir.as_os_str().is_empty());
+    assert!(s
+        .zoom_navigate(ZoomLevel::L3Part, Some("left_shoulder"), false, None)
+        .is_err());
+    assert!(s
+        .run_moldflow_fast("pc_abs", "G1", None, None, false)
+        .is_err());
+    let ws = scratch.path();
+    s.project_new("Demo", ws, "adora_nano", false).unwrap();
+    assert_eq!(s.snapshot_state().gates.len(), 8);
+    let sample = serde_json::to_value(&s.projects.manifest).unwrap();
+    assert!(s.project_new("Unknown", ws, "misspelled", true).is_err());
+    assert!(!ws.join("Unknown.solidproj").exists());
+    assert!(s
+        .cad_load_assembly(&ws.join("absent.stl"), 3, None, None)
+        .is_err());
+    assert_eq!(serde_json::to_value(&s.projects.manifest).unwrap(), sample);
+    let path = ws.join("铰链.stl");
+    write_binary_stl(
+        &solid_ingest::assembly::make_box_triangles([58., 24., 9.]),
+        &path,
+    )
+    .unwrap();
+    let model = s.cad_load_assembly(&path, 3, None, Some("Hinge")).unwrap();
+    let id = model.assembly.parts[0].part_id.clone();
+    assert!(s.model.process_overrides.is_empty());
+    assert!(s.zones.is_empty() && s.snapshot_state().gates.is_empty());
+    assert!(s.require_reference().is_err() && s.project_status().delivery_stale);
+    assert_eq!(s.snapshot_state().zoom.target_id, "Hinge");
+    assert_eq!(s.snapshot_state().bom.batch_volume, 3);
+    s.update_zone(
+        ZoneKind::Preserve,
+        vec![id.clone()],
+        "@pin".into(),
+        "留间隙".into(),
+    )
+    .unwrap();
+    s.cad_load_assembly(&path, 7, None, Some("Hinge")).unwrap();
+    assert_eq!(s.zones.len(), 1);
+    s.zoom_navigate(ZoomLevel::L3Part, Some(&id), true, None)
+        .unwrap();
+    let saved = s.project_save(Some("Hinge")).unwrap();
+    assert_eq!(saved.template, "blank");
+    assert!(saved.studio_state.gates.is_empty());
+    assert_eq!(saved.studio_state.zoom.target_id, id);
+    assert!(saved.studio_state.zoom.fullscreen);
+    assert!(saved.ui_compat["snapshot"].get("bom_arm_proc").is_none());
+    assert!(saved.ui_compat["snapshot"].get("zone_scope").is_none());
+    let project = s.projects.active_root().unwrap().to_owned();
+    s.project_close(false, false).unwrap();
+    assert!(s.assembly.is_none() && s.require_reference().is_err());
+    assert!(s.snapshot_state().gates.is_empty() && s.zones.is_empty());
+    s.project_load(&project, false).unwrap();
+    let restored = s.snapshot_state();
+    assert_eq!(restored.zoom.target_id, id);
+    assert_eq!(restored.bom.batch_volume, 7);
+    assert_eq!(restored.zones.len(), 1);
+    assert!(restored.gates.is_empty());
+    assert!(s
+        .dfm_apply_decision("m02_sliders", "alu_steel_insert")
+        .is_err());
+    write_binary_stl(
+        &solid_ingest::assembly::make_box_triangles([22., 7., 12.]),
+        &path,
+    )
+    .unwrap();
+    s.cad_load_assembly(&path, 7, None, Some("Jaw")).unwrap();
+    assert!(s.zones.is_empty());
+    assert_eq!(s.snapshot_state().zoom.target_id, "Jaw");
+    for t in ["", "empty", " Blank ", "universal", "v3"] {
+        let next = EngineSession::from_template(t, "Fixture", Some(1))
+            .unwrap()
+            .snapshot_state();
+        assert_eq!(next.brief.project_name, "Fixture");
+        assert_eq!(
+            (
+                next.batch_volume,
+                next.dfm.batch_volume,
+                next.bom.batch_volume
+            ),
+            (1, 1, 1)
+        );
+        assert!(next.candidates.is_empty());
+    }
+    assert!(EngineSession::from_template("blank", "One", Some(0)).is_err());
+    assert!(EngineSession::from_template("new", "Other", None).is_err());
 }

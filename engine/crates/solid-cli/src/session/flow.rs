@@ -9,13 +9,8 @@ use solid_moldflow::fast_flow::GateCandidateConfig;
 use std::path::Path;
 
 impl EngineSession {
-    fn check_reference_edit(&self, apply: bool) -> Result<(), String> {
-        if apply
-            && (self.is_blank_project || self.projects.has_workspace() || self.assembly.is_some())
-        {
-            return Err("Use an M02 reference project to apply a runner budget. On other parts use the member surface preview.".into());
-        }
-        Ok(())
+    fn require_reference_flow(&self) -> Result<(), String> {
+        self.require_reference().map_err(|_| "Select an M02 example explicitly. For an imported design, use moldflow_drag_gate with a member ID or mesh path.".to_owned())
     }
 
     fn select_reference_runner(&mut self, id: &str, model: DfmTcoModel) {
@@ -43,7 +38,7 @@ impl EngineSession {
         runner_kind: Option<&str>,
         apply_decision: bool,
     ) -> Result<MoldflowCandidateResult, String> {
-        self.check_reference_edit(apply_decision)?;
+        self.require_reference_flow()?;
         if apply_decision && custom_gates.is_some() {
             return Err("Custom reference gates do not have an approved M02 budget".into());
         }
@@ -95,6 +90,7 @@ impl EngineSession {
         resin_id: &str,
         openfoam_out_dir: Option<&Path>,
     ) -> Result<MoldflowReconciliationReport, String> {
+        self.require_reference_flow()?;
         solid_moldflow::run_full_moldflow_reconciliation(
             resin_id,
             None,
@@ -115,7 +111,7 @@ impl EngineSession {
         delta_mm: Option<[f64; 3]>,
         apply_decision: bool,
     ) -> Result<MoldflowDragGateResult, String> {
-        self.check_reference_edit(apply_decision)?;
+        self.require_reference_flow()?;
         let scratch = study_files::StudyFiles::new()?;
         let tmp_mfield = scratch.path().join("preview.mfield");
         let id = candidate_id.trim().to_ascii_uppercase();
@@ -215,6 +211,7 @@ impl EngineSession {
         resin_id_opt: Option<&str>,
         candidates_opt: Option<&[String]>,
     ) -> Result<Native3dReconciliationReport, String> {
+        self.require_reference_flow()?;
         let rep = solid_moldflow::solve_native_3d_openfoam(
             out_dir_opt,
             force_rerun,

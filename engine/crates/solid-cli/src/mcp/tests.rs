@@ -469,3 +469,101 @@ fn malformed_typed_inputs_are_not_coerced_or_applied() {
         assert!(server.session.projects.manifest.is_none());
     }
 }
+
+#[test]
+fn neutral_mcp_default_does_not_reserve_robot_names_as_member_ids() {
+    let scratch = crate::study_files::StudyFiles::new().unwrap();
+    let mut server = McpServer::default();
+    let call = |name: &str, args: Value| {
+        json!({
+            "jsonrpc":"2.0","id":43,"method":"tools/call","params":{"name":name,"arguments":args}
+        })
+    };
+    let fresh = server
+        .handle_message(&call(
+            "project_new",
+            json!({
+                "name":"Equipment","root_dir":scratch.path()
+            }),
+        ))
+        .unwrap();
+    let project = &fresh["result"]["structuredContent"]["project"];
+    assert_eq!(project["template"], "blank", "{fresh}");
+    assert_eq!(project["studio_state"]["gates"], json!([]));
+    assert_eq!(
+        project["studio_state"]["brief"]["project_name"],
+        "Equipment"
+    );
+    assert!(project["studio_state"]["brief"]["intent_text"]
+        .as_str()
+        .unwrap()
+        .is_empty());
+    let zone = json!({"zone_kind":"preserve","anchor":"@bore","part_ids":["m02"]});
+    let empty = server
+        .handle_message(&call("zones_update", zone.clone()))
+        .unwrap();
+    assert_eq!(empty["result"]["isError"], true, "{empty}");
+    assert!(server.session.zones.is_empty());
+    let path = scratch.path().join("m02.stl");
+    solid_occt::dfm_mesh::write_binary_stl(
+        &solid_ingest::assembly::make_box_triangles([40., 20., 6.]),
+        &path,
+    )
+    .unwrap();
+    server
+        .session
+        .cad_load_assembly(&path, 50, None, Some("Light bracket"))
+        .unwrap();
+    let metrics = &server.session.assembly.as_ref().unwrap().parts[0].metrics;
+    let center: [f64; 3] = std::array::from_fn(|i| {
+        0.5 * (metrics.bbox_min_mm[i] as f64 + metrics.bbox_max_mm[i] as f64)
+    });
+    let placed = server.handle_message(&call("zones_update", zone)).unwrap();
+    let record = &placed["result"]["structuredContent"];
+    assert_eq!(record["locked"], true, "{placed}");
+    assert_eq!(record["zones"][0]["world_pos_mm"], json!(center));
+    assert!(record.get("preserved_mount_locked").is_none());
+    let edited = server
+        .handle_message(&call(
+            "zones_update",
+            json!({"zone_kind":"grow","anchor":" @bore "}),
+        ))
+        .unwrap();
+    let record = &edited["result"]["structuredContent"];
+    assert_eq!(record["locked"], false, "{edited}");
+    assert_eq!(record["zones"][0]["part_ids"], json!(["m02"]));
+    assert_eq!(record["zones"][0]["world_pos_mm"], json!(center));
+    for id in ["m02", "m02_bottom_shell", "left_shoulder", "arm_fixture"] {
+        let p = &mut server.session.assembly.as_mut().unwrap().parts[0];
+        p.part_id = id.into();
+        let reply = server
+            .handle_message(&call(
+                "moldflow_drag_gate",
+                json!({
+                    "part_id":id,"candidate_id":"G1","gate_index":1
+                }),
+            ))
+            .unwrap();
+        let result = &reply["result"]["structuredContent"];
+        assert_eq!(result["part_id"], id, "{reply}");
+        assert_eq!(result["candidate_metrics"].as_array().unwrap().len(), 4);
+        assert_eq!(result["verified_volume_solve"], false);
+        assert!(result.get("drag_result").is_none());
+    }
+    for (name, args) in [
+        ("explore_pareto", json!({})),
+        ("dfm_inspect", json!({})),
+        ("moldflow_run_fast", json!({"part_id":"m02"})),
+        (
+            "moldflow_drag_gate",
+            json!({"gate_index":1,"delta_mm":[0.,2.,0.]}),
+        ),
+        (
+            "moldflow_drag_gate",
+            json!({"part_id":"m02","gate_index":1}),
+        ),
+    ] {
+        let reply = server.handle_message(&call(name, args)).unwrap();
+        assert_eq!(reply["result"]["isError"], true, "{reply}");
+    }
+}

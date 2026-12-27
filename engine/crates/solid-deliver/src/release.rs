@@ -501,6 +501,9 @@ pub fn apply_quotes(asm: &mut AssemblyGraph, rates: &serde_json::Value) -> Resul
         return Ok(());
     }
     for p in &mut asm.parts {
+        if !p.metrics.printable_solid() {
+            continue;
+        }
         if quoted_price(rates, &p.part_id, p.assigned_process, asm.batch_qty).is_none() {
             return Err(format!(
                 "Missing quote for {} / {}",

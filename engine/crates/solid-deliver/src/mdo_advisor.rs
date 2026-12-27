@@ -12,7 +12,7 @@ use solid_domain::{
     AssemblyGraph, MdoEliminatedOption, MdoPartAllocation, MdoProcessBucketSummary,
     MdoRecommendProcessMixReport, MdoScaleTcoPoint, PartNode, ProcessKind,
 };
-use solid_ingest::assembly::quote_part_options;
+use solid_ingest::assembly::quote_for_unit;
 use solid_moldflow::bvh_undercut::{load_tri_mesh_mm, sample_wall_thickness_bvh, MeshBvh};
 use std::collections::HashSet;
 use std::path::Path;
@@ -172,7 +172,7 @@ pub fn recommend_with_pool(req:&MdoRecommendRequest<'_>, inputs:Option<&Programs
                 vec![p.assigned_process]
             }else{allowed.clone()};
         for process in procs {
-            let row=evaluate_part_mdo(p,pinned,process,wall,feature,initial_batch,scale_batch,
+            let row=evaluate_part_mdo(p,pinned,asm.shares_tool(p),process,wall,feature,initial_batch,scale_batch,
                 scenario,&study,rates,min_fos,surface_grade,&weights);
             alternatives.push(row);
         }
@@ -235,7 +235,7 @@ pub fn recommend_with_pool(req:&MdoRecommendRequest<'_>, inputs:Option<&Programs
         let mut sum_u = 0.0_f64;
         let mut sum_cap = 0.0_f64;
         for (p, alloc) in asm.parts.iter().zip(part_allocs.iter()) {
-            let (_, opts) = quote_part_options(&p.metrics, bq);
+            let (_, opts) = quote_for_unit(&p.metrics, bq, p.steel_tool(), asm.shares_tool(p));
             if let Some((piece,tool))=crate::release::quoted_price(rates,&p.part_id,alloc.chosen_process,bq) {
                 sum_u+=piece;
                 sum_cap+=tool;
@@ -379,6 +379,7 @@ fn extract_part_wall_and_feature_mm(p: &PartNode) -> (f64, f64) {
 fn evaluate_part_mdo(
     p: &PartNode,
     locked: bool,
+    shared: bool,
     process:ProcessKind,
     est_wall_mm: f64,
     min_feature_mm: f64,
@@ -393,7 +394,7 @@ fn evaluate_part_mdo(
 ) -> MdoPartAllocation {
     let m = &p.metrics;
     let offers=|batch|{
-        let (_,mut options)=quote_part_options(m,batch);
+        let (_,mut options)=quote_for_unit(m, batch, p.steel_tool(), shared);
         for q in &mut options{
             if let Some((price,tool))=crate::release::quoted_price(rates,&p.part_id,q.process,batch) {
                 q.unit_cost_cny=price;

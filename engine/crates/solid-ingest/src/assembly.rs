@@ -11,7 +11,7 @@ pub use project_graph::{project_graph_root, read_graph, resolve_graph_paths, res
 pub use geometry::{compute_part_metrics, compute_tris_geometry_sha256, export_sm3d_v2_mm};
 pub use options::{
     base_options, default_unit_id, default_unit_name, is_hardware, outer_cover, quote_part_options,
-    quote_tooling,
+    quote_for_unit, quote_tooling,
 };
 use transforms::Mat4;
 pub(crate) use urdf::archived_absolute;
@@ -424,6 +424,7 @@ fn build_graph(
             unit_count: 0,
             locked_atomic_count: 0,
             remaining_by_process: BTreeMap::new(),
+            unpriced_part_ids: Vec::new(),
             total_unit_cost_cny: 0.0,
             total_tooling_cny: 0.0,
         },

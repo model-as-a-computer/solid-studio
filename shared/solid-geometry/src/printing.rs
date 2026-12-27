@@ -3,6 +3,10 @@
 //! the same slice that produced the toolpath or layer masks.
 use serde::{Deserialize, Serialize};
 
+/// Cubic build volume of the current FDM profile, at full scale.
+pub const FDM_EDGE_MM: f64 = 256.0;
+
+
 /// The same simulator presets are used for slicing, price selection,
 /// engineering comparisons and archive verification.
 #[derive(Clone, Copy, Debug)]

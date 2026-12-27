@@ -129,8 +129,12 @@ pub(super) enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// Emit unified StudioState JSON for UI / Octos integration
+    /// Emit a project snapshot, a blank state or an explicitly selected example
     State {
+        #[arg(long, conflicts_with_all = ["template", "batch"])]
+        project: Option<std::path::PathBuf>,
+        #[arg(long, default_value = solid_project::DEFAULT_TEMPLATE)]
+        template: String,
         #[arg(long, default_value_t = 200)]
         batch: u32,
         #[arg(long)]

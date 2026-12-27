@@ -25,8 +25,8 @@ pub mod drawing;
 pub mod layer_strength;
 pub mod pricing;
 pub mod procurement;
-pub mod storage;
 pub mod release_index;
+pub mod storage;
 pub use solid_geometry::timestamp::utc_timestamp;
 /// ADR-15 Real Makepad Fab Slicer (`SBD1`) Bead Role Counts.
 pub use solid_geometry::{FabBeadRoleCounts, FabSliceBeadsReport};
@@ -123,26 +123,39 @@ pub fn resolve_solidworks_home() -> std::path::PathBuf {
     std::path::PathBuf::from(&home).join("solidworks")
 }
 
-/// ADR-14 Portable Adora Nano visual STL mesh directory resolution across M3 and local Apple Silicon Macs.
-pub fn resolve_adora_visual_meshes_dir() -> Option<std::path::PathBuf> {
-    let sw_home = resolve_solidworks_home();
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_owned());
-    let candidates = [
-        sw_home.join("refs/adora-nano/adora_nano/meshes/visual"),
-        std::path::PathBuf::from(&home)
-            .join("home/dorobot/aisle-studio/data/adora_nano/meshes/visual"),
-        std::path::PathBuf::from(&home).join("solidworks/refs/adora-nano/adora_nano/meshes/visual"),
-    ];
-    candidates.into_iter().find(|p| p.is_dir())
-}
+pub mod adora_reference;
+pub use adora_reference::resolve_adora_visual_meshes_dir;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn hard_constraints_defaults_match_prd() {
-        let c = HardConstraints::default();
+    fn neutral_defaults_have_no_machine_constraints_or_study() {
+        let brief = DesignBrief::default();
+        let c = &brief.constraints;
+        assert!(brief.project_name.is_empty() && brief.intent_text.is_empty());
+        assert!(brief.enabled_processes.is_empty() && brief.ingest_report.is_none());
+        assert!(c.servo_model.is_empty() && !c.exterior_restyling_forbidden);
+        assert_eq!(
+            (
+                c.arm_length_locked_mm,
+                c.base_spacing_locked_mm,
+                c.min_payload_g
+            ),
+            (0., 0., 0.)
+        );
+        assert_eq!(c.initial_batch, 200);
+        assert!(default_spatial_zones().is_empty());
+        let viewport = ViewportControlState::default();
+        assert!(viewport.candidate_id.is_empty());
+        assert_eq!(viewport.field_mode, "solid");
+        assert_eq!(viewport.playback_ratio, 0.);
+    }
+
+    #[test]
+    fn hard_constraints_for_explicit_example_match_prd() {
+        let c = adora_reference::constraints();
         assert!((c.base_spacing_locked_mm - 460.0).abs() < 1e-6);
         assert!(c.exterior_restyling_forbidden);
         assert_eq!(c.servo_model, "STS3250");
@@ -180,8 +193,8 @@ mod tests {
     }
 
     #[test]
-    fn default_spatial_zones_cover_all_three_semantics() {
-        let zones = default_spatial_zones();
+    fn reference_spatial_zones_cover_all_three_semantics() {
+        let zones = adora_reference::spatial_zones();
         assert_eq!(zones.len(), 3);
         assert!(zones
             .iter()
@@ -192,7 +205,7 @@ mod tests {
 
     #[test]
     fn design_brief_serde_json_roundtrip() {
-        let brief = DesignBrief::default();
+        let brief = adora_reference::brief();
         let json = serde_json::to_string(&brief).unwrap();
         let decoded: DesignBrief = serde_json::from_str(&json).unwrap();
         assert_eq!(decoded.project_name, brief.project_name);

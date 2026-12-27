@@ -2,19 +2,23 @@ use super::*;
 
 pub(super) fn unit_quote(
     unit_parts: &[&PartNode],
-    process: ProcessKind,
+    unit: &solid_domain::ManufacturingUnit,
     rates: &serde_json::Value,
     qty: u32,
 ) -> (f64, f64, u32) {
+    let process = unit.process;
     let mut u_cost = 0.0_f64;
     let mut capex = 0.0_f64;
     for p in unit_parts {
+        if !p.metrics.printable_solid() {
+            continue;
+        }
         if let Some((price, tool)) = release::quoted_price(rates, &p.part_id, process, qty) {
             u_cost += price;
             capex += tool;
             continue;
         }
-        let (_, opts) = quote_part_options(&p.metrics, qty);
+        let (_, opts) = quote_for_unit(&p.metrics, qty, p.steel_tool(), unit.shares_tool());
         if let Some(opt) = opts.iter().find(|o| o.process == process) {
             u_cost += opt.unit_cost_cny;
             capex += opt.tooling_cost_cny;
@@ -58,8 +62,7 @@ pub(super) fn write_procurement_bom_csv(
             .filter_map(|pid| part_map.get(pid.as_str()).copied())
             .collect();
 
-        let quote_at =
-            |qty: u32| -> (f64, f64, u32) { unit_quote(&unit_parts, unit.process, rates, qty) };
+        let quote_at = |qty: u32| -> (f64, f64, u32) { unit_quote(&unit_parts, unit, rates, qty) };
 
         let (c50, _, _) = quote_at(50);
         let (c200, _, lead_days) = quote_at(200);
@@ -87,21 +90,33 @@ pub(super) fn write_procurement_bom_csv(
         } else {
             "cost_estimate"
         };
+        // A geometry inspection is not a quote or a procurement schedule.
+        let amount = |v: f64| {
+            if inspect_only {
+                String::new()
+            } else {
+                format!("{v:.2}")
+            }
+        };
         csv.push_str(&format!(
-            "{},{},{},{},{},{:.2},{:.2},{:.2},{:.2},{:.2},{},{},{:.2},{},{},{}\n",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
             safe_name,
             unit.locked_indivisible,
             unit_parts.len(),
             unit.process.as_str(),
             text_cell(material),
-            c50,
-            c200,
-            c1000,
-            c5000,
-            capex,
-            lead_days,
+            amount(c50),
+            amount(c200),
+            amount(c1000),
+            amount(c5000),
+            amount(capex),
+            if inspect_only {
+                String::new()
+            } else {
+                lead_days.to_string()
+            },
             asm.batch_qty,
-            current,
+            amount(current),
             ids,
             uid,
             scope

@@ -1,7 +1,7 @@
 //! ADR-14 virtual printing. Slicing a review plate cannot approve a release.
 #[path = "review_plate.rs"]
 mod review_plate;
-pub use review_plate::slice_review_plate;
+pub use review_plate::{slice_review_plate, PlateSource};
 use solid_domain::{
     resolve_solidworks_home, AmsTray, PrintPlateManifest, PrinterDeviceInfo, PrinterJobStatus,
 };
@@ -86,7 +86,7 @@ pub fn slice_adora_14_plate(
     part_filter: Option<&[String]>,
     _robot_tco_cny: f64,
 ) -> PrintResult<PrintPlateManifest> {
-    slice_review_plate(out_dir, printer_id, material, layer_height_mm, part_filter, None)
+    slice_review_plate(out_dir, printer_id, material, layer_height_mm, part_filter, PlateSource::AdoraExample)
 }
 
 use fab::model::TrayId;

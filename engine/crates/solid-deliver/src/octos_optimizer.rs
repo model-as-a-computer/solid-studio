@@ -49,6 +49,7 @@ fn prices(
     rates: &Value,
     batch: u32,
     scale: u32,
+    shared: bool,
 ) -> Option<(f64, f64, f64)> {
     if !rates.is_null() {
         let (unit, tool) = crate::release::quoted_price(rates, &p.part_id, k, batch)?;
@@ -59,7 +60,7 @@ fn prices(
         ));
     }
     let quote = |n| {
-        solid_ingest::assembly::quote_part_options(&p.metrics, n)
+        solid_ingest::assembly::quote_for_unit(&p.metrics, n, p.steel_tool(), shared)
             .1
             .into_iter()
             .find(|q| q.process == k)
@@ -157,7 +158,7 @@ pub fn optimize_with_pool(req:&OctosOptimizeRequest<'_>, settings:Option<&Progra
                     errors: vec![],
                 };
                 for p in parts {
-                    let Some((cost, tool, scaled)) = prices(p, k, rates, batch, scale) else {
+                    let Some((cost, tool, scaled)) = prices(p, k, rates, batch, scale, *locked && parts.len() > 1) else {
                         row.price = f64::INFINITY;
                         break;
                     };

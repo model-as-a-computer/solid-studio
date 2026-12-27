@@ -67,7 +67,7 @@
   },
   {
     "name": "moldflow_drag_gate",
-    "description": "Compare surface filling G0-G3 for mesh_path or an active assembly member. Move one gate with pos_mm and a zero-based face. Returns planning estimates and optional per-vertex fields. Without a member the reference M02 tool remains available.",
+    "description": "Compare surface filling G0-G3 for mesh_path or an active assembly member. Move one gate with pos_mm and a zero-based face. Returns planning estimates and optional per-vertex fields. Member IDs always refer to the loaded assembly. Reference moves require an explicit Adora or SO-102 example.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -148,7 +148,7 @@
   },
   {
     "name": "moldflow_solve_native_3d",
-    "description": "M02 / PC-345K reference only. Load locally checked projection files or create a surface preview. Set force_rerun for a new constant-property VOF run. Cross-WLF and Tait fields are post-processing diagnostics. Does not modify the active project.",
+    "description": "Explicit Adora or SO-102 example only, using M02 / PC-345K. Load locally checked projection files or create a surface preview. Set force_rerun for a new constant-property VOF run. Cross-WLF and Tait fields are post-processing diagnostics. Does not modify the active project.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -198,7 +198,7 @@
   },
   {
     "name": "printer_slice_plate",
-    "description": "ADR-14 Full-size review plate using Makepad Fab. Select active assembly member IDs or omit for assigned FDM parts. Without a model, only original Adora references can be used. Rejects oversized or missing parts. A slice cannot authorize printing.",
+    "description": "ADR-14 Full-size review plate using Makepad Fab. Select active assembly member IDs or omit for assigned FDM parts. The 14-member reference plate requires an explicitly selected example project. Empty projects have no default parts. Rejects oversized or missing parts. A slice cannot authorize printing.",
     "inputSchema": {
       "type": "object",
       "properties": {

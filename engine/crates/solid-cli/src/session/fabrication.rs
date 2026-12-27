@@ -1,6 +1,6 @@
 use crate::EngineSession;
 use solid_deliver::fab_beads::{slice_part_to_sbd1_beads, FabSliceRequest};
-use solid_deliver::print_bay::{default_print_bay_out_dir, slice_review_plate, PrintResult};
+use solid_deliver::print_bay::{default_print_bay_out_dir, slice_review_plate, PlateSource, PrintBayError, PrintResult};
 use solid_deliver::printer_dispatch::printer_dispatch_job;
 use solid_deliver::process_deliverables::{
     export_process_deliverables, ExportProcessDeliverablesRequest,
@@ -31,13 +31,20 @@ impl EngineSession {
         let out_dir = out_dir_opt
             .map(|p| p.to_path_buf())
             .unwrap_or_else(default_print_bay_out_dir);
+        let source = match self.assembly.as_ref() {
+            Some(graph) => PlateSource::Assembly(graph),
+            None if self.require_reference().is_ok() => PlateSource::AdoraExample,
+            None => return Err(PrintBayError::Slice(
+                "Load a CAD design before slicing, or select the adora_nano example explicitly.".into(),
+            )),
+        };
         slice_review_plate(
             &out_dir,
             printer_id,
             material,
             layer_height_mm,
             part_ids,
-            self.assembly.as_ref(),
+            source,
         )
     }
 

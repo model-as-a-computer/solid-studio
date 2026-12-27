@@ -162,7 +162,15 @@ impl McpServer {
         let batch = batch_qty.or(batch_volume);
         let (part, unit, dfm_flags, batch_used) =
             self.session.node_explore_options(part_id, batch)?;
+        let study = self.session.member_study(&part, &unit, batch_used)?;
+        // The raw open surface cannot support a manufacturing quote.
+        // Stock estimates remain separate and never populate part.options.
+        let mut part = part;
+        if study.budget_basis != "member" {
+            part.options.clear();
+        }
         Ok(json!({
+            "study": study,
             "part": part,
             "unit": unit,
             "dfm_flags": dfm_flags,
