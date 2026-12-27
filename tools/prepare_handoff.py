@@ -17,7 +17,7 @@ from verify_handoff import check_folder, relative, sha256
 ROOT = Path(__file__).resolve().parents[1]
 VERIFY = "docs/verification/studio-v3"
 REVIEW = "docs/review/studio-v3"
-LOCKS = ("solidworks/engine/Cargo.lock", "solidworks/studio/Cargo.lock", "devhub/tree/Cargo.lock")
+LOCKS = ("solidworks/Cargo.lock", "devhub/tree/Cargo.lock")
 
 
 def read(path):
@@ -32,7 +32,7 @@ def source_files():
     pinned = read(ROOT / VERIFY / "sources.json")
     items = {}
     for name, expected in pinned.items():
-        if not name.startswith(("tools/", "engine/", "shared/", "studio/", "docs/product/")) and name != "README.md":
+        if not name.startswith(("tools/", "engine/", "shared/", "studio/", "docs/product/")) and name not in ("README.md", "Cargo.toml", "Cargo.lock"):
             continue
         file = ROOT / relative(name)
         if file.is_symlink() or sha256(file) != expected:
@@ -130,7 +130,7 @@ def build(args, stage):
     check(ROOT / VERIFY)
     files = source_files()
     inventory = read(args.inventory)
-    selected, archives = archive_sources(files["engine/Cargo.lock"], inventory["missing_sources"], args.cache)
+    selected, archives = archive_sources(files["Cargo.lock"], inventory["missing_sources"], args.cache)
     info = {"schema": 1, "mode": "review-only", "verified_sources_sha256": sha256(ROOT / VERIFY / "sources.json")}
     payload = {"solidworks/" + k: v for k,v in files.items()}
     preview = preview_files(files, args.rehearsal)

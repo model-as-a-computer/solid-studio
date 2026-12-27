@@ -1,7 +1,7 @@
 [package]
 name = "solid-studio"
-version = "0.2.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 license = "MIT OR Apache-2.0"
 description = "Universal Agent-First Generative Design 3D Hardware Studio (Native Makepad Fab Desktop App)"
 default-run = "solid-studio"
@@ -25,12 +25,10 @@ makepad-fab-toolpath = { path = "../makepad/apps/apps/fab/toolpath" }
 makepad-zip-file = { path = "../makepad/libs/zip_file" }
 makepad-micro-serde = { path = "../makepad/libs/micro_serde" }
 
-serde = { version = "1.0", features = ["derive"] }
-# Gate diameters and proof values must survive a JSON echo bit-for-bit.
-serde_json = { version = "1.0", features = ["float_roundtrip"] }
-sha2 = "0.10"
-# The spreadsheet reader uses the ZipFile API through 2.5.
-zip = { version = "=2.5.0", default-features = false, features = ["deflate"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+zip.workspace = true
 
 solid-geometry = { path = "../shared/solid-geometry" }
 solid-fab = { path = "../shared/solid-fab" }

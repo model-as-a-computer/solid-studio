@@ -15,12 +15,13 @@ import tempfile
 
 sys.dont_write_bytecode = True
 from jit_deps import draw_helper, executable, info, registry, sha256, step_helper, test_files
-from studio_layout import jit_manifest
+from studio_layout import jit_manifest, engine_manifest
+from prepare_sources import verify_sources, LOCK
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME = Path.home()
 CARGO_HOME = Path(os.getenv("CARGO_HOME", HOME / ".cargo")).expanduser().resolve()
-TESTED_MAKEPAD = "0a20972"
+TESTED_MAKEPAD = json.loads(LOCK.read_bytes())["makepad"]["rev"][:7]
 
 
 def locate(choice, options, marker, description):
@@ -33,20 +34,18 @@ def locate(choice, options, marker, description):
 def sources():
     checkouts = CARGO_HOME / "git/checkouts"
     trees = sorted(checkouts.glob(f"makepad-*/{TESTED_MAKEPAD}"))
-    installed = HOME / ".local/bin/makepad-motion3d"
-    # Some workspaces ship Fab separately from the base Makepad revision.
+    # Prefer a prepared checkout or an explicitly selected source tree.
     local = ROOT.parent / "makepad"
-    parent = installed.resolve().parents[2] if installed.is_file() else None
-    mp = locate(os.getenv("MAKEPAD_ROOT"), [*trees, local, ROOT / "makepad", parent],
+    mp = locate(os.getenv("MAKEPAD_ROOT"), [ROOT / "makepad", *trees, local],
                 "libs/csg/csg_cad/Cargo.toml", "MAKEPAD_ROOT")
-    fab = locate(os.getenv("FAB_ROOT"), [mp, parent, local, ROOT / "makepad", HOME / "devhub/tree"],
+    fab = locate(os.getenv("FAB_ROOT"), [mp, ROOT / "makepad", local, HOME / "devhub/tree"],
                  "apps/apps/fab/slicer/Cargo.toml", "FAB_ROOT")
     return mp, fab
 
 
 def overlay(folder, makepad, fab):
-    # Studio is an application in the Makepad workspace. Engine crates
-    # maintain their own workspace. Nothing is inserted into either checkout.
+    # Derive the two Relax entry points from the same locked workspace.
+    # Neither installed source tree is modified.
     mp = folder / "mp"
     app = mp / "apps/solid-studio"
     core = folder / "engine"
@@ -66,6 +65,10 @@ def overlay(folder, makepad, fab):
     ignore = shutil.ignore_patterns("target", ".git", ".DS_Store", "build", "__pycache__")
     for original, copy in [(ROOT / "engine", core), (ROOT / "shared", shared), (ROOT / "studio", app)]:
         shutil.copytree(original, copy, ignore=ignore)
+    for name in ("Cargo.lock", "Cargo.toml"):
+        shutil.copyfile(ROOT / name, folder / name)
+    (core / "Cargo.toml").write_text(engine_manifest((folder / "Cargo.toml").read_text()))
+    shutil.copyfile(folder / "Cargo.lock", core / "Cargo.lock")
     canonical = folder / "inputs/studio/Cargo.toml"
     canonical.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(app / "Cargo.toml", canonical)
@@ -145,6 +148,29 @@ def isolate_projects(studio, workspace):
         studio[i + 1] = str(copy)
 
 
+def copy_reference_files(args, workspace):
+    """Use regular files from the selected references only. Never write into projects."""
+    source = getattr(args, "reference_brief", None) or ROOT / "projects/AdoraNano_SO102.solidproj/01_brief"
+    target = workspace / "refs/adora-nano"
+    for name in ("主体模流分析-prt0001.pptx", "dz-gdb_2026-12-4.stp"):
+        original = source / name
+        if original.is_symlink() or not original.is_file():
+            if getattr(args, "strict", False) or getattr(args, "reference_brief", None):
+                raise RuntimeError(f"Use --reference-brief with the folder containing {name}")
+            info(f"SKIP factory fixture {name} (no --reference-brief)")
+            continue
+        target.mkdir(exist_ok=True)
+        shutil.copyfile(original, target / name)
+        info(f"Testing factory fixture {name} SHA-256 {sha256(target / name)}")
+    if getattr(args, "so102", None):
+        shutil.copytree(args.so102, workspace / "refs/SO-ARM102")
+        for name in ("机械臂-1031.stp", "机械臂底座塑胶3D-1202.stp", "jxbdz-wk-a_2026-12-4.stp",
+                     "机械臂底座BOM-1202.xls", "源起之道（机械臂底座塑胶）产品排摸表  - .xls"):
+            shutil.copyfile(source / name, target / name)
+    else:
+        info("Full historical SO-102 bundle unavailable. Testing the incomplete reference response.")
+
+
 def check_strict(args):
     if not getattr(args, "strict", False):
         return
@@ -192,6 +218,8 @@ def prepare(folder, args):
             recorded[key] = sha256(copy)
         (folder / "test-inputs.json").write_text(json.dumps(recorded, indent=2))
     makepad, fab = sources()
+    if strict:
+        verify_sources(makepad, fab)
     info(f"Using Relax {relax}, Makepad {makepad} and Fab {fab}")
     app, core = overlay(folder, makepad, fab)
     cache = args.cache.expanduser().resolve()
@@ -274,7 +302,15 @@ def prepare(folder, args):
     if args.robot:
         if not (args.robot / "adora_nano.urdf").is_file():
             raise RuntimeError("Expected a directory containing adora_nano.urdf and its meshes")
+        if strict:
+            for name in ("left_finger_a.stl", "base_body.stl"):
+                if not (args.robot / "meshes/visual" / name).is_file():
+                    raise RuntimeError(f"--strict requires robot visual {name}")
         shutil.copytree(args.robot, workspace / "refs/adora-nano/adora_nano")
+    elif args.test in ("all", "integration", "engine", "studio") or args.walkthrough:
+        info("SKIP Adora robot coverage. Supply --robot to include it.")
+    if args.test in ("all", "engine"):
+        copy_reference_files(args, workspace)
     if args.capture or (args.headless and not args.workspace):
         env["SOLID_PRIVATE_PROJECTS_ONLY"] = "1"
         isolate_projects(args.studio, workspace)
@@ -344,11 +380,12 @@ def run(folder, args):
         matched = 0
         if args.test in ("engine", "all") and not args.filter:
             try:
-                subprocess.run([sys.executable, "-B", "-m", "unittest", "test_reference"],
-                               cwd=core / "native/openfoam_crosswlf_tait", check=True, env=env)
+                subprocess.run([sys.executable, "-B", "-m", "unittest", "test_reference", "test_launcher"],
+                               cwd=core / "native/openfoam_crosswlf_tait", check=True,
+                               env=dict(env, PYTHONPATH=str(folder / "inputs/tools")))
                 matched += 1
             except subprocess.CalledProcessError:
-                failed.append("OpenFOAM field I/O")
+                failed.append("OpenFOAM field I/O or launcher tests")
         for directory, crate, *target in tests:
             try:
                 matched += int(jit(directory, "test", crate, *target, "--", "--test-threads=1", *([args.filter] if args.filter else [])))
@@ -385,6 +422,10 @@ def run(folder, args):
                 check_events(actions, events)
 
         if args.walkthrough:
+            # The verifiers run in the parent interpreter. A strict child
+            # environment alone would leave their visual checks optional.
+            if args.strict:
+                os.environ["SOLID_STRICT"] = "1"
             from walkthrough import walkthrough
             walkthrough(capture, harness, Path(env["SOLIDWORKS_HOME"]), output, args.filter, env, assets=ROOT)
         else:
@@ -418,6 +459,8 @@ def main():
     parser.add_argument("--workspace", type=Path, help="set an explicit persistent document workspace for Studio or MCP")
     parser.add_argument("--keep", action="store_true", help="retain this private JIT session after exit")
     parser.add_argument("--filter", help="limit tests or walkthrough scenarios to names matching this substring")
+    parser.add_argument("--reference-brief", type=Path, help="factory presentation and STEP inputs for engine tests")
+    parser.add_argument("--so102", type=Path, help="enable the additional SO-102 bundle test with a complete --reference-brief")
     parser.add_argument("--robot", type=Path, help="copy an optional Adora Nano fixture folder into a test workspace")
     parser.add_argument("--cache", type=Path, default=HOME / ".cache/solid-studio-jit/archives")
     parser.add_argument("--offline", action="store_true", help="read from the installed registry and verified archive cache only")
@@ -434,6 +477,10 @@ def main():
         parser.error("--actions requires --capture")
     if args.workspace and (args.test or args.check or args.capture or args.robot):
         parser.error("test, capture, check and fixture runs always use an isolated workspace")
+    if (args.reference_brief or args.so102) and args.test not in ("all", "engine"):
+        parser.error("--reference-brief and --so102 require --test engine or --test all")
+    if args.so102 and not (args.robot and args.reference_brief):
+        parser.error("--so102 requires --robot and --reference-brief")
     if args.robot and not (args.test or args.capture or args.headless):
         parser.error("--robot requires a private workspace")
     if args.studio and args.studio[0] == "--":
@@ -452,6 +499,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, RuntimeError, subprocess.SubprocessError) as failure:
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as failure:
         info(f"JIT stopped. {failure}")
         sys.exit(1)

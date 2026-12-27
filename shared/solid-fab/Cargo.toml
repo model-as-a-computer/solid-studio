@@ -1,12 +1,12 @@
 [package]
 name = "solid-fab"
-version = "0.1.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 license = "MIT OR Apache-2.0"
 
 [dependencies]
 solid-geometry = { path = "../solid-geometry" }
-sha2 = "0.10"
+sha2.workspace = true
 makepad-fab-slicer = { path = "../../makepad/apps/apps/fab/slicer" }
 makepad-fab-toolpath = { path = "../../makepad/apps/apps/fab/toolpath" }
 makepad-fab-gcode = { path = "../../makepad/apps/apps/fab/gcode" }

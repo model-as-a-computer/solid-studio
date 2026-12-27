@@ -478,6 +478,7 @@ fn v30_blind_fixture_a_real_robot_urdf_when_present() {
     let adora_urdf = solid_domain::resolve_solidworks_home()
         .join("refs/adora-nano/adora_nano/adora_nano.urdf");
     if !adora_urdf.is_file() {
+        assert!(std::env::var_os("SOLID_STRICT").is_none(), "Missing Adora fixture");
         return;
     }
 

@@ -541,6 +541,9 @@ mod tests {
     #[test]
     fn real_pptx_and_30082_tri_m02_stl_when_present_on_m3() {
         let (pptx_opt, stl_opt) = default_moldflow_asset_paths();
+        if std::env::var_os("SOLID_STRICT").is_some() {
+            assert!(pptx_opt.is_some() && stl_opt.is_some(), "Missing factory fixtures");
+        }
         if let Some(pptx_p) = pptx_opt {
             let fb = parse_factory_moldflow_pptx(&pptx_p).expect("real PPTX parse must succeed");
             assert_eq!(fb.slide_count, 33);

@@ -35,6 +35,15 @@ def relocate(text, source, dest, project, makepad):
     return PATH.sub(replace, text)
 
 
+def engine_manifest(text):
+    """Give Relax a core-only view of the repository workspace."""
+    lines = [line for line in text.splitlines(keepends=True)
+             if not line.strip().startswith(('"shared/', '"studio"', 'exclude = '))]
+    if not any('"engine/crates/solid-cli"' in line for line in lines):
+        raise ValueError("Unexpected workspace members")
+    return "".join(lines).replace('"engine/crates/', '"crates/')
+
+
 def jit_manifest(text):
     # Relax matches preinstalled procedural macros by their Makepad paths.
     # Loading widgets a second time via apps/makepad can break that match.
@@ -56,7 +65,17 @@ def devhub_manifests(files):
         if source == APP:
             destinations.append(MIRROR / "Cargo.toml")
         for dest in destinations:
-            result = relocate(content.decode(), source, dest, PROJECT, TREE).encode()
+            manifest = content.decode()
+            if dest.parent == MIRROR:
+                # Standalone preview resides in the target Makepad workspace.
+                # Preserve the tested dependency versions in that workspace.
+                root = files["Cargo.toml"].decode()
+                for dep in ["version", "edition", "sha2", "serde", "serde_json", "zip"]:
+                    declared = re.search(r"^" + dep + r" = .+$", root, re.M)
+                    if not declared:
+                        raise ValueError(f"Missing {dep} in workspace manifest")
+                    manifest = manifest.replace(f"{dep}.workspace = true", declared[0])
+            result = relocate(manifest, source, dest, PROJECT, TREE).encode()
             if result != content or dest.parent == MIRROR:
                 manifests[dest.as_posix()] = result
     if (MIRROR / "Cargo.toml").as_posix() not in manifests:

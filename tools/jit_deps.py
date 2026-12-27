@@ -69,61 +69,78 @@ def private_sources(directory):
         directory.unlink()
         shutil.copytree(source, directory, ignore=shutil.ignore_patterns("target", ".git"))
 
-def literal_deprecations(directory):
-    """Relax needs literal deprecated attributes, including in generated views."""
+def relax_compatibility(directory, crate, checksum, rules):
+    """Only modify verified private copies. Check both sides of every edit."""
+    rule = rules[crate]
+    if rule["archive_sha256"] != checksum:
+        raise RuntimeError(f"Review tools/jit-compat.json for the locked {directory.name}")
     private_sources(directory)
-    for name in ("alias_slice", "matrix_view"):
-        file = directory / "src/base" / (name + ".rs")
+    for relative, item in rule["files"].items():
+        file = directory / relative
+        if sha256(file) != item["source_sha256"]:
+            raise RuntimeError(f"Unexpected source in {directory.name}/{relative}")
+        lines = file.read_text().splitlines(keepends=True)
+        if crate == "wide":
+            # Select the crate's own portable implementation for the five
+            # operations whose ARM64 intrinsics are unavailable in Relax.
+            i = item["guard_line"] - 1
+            lines[i] = lines[i].replace('target_feature="neon"', "any()")
+        elif crate == "nalgebra":
+            # Relax accepts literal deprecations, including on generated views.
+            for i, line in enumerate(lines):
+                prefix, marker, suffix = line.partition("slice_deprecation_note!(")
+                if marker:
+                    target, _, tail = suffix.partition(")")
+                    note = ("Use the corresponding matrix view API." if target.startswith("$")
+                            else f"Use {target} instead. See nalgebra issue 1076.")
+                    lines[i] = prefix + json.dumps(note) + tail
+        file.write_text("".join(lines))
+        if sha256(file) != item["relax_sha256"]:
+            raise RuntimeError(f"Unexpected Relax adaptation in {directory.name}/{relative}")
+    info(f"Verified private Relax compatibility changes for {directory.name}")
 
-        def literal(match):
-            target = match[1]
-            if target.startswith("$"):
-                return '#[deprecated = "Use the corresponding matrix view API."]'
-            return f'#[deprecated = "Use {target} instead. See nalgebra issue 1076."]'
 
-        original = file.read_text()
-        updated = re.sub(r'#\[deprecated = slice_deprecation_note!\((\$?\w+)\)\]', literal, original)
-        if updated == original or "deprecated = slice_deprecation_note!" in updated:
-            raise RuntimeError(f"Unexpected nalgebra deprecation syntax in {file.name}")
-        file.write_text(updated)
-    info("Using literal nalgebra 0.35 deprecation messages for Relax")
-
-
-def select_portable_vector_ops(directory):
-    """Use wide's own scalar branches for intrinsics absent from the arm64 JIT."""
-    private_sources(directory)
-    for module, symbol in (("i8x16", "vmull_s8"), ("i16x8", "vuzpq_s16"),
-                           ("i32x4", "vuzpq_s32"), ("u8x16", "vmull_u8"),
-                           ("f64x2", "vcvtnq_s64_f64")):
-        file = directory / "src" / f"{module}_.rs"
-        source = file.read_text()
-        pos = source.index(symbol + "(")
-        gates = list(re.finditer(r'target_feature\s*=\s*"neon"', source[:pos]))
-        if not gates or pos - gates[-1].end() > 650 or "#[cfg(" in source[gates[-1].end():pos]:
-            raise RuntimeError(f"Unexpected {module} intrinsic guard in {file.name}")
-        gate = gates[-1]
-        file.write_text(source[:gate.start()] + "any()" + source[gate.end():])
-    info("Using the portable wide 1.5.0 implementations of four saturating multiplies and one conversion")
+def registry_packages(lock):
+    """Parse Cargo's generated registry records, including checksum and version."""
+    packages = []
+    for block in lock.read_text().split("[[package]]")[1:]:
+        fields = {}
+        for line in block.splitlines():
+            key, _, value = line.partition(" = ")
+            if key in ("name", "version", "source", "checksum"):
+                fields[key] = json.loads(value)
+        if not fields.get("source", "").startswith("registry+"):
+            continue
+        if (fields["source"] != "registry+https://github.com/rust-lang/crates.io-index"
+                or not re.fullmatch(r"[\w-]+", fields["name"])
+                or not re.fullmatch(r"[\w.+-]+", fields["version"])
+                or not re.fullmatch(r"[a-f0-9]{64}", fields.get("checksum", ""))):
+            raise ValueError("Invalid registry record in Cargo.lock")
+        packages.append((fields["name"], fields["version"], fields["checksum"]))
+    if not packages or len(packages) != len(set(packages)):
+        raise ValueError("Missing or duplicate registry packages in Cargo.lock")
+    return packages
 
 
 def registry(lock, cargo_home, session, cache, offline):
     # The runner resolves the newest matching version it finds on disk. Limit
     # the private source registry to exactly the versions in the project lock.
     roots = sorted((cargo_home / "registry/src").glob("index.crates.io-*"))
+    mirror = Path(__file__).resolve().parents[1] / "makepad/registry"
     index = roots[0].name if roots else "index.crates.io-1949cf8c6b5b557f"
     out = session / "home/.cargo/registry/src" / index
     out.mkdir(parents=True)
-    packages = re.findall(
-        r'name = "([\w-]+)"\nversion = "([0-9.\w+-]+)"\nsource = "registry\+[^"]+"\nchecksum = "([a-f0-9]+)"',
-        lock.read_text())
-    if not packages:
-        raise RuntimeError("No pinned registry packages in engine/Cargo.lock")
+    packages = registry_packages(lock)
 
     def prepare(row):
         crate, version, digest = row
         name = f"{crate}-{version}"
         directory = out / name
-        for root in roots:
+        for root in [mirror, *roots]:
+            if root == mirror and (root / name).is_dir():
+                receipt = json.loads((root / name / ".cargo-checksum.json").read_bytes())
+                if receipt["package"] != digest:
+                    raise RuntimeError(f"Invalid offline package in {name}")
             if (root / name / "Cargo.toml").is_file():
                 directory.symlink_to(root / name, target_is_directory=True)
                 return
@@ -143,11 +160,10 @@ def registry(lock, cargo_home, session, cache, offline):
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(prepare, packages))
-    if (out / "nalgebra-0.35.0").is_dir():
-        literal_deprecations(out / "nalgebra-0.35.0")
-    if platform.machine() in {"arm64", "aarch64"} and (out / "wide-1.5.0").is_dir():
-        # Touch only a session-local copy. The global registry is read-only.
-        select_portable_vector_ops(out / "wide-1.5.0")
+    rules = json.loads(Path(__file__).with_name("jit-compat.json").read_bytes())
+    for crate, version, digest in packages:
+        if crate == "nalgebra" or (crate == "wide" and platform.machine() in {"arm64", "aarch64"}):
+            relax_compatibility(out / f"{crate}-{version}", crate, digest, rules)
 
 
 def mac_libraries(session, cache, offline):
@@ -251,6 +267,20 @@ def preflight_step(root, session, helper, env, private_libs):
         (session / "step-runtime.json").write_text(json.dumps(ledger, indent=2) + "\n")
 
 
+def linked_occt_libraries(helper):
+    """Prefer the installation actually used by the selected STEP converter."""
+    if sys.platform != "darwin" or not (probe := shutil.which("otool")):
+        return None
+    result = subprocess.run([probe, "-L", helper], capture_output=True, text=True, timeout=10)
+    if result.returncode:
+        return None
+    for line in result.stdout.splitlines()[1:]:
+        library = Path(line.strip().split(" (compatibility version", 1)[0])
+        if library.name.startswith("libTKDESTEP.") and library.is_absolute() and library.is_file():
+            return library.resolve().parent
+    return None
+
+
 def step_helper(root, session, cache, offline, libraries, env):
     """Preflight the exact positional CLI that both Studio and the engine use."""
     override = os.environ.get("SOLID_OCCT_CLI")
@@ -266,7 +296,8 @@ def step_helper(root, session, cache, offline, libraries, env):
     arm = sys.platform == "darwin" and platform.machine() == "arm64"
     if not override and not arm:
         raise RuntimeError("For STEP set SOLID_OCCT_CLI to the converter for this platform.")
-    private = not libraries and not override and not Path("/opt/homebrew/opt/opencascade/lib/libTKDESTEP.8.0.dylib").is_file()
+    linked = linked_occt_libraries(helper) if not libraries else None
+    private = not libraries and not override and not linked
     if private:
         libraries = mac_libraries(session, cache, offline)
     identity = hashlib.sha256()
@@ -280,10 +311,8 @@ def step_helper(root, session, cache, offline, libraries, env):
         # Stable wrapper bytes let separate JIT sessions share verified conversions.
         executable(helper, 'base="$(cd "$(dirname "$0")" && pwd -P)"\n'
                    f'export {variable}="$base/occt-runtime"\nexec "$base/solid-occt-cli-real" "$@"')
-    elif not override and arm:
-        library_path = Path("/opt/homebrew/opt/opencascade/lib")
     else:
-        library_path = None
+        library_path = linked
     if library_path:
         files = set()
         for lib in sorted(library_path.iterdir()):
@@ -309,10 +338,11 @@ def draw_helper(root, session, cache, libraries, env):
     binary = os.getenv("SOLID_DRAW_EXE")
     resources = os.getenv("CSF_OCCTResourcePath") if binary else None
     if not binary:
-        library = Path(libraries).expanduser() if libraries else Path("/opt/homebrew/opt/opencascade/lib")
-        local = library.resolve().parent
-        candidate = local / "libexec/DRAWEXE"
-        if candidate.is_file() and (local / "share/opencascade/resources").is_dir():
+        library = (Path(libraries).expanduser() if libraries else
+                   linked_occt_libraries(session / "bin/solid-occt-cli"))
+        local = library.resolve().parent if library else None
+        candidate = local / "libexec/DRAWEXE" if local else None
+        if candidate and candidate.is_file() and (local / "share/opencascade/resources").is_dir():
             binary, resources = candidate, local / "share/opencascade/resources"
         elif platform.machine() == "arm64" and sys.platform == "darwin":
             spec = json.loads(Path(__file__).with_name("occt-macos-arm64.json").read_text())["opencascade"]

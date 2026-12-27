@@ -228,6 +228,7 @@ mod tests {
     #[test]
     fn edits_select_one_occurrence_and_preserve_other_bodies() {
         if !occt_available() {
+            assert!(std::env::var_os("SOLID_STRICT").is_none(), "Missing OCCT");
             return;
         }
         let dir = std::env::temp_dir().join(format!(

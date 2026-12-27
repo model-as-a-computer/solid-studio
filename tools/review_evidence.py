@@ -22,7 +22,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from jit_deps import test_files
-from studio_layout import jit_manifest, devhub_preview
+from studio_layout import jit_manifest, engine_manifest, devhub_preview
 from verify_handoff import comparison_rows, status
 DOCS = ROOT / "docs/verification/studio-v3"
 BASE = ROOT / "docs/review/studio-v3"
@@ -79,7 +79,7 @@ def evidence(log):
 
 
 def source_tree():
-    sources = {}
+    sources = {n: digest(ROOT / n) for n in ("Cargo.toml", "Cargo.lock")}
     for name in ("engine", "shared", "studio"):
         for p in sorted((ROOT / name).rglob("*")):
             if p.is_file() and (p.suffix in (".rs", ".py", ".step", ".C", ".H", ".cpp", ".sh")
@@ -104,6 +104,10 @@ def tested_sources(logs):
             require(digest(parent / "inputs" / key) == expected, f"Changed test input {key}")
             if key.startswith("engine/profiles/"):
                 require(digest(parent / key) == expected, f"Changed criteria {key}")
+        require((parent / "engine/Cargo.toml").read_text() == engine_manifest((ROOT / "Cargo.toml").read_text()),
+                "Unexpected JIT engine manifest")
+        for lock in ["engine", "mp", "shared/solid-geometry", "shared/solid-fab"]:
+            require(digest(parent / lock / "Cargo.lock") == sources["Cargo.lock"], f"Unexpected lock in {lock}")
         for key, expected in sources.items():
             p = parent / ("mp/apps/solid-studio/" + key[7:] if key.startswith("studio/") else key)
             if key == "studio/Cargo.toml":

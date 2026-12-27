@@ -600,10 +600,13 @@ mod tests {
     #[test]
     fn real_occt_inspect_tessellate_and_dfm_export_when_binary_installed() {
         if !occt_available() {
+            assert!(std::env::var_os("SOLID_STRICT").is_none(), "Missing OCCT");
             return;
         }
-        let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_owned());
-        let dz_step = PathBuf::from(&home).join("solidworks/refs/real_steps/dz-gdb_2026-12-4.stp");
+        let dz_step = solid_domain::resolve_solidworks_home().join("refs/adora-nano/dz-gdb_2026-12-4.stp");
+        if std::env::var_os("SOLID_STRICT").is_some() {
+            assert!(dz_step.is_file(), "Missing factory STEP fixture");
+        }
         if dz_step.exists() {
             let tmp = std::env::temp_dir().join(format!("solid_occt_v23_step_{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&tmp);
@@ -623,8 +626,10 @@ mod tests {
                 .expect("cached cad_import_step must succeed");
             assert!(imp2.cache_hit);
 
-            // 2. Tool 51: cad_apply_dfm_brep with lossless round-trip re-read
-            let dfm = cad_apply_dfm_brep(&CadApplyDfmBrepRequest {
+            // The supplied converter rounds eight edges on this motor plate,
+            // but cannot draft its walls. A partial result must stay private.
+            let output = tmp.join("dfm_dz");
+            let requested = CadApplyDfmBrepRequest {
                 input_path: &dz_step,
                 process: "mold",
                 draft_deg: 1.5,
@@ -632,9 +637,29 @@ mod tests {
                 shell_wall_mm: 0.0,
                 shrinkage_pct: 0.55,
                 cnc_corner_r_mm: 0.0,
-                out_dir: Some(&tmp.join("dfm_dz")),
-            })
-            .expect("OCCT cad_apply_dfm_brep must succeed");
+                out_dir: Some(&output),
+            };
+            match cad_apply_dfm_brep(&requested) {
+                Err(OcctError::Geometry(reason)) => {
+                    assert!(reason.contains("requested draft") && reason.contains("faces_modified=0)"),
+                            "Unexpected refusal: {reason}");
+                    assert_eq!(std::fs::read_dir(&output).unwrap().count(), 0);
+                }
+                Ok(applied) => {
+                    // Other OCCT versions can legitimately support the draft.
+                    assert!(applied.roundtrip_reread_ok && applied.valid_solid);
+                    assert!(applied.operations_applied.iter().any(|op|
+                        op.contains("DraftAngle(deg=1.50,") && !op.contains("faces_modified=0)")));
+                }
+                Err(other) => panic!("Unexpected edit failure: {other}"),
+            }
+            let dfm = cad_apply_dfm_brep(&CadApplyDfmBrepRequest { draft_deg: 0., ..requested })
+                .expect("The verified fillet and scale must succeed");
+            assert!(dfm.after_face_count > dfm.before_face_count);
+            assert!(dfm.operations_applied.iter().any(|op|op.contains("radius_mm=1.50,edges_modified=")));
+            for axis in 0..3 {
+                assert!((dfm.after_dims_mm[axis] - dfm.before_dims_mm[axis] * 1.0055).abs() < 0.01);
+            }
             assert_eq!(dfm.geometry_backend, "occt_brep");
             assert!(dfm.roundtrip_reread_ok);
             assert!(dfm.valid_solid);

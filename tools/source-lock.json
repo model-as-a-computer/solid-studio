@@ -1,0 +1,24 @@
+{
+  "makepad": {
+    "rev": "0a2097215ce4b630386d785ba661ad9a12273c59",
+    "manifest_sha256": "17677ac699ad7d9c8f216a2a546862e709a077be1d3b760d2035d25463a9d0b5"
+  },
+  "fab": {
+    "rev": "ea7b8d145d3ba533baed8e828e405ddf288e6f35",
+    "files": [
+      "LICENSE",
+      "fab/CREDITS.md",
+      "fab/LICENSES",
+      "fab/controls",
+      "fab/gcode",
+      "fab/package",
+      "fab/plate",
+      "fab/printer_link",
+      "fab/sdf_engine",
+      "fab/settings",
+      "fab/slicer",
+      "fab/toolpath"
+    ],
+    "sha256": "e5f63eb9598b3a8f053a5e49179c4261f67b8eac584a9cce0f0e3685b08ef26e"
+  }
+}

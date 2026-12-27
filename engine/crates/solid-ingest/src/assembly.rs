@@ -1771,6 +1771,7 @@ mod tests {
         let urdf = solid_domain::resolve_solidworks_home()
             .join("refs/adora-nano/adora_nano/adora_nano.urdf");
         if !urdf.is_file() {
+            assert!(std::env::var_os("SOLID_STRICT").is_none(), "Missing Adora fixture");
             return;
         }
         let tmp = std::env::temp_dir().join(format!(

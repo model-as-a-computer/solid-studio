@@ -6,7 +6,14 @@ A Makepad desktop for importing assemblies, comparing manufacturing processes, a
 
 ## Run the updated source
 
-From this directory, start the app and its matching engine with the installed Relax JIT runner.
+On a new checkout, prepare the pinned sources from the installed Makepad and Fab trees. The setup tool verifies their identities, builds an offline source mirror and checks Cargo metadata. It keeps generated dependencies in the user cache. No native compilation is involved.
+
+~~~sh
+python3 -B tools/prepare_sources.py --offline
+cargo metadata --locked --offline --format-version 1 > /dev/null
+~~~
+
+Then start the app and its matching engine with the installed Relax JIT runner.
 
 ```sh
 python3 tools/solid-jit.py --offline
@@ -88,11 +95,13 @@ python3 tools/solid-jit.py --offline --walkthrough "$(mktemp -d)" --filter elect
 For full coverage, supply the directory containing `adora_nano.urdf` and its matching mesh tree. The runner copies the fixture. Without it, the walkthrough skips the corresponding robot and legacy migration scenarios.
 
 ```sh
-python3 tools/solid-jit.py --offline --test all --robot "$ROBOT_DIR"
+python3 tools/solid-jit.py --offline --strict --test all --robot "$ROBOT_DIR"
 report=$(mktemp -d)
-python3 tools/solid-jit.py --offline --walkthrough "$report" --robot "$ROBOT_DIR"
+python3 tools/solid-jit.py --offline --strict --walkthrough "$report" --robot "$ROBOT_DIR"
 open "$report"
 ```
+
+Strict verification requires the robot fixtures, CalculiX, the STEP converter and OCCT DRAW. A full walkthrough also requires sips and PyMuPDF. Engine tests copy the factory presentation and motor-plate STEP from the AdoraNano_SO102 example. Use `--reference-brief` to select another copy. A complete legacy SO-102 inventory check also takes `--so102` and the full Adora STEP and XLS set. Without that inventory the test checks that the importer rejects an incomplete bundle. The test transcript identifies which inputs ran.
 
 The walkthrough drives the real desktop with Makepad Remote. It records screenshots, visible controls, emitted events, scenario results, file checks and coverage. A failed assertion exits nonzero. `--check`, `--test`, `--capture` and `--walkthrough` always use private workspaces. Add `--keep` to retain the session directory, including the private projects and logs.
 
@@ -108,7 +117,8 @@ python3 tools/solid-jit.py --offline --capture "$capture" --actions "$capture/ac
 ## Local dependencies
 
 - The launcher uses Python 3, Relax and its matching standard library. Set `RELAX` and `RELAX_STD` to override discovery. It stages a private Makepad workspace and a private registry for each run. It never launches a native build.
-- Tested on Apple Silicon with Makepad revision `0a20972` and the installed Fab sources. Set `MAKEPAD_ROOT` to the Makepad tree containing `libs/csg/csg_cad` and `FAB_ROOT` to the tree containing `apps/apps/fab/slicer` if discovery fails.
+- The root `Cargo.toml` and `Cargo.lock` cover the 12 project packages. All inherit version 3.0.0 and a common JSON round-trip policy. The engine retains its Apache-2.0 license. Studio and the shared packages retain their original dual-license terms. The active engine dependency tree uses glam 0.33.2. Cargo also records optional nalgebra conversions for three earlier versions.
+- The tested Apple Silicon setup uses [pinned sources](tools/source-lock.json) for Makepad `0a20972` and Fab `ea7b8d1`. The source preparation tool creates a local ignored `makepad` link and Cargo mirror configuration. Its registry uses checksum-verified archives. The JIT runner verifies both sides of its [private compatibility edits](tools/jit-compat.json). Set `MAKEPAD_ROOT` to the Makepad tree containing `libs/csg/csg_cad` and `FAB_ROOT` to the tree containing `apps/apps/fab/slicer` if discovery fails.
 - A runner from a Relax checkout can also use its sibling `libs/relax/compiler/std`. Studio, the shared crates and the engine share one logical Makepad root. The launcher maps it into a private directory. [Layout and transfer notes](docs/verification/studio-v3/HANDOFF.zh-CN.md) explain the separate DevHub preview.
 - The existing `bin/solid-occt-cli` needs compatible OCCT libraries. If this file is absent, the launcher can reuse a matching, checksum-verified copy in `out/bin/`. Use `--occt-libs` for an installed library directory and `SOLID_DRAW_EXE` for an existing DRAWEXE installation. Startup probes the converter. A separate shape and projection check is required for verified CAD outputs. `--no-step` is for workflows that do not use STEP.
 - Offline mode uses the installed source registry and verified cache at `~/.cache/solid-studio-jit/archives`. On a new machine, omit `--offline` once to allow retrieval of missing locked crates and the pinned macOS ARM64 runtime archives. See [dependency preparation](tools/jit_deps.py).

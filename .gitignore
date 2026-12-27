@@ -9,10 +9,15 @@ build/
 /dist/
 /projects/
 /out/
-/makepad/
+/makepad
 # Generated evidence, binary media and customer data remain local.
 /docs/review/
 /docs/verification/
 /docs/verify/
 /docs/ux/
 !**/*.md
+
+# Local Cargo mirror and generated OpenFOAM work files
+/.cargo/config.toml
+/engine/native/openfoam_crosswlf_tait/Make/*/
+/engine/native/openfoam_crosswlf_tait/lnInclude/

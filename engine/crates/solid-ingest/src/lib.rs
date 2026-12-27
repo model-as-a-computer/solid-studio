@@ -617,9 +617,18 @@ mod tests {
     }
 
     #[test]
-    fn real_adora_nano_and_so102_assets_when_present() {
+    fn adora_reference_geometry_and_incomplete_handoff() {
         let (adora, so102) = default_refs_dirs();
-        if !adora.exists() || !so102.exists() {
+        let robot = adora.join("adora_nano/adora_nano.urdf");
+        if robot.is_file() || std::env::var_os("SOLID_STRICT").is_some() {
+            let report = parse_adora_urdf(&robot).expect("Load Adora design");
+            assert_eq!((report.link_count, report.joint_count), (30, 29));
+            assert!((report.dual_arm_spacing_mm - 460.0).abs() < 1e-6);
+            assert!((report.arm_reach_mm - 465.79).abs() < 0.1);
+        }
+        if !so102.is_dir() {
+            assert!(verify_so102_assets(&so102).is_err());
+            assert!(ingest_workspace(&adora, &so102).is_err());
             return;
         }
         let report = ingest_workspace(&adora, &so102).expect("real workspace ingest must succeed");

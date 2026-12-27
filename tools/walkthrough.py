@@ -766,7 +766,7 @@ def walkthrough(capture, root, workspace, output, scenario=None, env=None, asset
           for proc in ("fdm","mold","cnc","sla","sls")),
     ]:
         if model == robot and not robot.is_file():
-            if scenario and scenario in name:
+            if (env or {}).get("SOLID_STRICT") or (scenario and scenario in name):
                 raise RuntimeError("Use --robot with a local Adora Nano snapshot for the robot scenario")
             continue
         if scenario and scenario not in name:

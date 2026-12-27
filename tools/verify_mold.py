@@ -14,6 +14,10 @@ def read_report(file):
     try:
         import fitz
     except ImportError:
+        import os
+        if os.getenv("SOLID_STRICT"):
+            raise RuntimeError("PyMuPDF is required for independent PDF inspection")
+        print("SKIP rendered PDF verification (missing PyMuPDF)")
         # Read Studio's uncompressed PDF content even on Python installations
         # without MuPDF. Keep visual and bounds checks explicitly separate.
         data = file.read_bytes()

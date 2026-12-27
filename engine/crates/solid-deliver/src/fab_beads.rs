@@ -140,10 +140,12 @@ mod tests {
     #[test]
     fn real_makepad_fab_slices_real_adora_bracket_stl_when_present() {
         let Some(vis_dir) = solid_domain::resolve_adora_visual_meshes_dir() else {
+            assert!(std::env::var_os("SOLID_STRICT").is_none(), "Missing Adora fixture");
             return;
         };
         let stl = vis_dir.join("left_finger_a.stl");
         if !stl.is_file() {
+            assert!(std::env::var_os("SOLID_STRICT").is_none(), "Missing Adora fixture");
             return;
         }
         let tmp = std::env::temp_dir().join(format!("solid_v2_adora_beads_{}", std::process::id()));

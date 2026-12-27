@@ -1,0 +1,45 @@
+[workspace]
+resolver = "2"
+exclude = ["makepad"]
+members = [
+    "studio",
+    "shared/solid-fab",
+    "shared/solid-geometry",
+    "engine/crates/solid-domain",
+    "engine/crates/solid-ingest",
+    "engine/crates/solid-physics",
+    "engine/crates/solid-dfm-tco",
+    "engine/crates/solid-occt",
+    "engine/crates/solid-moldflow",
+    "engine/crates/solid-deliver",
+    "engine/crates/solid-project",
+    "engine/crates/solid-cli",
+]
+
+[workspace.package]
+version = "3.0.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+# Gate diameters and proof values must survive a JSON echo bit-for-bit.
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
+thiserror = "2.0"
+sha2 = "0.10"
+# The spreadsheet reader uses the ZipFile API through 2.5.
+zip = { version = "=2.5.0", default-features = false, features = ["deflate"] }
+clap = { version = "4.5", features = ["derive"] }
+solid-domain = { path = "engine/crates/solid-domain" }
+solid-ingest = { path = "engine/crates/solid-ingest" }
+solid-physics = { path = "engine/crates/solid-physics" }
+solid-dfm-tco = { path = "engine/crates/solid-dfm-tco" }
+solid-occt = { path = "engine/crates/solid-occt" }
+solid-moldflow = { path = "engine/crates/solid-moldflow" }
+solid-deliver = { path = "engine/crates/solid-deliver" }
+solid-project = { path = "engine/crates/solid-project" }
+
+[profile.release]
+lto = false
+codegen-units = 16
+opt-level = 2

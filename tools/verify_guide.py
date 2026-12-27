@@ -122,6 +122,10 @@ def examine(folder, package, output):
     try:
         import fitz
     except ImportError:
+        import os
+        if os.getenv("SOLID_STRICT"):
+            raise RuntimeError("PyMuPDF is required for independent PDF inspection")
+        print("SKIP rendered PDF verification (missing PyMuPDF)")
         return report
     with fitz.open(path) as pdf:
         require(len(pdf) == len(sheets), "Independent PDF page count")
