@@ -2,9 +2,13 @@
 
 **Use the [JIT launcher](../../../README.md) to run the changes. Keep the three reference assemblies in review.** Studio now blocks their release and shows the evidence each one still needs. A revised beam and a compensated bore passed all eight local checks. Those two controls demonstrate successful validation and withdrawal of stale approval. They confer no production approval.
 
-[Guided tour](index.html) · [Release checks](index.html#release) · [本机验收](handoff.html) · [逐条核对 ADR](adr.html) · [交接说明](HANDOFF.zh-CN.md) · [22 review findings](REPAIRS.md) · [11 repair replays](regressions.html) · [All 65 MCP tools](mcp.html) · [Compare original and current screens](walkthrough.html) · [Browse the full index](index.md) · [Read the original review](../../review/studio-v3/README.md) · [Open the product decisions](../../product/PRD_AND_ADR.md)
+[Guided tour](index.html) · [Test index](index.html#tests) · [Release checks](index.html#release) · [本机验收](handoff.html) · [逐条核对 ADR](adr.html) · [交接说明](HANDOFF.zh-CN.md) · [22 review findings](REPAIRS.md) · [11 repair replays](regressions.html) · [All 65 MCP tools](mcp.html) · [Compare original and current screens](walkthrough.html) · [Browse the full index](index.md) · [Read the original review](../../review/studio-v3/README.md) · [Open the product decisions](../../product/PRD_AND_ADR.md)
+
+The [test index](index.html#tests) lists the name, suite and source line of every passing case. Choose a finding, filter by suite or search the source paths. Try [finding 9](index.html#tests/9) and search for `v24` to locate the original CalculiX timeout case.
 
 Start with the [guided tour](index.html). Use the arrow keys to visit one representative capture for each task. Use the capture menu for the steps in that task. **Actions & results** opens the event record at the same frame. **Inspect controls** shows the visible widgets. The [numbered findings](index.html#review) link to the changed source and the [release table](index.html#release) lists every revision.
+
+The [multi-part queue](dispatch.html#cnc) is a separate nine-screen check. It follows an approved URDF assembly from its two filament previews to a refused print of the machined spacer and two accepted virtual jobs. The test reads the ZIP and verifies both jobs against the [original manifest](dispatch/manifest.json). It adds no entries to the 20-manifest walkthrough.
 
 The [additional desktop replays](regressions.html) cover 11 issues reported after the original walkthrough. Select a variant to compare a file with a folder, interrupt a worker, inspect a saved branch or change the order quantity. The [tool viewer](mcp.html) lets you search by name or parameter and compare each response with its input. Filter by **With refusals** to see the rejected requests and the working alternatives.
 
@@ -149,6 +153,7 @@ python3 -B docs/verification/studio-v3/startup_audit.py "$run/startup" --keep > 
 python3 -B docs/verification/studio-v3/dimension_audit.py "$run/dimensions" --keep > "$run/dimensions.log" 2>&1
 python3 -B docs/verification/studio-v3/material_audit.py "$run/materials.json"
 python3 -B docs/verification/studio-v3/regression_audit.py "$run/regressions"
+python3 -B docs/verification/studio-v3/dispatch_audit.py "$run/dispatch"
 python3 -B docs/verification/studio-v3/mcp_audit.py "$run/walk.log" "$run/mcp.json"
 python3 -B docs/verification/studio-v3/fdm_timing.py "$ROBOT_DIR" "$run/timing.json" --pairs 4
 ```
@@ -169,7 +174,7 @@ python3 -B tools/review_evidence.py \
   --metal-log "$run/metal.log" --metal-captures "$run/metal" \
   --startup-log "$run/startup.log" --startup-captures "$run/startup" \
   --dimensions-log "$run/dimensions.log" --dimensions-captures "$run/dimensions" \
-  --mcp "$run/mcp.json" --regressions "$run/regressions" \
+  --mcp "$run/mcp.json" --regressions "$run/regressions" --dispatch "$run/dispatch" \
   --materials "$run/materials.json" --timing "$run/timing.json"
 python3 -B tools/review_evidence.py --check
 ```

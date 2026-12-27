@@ -2,7 +2,7 @@
 
 The review covered the local Makepad desktop, stdio engineering server, command line, solver adapters and verification tools. **Run this revision through Relax JIT. Keep the reference assemblies in review.** A passing test can mean that a dangerous edit, unsupported calculation or incomplete delivery was refused.
 
-[Guided tour](index.html) · [Desktop walkthrough](walkthrough.html) · [11 issue replays](regressions.html) · [65 MCP tools](mcp.html) · [Control inspector](layout.html) · [Test results](tests.json) · [Source digests](sources.json) · [Original review](../../review/studio-v3/README.md)
+[Guided tour](index.html) · [Desktop walkthrough](walkthrough.html) · [11 issue replays](regressions.html) · [65 MCP tools](mcp.html) · [Control inspector](layout.html) · [Test index](index.html#tests) · [Raw test results](tests.json) · [Source digests](sources.json) · [Original review](../../review/studio-v3/README.md)
 
 ## Where to start
 
@@ -53,7 +53,7 @@ The review offered two remedies. This revision documents and exposes the model a
 
 [Warpage](../../../engine/crates/solid-moldflow/src/warpage_fea.rs) uses incompatible-mode C3D8I elements. The [grid](../../../engine/crates/solid-moldflow/src/hex_grid.rs) allows four or more cells on the short axis, refines cooling over the same cells and limits the structural grid to 1,728 cells. The 160 × 80 × 4 mm control uses 16 × 8 × 4 cells and 765 nodes. The [CalculiX adapter](../../../engine/crates/solid-moldflow/src/calculix.rs) uses a 120-second default timeout. `SOLID_CCX_TIMEOUT_SECS` accepts 1 to 3,600.
 
-The original failing test `v24_adapt_scope_toggle_and_ship_manifest_and_printer_queue` passed with the solver enabled. The [material sweep](materials.json) compared 76 solves and 58,140 node results. Maximum vector difference was below 0.00000152 mm. This measures the consistency of the discrete equations. Mesh convergence, constitutive parameters and actual warpage still need separate measurements.
+The [CalculiX and warpage tests](index.html#tests/9) include the original failing case. The test `v24_adapt_scope_toggle_and_ship_manifest_and_printer_queue` passed with the solver enabled. The [material sweep](materials.json) compared 76 solves and 58,140 node results. Maximum vector difference was below 0.00000152 mm. This measures the consistency of the discrete equations. Mesh convergence, constitutive parameters and actual warpage still need separate measurements.
 
 ### 10. Geometry readback
 
@@ -83,7 +83,7 @@ The CLI no longer signs open decisions during export. A failed reference deliver
 
 ### 15. Delivery filenames
 
-Desktop dispatch and the exporter use `solid_domain::delivery_slug`. They share the separator trimming and empty-name fallback. [Printing regressions](../../../studio/src/regression/printing.rs) check identity through preview, issue and queue. The [mixed BOM](walkthrough.html#run-mixed) and [atomic-unit export](mcp.html#deliver_by_atomic_units) exercise multi-member routing.
+Desktop dispatch and the exporter use `solid_domain::delivery_slug`. They share the separator trimming and empty-name fallback. [Printing regressions](../../../studio/src/regression/printing.rs) check identity through preview, issue and queue. The [multi-part queue](dispatch.html#components) preserves both input labels. The [machined spacer](dispatch.html#blocked) cannot claim either print. Selecting [..Clip.Alpha!](dispatch.html#alpha) queues the 40-layer file and [夹片](dispatch.html#unicode) queues the 30-layer file. The audit compares file lengths, hashes, queue order, job IDs and actual bytes in the ZIP. The [mixed BOM](walkthrough.html#run-mixed) and [atomic-unit export](mcp.html#deliver_by_atomic_units) also exercise multi-member routing.
 
 ### 16. Disconnected engineering engine
 

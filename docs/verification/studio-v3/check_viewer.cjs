@@ -60,16 +60,109 @@ async function checkTour(page,url,routes,report){
  })))
  const links=await page.locator('a[href]').evaluateAll(list=>list.map(a=>a.href))
  for(const path of links)assert.ok(path.startsWith('file:')&&existsSync(fileURLToPath(path)),path)
+ const tests=JSON.parse(readFileSync(new URL("tests.json",tour),"utf8"))
+ const expected=Object.entries({...tests.suites,Python:tests.python_cases}).flatMap(
+   ([suite,names])=>names.map(name=>[suite,name])
+ )
+ const byName=row=>row[0]+"/"+row[1]
+ assert.deepEqual(guide.cases.map(row=>[row.suite,row.name]).map(byName).sort(),expected.map(byName).sort())
+ await page.click("#testsLink")
+ await page.waitForSelector("#cases .test")
+ const sources=await page.locator("#cases .test").evaluateAll(t=>t.map(el=>[el.dataset.name,el.querySelector(".source").href]))
+ assert.equal(sources.length,expected.length)
+ const files=new Map()
+ for(const [i,[name,href]] of sources.entries()){
+   const row=guide.cases[i]
+   assert.equal(name,row.name)
+   assert.equal(href,new URL("../../../"+row.path,tour).href)
+   if(!files.has(href))files.set(href,readFileSync(new URL(href),"utf8").split("\n"))
+   const fn=name.split(row.suite==="Python"?".":"::").at(-1)
+   assert.ok(files.get(href)[row.line-1].includes(fn+"("),name+" at "+row.path+" line "+row.line)
+ }
+ for(let n=1;n<=22;n++){
+   await page.selectOption("#finding",String(n))
+   await page.waitForURL(new RegExp("#tests/"+n+"$"))
+   const group=guide.cases.filter(row=>row.findings.includes(n))
+   assert.ok(group.length>0)
+   assert.deepEqual(await page.locator("#cases .test").evaluateAll(t=>t.map(el=>el.dataset.name)),group.map(row=>row.name))
+   assert.equal(await page.getAttribute("#summaryLink","href"),"#review-"+n)
+   assert.equal(await page.getAttribute("#review-"+n+" .testsLink","href"),"#tests/"+n)
+ }
+ await page.selectOption("#finding","9")
+ await page.fill("#testSearch","v24 scope_toggle")
+ const previous="v24_adapt_scope_toggle_and_ship_manifest_and_printer_queue"
+ assert.equal(await page.locator("#cases .test").count(),1)
+ assert((await page.locator("#cases .test").getAttribute("data-name")).endsWith(previous))
+ await page.fill("#testSearch","zzzz-absent")
+ assert.match(await page.textContent("#caseInfo"),/No tests match/)
+ await page.click("#resetTests")
+ await page.selectOption("#suite","Python")
+ assert.equal(await page.locator("#cases .test").count(),tests.python_tests)
+ await page.fill("#testSearch","tools/test_launcher.py")
+ assert.equal(await page.locator("#cases .test").count(),tests.python_cases.filter(name=>name.startsWith("test_launcher.")).length)
+ await page.goto(tour+"#review-9")
+ await page.click("#review-9 .testsLink")
+ await page.waitForURL(/#tests\/9$/)
+ assert.equal(await page.inputValue("#testSearch"),"")
+ assert.equal(await page.inputValue("#suite"),"")
+ assert.equal(await page.locator("#cases .test").count(),guide.cases.filter(row=>row.findings.includes(9)).length)
+ console.log("Verified "+sources.length+" named tests, their source locations and the filters for all 22 findings")
  for(const width of [320,390,768,875,1080,1440]){
    await page.setViewportSize({width,height:840})
-   for(const hash of ["release","review-9","wrist","compact"]){
+   for(const hash of ["release","review-9","tests/9","wrist","compact"]){
      await page.goto(tour+"#"+hash)
      await page.waitForFunction(key=>key==="release"?!document.querySelector("#release").hidden:
+       key.startsWith("tests/")?!document.querySelector("#results").hidden&&document.querySelector("#finding").value==="9":
        key.startsWith("review-")?document.getElementById(key).open:document.querySelector("#list [aria-current=step]").hash==="#"+key,hash)
      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),hash+" at "+width)
    }
  }
  console.log("Verified "+guide.stops.length+" guided topics, "+screens+" frame links, 22 findings and "+rows.length+" release records")
+}
+
+async function checkDispatch(page,url){
+ const replay=new URL("dispatch.html",url)
+ await page.setViewportSize({width:1440,height:900})
+ await page.goto(replay.href+"#cnc")
+ const record=JSON.parse(readFileSync(new URL("dispatch.json",url),"utf8"))
+ const data=await page.locator("#data").evaluate(el=>JSON.parse(el.textContent))
+ const manifest=JSON.parse(readFileSync(new URL("dispatch/manifest.json",url),"utf8"))
+ assert.deepEqual(data,{...record,fit:manifest.release_gates[3]})
+ assert.equal(await page.locator("#steps li").count(),9)
+ assert.equal(data.queue.length,2)
+ assert(await page.locator("#prev").isDisabled())
+ for(const [i,key] of Object.keys(data.screens).entries()){
+   if(i)await page.keyboard.press("ArrowRight")
+   await page.waitForFunction(key=>document.querySelector("#steps [aria-current=step]").hash==="#"+key,key)
+   const image=await page.locator("#shot").evaluate(async el=>{await el.decode();return el.src})
+   assert.equal(image,new URL("dispatch/"+key+".png",url).href)
+   assert.equal(image,await page.locator("#original").evaluate(a=>a.href))
+   assert.equal(await page.textContent("#counter"),"Step "+(i+1)+" of 9")
+ }
+ await page.click("details summary")
+ assert(await page.locator("#next").isDisabled())
+ await page.click("#prev")
+ await page.waitForURL(/#alpha$/)
+ await page.click("#next")
+ await page.waitForURL(/#unicode$/)
+ const receipts=await page.textContent("#evidence")
+ for(const [i,job] of data.queue.entries()){
+   assert(receipts.includes(job.job_id)&&receipts.includes(job.file_sha256))
+   const row=await page.locator(".job").nth(i+1).textContent()
+   assert(row.includes(job.file_path.split("/").pop())&&row.includes(job.layer_count+" layers"))
+ }
+ for(const width of [320,390,768,950,1050,1440]){
+   await page.setViewportSize({width,height:840})
+   for(const hash of ["blocked","alpha","unicode"]){
+     await page.click('.job[href="#'+hash+'"]')
+     await page.waitForFunction(key=>document.querySelector("#steps [aria-current=step]").hash==="#"+key,hash)
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Dispatch at "+width)
+   }
+ }
+ for(const href of await page.locator("a[href]").evaluateAll(list=>list.map(a=>a.href))){
+   assert.ok(href.startsWith("file:")&&existsSync(fileURLToPath(href)),href)
+ }
+ console.log("Verified 9 multi-part dispatch screens, the refused CNC member and both selected virtual receipts")
 }
 
 async function checkRepairs(page, url) {
@@ -702,6 +795,7 @@ async function checkViewportColors(page, url){
  for(const entry of report.gate_records)assert.equal(routes[entry.screen],entry.capture,entry.revision)
  await checkRepairs(page,url)
  await checkMcp(page,url)
+ await checkDispatch(page,url)
  await checkTour(page,url,routes,report)
  assert.deepEqual(errors,[])
  }finally{await browser.close()}

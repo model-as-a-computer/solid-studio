@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Solid Studio · Multi-part print queue</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#edf2f7;--muted:#aebdcb;--line:#37414d;--mint:#8fe6c2;--amber:#ffca89;--panel:#1e252e;background:#151a20;color:var(--ink);font:15px/1.46 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+body,h1,h2,p,figure,ol{margin:0}
+a{color:#b7d6ff;text-decoration-color:#648aba;text-underline-offset:3px}
+a:hover{text-decoration-color:currentColor}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+header,.row,footer{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px}
+header,footer,main{padding-inline:clamp(16px,3vw,56px)}
+header,footer{padding-block:16px;background:#1c222a;font-size:14px}
+header{border-bottom:1px solid var(--line)}
+header a:first-child{margin-right:auto;color:var(--ink);font-size:18px;text-decoration:none;font-weight:680}
+main{max-width:1750px;margin:auto;padding-block:26px}
+h1{font-size:clamp(24px,2.2vw,32px);line-height:1.15;letter-spacing:-.7px}
+h2{font-size:17px}
+.row{justify-content:space-between}
+#scope{max-width:86ch;color:var(--muted);margin-top:10px}
+#checks{color:var(--mint);font-weight:600}
+section{display:grid;gap:clamp(16px,2vw,32px);grid-template-columns:minmax(280px,1fr) minmax(0,3fr);margin-top:22px}
+ol{list-style:none;gap:3px;display:grid;padding:0}
+li a,.job{display:grid;gap:4px 12px;text-decoration:none;border:1px solid transparent;border-radius:8px;padding:9px 12px;color:var(--ink)}
+li a{grid-template-columns:24px 1fr}
+li a b{color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px;align-self:center}
+li a[aria-current=step],.job[aria-current=step]{border-color:#528474;background:#1b3432}
+li a[aria-current=step] b,.job strong{color:var(--mint)}
+li a:hover,.job:hover{background:#283847}
+#choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:19px}
+.job{border-color:var(--line);background:var(--panel);min-width:0;overflow-wrap:anywhere}
+.job span{font:13px/1.45 ui-monospace,monospace}
+.job small{font-size:13px;color:var(--muted)}
+.job:first-child strong{color:var(--amber)}
+figure{min-width:0}
+img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:9px}
+figcaption{margin-top:10px}
+#caption{margin-block:5px 12px;color:var(--muted)}
+#counter{font-size:13px;color:var(--muted);text-align:center}
+.stepper{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:5px;margin-bottom:12px}
+button{background:var(--panel);color:var(--ink);border:1px solid #414f5e;font:inherit;font-size:14px;border-radius:7px;padding:9px 12px;cursor:pointer;min-height:42px}
+button:disabled{opacity:.5;cursor:default}
+button:hover:enabled{background:#283847}
+details{margin-top:22px;border-top:1px solid var(--line);padding:13px 0;font-size:14px}
+summary{cursor:pointer;color:var(--mint)}
+pre{margin-bottom:0;overflow-wrap:anywhere;white-space:pre-wrap;font:13px/1.6 ui-monospace,monospace;color:var(--muted)}
+aside p{margin:12px 10px;font-size:13px;color:var(--muted)}
+@media(max-width:950px){section{grid-template-columns:1fr}aside{order:2}ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){ol{grid-template-columns:1fr}#choices{grid-template-columns:1fr;gap:5px}.job{grid-template-columns:1fr auto;gap:2px 6px;padding:7px 10px}.job small{grid-column:1/-1}.job span{font-size:12px;align-self:center}header,footer{gap:7px 14px}.row{gap:5px}}
+</style>
+<body>
+<header>
+<a href="index.html">Solid Studio</a>
+<a href="index.html#review-15">Finding 15</a>
+<a href="index.html#fdm">Single-part walkthrough</a>
+<a href="mcp.html#printer_dispatch_job">MCP dispatch</a>
+<a href="index.html#release">Release checks</a>
+</header>
+<main>
+<div class="row"><h1>Two clips, one virtual queue</h1><span id="checks"></span></div>
+<p id="scope">This additional desktop run uses two printed clips on a machined spacer. Choose a part to see the result. Both clips belong to the same approved revision. No hardware was contacted.</p>
+<nav id="choices" aria-label="Dispatch results">
+<a class="job" href="#blocked"><strong>Spacer</strong><span>CNC</span><small>Refused · No G-code for this member</small></a>
+<a class="job" href="#alpha"><strong>..Clip.Alpha!</strong><span></span><small></small></a>
+<a class="job" href="#unicode"><strong lang="zh-CN">夹片</strong><span></span><small></small></a>
+</nav>
+<section>
+<aside>
+<ol id="steps" aria-label="Desktop steps"></ol>
+<p>Use the arrow keys to step through the session. Open the screenshot to inspect the original pixels.</p>
+<details><summary>Queue and release evidence</summary><pre id="evidence"></pre></details>
+</aside>
+<figure>
+<a id="original"><img id="shot" width="1440" height="900" alt=""></a>
+<figcaption aria-live="polite">
+<div class="stepper">
+  <button id="prev">Previous</button><span id="counter"></span><button id="next">Next</button>
+</div>
+<h2 id="title"></h2>
+<p id="caption"></p>
+</figcaption>
+</figure>
+</section>
+</main>
+<footer>
+<a href="dispatch.urdf">Source URDF</a><a href="dispatch.txt">Desktop actions</a>
+<a href="dispatch/manifest.json">Original manifest</a><a href="dispatch.json">Queue and controls</a>
+<a href="dispatch_audit.py">Reproduction script</a><a href="dispatch_results.py">Assertions</a>
+</footer>
+<script id="data" type="application/json">/*DISPATCH*/</script>
+<script>
+const $=id=>document.getElementById(id)
+const data=JSON.parse($("data").textContent)
+const {queue,package:release,fit,screens}=data
+const sequence=[
+ ["cnc","Check machining access","Start with the central spacer. Review its machining plan before confirming CNC."],
+ ["components","Inspect the imported names","The assembly keeps the punctuation in ..Clip.Alpha! and the Chinese label 夹片. Each member has a separate decision."],
+ ["clip","Slice the first clip","Confirm the 8 mm clip at 0.20 mm per layer. Its original name contains both leading and trailing punctuation."],
+ ["clip2","Slice the second clip","Confirm the 6 mm clip with the same settings. Its shorter stack will distinguish it in the queue."],
+ ["prepared","Review the three decisions","All members have a confirmed process. The package still needs to pass its release checks."],
+ ["receipt","Check the issued package","The revision passed all eight software checks. The assembly study estimated "+fit.estimated_tip_drift_mm.toFixed(3)+" mm tip drift under the specified load. The limit was "+fit.tip_drift_limit_mm.toFixed(2)+" mm."],
+ ["blocked","Try to print the CNC member","Selecting the spacer and requesting a print produced 未下发. Neither clip was queued by default."],
+ ["alpha","Send the first clip","Select the FDM row. Studio maps ..Clip.Alpha! to the Clip_Alpha member. The first job matches the issued file in name, length and digest."],
+ ["unicode","Switch members and send again","Select the same FDM row a second time. The drawing now shows 夹片 and the receipt names the second member, part_03. The 30-layer job follows the first 40-layer job."]
+]
+$("checks").textContent=release.inventory.passed+"/8 checks · "+fit.passing_trials.toLocaleString("en-US")+"/"+fit.trials.toLocaleString("en-US")+" fit trials passed"
+$("evidence").textContent="Revision\n"+release.revision+"\n\nManifest SHA-256\n"+release.manifest_sha256+"\n\nZIP SHA-256\n"+data.archive_sha256
+queue.forEach((job,i)=>{
+  const row=document.querySelectorAll(".job")[i+1]
+  row.querySelector("span").textContent=job.file_path.split("/").pop()
+  row.querySelector("small").textContent="Job "+(i+1)+" · "+job.layer_count+" layers · "+job.file_size_bytes.toLocaleString("en-US")+" bytes"
+  $("evidence").textContent+="\n\n"+job.job_id+"\n"+job.file_path+"\nSHA-256\n"+job.file_sha256
+})
+for(const [i,[key,title]] of sequence.entries()){
+  const li=document.createElement("li"),a=document.createElement("a"),num=document.createElement("b")
+  num.textContent=String(i+1).padStart(2,"0")
+  a.href="#"+key
+  a.append(num,title)
+  li.append(a)
+  $("steps").append(li)
+}
+let step=0
+function render(){
+  const found=sequence.findIndex(([key])=>"#"+key===location.hash)
+  step=found<0?sequence.length-1:found
+  const [key,title,caption]=sequence[step]
+  $("counter").textContent="Step "+(step+1)+" of "+sequence.length
+  $("prev").disabled=step===0
+  $("next").disabled=step===sequence.length-1
+  $("title").textContent=title
+  $("caption").textContent=caption
+  $("shot").alt=title+" in Solid Studio"
+  $("shot").src=$("original").href="dispatch/"+key+".png"
+  for(const a of document.querySelectorAll("#steps a,.job"))a.setAttribute("aria-current",a.hash==="#"+key?"step":"false")
+}
+function advance(delta){
+  if(sequence[step+delta])location.hash=sequence[step+delta][0]
+}
+$("prev").onclick=()=>advance(-1)
+$("next").onclick=()=>advance(1)
+addEventListener("hashchange",render)
+addEventListener("keydown",e=>{
+  if(e.altKey||e.metaKey||e.ctrlKey||e.shiftKey)return
+  const delta=e.key==="ArrowLeft"?-1:e.key==="ArrowRight"?1:0
+  if(delta){e.preventDefault();advance(delta)}
+})
+render()
+</script>
+</body></html>

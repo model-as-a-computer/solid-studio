@@ -30,9 +30,9 @@ BASE = ROOT / "docs/review/studio-v3"
 PRODUCT = ROOT / "docs/product/PRD_AND_ADR.md"
 PAYLOADS = ("results", "inventory", "step-checks", "mold-reports", "coverage", "interactions")
 RUN_RECORDS = (*PAYLOADS, "tests", "startup", "dimensions", "metal", "receipts", "materials",
-               "mesh-audit", "fdm-timing", "layout", "regressions", "mcp")
+               "mesh-audit", "fdm-timing", "layout", "regressions", "mcp", "dispatch")
 DERIVED_FILES = ("summary.json", "walkthrough.html", "index.html", "index.md", "release.json", "handoff.html",
-                 "layout.html", "adr.html", "regressions.html", "mcp.html", "pending-files.csv", "input-delta.csv")
+                 "layout.html", "adr.html", "regressions.html", "mcp.html", "dispatch.html", "pending-files.csv", "input-delta.csv")
 CASES = (("robot", "Adora Nano"), ("electronics", "Electronics STEP"), ("mechanical", "Mechanical bracket"),
          ("mixed", "Five processes and a purchase"), ("load", "Revised beam"), ("fdm", "Compensated bore"))
 
@@ -180,6 +180,8 @@ def review_files():
     designs = [ROOT / "docs/ux/ld" / row["reference"] for row in design_links()]
     return [*designs, DOCS / "clauses.csv", DOCS / "adr_template.html", DOCS / "design-links.csv", DOCS / "implementation.csv", DOCS / "input-history.json",
                DOCS / "tour.py", DOCS / "tour_template.html",
+               DOCS / "dispatch.urdf", DOCS / "dispatch.txt", DOCS / "dispatch_audit.py",
+               DOCS / "dispatch_results.py", DOCS / "dispatch_template.html",
                DOCS / "mcp_audit.py", DOCS / "mcp_results.py", DOCS / "mcp_template.html",
                DOCS / "regression_audit.py", DOCS / "regression_results.py", DOCS / "regression_template.html",
                DOCS / "REPAIRS.md", DOCS / "HANDOFF.zh-CN.md", DOCS / "target-audit.json", DOCS / "handoff_template.html", DOCS / "layout_template.html",
@@ -1336,6 +1338,28 @@ def regressions(out, original=None):
             "regression_screens": sum(len(row["screens"]) for row in results.values())}
 
 
+def dispatch_report(out, original=None):
+    """Preserve the two-member selection test separately from the single-part demo."""
+    source = original or out
+    result = read(source / "dispatch.json")
+    snapshot = {**source_tree(), **{p.relative_to(ROOT).as_posix(): digest(p) for p in test_files(ROOT)}}
+    require(result["implementation_sha256"] == fingerprint(source_tree())
+            and result["snapshot_sha256"] == fingerprint(snapshot), "Different source for multi-part dispatch")
+    check = runpy.run_path(str(DOCS / "dispatch_results.py"))["check"]
+    manifest = check(result, source / "dispatch", DOCS)
+    if original:
+        write(out / "dispatch.json", result)
+        shutil.copytree(source / "dispatch", out / "dispatch", ignore=shutil.ignore_patterns(".DS_Store"))
+        return
+    template = (DOCS / "dispatch_template.html").read_text()
+    require(template.count("/*DISPATCH*/") == 1, "Missing dispatch template marker")
+    data = dict(result, fit=manifest["release_gates"][3])
+    raw = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
+    (out / "dispatch.html").write_text(template.replace("/*DISPATCH*/", raw))
+    return dict(dispatch_jobs=len(result["queue"]), dispatch_screens=len(result["screens"]),
+                dispatch_events=len(result["events"]))
+
+
 def mcp_report(out, bore):
     record = read(out / "mcp.json")
     snapshot = {**source_tree(), **{p.relative_to(ROOT).as_posix(): digest(p) for p in test_files(ROOT)}}
@@ -1450,6 +1474,7 @@ def render(out):
                             "launch_tool_calls": sum(len(x["launch"]["requests"])-3 for x in starts),
                             "metal_screens": len(read(out / "metal.json")["frames"])}
     supplementary_counts.update(regressions(out))
+    supplementary_counts.update(dispatch_report(out))
     supplementary_counts.update(mcp_report(out, groups[("hole22", 8)]))
     stats.update(checked_files=sum(m["total_files"] for m in groups.values()),
                  validated_packages=sum(m["all_validated"] for m in groups.values()),
@@ -1465,12 +1490,12 @@ def render(out):
         for key, row in sorted(groups.items())
     ]
     release_report(out, summary, results["wrist"]["checks"], decisions, gate_records)
-    runpy.run_path(str(DOCS / "tour.py"))["render"](out, runs, summary, gate_records, DOCS)
+    runpy.run_path(str(DOCS / "tour.py"))["render"](out, runs, summary, gate_records, DOCS, tests, source_tree())
     content = dict(summary, findings=findings, decisions=decisions, runs=runs, starts=starts)
     template = (Path(__file__).with_name("review_template.html")).read_text()
     value = json.dumps(content, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     (out / "walkthrough.html").write_text(template.replace("/*DATA*/", value))
-    lines = ["# Verification index", "", "[Guided tour](index.html) · [Release checks](index.html#release) · [Repair log](REPAIRS.md) · [Replay 11 findings](regressions.html) · [65 MCP tools](mcp.html) · [本机验收](handoff.html) · [逐条核对 ADR](adr.html) · [逐文件差异](pending-files.csv) · [Compare screens](walkthrough.html) · [Review scope and limits](README.md) · [Independent mesh comparisons](mesh-audit.json)",
+    lines = ["# Verification index", "", "[Guided tour](index.html) · [Release checks](index.html#release) · [Multi-part print queue](dispatch.html) · [Test index](index.html#tests) · [Repair log](REPAIRS.md) · [Replay 11 findings](regressions.html) · [65 MCP tools](mcp.html) · [本机验收](handoff.html) · [逐条核对 ADR](adr.html) · [逐文件差异](pending-files.csv) · [Compare screens](walkthrough.html) · [Review scope and limits](README.md) · [Independent mesh comparisons](mesh-audit.json)",
              "", f"{stats['scenarios']} scenarios produced {stats['captures']} captures and {stats['actions']:,} "
              f"observed events. The complete run exercised {stats['buttons_clicked']} buttons, "
              f"{stats['text_fields_changed']} text fields and all {stats['original_exercised']} original controls. "
@@ -1642,6 +1667,7 @@ def collect(args, out):
     write(out / "step-runtime.json", step_runtime([args.check_log, *logs]))
     supplementary(args, out)
     regressions(out, args.regressions)
+    dispatch_report(out, args.dispatch)
     write(out / "mcp.json", read(args.mcp))
     workspace = Path(re.search(r"^Workspace (.*)$", args.walk_log.read_text(), re.M)[1])
     collect_receipts(workspace, out)
@@ -1682,8 +1708,9 @@ def check_links(out):
     handoff = set(re.findall(r'\bid="([\w-]+)"', (out / "handoff.html").read_text()))
     handoff.update(pair["code"] for d in data["decisions"] for pair in d["comparisons"])
     records_by_page = {
-        "index.html": {**{key: len(run["frames"]) for key, run in read(out / "results.json").items()},
+        "index.html": {"tests": 22, **{key: len(run["frames"]) for key, run in read(out / "results.json").items()},
                        **{key: 0 for key in ("release", "review", *(f"review-{i}" for i in range(1, 23))) }},
+        "dispatch.html": {name: 0 for name in read(out / "dispatch.json")["screens"]},
         "mcp.html": Counter(item["tool"] for item in read(out / "mcp.json")["exchanges"]),
         "regressions.html": {k: len(v["screens"]) for k, v in read(out / "regressions.json")["launches"].items()},
     }
@@ -1766,6 +1793,7 @@ def check(out):
         shutil.copytree(out / "dimensions", dest / "dimensions")
         shutil.copytree(out / "receipts", dest / "receipts")
         shutil.copytree(out / "regressions", dest / "regressions")
+        shutil.copytree(out / "dispatch", dest / "dispatch")
         for name in RUN_RECORDS:
             shutil.copyfile(out / f"{name}.json", dest / f"{name}.json")
         chosen = render(dest)
@@ -1778,7 +1806,13 @@ def check(out):
 def indexed_media(root):
     """Identify previously generated files by their recorded hashes."""
     data = read(root/"regressions.json")["launches"] if (root/"regressions.json").exists() else {}
+    extra = {}
+    if (root / "dispatch.json").is_file():
+        dispatch = read(root / "dispatch.json")
+        extra["dispatch"] = {**{k + ".png": v["sha256"] for k, v in dispatch["screens"].items()},
+                             "manifest.json": dispatch["package"]["manifest_sha256"]}
     return {
+        **extra,
         **({"regressions": {f"{name}--{key}.png": row["sha256"] for name, result in data.items()
                            for key, row in result["screens"].items()}} if data else {}),
         "receipts": {k+".json": v for k,v in read(root / "receipts.json").items()},
@@ -1853,6 +1887,7 @@ if __name__ == "__main__":
     parser.add_argument("--captures", type=Path)
     parser.add_argument("--regressions", type=Path)
     parser.add_argument("--mcp", type=Path)
+    parser.add_argument("--dispatch", type=Path)
     parser.add_argument("--tests", type=Path)
     parser.add_argument("--check-log", type=Path)
     parser.add_argument("--walk-log", type=Path)
@@ -1867,9 +1902,9 @@ if __name__ == "__main__":
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     if not args.check:
-        if not all([args.captures, args.regressions, args.mcp, args.tests, args.check_log, args.walk_log, args.metal_log, args.metal_captures, args.materials, args.timing,
+        if not all([args.captures, args.regressions, args.mcp, args.dispatch, args.tests, args.check_log, args.walk_log, args.metal_log, args.metal_captures, args.materials, args.timing,
                     args.startup_log, args.startup_captures, args.dimensions_log, args.dimensions_captures]):
-            parser.error("Supply kept check, test, walkthrough, launch, dimension, MCP, regression and Metal runs and the material and FDM timing sweeps or use --check")
+            parser.error("Supply kept check, test, walkthrough, launch, dimension, MCP, multi-part dispatch, regression and Metal runs and the material and FDM timing sweeps or use --check")
         refresh(args)
     check(DOCS)
     print("Evidence matches captured results, implementation, tests and decision records")

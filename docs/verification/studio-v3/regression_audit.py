@@ -73,11 +73,28 @@ def package(path):
                                         "pending_parts", "geometry", "status", "all_validated")}}
 
 
-def collect(workspace, frames, spec, out):
-    result = {"projects": {p.name: snapshot(p) for p in sorted((workspace/"projects").glob("*.solidproj"))},
-              "packages": [package(p) for p in workspace.rglob("files/manifest.json")],
-              "jobs": len(list(workspace.rglob("jobs.json"))), "screens": {}}
-    names = [cmd[1:] for cmd in spec["actions"] if cmd.startswith("@")]
+def capture(tmp, args, steps):
+    """Launch an isolated Studio and verify the exact control script in strict mode."""
+    actions = tmp / "actions.txt"
+    actions.write_text("\n".join(steps) + "\n")
+    frames = tmp / "frames"
+    command = [sys.executable, "-B", str(ROOT/"tools/solid-jit.py"), "--offline", "--strict", "--keep",
+               "--capture", str(frames), "--actions", str(actions), "--", *args]
+    transcript = tmp / "run.log"
+    with transcript.open("w") as log:
+        status = subprocess.run(command, cwd=ROOT, env=dict(os.environ, TMPDIR=str(tmp)),
+                                stdout=log, stderr=subprocess.STDOUT)
+    if status.returncode:
+        print(transcript.read_text()[-2000:], file=sys.stderr)
+    status.check_returncode()
+    workspace = Path(re.search(r"^Workspace (.*)$", transcript.read_text(), re.M)[1])
+    require(workspace.resolve().is_relative_to(tmp), "Unexpected JIT state directory")
+    return workspace, frames, transcript
+
+
+def capture_screens(frames, steps, out, widgets):
+    screens = {}
+    names = [cmd[1:] for cmd in steps if cmd.startswith("@")]
     require(set(names) == {p.stem for p in frames.glob("*.png")}, f"Incomplete capture {names}")
     for name in names:
         nodes = read(frames / (name + ".ui.json"))
@@ -85,11 +102,19 @@ def collect(workspace, frames, spec, out):
         require(source.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", "Missing pixels")
         shutil.copyfile(source, out / source.name)
         controls = {v["id"]: {"label": v["name"], "disabled": v["disabled"]}
-                    for v in nodes if v.get("id") in WIDGETS}
+                    for v in nodes if v.get("id") in widgets}
         for node in nodes:
             require(not any(p in node.get("name", "") for p in ["/Users/", "/private/", "/tmp/", "/home/", "solid-jit-"]),
                     f"Local path in {name} {node['id']}")
-        result["screens"][name] = {"sha256": digest(source), "controls": controls}
+        screens[name] = {"sha256": digest(source), "controls": controls}
+    return screens
+
+
+def collect(workspace, frames, spec, out):
+    result = {"projects": {p.name: snapshot(p) for p in sorted((workspace/"projects").glob("*.solidproj"))},
+              "packages": [package(p) for p in workspace.rglob("files/manifest.json")],
+              "jobs": len(list(workspace.rglob("jobs.json")))}
+    result["screens"] = capture_screens(frames, spec["actions"], out, WIDGETS)
     return result
 
 
@@ -110,21 +135,8 @@ def launch(name, out, models, seeds):
             before = tree(supplied)
         args = [arg.replace("%MODELS%", str(models)).replace("%PROJECT%", str(supplied))
                 for arg in spec["arguments"]]
-        actions = tmp / "actions.txt"
-        actions.write_text("\n".join(spec["actions"]) + "\n")
-        frames = tmp / "frames"
-        command = [sys.executable, "-B", str(ROOT/"tools/solid-jit.py"), "--offline", "--strict", "--keep",
-                   "--capture", str(frames), "--actions", str(actions), "--", *args]
-        transcript = tmp / "run.log"
         print("Starting", name, flush=True)
-        with transcript.open("w") as log:
-            status = subprocess.run(command, cwd=ROOT, env=dict(os.environ, TMPDIR=str(tmp)),
-                                    stdout=log, stderr=subprocess.STDOUT)
-        if status.returncode:
-            print(transcript.read_text()[-2000:], file=sys.stderr)
-        status.check_returncode()
-        workspace = Path(re.search(r"^Workspace (.*)$", transcript.read_text(), re.M)[1])
-        require(workspace.resolve().is_relative_to(tmp), "Unexpected JIT state directory")
+        workspace, frames, transcript = capture(tmp, args, spec["actions"])
         result = collect(workspace, frames, spec, dest)
         result["snapshot"] = fingerprint(tested_sources([transcript]))
         if name in SEEDS:

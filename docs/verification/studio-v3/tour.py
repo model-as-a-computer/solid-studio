@@ -64,6 +64,219 @@ STOPS = {
 }
 
 
+# Related tests give the scope of the regression check. A match alone cannot
+# establish production readiness. Match by symbol, never by order in a run.
+RELATED = {
+    1: (
+        "controls_links_and_damaged_chat_are_never_overwritten",
+        "file_mutations_refuse_stale_sessions_overwrites_and_private_paths",
+        "studio_ui_prefs_never_overwrite_project_json",
+    ),
+    2: (
+        "assembly_dependencies_and_restored_graphs_use_the_same_grant",
+        "only_release_staging_can_enter_a_project_output_tree",
+        "output_input_and_nested_arguments_share_one_workspace_policy",
+        "fabricated_paths_and_missing_approval_cannot_start_a_job",
+        "printer_dispatch_validates_gcode_and_persists_virtual_queue",
+        "unissued_file_is_limited_to_preview",
+    ),
+    3: (
+        "controls_links_and_damaged_chat_are_never_overwritten",
+        "sandbox_security_rejects_traversal_abs_path_symlink_escape_and_no_active_project",
+        "urdf_has_local_meshes_filters_orphans_and_supports_all_mesh_formats",
+    ),
+    4: (
+        "inactive_markers_are_reusable_active_locks_and_stale_sessions_are_exclusive",
+        "review_filename_reopens_and_branch_drops_issuer_state",
+        "linked_files_named_snapshot_restore_branch_and_archive_relocation",
+    ),
+    5: (
+        "plate_counts_expanded_bytes_and_rejects_disagreeing_or_forged_headers",
+        "capped_input_rejects_a_valid_prefix_with_extra_data",
+        "limited_xml_and_shared_graph_cost_are_checked_before_expanding",
+        "reject_cyclic_or_missing_geometry",
+        "quantities_are_validated_and_sheet_row_numbers_are_preserved",
+    ),
+    6: (
+        "bvh_dual_raycast_zero_undercuts_on_clean_box_and_detects_real_overhang_pocket",
+        "closed_slabs_match_brute_force_at_min_max_and_finite_range",
+    ),
+    7: (
+        "probe_and_connected_labels_match_dense_reference_cell_for_cell",
+        "distance_matches_brute_force",
+        "full_bed_keeps_probe_resolution_and_finds_real_cavities",
+        "powder_void_probe_distinguishes_open_small_and_sealed",
+    ),
+    8: (
+        "fast_flow_four_gate_candidates_and_openfoam_cases_portable",
+        "test_reject_unproven_or_truncated_run",
+        "test_runtime_probe_requires_real_version_and_every_command",
+    ),
+    9: (
+        "checks_ids_load_and_complete_vectors",
+        "slender_cantilever_recovers_bending_without_shear_locking",
+        "finite_volume_conduction_converges_to_the_slab_solution",
+        "both_hex8_solutions_converge_and_separate_peak_motion_from_flatness",
+        "rigid_rotation_translation_and_strain_are_separable",
+        "thin_brick_reproduces_pure_bending_without_spurious_transverse_shear",
+        "v24_adapt_scope_toggle_and_ship_manifest_and_printer_queue",
+    ),
+    10: (
+        "only_continuous_bore_is_moved_and_wall_or_frozen_edge_blocks_it",
+        "inward_shell_must_be_strictly_separated_on_all_sides",
+        "rotated_draft_and_fillet_across_pi_are_measured_on_the_surface",
+        "alternative_diagonals_have_the_same_outline_but_reversed_faces_and_holes_do_not",
+    ),
+    11: (
+        "filament_presets_match_structural_estimates",
+        "reference_flow_and_packing_share_the_pressure_and_shear_laws",
+        "same_record_across_engineering_views_and_legacy_aliases",
+        "charge_for_the_next_tool_only_on_the_first_excess_shot",
+        "member_prices_count_each_charge_once",
+        "allocation_and_sizing_use_the_same_default_grade_and_quantity_schedule",
+        "partial_obstruction_off_the_triangle_centroid_is_area_weighted",
+        "suction_cup_detector_flags_enclosed_cup_and_clears_with_drain_holes",
+        "integrated_square_hook_requires_a_through_window_with_actual_engagement",
+        "load_templates_conserve_their_resultant_and_bind_the_solved_field",
+        "group_requires_one_shared_sla_pose",
+        "process_availability_checks_the_real_oriented_vertices_on_import_and_edit",
+        "v30_cost_guardrails_and_dfm_use_the_same_member_load_studies",
+    ),
+    12: (
+        "blank_project_cannot_inherit_example_signoff_or_artifacts",
+        "eight_labels_cannot_replace_process_or_assembly_evidence",
+        "index_rejects_missing_or_inconsistent_approval_evidence",
+        "blank_projects_and_repeated_gates_never_certify_a_release",
+    ),
+    13: (
+        "assembly_previews_and_invalid_assignments_leave_live_prices_and_approvals_intact",
+        "fabricated_paths_and_missing_approval_cannot_start_a_job",
+        "export_all_five_processes_indexes_outputs_but_unsigned_parts_cannot_release",
+        "eight_labels_cannot_replace_process_or_assembly_evidence",
+        "index_rejects_missing_or_inconsistent_approval_evidence",
+        "review_launch_material_and_cooling_reprice_and_reopen_commitments",
+        "review_routes_reject_oversize_pool_and_lock_bypasses_before_mutation",
+        "wall_infeasible_and_stale_options_cannot_mutate_the_model",
+        "p1_16_release_gate_blocks_uncommitted_pack_until_signed_off",
+        "v30_approved_fdm_revision_and_stale_control",
+        "v30_unit_delivery_checks_every_member_and_rejects_stale_sources",
+    ),
+    14: (
+        "independent_virtual_writers_preserve_each_others_receipts",
+        "upgrades_old_arrays_preserves_metadata_and_rejects_unclear_records",
+        "failed_audit_rolls_back_project_and_snapshot_and_keeps_changes_dirty",
+        "file_mutations_refuse_stale_sessions_overwrites_and_private_paths",
+        "inactive_markers_are_reusable_active_locks_and_stale_sessions_are_exclusive",
+        "interrupted_moves_trash_and_restores_leave_both_file_and_manifest_intact",
+        "previews_stream_hash_all_bytes_and_truncate_at_text_boundaries",
+        "project_publication_is_exclusive_and_preserves_the_active_session_on_failure",
+        "failed_receipt_restores_existing_asset_and_removes_new_entries",
+        "standalone_and_studio_share_checkpoints_and_never_publish_an_outdated_base",
+        "review_chat_retains_external_and_older_turns_across_window_and_save_conflict",
+        "p1_16_failed_save_preserves_open_project_dirty_and_pending_action",
+    ),
+    15: (
+        "fdm_variant_preview_archive_and_queue_agree_and_tampering_closes_release",
+        "v30_approved_fdm_revision_and_stale_control",
+        "v30_unit_delivery_checks_every_member_and_rejects_stale_sources",
+    ),
+    16: (
+        "launch_lost_worker_clears_creation_and_quantity_for_wait_and_poll",
+        "offline_model_fails_export_and_analysis_without_waiting_and_can_reconnect",
+    ),
+    17: (
+        "fdm_worker_disconnect_finishes_wait_and_allows_a_real_retry",
+        "epoch_change_preempts_a_pending_call",
+        "stuck_pipe_and_incomplete_reply_do_not_claim_a_receipt",
+        "epoch_guard_drops_stale_mcp_and_llm_events_on_project_switch",
+        "live_tool_contract_matches_the_whole_response",
+        "sla_adapter_rejects_invalid_indices",
+        "sla_worker_disconnect_and_spawn_failure_end_pending_preview_and_allow_retry",
+        "fdm_preview_reports_worker_failure_without_stale_playback",
+    ),
+    18: (
+        "snap_view_refines_only_the_beam_and_preserves_face_area",
+        "draft_facets_keep_their_own_surface_normals",
+        "pin_visuals_follow_the_physical_contacts_and_stresses",
+    ),
+    19: (
+        "invalid_slice_inputs_fail_before_planning",
+        "id_labels_handle_empty_short_and_multibyte_input",
+        "full_mask_stack_rejects_equal_area_translation_and_bad_exposures",
+        "rle7_boundaries_and_truncated_or_empty_runs",
+        "numeric_masks_are_data_dependent_and_fail_closed",
+        "oversized_layer_or_segment_counts_are_rejected_before_allocation",
+        "playback_progress_remains_finite_for_empty_or_invalid_timelines",
+        "sla_adapter_rejects_invalid_indices",
+        "launch_rejects_typos_missing_values_duplicates_and_nonfinite_numbers",
+        "meeting_pair_does_not_consume_the_next_cell",
+    ),
+    20: (
+        "malformed_typed_inputs_are_not_coerced_or_applied",
+        "index_checks_disk_names_lengths_and_bytes",
+        "lifecycle_and_project_manager_create_the_same_tracked_source_and_hub_records",
+        "standalone_and_studio_share_checkpoints_and_never_publish_an_outdated_base",
+        "live_tool_contract_matches_the_whole_response",
+        "solid_mcp_stdio_jsonrpc_v20_39_tools_subprocess_roundtrip",
+        "test_coverage_includes_repeated_controls_and_rejects_incomplete_lists",
+    ),
+    21: (
+        "adora_reference_geometry_and_incomplete_handoff",
+        "portable_paths_never_hardcode_builder_username",
+        "test_runtime_probe_requires_real_version_and_every_command",
+        "test_dependency_records_need_unique_checksums",
+        "test_every_load_spelling_writes_to_a_copy",
+        "test_linked_input_or_missing_path_fails_before_capture",
+        "test_offline_review_round_trip_and_rejection",
+        "test_only_clean_empty_filter_is_skippable",
+        "test_strict_mode_has_no_fixture_or_helper_fallback",
+    ),
+    22: (
+        "test_dependency_records_need_unique_checksums",
+        "test_engine_layout_uses_workspace_members_and_aliases",
+        "test_strict_mode_has_no_fixture_or_helper_fallback",
+        "test_unsafe_review_paths_are_not_file_names",
+        "test_zip_instructions_link_to_the_reviewed_files_from_archive_root",
+    ),
+}
+
+
+def test_index(tests, docs, paths):
+    """Match executed names to a unique definition in the reviewed sources."""
+    cases = {}
+    for suite, names in [*tests["suites"].items(), ("Python", tests["python_cases"])]:
+        for name in names:
+            key = name.rsplit("." if suite == "Python" else "::", 1)[-1]
+            if key in cases:
+                raise ValueError("Ambiguous test name " + key)
+            cases[key] = dict(suite=suite, name=name, findings=[])
+    if sorted(RELATED) != list(range(1, 23)):
+        raise ValueError("Review numbers have changed")
+    for n, names in RELATED.items():
+        if not names or len(set(names)) != len(names):
+            raise ValueError(f"Check the tests for finding {n}")
+        for name in names:
+            if name not in cases:
+                raise ValueError(f"Missing test for finding {n}: {name}")
+            cases[name]["findings"].append(n)
+    root = docs.parents[2]
+    matcher = re.compile(r"\bfn\s+(\w+)\s*\(")
+    for path in [*(p for p in paths if p.endswith(".rs")),
+                 "engine/native/openfoam_crosswlf_tait/test_reference.py", "tools/test_launcher.py"]:
+        for i, line in enumerate((root / path).read_text().splitlines(), 1):
+            names = re.findall(r"^\s*def (test_\w+)\(", line) if path.endswith(".py") else matcher.findall(line)
+            for name in names:
+                if name in cases:
+                    row = cases[name]
+                    if "path" in row:
+                        raise ValueError("Multiple test sites for " + name)
+                    row.update(path=path, line=i)
+    unresolved = [name for name, row in cases.items() if "path" not in row]
+    if unresolved:
+        raise ValueError(f"Find the source for {unresolved}")
+    return list(cases.values())
+
+
 def notes(docs):
     """Render the numbered section of the local repair record, retaining source links."""
     def inline(text):
@@ -82,7 +295,8 @@ def notes(docs):
         raise ValueError("Expected 22 ordered review findings")
     for n, title, body in zip(sections[::3], sections[1::3], sections[2::3]):
         yield (f'<details id="review-{n}"><summary><b>{int(n):02}</b> {html.escape(title)}</summary>'
-               f'<div><a class="permalink" href="#review-{n}">Link to finding {n}</a>')
+               f'<div><a class="permalink" href="#review-{n}">Link to finding {n}</a> · '
+               f'<a class="testsLink" href="#tests/{n}">See {len(RELATED[int(n)])} related tests</a>')
         for para in body.strip().split("\n\n"):
             if para.startswith("- "):
                 yield "<ul>" + "".join(f"<li>{inline(row[2:])}</li>" for row in para.splitlines()) + "</ul>"
@@ -91,7 +305,7 @@ def notes(docs):
         yield "</div></details>"
 
 
-def render(out: Path, runs, summary, gate_records, docs: Path):
+def render(out: Path, runs, summary, gate_records, docs: Path, tests, paths):
     index = {run["key"]: run for run in runs}
     if index.keys() != STOPS.keys() or len(index) != len(runs):
         raise ValueError("Each walkthrough scenario must have one guide entry")
@@ -106,7 +320,9 @@ def render(out: Path, runs, summary, gate_records, docs: Path):
                           frame=chosen[0], frames=frames, events=run["events"]))
     gates = [{k: row[k] for k in ("assembly", "revision", "receipt", "screen", "files", "passed", "gates")}
              for row in gate_records]
-    data = dict(stops=stops, gates=gates, stats=summary["stats"], extra=summary["supplementary"])
+    cases = test_index(tests, docs, paths)
+    data = dict(stops=stops, gates=gates, stats=summary["stats"], cases=cases,
+                references=tests["references"], targets=tests["check"]["targets"])
     raw = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
     template = (docs / "tour_template.html").read_text()
     if template.count("/*TOUR*/") != 1 or template.count("<!--NOTES-->") != 1:

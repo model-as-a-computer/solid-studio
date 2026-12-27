@@ -1,0 +1,11 @@
+<robot name="Dual clip">
+  <link name="Spacer"><visual><geometry><box size="0.020 0.026 0.010"/></geometry></visual></link>
+  <link name="..Clip.Alpha!"><visual><geometry><box size="0.020 0.018 0.008"/></geometry></visual></link>
+  <link name="夹片"><visual><geometry><box size="0.020 0.018 0.006"/></geometry></visual></link>
+  <joint name="left" type="fixed">
+    <parent link="Spacer"/><child link="..Clip.Alpha!"/><origin xyz="-0.02022 0 0"/>
+  </joint>
+  <joint name="right" type="fixed">
+    <parent link="Spacer"/><child link="夹片"/><origin xyz="0.02022 0 0"/>
+  </joint>
+</robot>

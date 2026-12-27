@@ -59,7 +59,7 @@ figcaption .stepper{flex:1;min-width:0;font-size:13px}
 .links{gap:8px 17px;color:#bfd9f6;font-size:13px}
 #events,small,footer{color:var(--muted);font-size:13px}
 #events{display:block;margin-top:10px}
-#findings,#release{max-width:1130px;margin:0 auto 24px}
+#findings,#release,#results{max-width:1130px;margin:0 auto 24px}
 .intro{margin:10px 0 24px;color:#cfdae6;font-size:16px}
 details{border-top:1px solid var(--line)}
 summary{padding:14px 11px;line-height:1.4;color:#dfe8f3;font-size:16px;font-weight:590}
@@ -78,6 +78,28 @@ tr:hover{background:#1f2731}
 td.pass{color:var(--mint)}td.fail,.amber{color:var(--amber)}
 #legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px 14px;margin-top:18px;font-size:14px;color:#d1dbe5}
 #legend b{margin-right:6px}
+#filters{display:grid;grid-template-columns:1fr minmax(0,1.2fr) minmax(0,1.3fr) auto;gap:10px;margin:20px 0 10px;font-size:14px}
+#filters label{display:grid;gap:6px;min-width:0;color:var(--muted);font-size:13px}
+#filters label>*{font-size:14px;min-height:40px;width:100%;color:var(--ink)}
+#resetTests{align-self:end;min-height:40px}
+#caseInfo{margin:16px 0 26px;color:var(--mint)}
+#cases h2{font:600 16px/1.45 ui-monospace,monospace;color:#e2eaf6;margin:27px 0 11px;overflow-wrap:anywhere}
+.test{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:center;gap:10px 22px;border-top:1px solid var(--line);padding:12px 4px;overflow-wrap:anywhere}
+.test small{display:block;line-height:1.55;margin-bottom:4px}
+.test .source{font:13px/1.55 ui-monospace,monospace}
+.test .tags{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin-top:3px}
+.test .tags a{color:var(--mint);text-decoration-color:#50776b}
+#cases .test:hover{background:#1d252d}
+#fixtureNote{border-left:2px solid var(--amber);padding-left:13px;font-size:14px;color:#e2d4c4}
+.permalink,.testsLink{font-size:13px}
+#summaryLink{margin-left:12px}
+@media(max-width:810px){
+  #filters{grid-template-columns:1fr 1fr}
+  #filters label:first-child{grid-column:1/-1}
+  #resetTests{grid-column:1/-1}
+  .test{grid-template-columns:1fr;gap:6px}
+  #summaryLink{display:block;margin:8px 0}
+}
 footer{border-top:1px solid var(--line);padding-block:16px;margin-top:4px}
 footer span{margin-right:auto}
 #compact{display:none}
@@ -111,11 +133,12 @@ footer span{margin-right:auto}
   <a id="reviewLink" href="#review">22 findings</a>
   <a id="releaseLink" href="#release">Release checks</a>
   <a href="regressions.html">11 repair replays</a>
+  <a href="dispatch.html#cnc">Print queue</a>
   <a href="mcp.html">65 MCP tools</a>
   <a href="handoff.html" lang="zh-CN">本机验收</a>
 </header>
 <div class="stats">
-  <a href="tests.json"><strong id="testTotal"></strong> tests passed</a>
+  <a href="#tests" id="testsLink"><strong id="testTotal"></strong> tests passed</a>
   <a href="walkthrough.html"><strong id="captures"></strong> captures</a>
   <a href="coverage.json"><strong id="buttons"></strong> buttons · <strong id="fields"></strong> edited fields</a>
   <a href="#release"><strong id="validated"></strong> packages validated</a>
@@ -159,6 +182,19 @@ footer span{margin-right:auto}
   <p class="intro">The numbers follow the supplied review. Open a finding for the change, the evidence and the limits of the check. The <a href="regressions.html">11 desktop replays</a> cover the earlier issue list. The <a href="adr.html">design review</a> tracks requirements that remain open.</p>
   <!--NOTES-->
 </section>
+<section id="results" hidden>
+  <div class="row"><h1>Test results</h1><div class="links"><a href="tests.json">Raw results</a><a href="sources.json">Source digests</a></div></div>
+  <p class="intro" id="testScope"></p>
+  <p id="fixtureNote"></p>
+  <div id="filters">
+    <label>Search tests or source paths<input type="search" id="testSearch" placeholder="e.g. powder, v24, approval"></label>
+    <label>Suite<select id="suite"><option value="">All suites</option></select></label>
+    <label>Related finding<select id="finding"><option value="">All findings and other tests</option></select></label>
+    <button id="resetTests">Reset</button>
+  </div>
+  <p id="caseInfo" role="status"></p>
+  <div id="cases"></div>
+</section>
 <section id="release" hidden>
   <h1>Release checks</h1>
   <p class="intro" id="outcome"></p>
@@ -181,7 +217,7 @@ footer span{margin-right:auto}
 <script>
 'use strict'
 const $=id=>document.getElementById(id)
-const {stops,gates,stats}=JSON.parse($('data').textContent)
+const {stops,gates,stats,cases,targets,references}=JSON.parse($('data').textContent)
 function el(tag,text){
   const obj=document.createElement(tag)
   if(text!==undefined)obj.textContent=text
@@ -229,6 +265,61 @@ for(const [i,stop] of stops.entries()){
   }
   $('compact').add(new Option(number(i+1)+' · '+stop.title,stop.key))
 }
+const suites=[...new Set(cases.map(row=>row.suite))]
+for(const name of suites)$('suite').add(new Option(name,name))
+for(const [i,summary] of document.querySelectorAll('#findings summary').entries()){
+  $('finding').add(new Option(summary.textContent.trim(),i+1))
+}
+const checked=Object.values(targets).reduce((n,target)=>n+target.crates,0)
+$('testScope').textContent=stats.relax_tests+' Rust tests passed across '+(suites.length-1)+' Relax JIT targets. '+stats.python_tests+' Python tests passed. The CLI and Studio checks covered '+checked+' crates with zero errors. Each link gives the test definition and its line number in this revision.'
+$('fixtureNote').textContent='The run used CalculiX, OCCT, the Adora robot and the factory STEP and presentation files. '+
+  (references.so102==='incomplete_input_rejection'?'The full SO-102 reference bundle was unavailable. The importer was tested for rejection of incomplete input.':'The complete SO-102 reference bundle was supplied.')+
+  ' These are local software checks. They cannot establish machine readiness or physical accuracy.'
+function renderTests(){
+  const terms=$('testSearch').value.trim().toLowerCase().split(/\s+/)
+  const suite=$('suite').value,n=Number($('finding').value)
+  const result=$('cases')
+  result.replaceChildren()
+  let count=0,last=''
+  for(const row of cases){
+    if(suite&&row.suite!==suite||n&&!row.findings.includes(n))continue
+    const text=(row.name+' '+row.suite+' '+row.path).toLowerCase()
+    if(!terms.every(t=>text.includes(t)))continue
+    if(last!==row.suite)result.append(el('h2',row.suite))
+    last=row.suite
+    count++
+    const line=el('div'),left=el('div'),right=el('div')
+    line.className='test'
+    line.dataset.name=row.name
+    const pieces=row.name.split(row.suite==='Python'?'.':'::')
+    const test=pieces.pop()
+    left.append(el('small',pieces.join(' · ')||row.suite),el('span',test.replaceAll('_',' ')))
+    left.title=row.name
+    const a=link(row.path+' · line '+row.line,'../../../'+row.path)
+    a.className='source'
+    right.append(a)
+    if(row.findings.length){
+      const tags=el('div')
+      tags.className='tags'
+      for(const idx of row.findings)tags.append(link('Finding '+idx,'#review-'+idx))
+      right.append(tags)
+    }
+    line.append(left,right)
+    result.append(line)
+  }
+  const info=$('caseInfo')
+  info.textContent=count?count+' of '+cases.length+' tests':'No tests match these filters.'
+  if(n){
+    const a=link('Read finding '+n,'#review-'+n)
+    a.id='summaryLink'
+    info.append(a)
+  }
+}
+$('testSearch').oninput=renderTests
+$('suite').onchange=renderTests
+$('finding').onchange=e=>navigate(e.target.value?'tests/'+e.target.value:'tests')
+$('resetTests').onclick=()=>navigate('tests')
+
 let active=-1,frame=1
 function renderList(){
   const filter=$('search').value.trim().toLowerCase()
@@ -290,12 +381,20 @@ function route(){
   const [key,n]=location.hash.slice(1).split('/')
   const review=key==='review'||/^review-\d+$/.test(key)&&!!$(key)
   const release=key==='release'
-  $('tour').hidden=review||release
+  const testing=key==='tests'
+  const entering=testing&&$('results').hidden
+  $('results').hidden=!testing
+  $('tour').hidden=review||release||testing
   $('findings').hidden=!review
   $('release').hidden=!release
-  const here=review?'reviewLink':release?'releaseLink':'guideLink'
-  for(const id of ['guideLink','reviewLink','releaseLink'])$(id).setAttribute('aria-current',id===here?'page':'false')
-  if(review&&key!=='review'){
+  const here=testing?'testsLink':review?'reviewLink':release?'releaseLink':'guideLink'
+  for(const id of ['guideLink','reviewLink','releaseLink','testsLink'])$(id).setAttribute('aria-current',id===here?'page':'false')
+  if(testing){
+    if(entering||!n){$('testSearch').value='';$('suite').value=''}
+    $('finding').value=Number(n)>=1&&Number(n)<=$('finding').options.length-1?n:''
+    renderTests()
+    if(entering)window.scrollTo(0,0)
+  }else if(review&&key!=='review'){
     $(key).open=true
     $(key).scrollIntoView({block:'start'})
   }else if(review||release){
