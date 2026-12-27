@@ -21,6 +21,7 @@ use thiserror::Error;
 
 pub const SCHEMA_VERSION: &str = "1.2";
 const DEFAULT_READ_MAX_BYTES: usize = 256 * 1024;
+pub const MAX_READ_BYTES: usize = 8 * 1024 * 1024;
 static ID_SEQ: AtomicU64 = AtomicU64::new(1);
 
 pub const STAGE_DIRS: [&str; 4] = ["01_brief", "02_explore", "03_tune", "04_ship"];
@@ -38,7 +39,7 @@ pub enum ProjectError {
     SandboxViolation(String),
     #[error("project_not_found: {0}")]
     NotFound(String),
-    #[error("E_DEST_EXISTS: destination project already exists: {0}")]
+    #[error("E_DEST_EXISTS: destination already exists: {0}")]
     DestExists(String),
     #[error("invalid_project: {0}")]
     InvalidProject(String),
@@ -1059,17 +1060,18 @@ impl ProjectManager {
             } else {
                 ".trash"
             };
+            solid_domain::storage::check_tree(root).map_err(ProjectError::SandboxViolation)?;
             let abs_dir = root.join(dir_name);
             let mut out = Vec::new();
             if abs_dir.is_dir() {
                 for de in fs::read_dir(&abs_dir)
                     .map_err(|e| ProjectError::Io(e.to_string()))?
-                    .flatten()
                 {
+                    let de = de.map_err(|e| ProjectError::Io(e.to_string()))?;
                     let p = de.path();
                     if p.is_file() {
                         let fname = de.file_name().to_string_lossy().to_string();
-                        let (sz, sha) = hash_file_bytes(&p).unwrap_or((0, String::new()));
+                        let (sz, sha) = hash_file_bytes(&p)?;
                         out.push(FsListEntry {
                             path: format!("{}/{}", dir_name, fname),
                             stage: filter.clone(),
@@ -1131,18 +1133,27 @@ impl ProjectManager {
             )));
         }
 
-        let bytes = fs::read(&sp.abs_path).map_err(|e| ProjectError::Io(e.to_string()))?;
-        let size_bytes = bytes.len() as u64;
-        let sha256 = sha256_bytes(&bytes);
+        let limit = max_bytes.unwrap_or(DEFAULT_READ_MAX_BYTES);
+        if !(64..=MAX_READ_BYTES).contains(&limit) {
+            return Err(ProjectError::InvalidProject(format!("Expected max_bytes between 64 and {MAX_READ_BYTES}")));
+        }
         let kind = infer_kind(&sp.rel_posix).to_string();
         let stage = infer_stage_from_rel(&sp.rel_posix).to_string();
-        let limit = max_bytes.unwrap_or(DEFAULT_READ_MAX_BYTES).max(64);
-
         let is_binary_ext = matches!(
             kind.as_str(),
             "3mf" | "xlsx" | "xls" | "pptx" | "zip" | "stl" | "png" | "binary"
         );
-        let is_binary = is_binary_ext || std::str::from_utf8(&bytes[..bytes.len().min(4096)]).is_err();
+        let mut file = fs::File::open(&sp.abs_path).map_err(|e| ProjectError::Io(e.to_string()))?;
+        let preview = if is_binary_ext { 32 } else { limit.max(4096) };
+        let mut bytes = Vec::new();
+        let (size_bytes, sha256) = sandbox::stream_file(&mut file, |chunk| {
+            let keep = (preview - bytes.len()).min(chunk.len());
+            bytes.extend_from_slice(&chunk[..keep]);
+            Ok(())
+        }).map_err(|e| ProjectError::Io(e.to_string()))?;
+        let is_binary = is_binary_ext || std::str::from_utf8(&bytes).is_err_and(|error| {
+            error.error_len().is_some() || size_bytes == bytes.len() as u64
+        });
 
         if is_binary {
             let magic = detect_magic(&bytes);
@@ -1161,9 +1172,13 @@ impl ProjectManager {
                 header_preview: Some(header_preview),
             })
         } else {
-            let truncated = bytes.len() > limit;
+            let truncated = size_bytes > limit as u64;
             let slice = &bytes[..bytes.len().min(limit)];
-            let text = String::from_utf8_lossy(slice).to_string();
+            // Keep a valid UTF-8 prefix when a multibyte scalar straddles the byte limit.
+            let text = match std::str::from_utf8(slice) {
+                Ok(s) => s.to_owned(),
+                Err(e) => String::from_utf8_lossy(&slice[..e.valid_up_to()]).into_owned(),
+            };
             Ok(FsReadResult {
                 path: sp.rel_posix,
                 stage,
@@ -1195,9 +1210,10 @@ impl ProjectManager {
 
         let bytes = content.as_bytes();
         let sha = sha256_bytes(bytes);
-        let stage = stage_opt
-            .map(normalize_stage_name)
-            .unwrap_or_else(|| infer_stage_from_rel(&sp.rel_posix).to_string());
+        let stage = infer_stage_from_rel(&sp.rel_posix).to_string();
+        if stage_opt.is_some_and(|s| normalize_stage_name(s) != stage) {
+            return Err(ProjectError::InvalidProject("Stage and destination disagree".into()));
+        }
         let kind = infer_kind(&sp.rel_posix).to_string();
         let entry = ManifestEntry {
             path: sp.rel_posix.clone(),
@@ -1224,10 +1240,8 @@ impl ProjectManager {
         if let Some(ref mut m) = self.manifest {
             upsert_manifest_entry(&mut m.manifest_entries, entry.clone());
             m.dirty = true;
-            if matches!(stage.as_str(), "brief" | "explore" | "tune") {
-                m.delivery_stale = true;
-                mark_ship_zip_stale(&mut m.manifest_entries);
-            }
+            m.delivery_stale = true;
+            mark_ship_zip_stale(&mut m.manifest_entries);
             m.unsaved_summary
                 .push(format!("写入文件 {}", sp.rel_posix));
             m.updated_at_utc = now_utc_iso();
@@ -1258,8 +1272,11 @@ impl ProjectManager {
         let norm_stage = normalize_stage_name(stage);
         let stage_dir = stage_to_dir(&norm_stage);
         let rel_path = if let Some(sub) = custom_rel_subpath {
-            let trimmed = sub.trim().trim_start_matches('/');
-            if trimmed.starts_with(stage_dir) {
+            let trimmed = sub.trim();
+            if trimmed.starts_with(['/', '\\']) {
+                return Err(ProjectError::SandboxViolation("Expected relative subpath".into()));
+            }
+            if trimmed.starts_with(&format!("{stage_dir}/")) {
                 trimmed.to_string()
             } else {
                 format!("{}/{}", stage_dir, trimmed)
@@ -1276,26 +1293,28 @@ impl ProjectManager {
         let sp = resolve_sandboxed_path(&root, &rel_path).map_err(ProjectError::SandboxViolation)?;
         reject_reserved_internal_path(&sp.rel_posix)?;
 
-        if let Some(parent) = sp.abs_path.parent() {
-            fs::create_dir_all(parent).map_err(|e| ProjectError::Io(e.to_string()))?;
-        }
-
-        let bytes = if copy_mode.eq_ignore_ascii_case("link") {
+        let receipt = |sha: String| {
+            self.write_audit("fs_import_asset", &sp.rel_posix, Some(sha),
+                &format!("from={} stage={} mode={}", source_abs_path.display(), norm_stage, copy_mode))
+                .map_err(|e| e.to_string())
+        };
+        let (size_bytes, sha) = if copy_mode.eq_ignore_ascii_case("link") {
             let (orig_sz, orig_sha) = hash_file_bytes(source_abs_path)?;
-            serde_json::to_vec_pretty(&serde_json::json!({
+            let bytes = serde_json::to_vec_pretty(&serde_json::json!({
                 "asset_link": true,
                 "source_abs_path": source_abs_path.display().to_string(),
                 "source_size_bytes": orig_sz,
                 "source_sha256": orig_sha,
-            }))
-            .map_err(|e| ProjectError::Io(e.to_string()))?
+            })).map_err(|e| ProjectError::Io(e.to_string()))?;
+            let sha = sha256_bytes(&bytes);
+            sandbox::write_with_receipt(&sp.abs_path, &bytes, || receipt(sha.clone())).map_err(ProjectError::Io)?;
+            (bytes.len() as u64, sha)
         } else if copy_mode.eq_ignore_ascii_case("copy") {
-            fs::read(source_abs_path).map_err(|e| ProjectError::Io(e.to_string()))?
+            sandbox::copy_with_receipt(source_abs_path, &sp.abs_path, |(_, sha)| receipt(sha.clone()))
+                .map_err(ProjectError::Io)?
         } else {
             return Err(ProjectError::InvalidProject("Expected copy or link".into()));
         };
-        let size_bytes = bytes.len() as u64;
-        let sha = sha256_bytes(&bytes);
 
         let kind = infer_kind(&sp.rel_posix).to_string();
         let entry = ManifestEntry {
@@ -1313,29 +1332,11 @@ impl ProjectManager {
                 .unwrap_or_else(|| format!("已导入 {} ({} B)", norm_stage, size_bytes)),
         };
 
-        sandbox::write_with_receipt(&sp.abs_path, &bytes, || {
-            self.write_audit(
-                "fs_import_asset",
-                &sp.rel_posix,
-                Some(sha),
-                &format!(
-                    "from={} stage={} mode={}",
-                    source_abs_path.display(),
-                    norm_stage,
-                    copy_mode
-                ),
-            )
-                .map_err(|e| e.to_string())
-        })
-        .map_err(ProjectError::Io)?;
-
         if let Some(ref mut m) = self.manifest {
             upsert_manifest_entry(&mut m.manifest_entries, entry.clone());
             m.dirty = true;
-            if matches!(norm_stage.as_str(), "brief" | "explore" | "tune") {
-                m.delivery_stale = true;
-                mark_ship_zip_stale(&mut m.manifest_entries);
-            }
+            m.delivery_stale = true;
+            mark_ship_zip_stale(&mut m.manifest_entries);
             m.unsaved_summary
                 .push(format!("导入资产 {}", sp.rel_posix));
             m.updated_at_utc = now_utc_iso();
@@ -1367,21 +1368,37 @@ impl ProjectManager {
             )));
         }
 
-        let bytes = fs::read(&src.abs_path).map_err(|e| ProjectError::Io(e.to_string()))?;
-        atomic_write_bytes(&dst.abs_path, &bytes).map_err(ProjectError::Io)?;
-        let is_move = mode.eq_ignore_ascii_case("move");
-        if is_move && src.abs_path != dst.abs_path {
-            fs::remove_file(&src.abs_path).map_err(|e| ProjectError::Io(e.to_string()))?;
+        if src.rel_posix.eq_ignore_ascii_case(&dst.rel_posix)
+            || dst.abs_path.try_exists().map_err(|e| ProjectError::Io(e.to_string()))? {
+            return Err(ProjectError::DestExists(dst.rel_posix));
         }
-
-        let sha = sha256_bytes(&bytes);
+        let is_move = mode.eq_ignore_ascii_case("move");
+        let receipt = |sha: &String| {
+            self.write_audit(
+                if is_move { "fs_move" } else { "fs_copy" },
+                &dst.rel_posix,
+                Some(sha.clone()),
+                &format!("src={} dst={}", src.rel_posix, dst.rel_posix),
+            ).map_err(|e| e.to_string())
+        };
+        let (size_bytes, sha) = if is_move {
+            let stats = hash_file_bytes(&src.abs_path)?;
+            sandbox::rename_with_receipt(&src.abs_path, &dst.abs_path, || receipt(&stats.1))
+                .map_err(ProjectError::Io)?;
+            stats
+        } else if mode.eq_ignore_ascii_case("copy") {
+            sandbox::copy_with_receipt(&src.abs_path, &dst.abs_path, |(_, sha)| receipt(sha))
+                .map_err(ProjectError::Io)?
+        } else {
+            return Err(ProjectError::InvalidProject("Expected move or copy".into()));
+        };
         let dst_stage = infer_stage_from_rel(&dst.rel_posix).to_string();
         let entry = ManifestEntry {
             path: dst.rel_posix.clone(),
             stage: dst_stage.clone(),
             kind: infer_kind(&dst.rel_posix).to_string(),
-            size_bytes: bytes.len() as u64,
-            sha256: sha.clone(),
+            size_bytes,
+            sha256: sha,
             status: "modified".to_string(),
             display_title: default_display_title(&dst.rel_posix),
             display_sub: format!(
@@ -1397,9 +1414,8 @@ impl ProjectManager {
             }
             upsert_manifest_entry(&mut m.manifest_entries, entry.clone());
             m.dirty = true;
-            if matches!(dst_stage.as_str(), "brief" | "explore" | "tune") {
-                m.delivery_stale = true;
-            }
+            m.delivery_stale = true;
+            mark_ship_zip_stale(&mut m.manifest_entries);
             m.unsaved_summary.push(format!(
                 "{} {} -> {}",
                 if is_move { "移动" } else { "复制" },
@@ -1409,12 +1425,6 @@ impl ProjectManager {
             m.updated_at_utc = now_utc_iso();
         }
 
-        self.write_audit(
-            if is_move { "fs_move" } else { "fs_copy" },
-            &dst.rel_posix,
-            Some(sha),
-            &format!("src={} dst={}", src.rel_posix, dst.rel_posix),
-        )?;
         Ok(entry)
     }
 
@@ -1442,28 +1452,26 @@ impl ProjectManager {
             }
 
             let (_, sha) = hash_file_bytes(&sp.abs_path)?;
-            let ts_compact = now_utc_iso().replace([':', '-', '.'], "");
+            let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                .map_err(|e| ProjectError::Io(e.to_string()))?.as_nanos();
             let seq = ID_SEQ.fetch_add(1, Ordering::Relaxed);
-            let encoded = sp.rel_posix.replace('/', "__SLASH__");
-            let trash_id = format!("{}_{}__{}", ts_compact, seq, encoded);
+            let encoded = sp.rel_posix.replace('%', "%25").replace('/', "%2F");
+            let trash_id = format!("v2_{time:024}_{}_{seq:020}__{encoded}", std::process::id());
             let trash_abs = trash_dir.join(&trash_id);
-            fs::rename(&sp.abs_path, &trash_abs).map_err(|e| ProjectError::Io(e.to_string()))?;
+            sandbox::rename_with_receipt(&sp.abs_path, &trash_abs, || {
+                self.write_audit("fs_delete_to_trash", &sp.rel_posix, Some(sha),
+                    &format!("trash_id={trash_id}")).map_err(|e| e.to_string())
+            }).map_err(ProjectError::Io)?;
 
             if let Some(ref mut m) = self.manifest {
                 m.manifest_entries.retain(|e| e.path != sp.rel_posix);
                 m.dirty = true;
                 m.delivery_stale = true;
+                mark_ship_zip_stale(&mut m.manifest_entries);
                 m.unsaved_summary
                     .push(format!("移入回收站 {}", sp.rel_posix));
                 m.updated_at_utc = now_utc_iso();
             }
-
-            self.write_audit(
-                "fs_delete_to_trash",
-                &sp.rel_posix,
-                Some(sha),
-                &format!("trash_id={}", trash_id),
-            )?;
 
             Ok(FsDeleteResult {
                 op: "soft_deleted_to_trash".to_string(),
@@ -1476,45 +1484,39 @@ impl ProjectManager {
         } else {
             // Restore either by exact trash_id, ".trash/<trash_id>", or original relative path
             let needle = rel_path.trim().trim_start_matches(".trash/");
-            let encoded_needle = needle.replace('/', "__SLASH__");
-            let mut candidates: Vec<String> = fs::read_dir(&trash_dir)
-                .map_err(|e| ProjectError::Io(e.to_string()))?
-                .flatten()
-                .filter(|de| de.path().is_file())
-                .map(|de| de.file_name().to_string_lossy().to_string())
-                .filter(|fname| {
-                    fname == needle
-                        || fname.ends_with(&format!("__{}", encoded_needle))
-                })
-                .collect();
-            candidates.sort();
-            let chosen_trash_id = candidates.pop().ok_or_else(|| {
-                ProjectError::NotFound(format!("No matching item in .trash/ for '{}'", rel_path))
+            let mut candidates = Vec::new();
+            for entry in fs::read_dir(&trash_dir).map_err(|e| ProjectError::Io(e.to_string()))? {
+                let de = entry.map_err(|e| ProjectError::Io(e.to_string()))?;
+                if !de.file_type().map_err(|e| ProjectError::Io(e.to_string()))?.is_file() { continue; }
+                let name = de.file_name().into_string()
+                    .map_err(|_| ProjectError::InvalidProject("Non-UTF-8 trash ID".into()))?;
+                let Some((tag, encoded)) = name.split_once("__") else { continue; };
+                let original = if tag.starts_with("v2_") {
+                    encoded.replace("%2F", "/").replace("%25", "%")
+                } else {
+                    encoded.replace("__SLASH__", "/")
+                };
+                if name == needle || original == needle {
+                    candidates.push((name == needle, name, original));
+                }
+            }
+            let (_, chosen_trash_id, original_rel) = candidates.into_iter().max().ok_or_else(|| {
+                ProjectError::NotFound(format!("No matching item in .trash/ for '{rel_path}'"))
             })?;
-
-            let original_rel = chosen_trash_id
-                .split_once("__")
-                .map(|(_, enc)| enc.replace("__SLASH__", "/"))
-                .ok_or_else(|| {
-                    ProjectError::InvalidProject(format!(
-                        "Malformed trash entry name '{}'",
-                        chosen_trash_id
-                    ))
-                })?;
 
             let dst = resolve_sandboxed_path(&root, &original_rel)
                 .map_err(ProjectError::SandboxViolation)?;
             reject_reserved_internal_path(&dst.rel_posix)?;
-            if let Some(parent) = dst.abs_path.parent() {
-                fs::create_dir_all(parent).map_err(|e| ProjectError::Io(e.to_string()))?;
-            }
-
             let trash_abs = resolve_sandboxed_path(&root, &format!(".trash/{chosen_trash_id}"))
                 .map_err(ProjectError::SandboxViolation)?.abs_path;
-            if dst.abs_path.exists() { return Err(ProjectError::DestExists(dst.rel_posix)); }
-            fs::rename(&trash_abs, &dst.abs_path)
-                .map_err(|e| ProjectError::Io(e.to_string()))?;
-            let (sz, sha) = hash_file_bytes(&dst.abs_path)?;
+            if dst.abs_path.try_exists().map_err(|e| ProjectError::Io(e.to_string()))? {
+                return Err(ProjectError::DestExists(dst.rel_posix));
+            }
+            let (sz, sha) = hash_file_bytes(&trash_abs)?;
+            sandbox::rename_with_receipt(&trash_abs, &dst.abs_path, || {
+                self.write_audit("fs_restore_from_trash", &dst.rel_posix, Some(sha.clone()),
+                    &format!("restored_from={chosen_trash_id}")).map_err(|e| e.to_string())
+            }).map_err(ProjectError::Io)?;
             let stage = infer_stage_from_rel(&dst.rel_posix).to_string();
             let entry = ManifestEntry {
                 path: dst.rel_posix.clone(),
@@ -1530,17 +1532,12 @@ impl ProjectManager {
             if let Some(ref mut m) = self.manifest {
                 upsert_manifest_entry(&mut m.manifest_entries, entry);
                 m.dirty = true;
+                m.delivery_stale = true;
+                mark_ship_zip_stale(&mut m.manifest_entries);
                 m.unsaved_summary
                     .push(format!("从回收站恢复 {}", dst.rel_posix));
                 m.updated_at_utc = now_utc_iso();
             }
-
-            self.write_audit(
-                "fs_restore_from_trash",
-                &dst.rel_posix,
-                Some(sha),
-                &format!("restored_from={}", chosen_trash_id),
-            )?;
 
             Ok(FsDeleteResult {
                 op: "restored_from_trash".to_string(),
@@ -1900,12 +1897,13 @@ fn reject_reserved_internal_path(rel_posix: &str) -> Result<()> {
             || (stage_item.len() == 64 && stage_item.bytes().all(|b| b.is_ascii_hexdigit())),
         "02_explore" => stage_item == "zoom_l0_l3_variants.json",
         "03_tune" => stage_item == "bom_tco_ledger.json",
-        "04_ship" => stage_item == "signoff_8gates.json" || stage_item.starts_with(".stage-"),
+        "04_ship" => stage_item == "signoff_8gates.json"
+            || stage_item.starts_with("verified-") || stage_item.starts_with("draft-"),
         _ => false,
     };
     if managed || matches!(key, "project.json" | "agent_log" | ".trash" | "snapshots"
         | ".studio-saving" | "chat_history.json" | "studio_ui.json")
-        || key.starts_with(".solid.") || key.starts_with(".stage-")
+        || folded.split('/').any(|part| part.starts_with(".solid.") || part.starts_with(".stage-"))
     {
         return Err(ProjectError::SandboxViolation(format!(
             "direct mutation of internal control path '{}' is forbidden",
@@ -1972,6 +1970,7 @@ fn prefix_stage_if_needed(rel_path: &str, stage_opt: Option<&str>) -> String {
 }
 
 fn infer_stage_from_rel(rel: &str) -> &'static str {
+    let rel = rel.to_ascii_lowercase();
     if rel.starts_with("01_brief/") {
         "brief"
     } else if rel.starts_with("02_explore/") {

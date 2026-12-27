@@ -9,6 +9,15 @@ static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 /// Publish complete bytes under one name. Concurrent writers never share a
 /// temporary file, even when a cache key or process ID is identical.
 pub fn atomic_write(target: &Path, bytes: &[u8]) -> io::Result<()> {
+    atomic_write_with(target, |file| file.write_all(bytes))
+}
+
+/// Allow CAD bundles to be copied and hashed in one pass without holding
+/// the full source or destination in memory.
+pub fn atomic_write_with<T>(
+    target: &Path,
+    write: impl FnOnce(&mut File) -> io::Result<T>,
+) -> io::Result<T> {
     let parent = target
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Expected file path"))?;
@@ -26,12 +35,14 @@ pub fn atomic_write(target: &Path, bytes: &[u8]) -> io::Result<()> {
             Err(e) => return Err(e),
         }
     };
-    let result = file.write_all(bytes).and_then(|_| file.sync_all());
+    let result = write(&mut file).and_then(|value| file.sync_all().map(|()| value));
     drop(file);
-    result.and_then(|_| fs::rename(&temp, target)).map_err(|e| {
-        let _ = fs::remove_file(&temp);
-        e
-    })
+    result
+        .and_then(|value| fs::rename(&temp, target).map(|()| value))
+        .map_err(|e| {
+            let _ = fs::remove_file(&temp);
+            e
+        })
 }
 
 fn normal_entry(meta: &fs::Metadata) -> bool {

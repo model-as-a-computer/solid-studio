@@ -41,9 +41,9 @@ pub(super) fn copy_branch(src: &Path, dst: &Path, relative: &Path, managed: bool
         let entry = item.map_err(|e| e.to_string())?;
         let name = entry.file_name();
         let key = name.to_string_lossy().to_ascii_lowercase();
-        if relative.as_os_str().is_empty()
-            && (matches!(key.as_str(), ".trash" | ".studio-saving" | "project.json" | "studio_ui.json" | "04_ship" | "agent_log")
-                || key.starts_with(".stage-") || key.starts_with(".solid."))
+        if key.starts_with(".stage-") || key.starts_with(".solid.")
+            || (relative.as_os_str().is_empty()
+                && matches!(key.as_str(), ".trash" | ".studio-saving" | "project.json" | "studio_ui.json" | "04_ship" | "agent_log"))
         {
             continue;
         }

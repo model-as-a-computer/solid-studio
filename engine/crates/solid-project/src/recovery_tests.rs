@@ -154,3 +154,123 @@ fn controls_links_and_damaged_chat_are_never_overwritten() {
     }
     fs::remove_dir_all(ws).unwrap();
 }
+
+#[test]
+fn interrupted_moves_trash_and_restores_leave_both_file_and_manifest_intact() {
+    let (mut pm, root, ws) = project();
+    let name = "02_explore/原件__SLASH__%2F.txt";
+    let dest = "03_tune/new.txt";
+    pm.fs_write(name, "before", None).unwrap();
+    pm.project_save(None).unwrap();
+    let log = root.join("agent_log/audit.jsonl");
+    let take_log = || {
+        fs::rename(&log, ws.join("original-log")).unwrap();
+        fs::create_dir(&log).unwrap();
+    };
+    let restore_log = || {
+        fs::remove_dir(&log).unwrap();
+        fs::rename(ws.join("original-log"), &log).unwrap();
+    };
+    take_log();
+    let before = serde_json::to_value(&pm.manifest).unwrap();
+    for mode in ["move", "copy"] {
+        assert!(pm.fs_move_or_copy(name, dest, mode).is_err());
+        assert!(!root.join(dest).exists());
+        assert_eq!(fs::read(root.join(name)).unwrap(), b"before");
+    }
+    assert!(pm.fs_delete(name, false).is_err());
+    assert_eq!(fs::read(root.join(name)).unwrap(), b"before");
+    assert!(pm.fs_list("trash", None).unwrap().is_empty());
+    assert_eq!(serde_json::to_value(&pm.manifest).unwrap(), before);
+    restore_log();
+    let saved = pm.fs_delete(name, false).unwrap();
+    take_log();
+    let before = serde_json::to_value(&pm.manifest).unwrap();
+    assert!(pm.fs_delete(&saved.trash_id, true).is_err());
+    assert!(!root.join(name).exists());
+    assert_eq!(
+        fs::read(root.join(&saved.trash_rel_path)).unwrap(),
+        b"before"
+    );
+    assert_eq!(serde_json::to_value(&pm.manifest).unwrap(), before);
+    restore_log();
+    pm.manifest.as_mut().unwrap().delivery_stale = false;
+    pm.fs_delete(name, true).unwrap();
+    assert!(pm.project_status().delivery_stale);
+    assert_eq!(fs::read(root.join(name)).unwrap(), b"before");
+    fs::write(root.join(".trash/2026_1__03_tune__SLASH__old.txt"), b"old").unwrap();
+    pm.fs_delete("03_tune/old.txt", true).unwrap();
+    assert_eq!(fs::read(root.join("03_tune/old.txt")).unwrap(), b"old");
+    fs::remove_dir_all(ws).unwrap();
+}
+
+#[test]
+fn file_mutations_refuse_stale_sessions_overwrites_and_private_paths() {
+    let (mut pm, root, ws) = project();
+    let src = "03_tune/Keep.md";
+    let copy = "03_tune/Copy.md";
+    pm.fs_write(src, "source", None).unwrap();
+    pm.fs_write(copy, "copy", None).unwrap();
+    for dst in [src, "03_TUNE/keep.MD", copy] {
+        for mode in ["move", "copy"] {
+            assert_eq!(
+                pm.fs_move_or_copy(src, dst, mode).unwrap_err().error_code(),
+                "E_DEST_EXISTS"
+            );
+        }
+    }
+    assert!(pm.fs_move_or_copy(src, "missing.md", "typo").is_err());
+    for dst in [
+        "04_ship/Verified-test/files/manifest.json",
+        "04_ship/draft-x/jobs.json",
+        "03_tune/.SOLID.rollback.123",
+        "02_explore/sub/.STAGE-test/backup",
+    ] {
+        assert_eq!(
+            pm.fs_write(dst, "", None).unwrap_err().error_code(),
+            "sandbox_violation"
+        );
+    }
+    let mut stale = pm.clone();
+    pm.project_save(Some("commit")).unwrap();
+    assert!(stale.fs_write(src, "replaced", None).is_err());
+    assert!(stale
+        .fs_import_asset(
+            &root.join(copy),
+            "tune",
+            "copy",
+            Some("Keep.md"),
+            None,
+            None
+        )
+        .is_err());
+    assert!(stale.fs_move_or_copy(src, "missing.md", "move").is_err());
+    assert!(stale.fs_delete(src, false).is_err());
+    assert_eq!(fs::read(root.join(src)).unwrap(), b"source");
+    assert_eq!(fs::read(root.join(copy)).unwrap(), b"copy");
+    assert!(!root.join("missing.md").exists());
+    fs::remove_dir_all(ws).unwrap();
+}
+
+#[test]
+fn previews_stream_hash_all_bytes_and_truncate_at_text_boundaries() {
+    let (mut pm, root, ws) = project();
+    let text = "a".repeat(63) + &"中".repeat(32000);
+    let entry = pm.fs_write("readme.txt", &text, None).unwrap();
+    let read = pm.fs_read("readme.txt", Some(64)).unwrap();
+    assert!(read.truncated && !read.is_binary);
+    assert_eq!(read.content.unwrap(), "a".repeat(63));
+    assert_eq!(read.sha256, entry.sha256);
+    assert_eq!(read.size_bytes, text.len() as u64);
+    assert!(pm.fs_read("readme.txt", Some(usize::MAX)).is_err());
+    pm.fs_move_or_copy("readme.txt", "03_tune/binary.stl", "copy")
+        .unwrap();
+    let data = pm.fs_read("03_tune/binary.stl", None).unwrap();
+    assert!(data.is_binary && data.content.is_none());
+    assert_eq!(data.sha256, entry.sha256);
+    assert_eq!(
+        fs::read(root.join("03_tune/binary.stl")).unwrap(),
+        text.as_bytes()
+    );
+    fs::remove_dir_all(ws).unwrap();
+}

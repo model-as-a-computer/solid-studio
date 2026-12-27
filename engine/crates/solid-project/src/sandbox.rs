@@ -2,7 +2,7 @@
 //! Check the resolved path and replace the destination with synced bytes.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -134,12 +134,58 @@ pub(crate) fn write_with_receipt(
     bytes: &[u8],
     receipt: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
+    replace_with_receipt(target, || atomic_write_bytes(target, bytes), |_| receipt())
+}
+
+pub(crate) fn copy_with_receipt(
+    source: &Path,
+    target: &Path,
+    receipt: impl FnOnce(&(u64, String)) -> Result<(), String>,
+) -> Result<(u64, String), String> {
+    replace_with_receipt(
+        target,
+        || {
+            let mut input = File::open(source).map_err(|e| e.to_string())?;
+            solid_domain::storage::atomic_write_with(target, |file| {
+                stream_file(&mut input, |bytes| file.write_all(bytes))
+            })
+            .map_err(|e| e.to_string())
+        },
+        receipt,
+    )
+}
+
+pub(crate) fn stream_file(
+    file: &mut File,
+    mut consume: impl FnMut(&[u8]) -> std::io::Result<()>,
+) -> std::io::Result<(u64, String)> {
+    use sha2::{Digest, Sha256};
+    let mut buf = [0; 64 * 1024];
+    let mut hasher = Sha256::new();
+    let mut size = 0;
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        consume(&buf[..n])?;
+        hasher.update(&buf[..n]);
+        size += n as u64;
+    }
+    Ok((size, solid_ingest::hex_encode(&hasher.finalize())))
+}
+
+fn replace_with_receipt<T>(
+    target: &Path,
+    replace: impl FnOnce() -> Result<T, String>,
+    receipt: impl FnOnce(&T) -> Result<(), String>,
+) -> Result<T, String> {
     let prior = backup(target)?;
     let replaced = prior.is_some();
     let backup = prior.unwrap_or_default();
-    let result = atomic_write_bytes(target, bytes);
-    if result.is_ok() {
-        if let Err(reason) = receipt() {
+    let result = replace();
+    if let Ok(value) = &result {
+        if let Err(reason) = receipt(value) {
             let restored = if replaced {
                 fs::rename(&backup, target)
             } else {
@@ -161,23 +207,46 @@ pub(crate) fn write_with_receipt(
     result
 }
 
+/// The project lock covers the existence check, rename and receipt.
+pub(crate) fn rename_with_receipt(
+    source: &Path,
+    target: &Path,
+    receipt: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    if target.try_exists().map_err(|e| e.to_string())? {
+        return Err(format!("Destination already exists: {}", target.display()));
+    }
+    fs::create_dir_all(target.parent().ok_or("Missing parent directory")?)
+        .map_err(|e| e.to_string())?;
+    fs::rename(source, target).map_err(|e| e.to_string())?;
+    if let Err(reason) = receipt() {
+        fs::rename(target, source).map_err(|e| {
+            format!(
+                "{reason}. Could not restore {} from {}: {e}",
+                source.display(),
+                target.display()
+            )
+        })?;
+        return Err(reason);
+    }
+    Ok(())
+}
+
 /// Append one newline-delimited JSON audit entry to `agent_log/audit.jsonl`.
 pub fn append_audit_line(project_root: &Path, json_line: &str) -> Result<(), String> {
-    let log_dir = project_root.join("agent_log");
-    for path in [&log_dir, &log_dir.join("audit.jsonl")] {
-        if path.is_symlink() {
-            return Err(format!("Linked audit path at {}", path.display()));
-        }
-    }
-    fs::create_dir_all(&log_dir).map_err(|e| e.to_string())?;
-    let log_file = log_dir.join("audit.jsonl");
+    fs::create_dir_all(project_root).map_err(|e| e.to_string())?;
+    let log_file =
+        solid_domain::storage::checked_child(project_root, Path::new("agent_log/audit.jsonl"))?;
+    fs::create_dir_all(project_root.join("agent_log")).map_err(|e| e.to_string())?;
     let mut f = OpenOptions::new()
         .create(true)
         .append(true)
         .open(&log_file)
         .map_err(|e| format!("Failed opening audit log {}: {}", log_file.display(), e))?;
-    writeln!(f, "{}", json_line).map_err(|e| e.to_string())?;
-    f.flush().map_err(|e| e.to_string())
+    let line = format!("{json_line}\n");
+    f.write_all(line.as_bytes())
+        .and_then(|()| f.sync_data())
+        .map_err(|e| e.to_string())
 }
 
 /// Sanitize a human project display name into a safe `<SafeName>.solidproj` folder stem.
