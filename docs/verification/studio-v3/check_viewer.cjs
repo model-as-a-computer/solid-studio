@@ -4,6 +4,74 @@ const {join}=require('node:path')
 const {pathToFileURL,fileURLToPath}=require('node:url')
 const {existsSync,readFileSync}=require('node:fs')
 const assert=require('node:assert/strict')
+async function checkTour(page,url,routes,report){
+ const tour=new URL("index.html",url).href
+ await page.setViewportSize({width:1440,height:900})
+ await page.goto(tour)
+ const guide=await page.locator("#data").evaluate(el=>JSON.parse(el.textContent))
+ assert.equal(guide.stops.length,report.stats.scenarios)
+ assert.deepEqual(guide.stats,report.stats)
+ assert.equal(await page.locator("#list a").count(),guide.stops.length)
+ assert.equal(await page.locator("#groupList a").count(),5)
+ assert.equal(await page.locator("#findings details").count(),22)
+ let screens=0
+ for(const [i,stop] of guide.stops.entries()){
+   if(i)await page.keyboard.press('ArrowRight')
+   await page.waitForFunction(key=>document.querySelector("#list [aria-current=step]").hash==="#"+key,stop.key)
+   assert.equal(await page.textContent("#title"),stop.title)
+   assert.equal(await page.textContent("#caption"),stop.caption)
+   assert.equal(await page.locator("#compact").inputValue(),stop.key)
+   assert.equal(await page.locator("#frame").inputValue(),String(stop.frame))
+   assert.equal(await page.locator("#frame option").count(),stop.frames.length)
+   const image=stop.frames[stop.frame-1]
+   assert.equal(await page.locator("#shot").evaluate(async img=>{await img.decode();return img.getAttribute("src")}),"frames/"+image)
+   for(const id of ["#full","#original"])assert.equal(await page.getAttribute(id,"href"),"frames/"+image)
+   assert.equal(await page.getAttribute("#inspect","href"),"layout.html#frames/"+image)
+   assert.equal(await page.getAttribute("#replay","href"),"walkthrough.html#run-"+stop.key+"/"+stop.frame)
+   for(const [j,name] of stop.frames.entries()){
+     assert.equal(routes["#run-"+stop.key+"/"+(j+1)],name)
+     screens++
+   }
+ }
+ assert.equal(screens,report.stats.captures)
+ assert(await page.locator("#next").isDisabled())
+ await page.fill("#search","zzzz-absent")
+ assert(await page.isVisible("#noMatch"))
+ await page.click("#clear")
+ await page.fill("#search","sealed")
+ await page.click('#list a[href="#sealed"]')
+ await page.waitForURL(/#sealed$/)
+ await page.selectOption("#frame","1")
+ await page.waitForURL(/#sealed\/1$/)
+ await page.click("#later")
+ await page.waitForURL(/#sealed\/2$/)
+ await page.reload()
+ assert.equal(await page.locator("#frame").inputValue(),"2")
+ await page.click("#earlier")
+ await page.waitForURL(/#sealed\/1$/)
+ await page.click("#releaseLink")
+ await page.waitForSelector("#rows tr")
+ const rows=await page.locator("#rows tr").evaluateAll(rows=>rows.map(r=>({
+    links:[...r.querySelectorAll('a')].map(a=>a.getAttribute("href")),
+    gates:[...r.querySelectorAll("td")].slice(4).map(t=>t.textContent==="✓")
+ })))
+ assert.deepEqual(rows,report.gate_records.map(row=>({
+    links:["walkthrough.html"+row.screen,row.receipt],gates:row.gates.map(g=>g.passed)
+ })))
+ const links=await page.locator('a[href]').evaluateAll(list=>list.map(a=>a.href))
+ for(const path of links)assert.ok(path.startsWith('file:')&&existsSync(fileURLToPath(path)),path)
+ for(const width of [320,390,768,875,1080,1440]){
+   await page.setViewportSize({width,height:840})
+   for(const hash of ["release","review-9","wrist","compact"]){
+     await page.goto(tour+"#"+hash)
+     await page.waitForFunction(key=>key==="release"?!document.querySelector("#release").hidden:
+       key.startsWith("review-")?document.getElementById(key).open:document.querySelector("#list [aria-current=step]").hash==="#"+key,hash)
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),hash+" at "+width)
+   }
+ }
+ console.log("Verified "+guide.stops.length+" guided topics, "+screens+" frame links, 22 findings and "+rows.length+" release records")
+}
+
 async function checkRepairs(page, url) {
  const gallery=new URL("regressions.html",url)
  await page.goto(gallery.href+"#lot")
@@ -623,6 +691,7 @@ async function checkViewportColors(page, url){
  for(const entry of report.gate_records)assert.equal(routes[entry.screen],entry.capture,entry.revision)
  await checkRepairs(page,url)
  await checkMcp(page,url)
+ await checkTour(page,url,routes,report)
  assert.deepEqual(errors,[])
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

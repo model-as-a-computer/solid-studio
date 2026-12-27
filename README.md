@@ -2,7 +2,7 @@
 
 A Makepad desktop for importing assemblies, comparing manufacturing processes, adapting individual parts and checking a delivery package. The desktop speaks JSON-RPC over stdio to its local engineering engine.
 
-[Desktop walkthrough](docs/verification/studio-v3/walkthrough.html) · [11 repair replays](docs/verification/studio-v3/regressions.html) · [65 MCP tools](docs/verification/studio-v3/mcp.html) · [Review findings](docs/verification/studio-v3/REPAIRS.md) · [Inspect controls](docs/verification/studio-v3/layout.html) · [本机验收](docs/verification/studio-v3/handoff.html) · [逐条核对 ADR](docs/verification/studio-v3/adr.html)
+[Guided tour](docs/verification/studio-v3/index.html) · [Desktop walkthrough](docs/verification/studio-v3/walkthrough.html) · [11 repair replays](docs/verification/studio-v3/regressions.html) · [65 MCP tools](docs/verification/studio-v3/mcp.html) · [Review findings](docs/verification/studio-v3/REPAIRS.md) · [Inspect controls](docs/verification/studio-v3/layout.html) · [本机验收](docs/verification/studio-v3/handoff.html) · [逐条核对 ADR](docs/verification/studio-v3/adr.html)
 
 **Use the JIT launcher for the current code.** The local review leaves the three reference assemblies in draft. All printer operations use virtual devices. The offline pages above are available in the verified evidence folder. A source-only Git checkout omits generated reports and media.
 

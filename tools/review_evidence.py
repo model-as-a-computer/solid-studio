@@ -31,7 +31,7 @@ PRODUCT = ROOT / "docs/product/PRD_AND_ADR.md"
 PAYLOADS = ("results", "inventory", "step-checks", "mold-reports", "coverage", "interactions")
 RUN_RECORDS = (*PAYLOADS, "tests", "startup", "dimensions", "metal", "receipts", "materials",
                "mesh-audit", "fdm-timing", "layout", "regressions", "mcp")
-DERIVED_FILES = ("summary.json", "walkthrough.html", "index.md", "release.json", "handoff.html",
+DERIVED_FILES = ("summary.json", "walkthrough.html", "index.html", "index.md", "release.json", "handoff.html",
                  "layout.html", "adr.html", "regressions.html", "mcp.html", "pending-files.csv", "input-delta.csv")
 CASES = (("robot", "Adora Nano"), ("electronics", "Electronics STEP"), ("mechanical", "Mechanical bracket"),
          ("mixed", "Five processes and a purchase"), ("load", "Revised beam"), ("fdm", "Compensated bore"))
@@ -172,6 +172,7 @@ def design_links():
 def review_files():
     designs = [ROOT / "docs/ux/ld" / row["reference"] for row in design_links()]
     return [*designs, DOCS / "clauses.csv", DOCS / "adr_template.html", DOCS / "design-links.csv", DOCS / "implementation.csv", DOCS / "input-history.json",
+               DOCS / "tour.py", DOCS / "tour_template.html",
                DOCS / "mcp_audit.py", DOCS / "mcp_results.py", DOCS / "mcp_template.html",
                DOCS / "regression_audit.py", DOCS / "regression_results.py", DOCS / "regression_template.html",
                DOCS / "REPAIRS.md", DOCS / "HANDOFF.zh-CN.md", DOCS / "target-audit.json", DOCS / "handoff_template.html", DOCS / "layout_template.html",
@@ -1452,11 +1453,12 @@ def render(out):
         for key, row in sorted(groups.items())
     ]
     release_report(out, summary, results["wrist"]["checks"], decisions, gate_records)
+    runpy.run_path(str(DOCS / "tour.py"))["render"](out, runs, summary, gate_records, DOCS)
     content = dict(summary, findings=findings, decisions=decisions, runs=runs, starts=starts)
     template = (Path(__file__).with_name("review_template.html")).read_text()
     value = json.dumps(content, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     (out / "walkthrough.html").write_text(template.replace("/*DATA*/", value))
-    lines = ["# Verification index", "", "[Repair log](REPAIRS.md) · [Replay 11 findings](regressions.html) · [65 MCP tools](mcp.html) · [本机验收](handoff.html) · [逐条核对 ADR](adr.html) · [逐文件差异](pending-files.csv) · [Compare screens](walkthrough.html) · [Review scope and limits](README.md) · [Independent mesh comparisons](mesh-audit.json)",
+    lines = ["# Verification index", "", "[Guided tour](index.html) · [Release checks](index.html#release) · [Repair log](REPAIRS.md) · [Replay 11 findings](regressions.html) · [65 MCP tools](mcp.html) · [本机验收](handoff.html) · [逐条核对 ADR](adr.html) · [逐文件差异](pending-files.csv) · [Compare screens](walkthrough.html) · [Review scope and limits](README.md) · [Independent mesh comparisons](mesh-audit.json)",
              "", f"{stats['scenarios']} scenarios produced {stats['captures']} captures and {stats['actions']:,} "
              f"observed events. The complete run exercised {stats['buttons_clicked']} buttons, "
              f"{stats['text_fields_changed']} text fields and all {stats['original_exercised']} original controls. "
@@ -1668,6 +1670,8 @@ def check_links(out):
     handoff = set(re.findall(r'\bid="([\w-]+)"', (out / "handoff.html").read_text()))
     handoff.update(pair["code"] for d in data["decisions"] for pair in d["comparisons"])
     records_by_page = {
+        "index.html": {**{key: len(run["frames"]) for key, run in read(out / "results.json").items()},
+                       **{key: 0 for key in ("release", "review", *(f"review-{i}" for i in range(1, 23))) }},
         "mcp.html": Counter(item["tool"] for item in read(out / "mcp.json")["exchanges"]),
         "regressions.html": {k: len(v["screens"]) for k, v in read(out / "regressions.json")["launches"].items()},
     }

@@ -2,7 +2,9 @@
 
 **Use the [JIT launcher](../../../README.md) to run the changes. Keep the three reference assemblies in review.** Studio now blocks their release and shows the evidence each one still needs. A revised beam and a compensated bore passed all eight local checks. Those two controls demonstrate successful validation and withdrawal of stale approval. They confer no production approval.
 
-[本机验收](handoff.html) · [逐条核对 ADR](adr.html) · [交接说明](HANDOFF.zh-CN.md) · [22 review findings](REPAIRS.md) · [11 repair replays](regressions.html) · [All 65 MCP tools](mcp.html) · [Compare original and current screens](walkthrough.html) · [Browse the full index](index.md) · [Read the original review](../../review/studio-v3/README.md) · [Open the product decisions](../../product/PRD_AND_ADR.md)
+[Guided tour](index.html) · [Release checks](index.html#release) · [本机验收](handoff.html) · [逐条核对 ADR](adr.html) · [交接说明](HANDOFF.zh-CN.md) · [22 review findings](REPAIRS.md) · [11 repair replays](regressions.html) · [All 65 MCP tools](mcp.html) · [Compare original and current screens](walkthrough.html) · [Browse the full index](index.md) · [Read the original review](../../review/studio-v3/README.md) · [Open the product decisions](../../product/PRD_AND_ADR.md)
+
+Start with the [guided tour](index.html). Use the arrow keys to visit one representative capture for each task. Use the capture menu for the steps in that task. **Actions & results** opens the event record at the same frame. **Inspect controls** shows the visible widgets. The [numbered findings](index.html#review) link to the changed source and the [release table](index.html#release) lists every revision.
 
 The [additional desktop replays](regressions.html) cover 11 issues reported after the original walkthrough. Select a variant to compare a file with a folder, interrupt a worker, inspect a saved branch or change the order quantity. The [tool viewer](mcp.html) lets you search by name or parameter and compare each response with its input. Filter by **With refusals** to see the rejected requests and the working alternatives.
 

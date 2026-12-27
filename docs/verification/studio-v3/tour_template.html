@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Solid Studio · Guided walkthrough</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#edf2f7;--muted:#aebdcb;--line:#37414d;--mint:#8fe6c2;--amber:#ffca89;--hover:#283847;--panel:#1e252e;background:#151a20;color:var(--ink);font:15px/1.46 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+body,h1,h2,p,figure{margin:0}
+a{color:#b7d6ff;text-decoration-color:#648aba;text-underline-offset:3px}
+a:hover{text-decoration-color:currentColor}
+button,select,input{background:#222b36;min-width:0;max-width:100%;color:var(--ink);border:1px solid #414f5e;font:inherit;border-radius:7px;padding:7px 11px}
+button,select,summary{cursor:pointer}
+button:disabled{color:var(--muted);opacity:.5;cursor:default}button:hover:enabled,select:hover,summary:hover{background:var(--hover)}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+header,.stats,.row,.links,#groupList,footer,.stepper{display:flex;align-items:center;flex-wrap:wrap}
+header,.stats,footer{padding:0 clamp(16px,3vw,60px);gap:12px 22px}
+header{min-height:65px;padding-block:12px;background:#1c222a;font-size:14px;border-bottom:1px solid var(--line)}
+#brand{margin-right:auto;color:var(--ink);font-weight:680;display:flex;align-items:center;gap:11px;text-decoration:none;font-size:18px;letter-spacing:-.4px}
+svg{color:var(--mint)}
+header a[aria-current=page]{color:var(--mint);text-decoration-thickness:2px}
+.stats{background:#10151b;padding-block:11px;color:var(--muted);font-size:13px;gap:7px 24px;border-bottom:1px solid #242d36}
+.stats strong{font-weight:620;color:var(--ink)}
+.stats a,.links a{color:inherit;text-decoration-color:#607187}
+#hold{color:var(--amber);margin-left:auto}
+main{max-width:1800px;margin:auto;padding:clamp(16px,2.15vw,38px) clamp(16px,3vw,60px)}
+#tour{display:grid;gap:clamp(20px,2.6vw,50px);grid-template-columns:clamp(240px,22vw,340px) minmax(0,1fr)}
+[hidden]{display:none!important}
+aside{position:sticky;top:18px;align-self:start;font-size:14px}
+#search{width:100%;padding:10px 13px;margin:0 0 12px;background:#1c232b}
+#search::placeholder{color:var(--muted)}
+#list{overflow:auto;max-height:calc(100dvh - 234px);min-height:210px;scrollbar-width:thin;padding:3px}
+#list a{display:flex;gap:11px;align-items:baseline;text-decoration:none;color:#c6d3e1;border:1px solid transparent;border-radius:8px;line-height:1.34;font-weight:500;padding:9px 9px 10px;margin:2px 0}
+#list a:hover{background:#202a34}
+#list a[aria-current=step]{color:white;background:#283948;border-color:#416078}
+#list a[aria-current=step] b{color:var(--mint)}
+#list h2{color:var(--mint);font-size:12px;letter-spacing:1.1px;font-weight:600;text-transform:uppercase;margin:18px 0 6px 10px}
+#list h2:first-child{margin-top:5px}
+#list b,#count,summary b,code,.mono{font-family:ui-monospace,SFMono-Regular,monospace;font-size:13px}
+#list b{color:#93a8bd;font-weight:500}
+#noMatch{margin-top:12px;line-height:1.8}
+article{min-width:0}
+.row{justify-content:space-between;gap:10px 15px}
+.stepper,.links{gap:8px;font-size:14px}
+#count,summary b,.mint{color:var(--mint);font-weight:600}
+#count{margin-right:6px}
+#groupList{gap:8px 14px}
+#groupList a{font-size:13px;font-weight:550;text-decoration:none;color:var(--muted)}
+#groupList a:hover,#groupList a[aria-current=true]{text-decoration:underline;text-underline-offset:6px;color:var(--mint)}
+h1{letter-spacing:-.65px;line-height:1.17;font-weight:650;font-size:clamp(24px,2vw,37px);margin:13px 0 9px}
+p{line-height:1.55;max-width:90ch}
+#caption{font-size:clamp(15px,1.12vw,19px);color:#c5d2df;margin-bottom:17px}
+figure{border-radius:10px;background:#10151b;border:1px solid var(--line);overflow:hidden}
+#full,#shot{display:block;width:100%}#shot{object-fit:contain;max-height:max(380px,calc(100dvh - 393px))}
+figcaption{background:var(--panel);padding:10px 12px;font-size:13px}
+figcaption .stepper{flex:1;min-width:0;font-size:13px}
+#frame{flex:1;max-width:425px}
+.links{gap:8px 17px;color:#bfd9f6;font-size:13px}
+#events,small,footer{color:var(--muted);font-size:13px}
+#events{display:block;margin-top:10px}
+#findings,#release{max-width:1130px;margin:0 auto 24px}
+.intro{margin:10px 0 24px;color:#cfdae6;font-size:16px}
+details{border-top:1px solid var(--line)}
+summary{padding:14px 11px;line-height:1.4;color:#dfe8f3;font-size:16px;font-weight:590}
+summary::marker{color:#9db4c8}
+summary b{margin:0 12px 0 5px}
+details[open]{background:#1b222b;border-radius:8px;margin-bottom:10px}
+details>div{padding:0 22px 19px;overflow-wrap:anywhere;color:#d0dce8}
+details p,li{margin-top:12px}
+.permalink{font-size:13px;color:var(--muted)}
+code{font-size:.91em;color:#c2ecd7}
+#release .table{overflow:auto;scrollbar-width:thin;margin:20px 0 15px}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}
+th,td{padding:10px 8px;text-align:center;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+tr:hover{background:#1f2731}
+td.pass{color:var(--mint)}td.fail,.amber{color:var(--amber)}
+#legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px 14px;margin-top:18px;font-size:14px;color:#d1dbe5}
+#legend b{margin-right:6px}
+footer{border-top:1px solid var(--line);padding-block:16px;margin-top:4px}
+footer span{margin-right:auto}
+#compact{display:none}
+@media(max-width:1060px){
+  #hold{margin-left:0}
+  #tour{grid-template-columns:235px minmax(0,1fr)}
+  #list{max-height:calc(100dvh - 284px)}
+  #groupList{width:100%}
+  #top .stepper{width:100%}
+  #count{margin-right:auto}
+  figcaption .stepper{flex-basis:100%}
+}
+@media(max-width:810px){
+  #tour{display:block}
+  aside{display:none}
+  #compact{display:block;width:100%;margin:0 0 15px}
+  header{gap:9px 15px;font-size:13px}
+  #brand{flex-basis:100%}
+  .stats{gap:5px 15px}
+  #groupList{display:none}
+  figcaption .stepper{gap:6px}
+  figcaption button{padding:6px 9px}
+  figcaption select{padding:6px}
+  details>div{padding-inline:12px}
+}
+</style>
+<body>
+<header>
+  <a id="brand" href="#hub"><svg width="27" height="29" viewBox="0 0 28 30" fill="none" aria-hidden="true"><g stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M14 1 27 8v14l-13 7L1 22V8zM1 8l13 7 13-7M14 15v14"/><path d="M8 5l13 7v6l-7 4-7-4v-6l13-7" opacity=".65"/></g></svg>Solid Studio</a>
+  <a id="guideLink" href="#hub">Guided tour</a>
+  <a id="reviewLink" href="#review">22 findings</a>
+  <a id="releaseLink" href="#release">Release checks</a>
+  <a href="regressions.html">11 repair replays</a>
+  <a href="mcp.html">65 MCP tools</a>
+  <a href="handoff.html" lang="zh-CN">本机验收</a>
+</header>
+<div class="stats">
+  <a href="tests.json"><strong id="testTotal"></strong> tests passed</a>
+  <a href="walkthrough.html"><strong id="captures"></strong> captures</a>
+  <a href="coverage.json"><strong id="buttons"></strong> buttons · <strong id="fields"></strong> edited fields</a>
+  <a href="#release"><strong id="validated"></strong> packages validated</a>
+  <a href="#release" id="hold">Reference assemblies on hold</a>
+</div>
+<noscript>Enable JavaScript for offline navigation or read the <a href="index.md">verification index</a>.</noscript>
+<main>
+<section id="tour">
+  <aside>
+    <input id="search" type="search" placeholder="Find a feature" aria-label="Find a feature">
+    <nav id="list" aria-label="Walkthrough topics"></nav>
+    <p id="noMatch" hidden>No matching topics. <button id="clear">Show all</button></p>
+  </aside>
+  <article>
+    <select id="compact" aria-label="Choose a topic"></select>
+    <div class="row" id="top">
+      <nav id="groupList" aria-label="Start of each chapter"></nav>
+      <div class="stepper">
+        <span id="count"></span>
+        <button id="prev" title="Previous topic (left arrow)">← Back</button>
+        <button id="next" title="Next topic (right arrow)">Next →</button>
+      </div>
+    </div>
+    <div aria-live="polite"><h1 id="title"></h1><p id="caption"></p></div>
+    <figure>
+      <a id="full" title="Open the original desktop capture"><img id="shot" alt=""></a>
+      <figcaption class="row">
+        <div class="stepper">
+          <button id="earlier" aria-label="Previous capture">←</button>
+          <select id="frame" aria-label="Choose a desktop capture"></select>
+          <button id="later" aria-label="Next capture">→</button>
+        </div>
+        <div class="links"><a id="replay">Actions &amp; results</a><a id="inspect">Inspect controls</a><a id="original">Full size ↗</a></div>
+      </figcaption>
+    </figure>
+    <small id="events"></small>
+  </article>
+</section>
+<section id="findings" hidden>
+  <h1>Review findings</h1>
+  <p class="intro">The numbers follow the supplied review. Open a finding for the change, the evidence and the limits of the check. The <a href="regressions.html">11 desktop replays</a> cover the earlier issue list. The <a href="adr.html">design review</a> tracks requirements that remain open.</p>
+  <!--NOTES-->
+</section>
+<section id="release" hidden>
+  <h1>Release checks</h1>
+  <p class="intro" id="outcome"></p>
+  <p>Choose an assembly to see its desktop receipt, or a revision to read the complete manifest. A check mark means that gate passed. A dash means it remains open. The guide covers local JIT runs and a virtual printer. Physical manufacturing and remote deployment remain unverified.</p>
+  <div id="legend"></div>
+  <div class="table" tabindex="0" role="region" aria-label="All package revisions and release checks">
+    <table>
+      <thead><tr><th>Assembly</th><th>Revision</th><th>Files</th><th>Passed</th><th>G1</th><th>G2</th><th>G3</th><th>G4</th><th>G5</th><th>G6</th><th>G7</th><th>G8</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <a href="handoff.html#gateDetails" lang="zh-CN">逐项核对交付门禁</a>
+</section>
+</main>
+<footer>
+  <span>Relax JIT · Offline desktop review · Virtual dispatch only</span>
+  <a href="walkthrough.html">Full walkthrough</a><a href="layout.html">Control inspector</a><a href="adr.html">Design decisions</a><a href="index.md">Evidence index</a><a href="README.md">Reproduce this run</a>
+</footer>
+<script type="application/json" id="data">/*TOUR*/</script>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const {stops,gates,stats}=JSON.parse($('data').textContent)
+function el(tag,text){
+  const obj=document.createElement(tag)
+  if(text!==undefined)obj.textContent=text
+  return obj
+}
+function link(text,path){
+  const obj=el('a',text)
+  obj.href=path
+  return obj
+}
+const number=n=>String(n).padStart(2,'0')
+$('testTotal').textContent=stats.relax_tests+stats.python_tests
+$('captures').textContent=stats.captures
+$('buttons').textContent=stats.buttons_clicked
+$('fields').textContent=stats.text_fields_changed
+$('validated').textContent=stats.validated_packages+' of '+stats.packages
+$('outcome').textContent=stats.validated_packages+' of '+stats.packages+' packages passed all eight checks. '+stats.draft_packages+' stayed in review. The checks covered '+stats.checked_files+' files. The reference robot, electronics enclosure, bearing bracket and mixed assembly remain blocked.'
+const labels=['BOM totals','Part confirmations','Datum locks','Fit, motion and yield','Process outputs','Assembly guide PDF','Validated files','Manifest coverage']
+for(const [i,title] of labels.entries()){
+  const item=el('div')
+  item.append(el('b','G'+(i+1)),title)
+  $('legend').append(item)
+}
+for(const row of gates){
+  const tr=el('tr'),assembly=el('td'),rev=el('td')
+  assembly.append(link(row.assembly,'walkthrough.html'+row.screen))
+  rev.append(link(row.revision.slice(0,10),row.receipt))
+  rev.className='mono'
+  tr.append(assembly,rev,el('td',row.files),el('td',row.passed+'/8'))
+  for(const [i,g] of row.gates.entries()){
+    const td=el('td',g.passed?'✓':'—')
+    td.title=labels[i]+(g.passed?' passed':' open')
+    td.setAttribute('aria-label',td.title)
+    td.className=g.passed?'pass':'fail'
+    tr.append(td)
+  }
+  $('rows').append(tr)
+}
+const groups=new Map()
+for(const [i,stop] of stops.entries()){
+  if(!groups.has(stop.group)){
+    const a=link(stop.group,'#'+stop.key)
+    groups.set(stop.group,a)
+    $('groupList').append(a)
+  }
+  $('compact').add(new Option(number(i+1)+' · '+stop.title,stop.key))
+}
+let active=-1,frame=1
+function renderList(){
+  const filter=$('search').value.trim().toLowerCase()
+  const list=$('list')
+  list.replaceChildren()
+  let last=''
+  for(const [i,stop] of stops.entries()){
+    if(filter&&![stop.key,stop.group,stop.title,stop.caption].join(' ').toLowerCase().includes(filter))continue
+    if(last!==stop.group)list.append(el('h2',stop.group))
+    last=stop.group
+    const a=link('', '#'+stop.key)
+    a.append(el('b',number(i+1)),el('span',stop.title))
+    if(i===active)a.setAttribute('aria-current','step')
+    list.append(a)
+  }
+  $('noMatch').hidden=!!last
+  list.hidden=!last
+}
+function setStop(i,n){
+  const stop=stops[i],frames=stop.frames
+  if(i!==active){
+    active=i
+    $('title').textContent=stop.title
+    $('caption').textContent=stop.caption
+    $('count').textContent=number(i+1)+' / '+stops.length
+    $('compact').value=stop.key
+    $('prev').disabled=!i
+    $('next').disabled=i===stops.length-1
+    $('frame').replaceChildren()
+    for(const [j,name] of frames.entries()){
+      const label=name.replace(/\.png$/,'').replaceAll('-',' ')
+      $('frame').add(new Option((j+1)+' / '+frames.length+' · '+label,j+1))
+    }
+    $('events').textContent=frames.length+' desktop captures · '+stop.events+' recorded events · Use ← and → to change topics or the capture menu to step through this task.'
+    for(const [group,a] of groups)a.setAttribute('aria-current',String(group===stop.group))
+    const list=$('list')
+    if(!list.querySelector('a[href="#'+stop.key+'"]')){
+      $('search').value=''
+      renderList()
+    }
+    const a=list.querySelector('a[href="#'+stop.key+'"]')
+    list.querySelector('[aria-current=step]')?.removeAttribute('aria-current')
+    a.setAttribute('aria-current','step')
+    const box=a.getBoundingClientRect(),bounds=list.getBoundingClientRect()
+    if(box.top<bounds.top||box.bottom>bounds.bottom)list.scrollTop+=box.top-bounds.top-bounds.height/2
+  }
+  frame=Number.isInteger(n)&&n>=1&&n<=frames.length?n:stop.frame
+  const name=frames[frame-1]
+  $('shot').alt=stop.title+', capture '+frame+' of '+frames.length+' · '+name
+  $('shot').src=$('full').href=$('original').href='frames/'+name
+  $('inspect').href='layout.html#frames/'+name
+  $('replay').href='walkthrough.html#run-'+stop.key+'/'+frame
+  $('frame').value=String(frame)
+  $('earlier').disabled=frame===1
+  $('later').disabled=frame===frames.length
+  $('guideLink').href='#'+stop.key+'/'+frame
+}
+function route(){
+  const [key,n]=location.hash.slice(1).split('/')
+  const review=key==='review'||/^review-\d+$/.test(key)&&!!$(key)
+  const release=key==='release'
+  $('tour').hidden=review||release
+  $('findings').hidden=!review
+  $('release').hidden=!release
+  const here=review?'reviewLink':release?'releaseLink':'guideLink'
+  for(const id of ['guideLink','reviewLink','releaseLink'])$(id).setAttribute('aria-current',id===here?'page':'false')
+  if(review&&key!=='review'){
+    $(key).open=true
+    $(key).scrollIntoView({block:'start'})
+  }else if(review||release){
+    window.scrollTo(0,0)
+  }else{
+    setStop(Math.max(0,stops.findIndex(s=>s.key===key)),Number(n))
+    if($('top').getBoundingClientRect().top<0)window.scrollTo(0,0)
+  }
+}
+function step(delta){
+  const stop=stops[active+delta]
+  if(stop)location.hash=stop.key
+}
+function show(n){location.hash=stops[active].key+'/'+n}
+$('prev').onclick=()=>step(-1)
+$('next').onclick=()=>step(1)
+$('earlier').onclick=()=>show(frame-1)
+$('later').onclick=()=>show(frame+1)
+$('compact').onchange=e=>{location.hash=e.target.value}
+$('frame').onchange=e=>show(e.target.value)
+$('search').oninput=renderList
+$('clear').onclick=()=>{$('search').value='';renderList();$('search').focus()}
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||$('tour').hidden||e.target.matches('input,select,textarea'))return
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    e.preventDefault()
+    step(e.key==='ArrowLeft'?-1:1)
+  }
+})
+window.addEventListener('hashchange',route)
+renderList()
+route()
+</script>
+</body>
+</html>

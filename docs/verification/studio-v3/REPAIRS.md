@@ -2,7 +2,7 @@
 
 The review covered the local Makepad desktop, stdio engineering server, command line, solver adapters and verification tools. **Run this revision through Relax JIT. Keep the reference assemblies in review.** A passing test can mean that a dangerous edit, unsupported calculation or incomplete delivery was refused.
 
-[Desktop walkthrough](walkthrough.html) · [11 issue replays](regressions.html) · [65 MCP tools](mcp.html) · [Control inspector](layout.html) · [Test results](tests.json) · [Source digests](sources.json) · [Original review](../../review/studio-v3/README.md)
+[Guided tour](index.html) · [Desktop walkthrough](walkthrough.html) · [11 issue replays](regressions.html) · [65 MCP tools](mcp.html) · [Control inspector](layout.html) · [Test results](tests.json) · [Source digests](sources.json) · [Original review](../../review/studio-v3/README.md)
 
 ## Where to start
 
