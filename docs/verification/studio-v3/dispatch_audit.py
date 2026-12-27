@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Follow both FDM members of a released assembly into the isolated virtual queue."""
+"""Test one and two printable members using separate, isolated virtual queues."""
 import argparse
 from pathlib import Path
 import shutil
@@ -18,18 +18,20 @@ WIDGETS = {
 ARGUMENTS = ["--batch", "50", "--load-kg", "0.05", "--part", "Spacer", "--stage", "adapt", "--process", "cnc"]
 
 
-def run(output):
-    output.mkdir(parents=True, exist_ok=False)
-    media = output / "dispatch"
+def capture_package(output, scenario):
+    media = output / scenario
     media.mkdir()
     proof = producers(HERE)
     with tempfile.TemporaryDirectory(prefix="solid-dispatch-") as tmp:
         root = Path(tmp).resolve()
-        model = root / "pair.urdf"
-        shutil.copyfile(HERE / "dispatch.urdf", model)
-        steps = (HERE / "dispatch.txt").read_text().splitlines()
-        workspace, frames, transcript = capture(root, ["--load", str(model), *ARGUMENTS], steps)
-        require(digest(model) == proof["dispatch.urdf"], "Source assembly changed during dispatch")
+        model = root / ("one clip.urdf" if scenario == "dispatch-one" else "pair.urdf")
+        source = HERE / (scenario + ".urdf")
+        shutil.copyfile(source, model)
+        steps = (HERE / (scenario + ".txt")).read_text().splitlines()
+        load = [f"--load={model}"] if scenario == "dispatch-one" else ["--load", str(model)]
+        print("Starting", scenario, flush=True)
+        workspace, frames, transcript = capture(root, [*load, *ARGUMENTS], steps)
+        require(digest(model) == proof[source.name], "Source assembly changed during dispatch")
         manifest, = workspace.rglob("files/manifest.json")
         archive, = manifest.parent.parent.glob("studio-*.zip")
         report = package(manifest)
@@ -46,15 +48,25 @@ def run(output):
                 row["file_path"] = path
         shutil.copyfile(manifest, media / "manifest.json")
         interactions, = read(frames / "interactions.json")
-        data = dict(run_hashes([transcript], __file__), producers=proof, arguments=ARGUMENTS, package=report,
+        data = dict(run_hashes([transcript], __file__), producers=proof,
+                    scenario=scenario, arguments=ARGUMENTS, package=report,
                     queue=queue, archive_sha256=digest(archive), events=interactions["events"],
                     screens=capture_screens(frames, steps, media, WIDGETS))
     require(proof == producers(HERE), "Capture scripts changed during dispatch")
     check(data, media, HERE)
-    record(output / "dispatch.json", data)
-    print("Verified one CNC refusal and both selected G-code files in a single virtual queue")
+    record(output / (scenario + ".json"), data)
+    print("Verified one CNC refusal and", len(queue), "selected G-code files", flush=True)
     for item in queue:
         print(item["file_path"], item["layer_count"], "layers", item["file_sha256"])
+
+    return data
+
+
+def run(output):
+    output.mkdir(parents=True, exist_ok=False)
+    runs = [capture_package(output, scenario) for scenario in ("dispatch", "dispatch-one")]
+    require(runs[0]["queue"][0]["file_sha256"] == runs[1]["queue"][0]["file_sha256"],
+            "Shared clip changed between assemblies")
 
 
 if __name__ == "__main__":

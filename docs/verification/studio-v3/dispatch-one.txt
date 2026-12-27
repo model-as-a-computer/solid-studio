@@ -1,0 +1,41 @@
+until engine
+!btn_ai_toggle
+~400
+until cnc_analyze_toolpath
+~550
+@cnc
+!btn_review_cta
+until machining
+~500
+!stage_btn_import
+!imp_assets
+~420
+@components
+!part_btn_1
+!imp_dfm
+~450
+!btn_proc_fdm
+until fdm
+~530
+@clip
+!btn_review_cta
+until prints
+!stage_btn_ship
+~1300
+@prepared
+!btn_ship_export
+until issued
+~800
+@receipt
+!ship_row_1
+~520
+!btn_ship_dispatch_print
+~520
+@blocked
+!ship_row_3
+~520
+!btn_ship_dispatch_print
+await out/print_bay/jobs.json
+until queued
+~520
+@alpha

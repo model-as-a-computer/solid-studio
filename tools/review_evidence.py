@@ -29,10 +29,12 @@ DOCS = ROOT / "docs/verification/studio-v3"
 BASE = ROOT / "docs/review/studio-v3"
 PRODUCT = ROOT / "docs/product/PRD_AND_ADR.md"
 PAYLOADS = ("results", "inventory", "step-checks", "mold-reports", "coverage", "interactions")
+DISPATCH_RUNS = ("dispatch", "dispatch-one")
 RUN_RECORDS = (*PAYLOADS, "tests", "startup", "dimensions", "metal", "receipts", "materials",
-               "mesh-audit", "fdm-timing", "layout", "regressions", "mcp", "dispatch")
+               "mesh-audit", "fdm-timing", "layout", "regressions", "mcp", *DISPATCH_RUNS)
 DERIVED_FILES = ("summary.json", "walkthrough.html", "index.html", "index.md", "release.json", "handoff.html",
-                 "layout.html", "adr.html", "regressions.html", "mcp.html", "dispatch.html", "pending-files.csv", "input-delta.csv")
+                 "layout.html", "adr.html", "regressions.html", "mcp.html", "pending-files.csv", "input-delta.csv",
+                 *(name + ".html" for name in DISPATCH_RUNS))
 CASES = (("robot", "Adora Nano"), ("electronics", "Electronics STEP"), ("mechanical", "Mechanical bracket"),
          ("mixed", "Five processes and a purchase"), ("load", "Revised beam"), ("fdm", "Compensated bore"))
 
@@ -180,7 +182,8 @@ def review_files():
     designs = [ROOT / "docs/ux/ld" / row["reference"] for row in design_links()]
     return [*designs, DOCS / "clauses.csv", DOCS / "adr_template.html", DOCS / "design-links.csv", DOCS / "implementation.csv", DOCS / "input-history.json",
                DOCS / "tour.py", DOCS / "tour_template.html",
-               DOCS / "dispatch.urdf", DOCS / "dispatch.txt", DOCS / "dispatch_audit.py",
+               *(DOCS / (name + suffix) for name in DISPATCH_RUNS for suffix in (".urdf", ".txt")),
+               DOCS / "dispatch_audit.py",
                DOCS / "dispatch_results.py", DOCS / "dispatch_template.html",
                DOCS / "mcp_audit.py", DOCS / "mcp_results.py", DOCS / "mcp_template.html",
                DOCS / "regression_audit.py", DOCS / "regression_results.py", DOCS / "regression_template.html",
@@ -1339,25 +1342,34 @@ def regressions(out, original=None):
 
 
 def dispatch_report(out, original=None):
-    """Preserve the two-member selection test separately from the single-part demo."""
+    """Cross-check the shared clip with and without a second printable member."""
     source = original or out
-    result = read(source / "dispatch.json")
     snapshot = {**source_tree(), **{p.relative_to(ROOT).as_posix(): digest(p) for p in test_files(ROOT)}}
-    require(result["implementation_sha256"] == fingerprint(source_tree())
-            and result["snapshot_sha256"] == fingerprint(snapshot), "Different source for multi-part dispatch")
+    signature, implementation = fingerprint(snapshot), fingerprint(source_tree())
     check = runpy.run_path(str(DOCS / "dispatch_results.py"))["check"]
-    manifest = check(result, source / "dispatch", DOCS)
-    if original:
-        write(out / "dispatch.json", result)
-        shutil.copytree(source / "dispatch", out / "dispatch", ignore=shutil.ignore_patterns(".DS_Store"))
-        return
     template = (DOCS / "dispatch_template.html").read_text()
     require(template.count("/*DISPATCH*/") == 1, "Missing dispatch template marker")
-    data = dict(result, fit=manifest["release_gates"][3])
-    raw = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
-    (out / "dispatch.html").write_text(template.replace("/*DISPATCH*/", raw))
-    return dict(dispatch_jobs=len(result["queue"]), dispatch_screens=len(result["screens"]),
-                dispatch_events=len(result["events"]))
+    results = []
+    for name in DISPATCH_RUNS:
+        filename = name + ".json"
+        result = read(source / filename)
+        require(result["implementation_sha256"] == implementation and result["snapshot_sha256"] == signature,
+                "Different source for multi-part dispatch")
+        manifest = check(result, source / name, DOCS)
+        results.append(result)
+        if original:
+            write(out / filename, result)
+            shutil.copytree(source / name, out / name, ignore=shutil.ignore_patterns(".DS_Store"))
+        else:
+            data = dict(result, fit=manifest["release_gates"][3])
+            raw = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
+            (out / (name + ".html")).write_text(template.replace("/*DISPATCH*/", raw))
+    require(len({r["queue"][0]["file_sha256"] for r in results}) == 1 and
+            len({r["package"]["revision"] for r in results}) == len(results),
+            "The shared print or the identities of the two releases changed")
+    return dict(dispatch_jobs=sum(len(r["queue"]) for r in results), dispatch_launches=len(results),
+                dispatch_screens=sum(len(r["screens"]) for r in results),
+                dispatch_events=sum(len(r["events"]) for r in results))
 
 
 def mcp_report(out, bore):
@@ -1710,7 +1722,7 @@ def check_links(out):
     records_by_page = {
         "index.html": {"tests": 22, **{key: len(run["frames"]) for key, run in read(out / "results.json").items()},
                        **{key: 0 for key in ("release", "review", *(f"review-{i}" for i in range(1, 23))) }},
-        "dispatch.html": {name: 0 for name in read(out / "dispatch.json")["screens"]},
+        **{run + ".html": {name: 0 for name in read(out / (run + ".json"))["screens"]} for run in DISPATCH_RUNS},
         "mcp.html": Counter(item["tool"] for item in read(out / "mcp.json")["exchanges"]),
         "regressions.html": {k: len(v["screens"]) for k, v in read(out / "regressions.json")["launches"].items()},
     }
@@ -1793,7 +1805,8 @@ def check(out):
         shutil.copytree(out / "dimensions", dest / "dimensions")
         shutil.copytree(out / "receipts", dest / "receipts")
         shutil.copytree(out / "regressions", dest / "regressions")
-        shutil.copytree(out / "dispatch", dest / "dispatch")
+        for run in DISPATCH_RUNS:
+            shutil.copytree(out / run, dest / run)
         for name in RUN_RECORDS:
             shutil.copyfile(out / f"{name}.json", dest / f"{name}.json")
         chosen = render(dest)
@@ -1807,9 +1820,11 @@ def indexed_media(root):
     """Identify previously generated files by their recorded hashes."""
     data = read(root/"regressions.json")["launches"] if (root/"regressions.json").exists() else {}
     extra = {}
-    if (root / "dispatch.json").is_file():
-        dispatch = read(root / "dispatch.json")
-        extra["dispatch"] = {**{k + ".png": v["sha256"] for k, v in dispatch["screens"].items()},
+    for run in DISPATCH_RUNS:
+        if not (root / (run + ".json")).is_file():
+            continue
+        dispatch = read(root / (run + ".json"))
+        extra[run] = {**{k + ".png": v["sha256"] for k, v in dispatch["screens"].items()},
                              "manifest.json": dispatch["package"]["manifest_sha256"]}
     return {
         **extra,

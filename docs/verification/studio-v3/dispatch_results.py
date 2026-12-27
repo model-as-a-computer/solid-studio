@@ -15,17 +15,21 @@ def require(ok, description):
 
 def producers(here):
     return {file: digest(here / file) for file in
-            ("dispatch.urdf", "dispatch.txt", "regression_audit.py", "dispatch_audit.py", "dispatch_results.py")}
+            ("dispatch.urdf", "dispatch.txt", "dispatch-one.urdf", "dispatch-one.txt",
+             "regression_audit.py", "dispatch_audit.py", "dispatch_results.py")}
 
 
 def check(data, media, here):
     require(data["producers"] == producers(here) and data["producer_sha256"] == digest(here / "dispatch_audit.py"),
             "Different input or capture scripts")
-    steps = (here / "dispatch.txt").read_text().splitlines()
+    require(media.name in ("dispatch", "dispatch-one") and data["scenario"] == media.name,
+            "Wrong dispatch scenario")
+    one = media.name == "dispatch-one"
+    steps = (here / (media.name + ".txt")).read_text().splitlines()
     require([["click", line[1:]] for line in steps if line.startswith("!")] == data["events"], "Unexpected UI events")
     frames = data["screens"]
     expected = [line[1:] for line in steps if line.startswith("@")]
-    require(list(frames) == expected and len(set(expected)) == 9, "Missing step or duplicate screen")
+    require(list(frames) == expected and len(set(expected)) == (7 if one else 9), "Missing step or duplicate screen")
     files = {name + ".png": row["sha256"] for name, row in frames.items()}
     package = data["package"]
     files["manifest.json"] = package["manifest_sha256"]
@@ -42,9 +46,13 @@ def check(data, media, here):
     require(all(manifest[k] == v for k, v in package.items() if k in manifest), "Package summary changed")
     require(package["archives"] == 1 and re.fullmatch(r"[0-9a-f]{64}", data["archive_sha256"])
             and manifest["status"] == "validated" and manifest["all_validated"] and manifest["pending_parts"] == 0
-            and manifest["total_files"] == package["inventory"]["files"] == len(manifest["files"]) == 19
+            and manifest["total_files"] == package["inventory"]["files"] == len(manifest["files"]) == (15 if one else 19)
             and all(f["validated"] and f["size_bytes"] > 0 for f in manifest["files"]), "Incomplete package")
-    parts = {"Spacer": "cnc", "Clip_Alpha": "fdm", "part_03": "fdm"}
+    parts = {"Spacer": "cnc", "Clip_Alpha": "fdm"}
+    expected_links = {"Spacer": ["Spacer"], "..Clip.Alpha!": ["Clip_Alpha"]}
+    if not one:
+        parts["part_03"] = "fdm"
+        expected_links["夹片"] = ["part_03"]
     settings = manifest["inputs"]
     require(manifest["part_processes"] == parts == package["inventory"]["parts"]
             and set(settings["committed"]) == parts.keys() and manifest["batch_qty"] == 50
@@ -59,7 +67,7 @@ def check(data, media, here):
             and fit["predicted_path_clear"] and fit["estimated_tip_drift_mm"] <= fit["tip_drift_limit_mm"] == .5,
             "Fit gate lacks supporting measurements")
     links = {node["link"]: node["members"] for stage in gates[5]["sequence"]["operations"] for node in stage}
-    require(links == {"Spacer": ["Spacer"], "..Clip.Alpha!": ["Clip_Alpha"], "夹片": ["part_03"]},
+    require(links == expected_links,
             "Original name no longer matches the package member")
 
     def label(key, field):
@@ -72,7 +80,7 @@ def check(data, media, here):
 
     require(label("cnc", "lbl_adapt_part_name") == "Spacer" and "8/8" not in label("prepared", "lbl_ship_sub"),
             "Wrong root or premature approval")
-    shipping("receipt", "夹片")
+    shipping("receipt", "..Clip.Alpha!" if one else "夹片")
     require(not frames["receipt"]["controls"]["btn_ship_dispatch_print"]["disabled"]
             and "待下发" in label("receipt", "lbl_print_detail")
             and f'{fit["passing_trials"]}/1000' in label("receipt", "lbl_ship_yield_cost"), "Wrong initial print state")
@@ -85,10 +93,10 @@ def check(data, media, here):
     instructions = [f for f in manifest["files"] if f["format"] == "GCODE"]
     by_path = {f["relative_path"]: f for f in instructions}
     require(len(jobs) == len({j["job_id"] for j in jobs}) == len({j["file_sha256"] for j in jobs})
-            == len(instructions) == len(by_path) == 2, "Expected two distinct queued prints")
+            == len(instructions) == len(by_path) == (1 if one else 2), "Incorrect number of distinct queued prints")
     expected_jobs = [("clip", "alpha", "..Clip.Alpha!", "clip_alpha.gcode", 40),
                      ("clip2", "unicode", "夹片", "part_03.gcode", 30)]
-    for position, (preview, key, name, file, layers) in enumerate(expected_jobs, 1):
+    for position, (preview, key, name, file, layers) in enumerate(expected_jobs[:len(jobs)], 1):
         shipping(key, name)
         job = jobs[position - 1]
         require(job["file_path"] == "02_fdm/" + file and job["status"] == "queued" and job["progress_pct"] == 0

@@ -30,7 +30,7 @@ li a b{color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px;align
 li a[aria-current=step],.job[aria-current=step]{border-color:#528474;background:#1b3432}
 li a[aria-current=step] b,.job strong{color:var(--mint)}
 li a:hover,.job:hover{background:#283847}
-#choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:19px}
+#choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:8px;margin-top:19px}
 .job{border-color:var(--line);background:var(--panel);min-width:0;overflow-wrap:anywhere}
 .job span{font:13px/1.45 ui-monospace,monospace}
 .job small{font-size:13px;color:var(--muted)}
@@ -55,12 +55,13 @@ aside p{margin:12px 10px;font-size:13px;color:var(--muted)}
 <header>
 <a href="index.html">Solid Studio</a>
 <a href="index.html#review-15">Finding 15</a>
-<a href="index.html#fdm">Single-part walkthrough</a>
+<a id="other" href="dispatch-one.html#blocked">Compare one printable clip</a>
+<a href="index.html#fdm">Bore walkthrough</a>
 <a href="mcp.html#printer_dispatch_job">MCP dispatch</a>
 <a href="index.html#release">Release checks</a>
 </header>
 <main>
-<div class="row"><h1>Two clips, one virtual queue</h1><span id="checks"></span></div>
+<div class="row"><h1 id="heading">Two clips, one virtual queue</h1><span id="checks"></span></div>
 <p id="scope">This additional desktop run uses two printed clips on a machined spacer. Choose a part to see the result. Both clips belong to the same approved revision. No hardware was contacted.</p>
 <nav id="choices" aria-label="Dispatch results">
 <a class="job" href="#blocked"><strong>Spacer</strong><span>CNC</span><small>Refused · No G-code for this member</small></a>
@@ -94,18 +95,29 @@ aside p{margin:12px 10px;font-size:13px;color:var(--muted)}
 <script>
 const $=id=>document.getElementById(id)
 const data=JSON.parse($("data").textContent)
-const {queue,package:release,fit,screens}=data
+const {queue,package:release,fit,screens,scenario}=data
+const one=scenario==="dispatch-one"
+if(one){
+  $("heading").textContent="One clip, one machined spacer"
+  $("other").textContent="Compare two printable clips"
+  $("other").href="dispatch.html#blocked"
+  $("scope").textContent="The verified package contains just one G-code file. Select the spacer to see Studio refuse the request, then choose the clip to see the accepted virtual job. No hardware was contacted."
+  document.querySelector('.job[href="#unicode"]').remove()
+  for(const link of document.querySelectorAll('footer a[href^="dispatch."] ,footer a[href^="dispatch/"]')){
+    link.setAttribute("href",link.getAttribute("href").replace(/^dispatch/,scenario))
+  }
+}
 const sequence=[
  ["cnc","Check machining access","Start with the central spacer. Review its machining plan before confirming CNC."],
- ["components","Inspect the imported names","The assembly keeps the punctuation in ..Clip.Alpha! and the Chinese label 夹片. Each member has a separate decision."],
+ ["components","Inspect the imported names",one?"This input has the same spacer and first clip. Each member retains its own process decision.":"The assembly keeps the punctuation in ..Clip.Alpha! and the Chinese label 夹片. Each member has a separate decision."],
  ["clip","Slice the first clip","Confirm the 8 mm clip at 0.20 mm per layer. Its original name contains both leading and trailing punctuation."],
  ["clip2","Slice the second clip","Confirm the 6 mm clip with the same settings. Its shorter stack will distinguish it in the queue."],
- ["prepared","Review the three decisions","All members have a confirmed process. The package still needs to pass its release checks."],
+ ["prepared","Review the process decisions","All members have a confirmed process. The package still needs to pass its release checks."],
  ["receipt","Check the issued package","The revision passed all eight software checks. The assembly study estimated "+fit.estimated_tip_drift_mm.toFixed(3)+" mm tip drift under the specified load. The limit was "+fit.tip_drift_limit_mm.toFixed(2)+" mm."],
- ["blocked","Try to print the CNC member","Selecting the spacer and requesting a print produced 未下发. Neither clip was queued by default."],
- ["alpha","Send the first clip","Select the FDM row. Studio maps ..Clip.Alpha! to the Clip_Alpha member. The first job matches the issued file in name, length and digest."],
+ ["blocked","Try to print the CNC member",one?"Studio declined the request with 未下发. The presence of a single printable file does not let the spacer claim that file.":"Selecting the spacer and requesting a print produced 未下发. Neither clip was queued by default."],
+ ["alpha",one?"Send the selected clip":"Send the first clip","Select the FDM row. Studio maps ..Clip.Alpha! to the Clip_Alpha member. The first job matches the issued file in name, length and digest."],
  ["unicode","Switch members and send again","Select the same FDM row a second time. The drawing now shows 夹片 and the receipt names the second member, part_03. The 30-layer job follows the first 40-layer job."]
-]
+].filter(([key])=>Object.hasOwn(screens,key))
 $("checks").textContent=release.inventory.passed+"/8 checks · "+fit.passing_trials.toLocaleString("en-US")+"/"+fit.trials.toLocaleString("en-US")+" fit trials passed"
 $("evidence").textContent="Revision\n"+release.revision+"\n\nManifest SHA-256\n"+release.manifest_sha256+"\n\nZIP SHA-256\n"+data.archive_sha256
 queue.forEach((job,i)=>{
@@ -133,7 +145,7 @@ function render(){
   $("title").textContent=title
   $("caption").textContent=caption
   $("shot").alt=title+" in Solid Studio"
-  $("shot").src=$("original").href="dispatch/"+key+".png"
+  $("shot").src=$("original").href=scenario+"/"+key+".png"
   for(const a of document.querySelectorAll("#steps a,.job"))a.setAttribute("aria-current",a.hash==="#"+key?"step":"false")
 }
 function advance(delta){

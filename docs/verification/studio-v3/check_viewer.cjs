@@ -120,31 +120,34 @@ async function checkTour(page,url,routes,report){
  console.log("Verified "+guide.stops.length+" guided topics, "+screens+" frame links, 22 findings and "+rows.length+" release records")
 }
 
-async function checkDispatch(page,url){
- const replay=new URL("dispatch.html",url)
+async function checkDispatch(page,url,scenario="dispatch"){
+ const one=scenario==="dispatch-one"
+ const replay=new URL(scenario+".html",url)
  await page.setViewportSize({width:1440,height:900})
  await page.goto(replay.href+"#cnc")
- const record=JSON.parse(readFileSync(new URL("dispatch.json",url),"utf8"))
+ const record=JSON.parse(readFileSync(new URL(scenario+".json",url),"utf8"))
  const data=await page.locator("#data").evaluate(el=>JSON.parse(el.textContent))
- const manifest=JSON.parse(readFileSync(new URL("dispatch/manifest.json",url),"utf8"))
+ const manifest=JSON.parse(readFileSync(new URL(scenario+"/manifest.json",url),"utf8"))
  assert.deepEqual(data,{...record,fit:manifest.release_gates[3]})
- assert.equal(await page.locator("#steps li").count(),9)
- assert.equal(data.queue.length,2)
+ const count=one?7:9
+ assert.equal(await page.locator("#steps li").count(),count)
+ assert.equal(data.queue.length,one?1:2)
+ assert.equal(await page.getAttribute("#other","href"),(one?"dispatch":"dispatch-one")+".html#blocked")
  assert(await page.locator("#prev").isDisabled())
  for(const [i,key] of Object.keys(data.screens).entries()){
    if(i)await page.keyboard.press("ArrowRight")
    await page.waitForFunction(key=>document.querySelector("#steps [aria-current=step]").hash==="#"+key,key)
    const image=await page.locator("#shot").evaluate(async el=>{await el.decode();return el.src})
-   assert.equal(image,new URL("dispatch/"+key+".png",url).href)
+   assert.equal(image,new URL(scenario+"/"+key+".png",url).href)
    assert.equal(image,await page.locator("#original").evaluate(a=>a.href))
-   assert.equal(await page.textContent("#counter"),"Step "+(i+1)+" of 9")
+   assert.equal(await page.textContent("#counter"),"Step "+(i+1)+" of "+count)
  }
  await page.click("details summary")
  assert(await page.locator("#next").isDisabled())
  await page.click("#prev")
- await page.waitForURL(/#alpha$/)
+ await page.waitForURL(one?/#blocked$/:/#alpha$/)
  await page.click("#next")
- await page.waitForURL(/#unicode$/)
+ await page.waitForURL(one?/#alpha$/:/#unicode$/)
  const receipts=await page.textContent("#evidence")
  for(const [i,job] of data.queue.entries()){
    assert(receipts.includes(job.job_id)&&receipts.includes(job.file_sha256))
@@ -153,7 +156,7 @@ async function checkDispatch(page,url){
  }
  for(const width of [320,390,768,950,1050,1440]){
    await page.setViewportSize({width,height:840})
-   for(const hash of ["blocked","alpha","unicode"]){
+   for(const hash of one?["blocked","alpha"]:["blocked","alpha","unicode"]){
      await page.click('.job[href="#'+hash+'"]')
      await page.waitForFunction(key=>document.querySelector("#steps [aria-current=step]").hash==="#"+key,hash)
      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Dispatch at "+width)
@@ -162,7 +165,11 @@ async function checkDispatch(page,url){
  for(const href of await page.locator("a[href]").evaluateAll(list=>list.map(a=>a.href))){
    assert.ok(href.startsWith("file:")&&existsSync(fileURLToPath(href)),href)
  }
- console.log("Verified 9 multi-part dispatch screens, the refused CNC member and both selected virtual receipts")
+ await page.click("#other")
+ await page.waitForURL(/#blocked$/)
+ await page.waitForSelector('.job[aria-current=step][href="#blocked"]')
+ assert.equal(await page.locator(".job").count(),one?3:2)
+ console.log("Verified "+count+" dispatch screens, the refused CNC member and "+data.queue.length+" virtual receipt(s)")
 }
 
 async function checkRepairs(page, url) {
@@ -800,6 +807,7 @@ async function checkViewportColors(page, url){
  await checkRepairs(page,url)
  await checkMcp(page,url)
  await checkDispatch(page,url)
+ await checkDispatch(page,url,"dispatch-one")
  await checkTour(page,url,routes,report)
  assert.deepEqual(errors,[])
  }finally{await browser.close()}
