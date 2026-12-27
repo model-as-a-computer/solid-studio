@@ -1,6 +1,8 @@
 """Exercise the launcher without starting a build or touching user projects."""
 
+import hashlib
 import importlib.util
+import zipfile
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -9,6 +11,8 @@ from unittest import mock
 
 import jit_deps
 import studio_layout
+import prepare_handoff
+import verify_handoff
 
 spec = importlib.util.spec_from_file_location("solid_jit", Path(__file__).with_name("solid-jit.py"))
 launcher = importlib.util.module_from_spec(spec)
@@ -91,6 +95,57 @@ class LauncherTests(unittest.TestCase):
         with mock.patch.object(launcher.shutil, "which", return_value=None):
             with self.assertRaisesRegex(RuntimeError, "sips"):
                 launcher.check_strict(args)
+
+    def test_offline_review_round_trip_and_rejection(self):
+        with tempfile.TemporaryDirectory() as base:
+            folder = Path(base)
+            guide = b"Local review only"
+            index = "docs/verification/studio-v3/"
+            files = {
+                "tools/verify_handoff.py": Path(verify_handoff.__file__).read_bytes(),
+                index + "HANDOFF.zh-CN.md": guide,
+                ".gitignore": b"/dist/",
+            }
+            sources = prepare_handoff.encode({k: hashlib.sha256(v).hexdigest() for k, v in files.items()})
+            payload = {"solidworks/" + k: v for k, v in files.items()}
+            payload["solidworks/" + index + "sources.json"] = sources
+            plan = dict(schema=1, mode="review-only", kind="evidence", cached_sources={},
+                        prior_sha256={}, verified_sources_sha256=hashlib.sha256(sources).hexdigest())
+            bundle = folder / "offline.zip"
+            prepare_handoff.pack(bundle, dict(payload), plan, guide)
+            target = folder / "unpacked"
+            with zipfile.ZipFile(bundle) as package:
+                package.extractall(target)
+            entries, checked = verify_handoff.check_folder(target)
+            self.assertEqual(checked, plan)
+            self.assertEqual(entries["solidworks/.gitignore"], hashlib.sha256(b"/dist/").hexdigest())
+            extra = target / "extra"
+            extra.write_text("extra")
+            with self.assertRaisesRegex(ValueError, "Unexpected entry"):
+                verify_handoff.check_folder(target)
+            extra.unlink()
+            changed = target / "solidworks/.gitignore"
+            changed.write_text("new")
+            with self.assertRaisesRegex(ValueError, "changed payload"):
+                verify_handoff.check_folder(target)
+            changed.unlink()
+            changed.symlink_to("missing")
+            with self.assertRaisesRegex(ValueError, "Link"):
+                verify_handoff.check_folder(target)
+            # Even a new, internally consistent ZIP index cannot replace a pinned file
+            # or inject another source outside the recorded source inventory.
+            for i, name in enumerate(["solidworks/.gitignore", "solidworks/extra.rs"]):
+                with self.assertRaises(ValueError):
+                    prepare_handoff.pack(folder / f"altered{i}.zip", {**payload, name: b"changed"}, plan, guide)
+            with self.assertRaisesRegex(ValueError, "verification plan"):
+                prepare_handoff.pack(folder / "historical.zip", dict(payload),
+                                     dict(plan, verified_sources_sha256="0" * 64), guide)
+
+    def test_unsafe_review_paths_are_not_file_names(self):
+        for name in ["", ".", "../file", "//root", "a/./b", "a//b", "a/../b", "a.", "b /c",
+                     r"C:\Windows", "a:b", "a\rb"]:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                verify_handoff.relative(name)
 
     def test_dependency_records_need_unique_checksums(self):
         with tempfile.TemporaryDirectory() as base:

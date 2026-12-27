@@ -2,6 +2,7 @@
 """Bundle locally verified sources and a separate offline report. No target writes."""
 
 import argparse
+import csv
 import hashlib
 import json
 from pathlib import Path
@@ -12,7 +13,7 @@ import tempfile
 import zipfile
 
 from studio_layout import devhub_preview, widget_assets
-from verify_handoff import check_folder, relative, sha256
+from verify_handoff import check_folder, comparison_rows, relative, safe_file, sha256
 
 ROOT = Path(__file__).resolve().parents[1]
 VERIFY = "docs/verification/studio-v3"
@@ -32,7 +33,7 @@ def source_files():
     pinned = read(ROOT / VERIFY / "sources.json")
     items = {}
     for name, expected in pinned.items():
-        if not name.startswith(("tools/", "engine/", "shared/", "studio/", "docs/product/")) and name not in ("README.md", "Cargo.toml", "Cargo.lock"):
+        if not name.startswith(("tools/", "engine/", "shared/", "studio/", "docs/product/", "docs/mcp/")) and name not in ("README.md", "Cargo.toml", "Cargo.lock", ".gitignore"):
             continue
         file = ROOT / relative(name)
         if file.is_symlink() or sha256(file) != expected:
@@ -66,10 +67,10 @@ def archive_sources(lock, requested, cache):
 def preview_files(files, rehearsal):
     preview = devhub_preview(files)
     for key, value in preview.items():
-        if (rehearsal / key).read_bytes() != value:
+        if safe_file(rehearsal, key).read_bytes() != value:
             raise ValueError(f"Preview changed since layout rehearsal at {key}")
     for key in LOCKS:
-        preview[key] = (rehearsal / key).read_bytes()
+        preview[key] = safe_file(rehearsal, key).read_bytes()
     for key in widget_assets(files):
         if not (rehearsal / "devhub/tree" / key).is_file():
             raise ValueError(f"Unresolved widget asset {key}")
@@ -109,10 +110,16 @@ def pack(target, payload, plan, guide):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path, help="new local output directory")
-    parser.add_argument("--inventory", type=Path, required=True, help="relative paths and digests from read-only comparison")
-    parser.add_argument("--rehearsal", type=Path, required=True, help="separate layout verified with locked metadata")
+    parser.add_argument("--evidence-only", action="store_true", help="package the verified sources and media locally, without a deployment preview")
+    parser.add_argument("--inventory", type=Path, help="relative paths and digests from read-only comparison")
+    parser.add_argument("--rehearsal", type=Path, help="separate layout verified with locked metadata")
     parser.add_argument("--cache", type=Path, default=Path.home() / ".cache/solid-studio-jit/archives")
     args = parser.parse_args()
+    if args.evidence_only:
+        if args.inventory or args.rehearsal:
+            parser.error("A local evidence package does not use --inventory or --rehearsal")
+    elif not (args.inventory and args.rehearsal):
+        parser.error("Supply both --inventory and --rehearsal, or select --evidence-only")
     if args.out.exists() or args.out.is_symlink():
         raise ValueError("Expected a new package directory")
     with tempfile.TemporaryDirectory(dir=args.out.parent, prefix=".solid-handoff-") as working:
@@ -125,46 +132,61 @@ def main():
     print((args.out / "SHA256SUMS").read_text(), end="")
 
 
+def build_sources(args, stage, files, payload, info, guide):
+    """Require an explicit read-only path inventory for this exact layout.
+
+    Never reuse the old machine's observation as an approval for a newer tree.
+    The comparison record is local input to the reviewer, not an attestation.
+    """
+    inventory = read(args.inventory)
+    selected, archives = archive_sources(files["Cargo.lock"], inventory["missing_sources"], args.cache)
+    preview = preview_files(files, args.rehearsal)
+    identity = read(ROOT / VERIFY / "release.json")["target"]["candidate"]["implementation_sha256"]
+    source_hashes = {k: hashlib.sha256(v).hexdigest() for k, v in payload.items()}
+    layout_hashes = {k.removeprefix("release-preview/"): hashlib.sha256(v).hexdigest() for k, v in preview.items()}
+    prior = inventory["prior_sha256"]
+    if inventory["mode"] != "read-only" or inventory["implementation_sha256"] != identity:
+        raise ValueError("Read-only inventory required for the current implementation")
+    if set(prior) != set(source_hashes) | set(layout_hashes):
+        raise ValueError("The comparison plan does not match the scanned destinations")
+    if inventory["release_preview_sha256"] != hashlib.sha256(encode(layout_hashes)).hexdigest():
+        raise ValueError("Release preview changed after the private metadata check")
+    audit = {"prior_files": prior,
+             "prior_sha256": hashlib.sha256(json.dumps(prior, sort_keys=True).encode()).hexdigest(),
+             **{k: inventory[k] for k in ("mode", "checked_utc", "implementation_sha256",
+                                         "release_preview_sha256", "missing_sources")}}
+    table = stage / "pending-files.csv"
+    with table.open("w", encoding="utf-8-sig", newline="") as f:
+        csv.writer(f).writerows(comparison_rows(prior, source_hashes, layout_hashes))
+    plan = dict(info, kind="sources", prior_sha256=prior, cached_sources=selected,
+                comparison_sha256=hashlib.sha256(encode(audit)).hexdigest())
+    name = "solid-studio-pending.zip"
+    digest = pack(stage / name, {**payload, **preview, **archives, "verification-sources.json": ROOT / VERIFY / "sources.json",
+        "local-checks.json": ROOT / VERIFY / "summary.json", "comparison.json": encode(audit),
+        table.name: table}, plan, guide)
+    return {name: digest, table.name: sha256(table)}
+
+
 def build(args, stage):
     from review_evidence import check
     check(ROOT / VERIFY)
     files = source_files()
-    inventory = read(args.inventory)
-    selected, archives = archive_sources(files["Cargo.lock"], inventory["missing_sources"], args.cache)
     info = {"schema": 1, "mode": "review-only", "verified_sources_sha256": sha256(ROOT / VERIFY / "sources.json")}
     payload = {"solidworks/" + k: v for k,v in files.items()}
-    preview = preview_files(files, args.rehearsal)
-    targets = set(payload) | {name.removeprefix("release-preview/") for name in preview}
-    prior = {name: inventory["prior_sha256"][name] for name in sorted(targets)}
-    audit = read(ROOT / VERIFY / "target-audit.json")
-    if set(inventory["prior_sha256"]) != targets:
-        raise ValueError("The comparison plan does not match the scanned destinations")
-    if audit["release_preview_sha256"] != hashlib.sha256(encode({
-            k.removeprefix("release-preview/"): hashlib.sha256(v).hexdigest() for k, v in preview.items()
-    })).hexdigest():
-        raise ValueError("Release preview changed after the private metadata check")
     guide = (ROOT / VERIFY / "HANDOFF.zh-CN.md").read_bytes()
-    results = {}
-    table = ROOT / VERIFY / "pending-files.csv"
-    (stage / table.name).write_bytes(table.read_bytes())
-    plan = dict(info, kind="sources", prior_sha256=prior, cached_sources=selected)
-    results["solid-studio-pending.zip"] = pack(stage / "solid-studio-pending.zip",
-        {**payload, **preview, **archives, "verification-sources.json": ROOT / VERIFY / "sources.json",
-         "local-checks.json": ROOT / VERIFY / "summary.json", "target-audit.json": ROOT / VERIFY / "target-audit.json",
-         table.name: stage / table.name}, plan, guide)
+    results = {} if args.evidence_only else build_sources(args, stage, files, payload, info, guide)
     # Linked design references belong to the offline evidence, not the sync plan.
     for name in read(ROOT / VERIFY / "sources.json"):
         if name.startswith("docs/ux/ld/"):
             payload["solidworks/" + name] = ROOT / relative(name)
     # Include historical captures kept outside the source tree. Enumerate
     # the named media roots explicitly without following arbitrary symlinks.
-    for folder in (VERIFY, REVIEW, REVIEW+"/frames", *(VERIFY+"/"+k for k in ("frames","startup","dimensions","metal"))):
+    for folder in (VERIFY, REVIEW, REVIEW+"/frames", *(VERIFY+"/"+k for k in ("frames","startup","dimensions","metal","regressions"))):
         for file in (ROOT / folder).rglob("*"):
             if file.is_file() and file.name != ".DS_Store" and "__pycache__" not in file.parts:
                 payload["solidworks/" + file.relative_to(ROOT).as_posix()] = file
     report = dict(info, kind="evidence", prior_sha256={}, cached_sources={})
     results["solid-studio-evidence.zip"] = pack(stage / "solid-studio-evidence.zip", payload, report, guide)
-    results[table.name] = sha256(stage / table.name)
     sums = "".join(f"{key}  {name}\n" for name, key in results.items())
     (stage / "SHA256SUMS").write_text(sums)
 

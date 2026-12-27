@@ -23,7 +23,7 @@ def sha256(path):
 def relative(name):
     path = Path(name)
     if (not path.parts or path.is_absolute() or path.as_posix() != name
-            or ".." in path.parts or "\\" in name or ":" in name
+            or any(part.endswith((" ", ".")) for part in path.parts) or "\\" in name or ":" in name
             or any(ord(c) < 32 for c in name)):
         raise ValueError(f"Unsafe relative path {name!r}")
     return path
@@ -112,19 +112,33 @@ def check_folder(folder):
     if index not in entries or entries[index] != plan.get("verified_sources_sha256"):
         raise ValueError("Source index disagrees with the verification plan")
     sources = json.loads((folder / index).read_text(encoding="utf-8"))
+    for name, digest in sources.items():
+        relative(name)
+        if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+            raise ValueError(f"Invalid source digest for {name}")
     if (entries["verify.py"] != sources.get("tools/verify_handoff.py")
             or entries["README.zh-CN.md"] != sources.get("docs/verification/studio-v3/HANDOFF.zh-CN.md")):
         raise ValueError("Verifier or instructions changed since the review")
     if evidence:
+        if plan["cached_sources"]:
+            raise ValueError("Evidence cannot specify deployment archives")
         if any(entries.get("solidworks/" + key) != digest for key, digest in sources.items()):
             raise ValueError("Evidence does not contain the verified sources")
+        for name in entries:
+            if name in ("verify.py", "README.zh-CN.md", "PLAN.json"):
+                continue
+            if not (name.startswith((prefix, "solidworks/docs/review/studio-v3/"))
+                    or name.startswith("solidworks/") and name[len("solidworks/"):] in sources):
+                raise ValueError(f"Unverified evidence payload {name}")
     else:
         for name, digest in entries.items():
             if name.startswith("solidworks/") and sources.get(name[len("solidworks/"):]) != digest:
                 raise ValueError(f"Unverified source {name}")
-        if entries.get("target-audit.json") != sources.get("docs/verification/studio-v3/target-audit.json"):
-            raise ValueError("Target comparison has changed")
-        audit = json.loads((folder / "target-audit.json").read_text(encoding="utf-8"))
+        if "comparison.json" not in entries or entries["comparison.json"] != plan.get("comparison_sha256"):
+            raise ValueError("Missing or changed target comparison")
+        audit = json.loads((folder / "comparison.json").read_text(encoding="utf-8"))
+        if audit.get("mode") != "read-only" or not audit.get("checked_utc"):
+            raise ValueError("Supply a dated read-only inventory")
         baseline = json.dumps(plan["prior_sha256"], sort_keys=True).encode()
         if (hashlib.sha256(baseline).hexdigest() != audit["prior_sha256"]
                 or plan["prior_sha256"] != audit["prior_files"]

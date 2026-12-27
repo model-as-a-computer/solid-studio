@@ -134,7 +134,7 @@ def review_files():
     return [*designs, DOCS / "clauses.csv", DOCS / "adr_template.html", DOCS / "design-links.csv", DOCS / "implementation.csv", DOCS / "input-history.json",
                DOCS / "regression_audit.py", DOCS / "regression_results.py", DOCS / "regression_template.html",
                DOCS / "REPAIRS.md", DOCS / "HANDOFF.zh-CN.md", DOCS / "target-audit.json", DOCS / "handoff_template.html", DOCS / "layout_template.html",
-               DOCS / "fdm_timing.py", ROOT / "README.md", DOCS / "README.md", DOCS / "material_audit.py", DOCS / "check_viewer.cjs", DOCS / "startup_audit.py",
+               DOCS / "fdm_timing.py", ROOT / "README.md", ROOT / ".gitignore", ROOT / "docs/mcp/solid-gen-SKILL.md", DOCS / "README.md", DOCS / "material_audit.py", DOCS / "check_viewer.cjs", DOCS / "startup_audit.py",
                BASE / "startup.json", BASE / "dimensions.json", BASE / "fixtures.py", DOCS / "dimension_audit.py",
                BASE / "artifacts.json", BASE / "checksums.json", DOCS / "mesh_audit.py", DOCS / "decisions.csv", DOCS / "trace.csv",
                ROOT / "tools/review_template.html", ROOT / "tools/review_evidence.py", PRODUCT,
@@ -817,7 +817,8 @@ def comparison_sheet(out, snapshot, target):
     require(digest(DOCS / "target-audit.json") == HISTORICAL_TARGET
             and fingerprint(prior) == target["prior_sha256"] and len(prior) == target["total_targets"],
             "Historical device inventory changed")
-    additions = (ROOT / "README.md", PRODUCT, ROOT / "tools/review_template.html", Path(__file__).resolve())
+    additions = (ROOT / "README.md", ROOT / ".gitignore", ROOT / "docs/mcp/solid-gen-SKILL.md",
+                 PRODUCT, ROOT / "tools/review_template.html", Path(__file__).resolve())
     canonical = {**snapshot, **{p.relative_to(ROOT).as_posix(): digest(p) for p in additions}}
     inputs = {k: (ROOT / k).read_bytes() for k in canonical
               if k == "Cargo.toml" or k.endswith("/Cargo.toml") or k.startswith("studio/src/")}
