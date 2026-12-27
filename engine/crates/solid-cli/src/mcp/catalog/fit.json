@@ -1,0 +1,287 @@
+[
+  {
+    "name": "mdo_recommend_process_mix",
+    "description": "ADR-20 6-Dimension Multi-Disciplinary Process & Material Allocation Engine with 5th process SLS/MJF PA12-GF (#26d0ce): evaluates Strength/Fatigue, Geometric Detail, Tolerance, TCO at initial_batch & scale_batch, Lead Time, and Defect Risk on ANY assembly (zero .urdf required), automatically eliminating infeasible processes (e.g., SLA creep on sustained load, FDM on <0.4mm detail, Mold on low batch) with closed-sum 6-color bucket allocation.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project_dir": {
+          "type": "string"
+        },
+        "assembly_path": {
+          "type": "string"
+        },
+        "initial_batch": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 100
+        },
+        "scale_batch": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 5000
+        },
+        "scenario_template": {
+          "type": "string",
+          "enum": [
+            "cantilever_load",
+            "drop_enclosure",
+            "torque_drive",
+            "precision_optical",
+            "general"
+          ],
+          "default": "general"
+        },
+        "load_kg": {
+          "type": "number"
+        },
+        "min_fos": {
+          "type": "number",
+          "default": 2.0
+        },
+        "surface_grade": {
+          "type": "string",
+          "enum": [
+            "industrial",
+            "cosmetic_a_class",
+            "optical"
+          ],
+          "default": "industrial"
+        },
+        "budget_cap_cny": {
+          "type": "number"
+        },
+        "locked_part_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "fea_size_wall_anisotropic",
+    "description": "ADR-21 Anisotropic & Creep Reverse Wall/Rib Sizing FEA: runs real 3D Hex8 FEA baseline then iteratively reverse-sizes minimum safe wall thickness & anti-sink ribs across CNC 6061-T6 (>=0.8mm), SLS/MJF PA12-GF (0.92x), Mold PA66-GF30 (1.5-3.5mm, rib<=0.6*wall), FDM PA12-CF 0-deg flat vs 90-deg vertical (0.42x interlayer knockdown), and SLA Tough 2000 (0.45x static creep knockdown), reporting single-source dial-gauge tip deflection.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mesh_path": {
+          "type": "string"
+        },
+        "part_id": {
+          "type": "string"
+        },
+        "scenario_template": {
+          "type": "string",
+          "enum": [
+            "cantilever_load",
+            "drop_enclosure",
+            "fastener_clamp",
+            "torque",
+            "internal_pressure",
+            "custom"
+          ],
+          "default": "cantilever_load"
+        },
+        "load_n": {
+          "type": "number",
+          "default": 19.62
+        },
+        "target_fos": {
+          "type": "number",
+          "default": 2.0
+        },
+        "max_deflection_mm": {
+          "type": "number",
+          "default": 1.5
+        },
+        "fixed_face_hint": {
+          "type": "string"
+        },
+        "load_face_hint": {
+          "type": "string"
+        },
+        "batch_qty": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 200
+        }
+      }
+    }
+  },
+  {
+    "name": "datum_lock_and_offset",
+    "description": "Inspect measured bore, shaft and mating geometry, propose offsets and associate spatial comments. Studio previews are read-only. Save a workspace revision to persist pin recipes. Standalone legacy projects record their measurements in 03_tune/spatial_pins.json.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project_dir": {
+          "type": "string"
+        },
+        "assembly_path": {
+          "type": "string"
+        },
+        "spatial_pins": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "pin_id": {
+                "type": "string"
+              },
+              "part_id": {
+                "type": "string"
+              },
+              "xyz": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "comment": {
+                "type": "string"
+              },
+              "tolerance_override": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "part_id",
+              "xyz",
+              "comment"
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "assembly_verify_deformed_fit",
+    "description": "ADR-23 Layer 1 Deformed 3D Static Interference & Gap Audit: applies per-process manufacturing warpage/shrinkage/swell deformations to real part meshes, detects interferences (-mm) and loose gaps (+mm) with 3D hotspots, and computes minimal non-datum single-side relief compensations.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project_dir": {
+          "type": "string"
+        },
+        "assembly_path": {
+          "type": "string"
+        },
+        "auto_compensate": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    }
+  },
+  {
+    "name": "assembly_monte_carlo_yield",
+    "description": "Estimate joint yield using the same XYZ process error for each part across every affected interface per trial. Returns per-pair capability, minimum Cpk and a 20-bin histogram of the limiting gap. Both columns reflect the current geometry.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project_dir": {
+          "type": "string"
+        },
+        "assembly_path": {
+          "type": "string"
+        },
+        "trials": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 10000,
+          "default": 1000
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 20260300
+        }
+      }
+    }
+  },
+  {
+    "name": "assembly_simulate_contact_fit",
+    "description": "Check an assembled pose, all sampled frames and continuous linear translations. The default inspection path moves parts outward. Supply translations_mm for a chosen linear path or joint_name for the full travel of one imported URDF joint. Other joints remain at zero. Tip drift is an estimate. Missing snap geometry produces no force result.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project_dir": {
+          "type": "string"
+        },
+        "assembly_path": {
+          "type": "string"
+        },
+        "load_kg": {
+          "type": "number",
+          "default": 1.0
+        },
+        "joint_name": {
+          "type": "string",
+          "description": "One movable URDF joint from joints.available. Mutually exclusive with translations_mm."
+        },
+        "translations_mm": {
+          "type": "object",
+          "description": "Map every part ID to its finish minus start displacement [X,Y,Z] in mm.",
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "intermediate_frames": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 48,
+          "default": 24
+        }
+      }
+    }
+  },
+  {
+    "name": "drawing_export_iso_2d_pdf",
+    "description": "Export an A3 vector drawing of a selected component with its actual dimensions, section, mesh digest and proposed fits. Supply a part_id for an active assembly or a STEP occurrence.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "input_path": {
+          "type": "string"
+        },
+        "part_id": {
+          "type": "string"
+        },
+        "out_pdf_path": {
+          "type": "string"
+        },
+        "material_label": {
+          "type": "string"
+        },
+        "finish_spec": {
+          "type": "string"
+        },
+        "batch_qty": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 200
+        },
+        "process_hint": {
+          "type": "string",
+          "enum": [
+            "cnc",
+            "mold",
+            "sls_mjf",
+            "fdm",
+            "sla",
+            "standard_hardware"
+          ]
+        }
+      }
+    }
+  }
+]

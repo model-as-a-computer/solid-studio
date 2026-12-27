@@ -1,0 +1,471 @@
+use super::*;
+
+#[test]
+fn mcp_jsonrpc_full_31_tool_roundtrip_with_project_sandbox_3d_and_print_bay() {
+    let mut srv = McpServer::default();
+    let ws = std::env::temp_dir().join(format!("solid_mcp_v14_ws_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&ws);
+    std::fs::create_dir_all(&ws).unwrap();
+
+    // 1. initialize
+    let init = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {}
+        }))
+        .unwrap();
+    assert_eq!(init["result"]["serverInfo"]["name"], "solid-mcp");
+    assert_eq!(init["result"]["serverInfo"]["version"], "3.0.0");
+
+    // 2. notification -> None
+    assert!(srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "method": "notifications/initialized"
+        }))
+        .is_none());
+
+    // 3. tools/list -> exact 65 v3.0.0 tools!
+    let list = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/list"
+        }))
+        .unwrap();
+    let tools = list["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 65);
+
+    // 4. Security check: fs_write with no open project -> no_active_project
+    let no_proj = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {
+                "name": "fs_write",
+                "arguments": { "rel_path": "03_tune/a.txt", "content": "x" }
+            }
+        }))
+        .unwrap();
+    assert_eq!(no_proj["result"]["isError"], true);
+    assert_eq!(
+        no_proj["result"]["structuredContent"]["error_code"],
+        "no_active_project"
+    );
+
+    // 5. project_new
+    let pnew = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {
+                "name": "project_new",
+                "arguments": { "name": "McpTestProj", "root_dir": ws.display().to_string(), "template": "adora_nano" }
+            }
+        }))
+        .unwrap();
+    assert_eq!(pnew["result"]["isError"], false);
+    assert_eq!(pnew["result"]["structuredContent"]["status"]["open"], true);
+
+    // 6. zoom_navigate + moldflow_run_fast(G1) -> marks active project dirty + delivery_stale
+    let zm = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {
+                "name": "zoom_navigate",
+                "arguments": { "level": "L2", "target_id": "left_shoulder_assembly", "fullscreen": true, "variant_id": "V2" }
+            }
+        }))
+        .unwrap();
+    assert_eq!(zm["result"]["isError"], false);
+    assert_eq!(
+        zm["result"]["structuredContent"]["zoom"]["bubble_up_chain"]["l0_whole_robot_tco_cny"],
+        1914.0
+    );
+
+    let mf = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 6,
+            "method": "tools/call",
+            "params": {
+                "name": "moldflow_run_fast",
+                "arguments": { "resin_id": "pc_abs_pc345k", "candidate_id": "G1", "apply_decision": true }
+            }
+        }))
+        .unwrap();
+    assert_eq!(mf["result"]["isError"], false);
+    assert_eq!(
+        mf["result"]["structuredContent"]["bom_unit_tco_cny"],
+        1666.0
+    );
+
+    // 7. project_close without save -> dirty_guard_required!
+    let close_blocked = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 7,
+            "method": "tools/call",
+            "params": {
+                "name": "project_close",
+                "arguments": { "save_before_close": false }
+            }
+        }))
+        .unwrap();
+    assert_eq!(close_blocked["result"]["isError"], true);
+    assert_eq!(
+        close_blocked["result"]["structuredContent"]["error_code"],
+        "dirty_guard_required"
+    );
+
+    // 8. Sandbox violation: path traversal rejected!
+    let escape = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 8,
+            "method": "tools/call",
+            "params": {
+                "name": "fs_read",
+                "arguments": { "rel_path": "../etc/passwd" }
+            }
+        }))
+        .unwrap();
+    assert_eq!(escape["result"]["isError"], true);
+    assert_eq!(
+        escape["result"]["structuredContent"]["error_code"],
+        "sandbox_violation"
+    );
+
+    // 9. fs_write + fs_delete (.trash/) + restore + project_save + project_save_as
+    let wr = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 9,
+            "method": "tools/call",
+            "params": {
+                "name": "fs_write",
+                "arguments": { "rel_path": "03_tune/note.md", "content": "G1 285T verified", "stage": "tune" }
+            }
+        }))
+        .unwrap();
+    assert_eq!(wr["result"]["isError"], false);
+
+    let del = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 10,
+            "method": "tools/call",
+            "params": {
+                "name": "fs_delete",
+                "arguments": { "rel_path": "03_tune/note.md", "restore_from_trash": false }
+            }
+        }))
+        .unwrap();
+    assert_eq!(del["result"]["isError"], false);
+    assert_eq!(
+        del["result"]["structuredContent"]["result"]["recoverable"],
+        true
+    );
+
+    let rest = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 11,
+            "method": "tools/call",
+            "params": {
+                "name": "fs_delete",
+                "arguments": { "rel_path": "03_tune/note.md", "restore_from_trash": true }
+            }
+        }))
+        .unwrap();
+    assert_eq!(rest["result"]["isError"], false);
+    assert_eq!(
+        rest["result"]["structuredContent"]["result"]["op"],
+        "restored_from_trash"
+    );
+
+    let sv = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 12,
+            "method": "tools/call",
+            "params": {
+                "name": "project_save",
+                "arguments": { "snapshot_label": "v12_snap" }
+            }
+        }))
+        .unwrap();
+    assert_eq!(sv["result"]["isError"], false);
+    assert_eq!(sv["result"]["structuredContent"]["status"]["dirty"], false);
+
+    let fork_dir = ws.join("McpFork5k.solidproj");
+    let svas = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 13,
+            "method": "tools/call",
+            "params": {
+                "name": "project_save_as",
+                "arguments": { "dest_path": fork_dir.display().to_string(), "new_name": "McpFork5k" }
+            }
+        }))
+        .unwrap();
+    assert_eq!(svas["result"]["isError"], false);
+
+    let closed = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 14,
+            "method": "tools/call",
+            "params": {
+                "name": "project_close",
+                "arguments": { "save_before_close": false }
+            }
+        }))
+        .unwrap();
+    assert_eq!(closed["result"]["isError"], false);
+
+    // 10. project_load verifies all SHA-256 and restores G1 TCO ¥1,666!
+    let loaded = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 15,
+            "method": "tools/call",
+            "params": {
+                "name": "project_load",
+                "arguments": { "project_path": fork_dir.display().to_string() }
+            }
+        }))
+        .unwrap();
+    assert_eq!(loaded["result"]["isError"], false);
+    assert_eq!(
+        loaded["result"]["structuredContent"]["integrity"]["all_verified"],
+        true
+    );
+    assert_eq!(
+        loaded["result"]["structuredContent"]["status"]["unit_tco_cny"],
+        1666.0
+    );
+
+    // 11. ADR-12 viewport_control + moldflow_drag_gate + ADR-13 moldflow_solve_native_3d
+    let vp = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 16,
+            "method": "tools/call",
+            "params": {
+                "name": "viewport_control",
+                "arguments": {
+                    "camera_preset": "section_front",
+                    "projection": "ortho",
+                    "section_axis": "x",
+                    "section_ratio": 0.52,
+                    "field_mode": "section_fill",
+                    "playback_ratio": 0.74,
+                    "candidate_id": "G1"
+                }
+            }
+        }))
+        .unwrap();
+    assert_eq!(vp["result"]["isError"], false);
+    assert_eq!(
+        vp["result"]["structuredContent"]["viewport"]["section_axis"],
+        "x"
+    );
+
+    let drag = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 17,
+            "method": "tools/call",
+            "params": {
+                "name": "moldflow_drag_gate",
+                "arguments": { "candidate_id": "G1", "gate_index": 2, "delta_mm": [0.0, 18.0, 0.0] }
+            }
+        }))
+        .unwrap();
+    assert_eq!(drag["result"]["isError"], false);
+    assert_eq!(
+        drag["result"]["structuredContent"]["drag_result"]["gate_index"],
+        2
+    );
+    assert!(
+        drag["result"]["structuredContent"]["drag_result"]["mfield_size_bytes"]
+            .as_u64()
+            .unwrap()
+            > 100
+    );
+
+    let of3d_dir = ws.join("of3d_portable");
+    let s3d = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0",
+            "id": 18,
+            "method": "tools/call",
+            "params": {
+                "name": "moldflow_solve_native_3d",
+                "arguments": { "out_dir": of3d_dir.display().to_string(), "force_rerun": false }
+            }
+        }))
+        .unwrap();
+    assert_eq!(s3d["result"]["isError"], false);
+    assert_eq!(
+        s3d["result"]["structuredContent"]["reconciliation_3d"]["zero_docker"],
+        true
+    );
+    assert_eq!(
+        s3d["result"]["structuredContent"]["reconciliation_3d"]["candidates"]
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+
+    let preview = &s3d["result"]["structuredContent"]["reconciliation_3d"];
+    assert_eq!(preview["executed_now"], false);
+    assert!(preview["layer1_vs_3d_match_pct"].is_null());
+    assert_eq!(preview["solver_used"], "portable_surface_estimate");
+    for candidate in preview["candidates"].as_array().unwrap() {
+        assert_eq!(candidate["written_frames"], 0);
+        assert!(candidate["final_3d_fill_pct"].is_null());
+        assert!(candidate["raw_openfoam_peak_p_mpa"].is_null());
+    }
+    for invalid in [
+        json!({"resin_id":"unknown"}),
+        json!({"part_id":"other"}),
+        json!({"candidates":["G0","G0"]}),
+    ] {
+        let rejected = srv
+            .handle_message(&json!({
+                "jsonrpc":"2.0","id":180,"method":"tools/call",
+                "params":{"name":"moldflow_solve_native_3d","arguments":invalid}
+            }))
+            .unwrap();
+        assert_eq!(rejected["result"]["isError"], true);
+    }
+
+    // A legacy design decision cannot approve a different manufacturing package.
+    let _ = srv.handle_message(&json!({
+        "jsonrpc": "2.0", "id": 19, "method": "tools/call",
+        "params": { "name": "dfm_apply_decision", "arguments": { "finding_id": "m04_draft", "option_id": "auto_draft_2deg" } }
+    }));
+    let devs = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0", "id": 20, "method": "tools/call",
+            "params": { "name": "printer_list_devices", "arguments": { "include_virtual": true } }
+        }))
+        .unwrap();
+    assert_eq!(devs["result"]["isError"], false);
+    assert_eq!(devs["result"]["structuredContent"]["count"], 1);
+    assert_eq!(
+        devs["result"]["structuredContent"]["devices"][0]["is_virtual"],
+        true
+    );
+
+    let pb_dir = ws.join("print_bay_out");
+    let sl = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0", "id": 21, "method": "tools/call",
+            "params": {
+                "name": "printer_slice_plate",
+                "arguments": {
+                    "printer_id": "bambu_x1c_virtual",
+                    "material": "PETG",
+                    "part_ids": ["head_pan", "unknown_member"],
+                    "layer_height_mm": 0.20,
+                    "out_dir": pb_dir.display().to_string()
+                }
+            }
+        }))
+        .unwrap();
+    assert_eq!(sl["result"]["isError"], true);
+    assert!(!pb_dir.exists());
+    let job_path = pb_dir.join("not-issued.gcode.3mf");
+
+    // Safety gate: confirmed=false MUST fail with confirmation_required
+    let blocked = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0", "id": 22, "method": "tools/call",
+            "params": {
+                "name": "printer_send_and_start",
+                "arguments": { "printer_id": "bambu_x1c_virtual", "plate_job_path": job_path, "ams_tray_index": 1, "confirmed": false }
+            }
+        }))
+        .unwrap();
+    assert_eq!(blocked["result"]["isError"], true);
+    assert_eq!(
+        blocked["result"]["structuredContent"]["error_code"],
+        "confirmation_required"
+    );
+
+    // Explicit confirmation cannot turn a missing or unsigned job into a release.
+    let started = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0", "id": 23, "method": "tools/call",
+            "params": {
+                "name": "printer_send_and_start",
+                "arguments": { "printer_id": "bambu_x1c_virtual", "plate_job_path": job_path, "ams_tray_index": 1, "confirmed": true }
+            }
+        }))
+        .unwrap();
+    assert_eq!(started["result"]["isError"], true);
+    assert_eq!(
+        started["result"]["structuredContent"]["error_code"],
+        "eight_gates_not_passed"
+    );
+    let adv = srv
+        .handle_message(&json!({
+            "jsonrpc": "2.0", "id": 24, "method": "tools/call",
+            "params": {
+                "name": "printer_control_status",
+                "arguments": { "printer_id": "bambu_x1c_virtual", "action": "advance_sim", "target_layer": 84 }
+            }
+        }))
+        .unwrap();
+    assert_eq!(adv["result"]["isError"], true);
+
+    let _ = std::fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn malformed_typed_inputs_are_not_coerced_or_applied() {
+    let mut server = McpServer::default();
+    for (name, args) in [
+        (
+            "project_new",
+            json!({"name":"invalid","force_discard_dirty":"false"}),
+        ),
+        ("project_close", json!({"save_before_close":1})),
+        ("project_save", json!({"workspace":null})),
+        (
+            "fs_move_or_copy",
+            json!({"src_rel_path":"a","dst_rel_path":"b","mode":"unknown"}),
+        ),
+        (
+            "project_lifecycle_op",
+            json!({"action":"create","project_name":2}),
+        ),
+        (
+            "printer_dispatch_job",
+            json!({"file_path":"job.gcode","mode":2}),
+        ),
+        (
+            "export_process_deliverables",
+            json!({"unit_overrides":{"arm":false}}),
+        ),
+        ("export_process_deliverables", json!({"workspace":null})),
+    ] {
+        let reply = server
+            .handle_message(&json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+            "params":{"name":name,"arguments":args}}))
+            .unwrap();
+        assert_eq!(reply["result"]["isError"], true, "{name}: {reply}");
+        assert!(server.session.projects.manifest.is_none());
+    }
+}

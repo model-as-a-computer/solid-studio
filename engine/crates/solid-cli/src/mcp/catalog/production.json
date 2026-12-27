@@ -1,0 +1,215 @@
+[
+  {
+    "name": "export_process_deliverables",
+    "description": "Export a revision-bound inventory for assigned parts. Includes a BOM estimate, process-specific geometry and slicing artifacts, individual measurements, fit and load reports, and an assembly guide. Check every gate and file in manifest.json. Failed checks produce a draft. Open bodies are inspection-only. SLD and support files are references, and CNC has no production NC program.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "assembly_path": {
+          "type": "string"
+        },
+        "batch_qty": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 200
+        },
+        "out_dir": {
+          "type": "string"
+        },
+        "unit_overrides": {
+          "type": "object"
+        },
+        "workspace": {
+          "type": "object",
+          "description": "Captured Studio revision, confirmed IDs, manufacturing units, process controls and source fingerprint"
+        },
+        "material_id": {
+          "type": "string",
+          "default": "pc_abs"
+        }
+      }
+    }
+  },
+  {
+    "name": "printer_dispatch_job",
+    "description": "Verify an issued artifact, profile and revision against the package manifest. Dispatch is virtual only. No network connection is made.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "file_path": {
+          "type": "string"
+        },
+        "printer_profile": {
+          "type": "string",
+          "enum": [
+            "bambu_x1c",
+            "klipper_voron",
+            "formlabs_form4",
+            "uniontech_sla"
+          ],
+          "default": "bambu_x1c"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "virtual_queue",
+            "dry_run",
+            "lan_endpoint"
+          ],
+          "default": "virtual_queue"
+        },
+        "endpoint_url": {
+          "type": "string"
+        },
+        "jobs_db_path": {
+          "type": "string"
+        },
+        "manifest_path": {
+          "type": "string"
+        },
+        "manifest_sha256": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file_path",
+        "manifest_path",
+        "manifest_sha256",
+        "revision"
+      ]
+    }
+  },
+  {
+    "name": "octos_optimize_design",
+    "description": "Autonomous multi-step generative design optimizer: runs 3D Hex8 FEA on load-bearing parts at min_load_kg, upgrades FoS<min_fos non-locked parts, optimizes global Pareto TCO process mix respecting locked_part_ids, evaluates Top-2 DFM cost-reduction levers, and returns 3 quantitative candidate plans (plan_a_cost_min, plan_b_balanced_star, plan_c_mass_steel).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "assembly_path": {
+          "type": "string"
+        },
+        "batch_qty": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 200
+        },
+        "target_unit_cost_cny": {
+          "type": "number",
+          "default": 10000.0
+        },
+        "min_load_kg": {
+          "type": "number",
+          "default": 1.0
+        },
+        "min_fos": {
+          "type": "number",
+          "default": 2.0
+        },
+        "locked_part_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "project_lifecycle_op",
+    "description": "Full .solidproj project lifecycle & multi-turn chat persistence: create (never overwrites existing), save_as (clones excluding .trash), list, append_chat, and read_chat (chat ops strictly isolate to chat_history.json and NEVER touch project.json).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "create",
+            "save_as",
+            "list",
+            "append_chat",
+            "read_chat"
+          ]
+        },
+        "project_name": {
+          "type": "string"
+        },
+        "source_path": {
+          "type": "string"
+        },
+        "project_dir": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "user",
+            "assistant",
+            "system"
+          ]
+        },
+        "content": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    }
+  },
+  {
+    "name": "sla_slice_tiles",
+    "description": "Pure-Rust True SLD1 SLA Tile & Laser Hatch Slicer (parity with FDM SBD1): rotates & slices ANY .stl or SM3D .meshbin into 2D UV tile masks, performs 2 mm hollow shell erosion + open-cell hexagonal honeycomb lattice + real Ø4 mm drain-hole punching, runs 3-algorithm Photopolymer DFM audit (unsupported floating islands, suction cups before/after drain holes, per-layer peel force profile), emits compact RLE exposure rectangles (Bottom-Up 405nm MSLA) + border polylines & alternating 45°/135° laser scan vectors (Top-Down 355nm Laser SLA), and optionally serializes compact binary SLD1 (.sld).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mesh_path": {
+          "type": "string",
+          "description": "Path to any .stl (binary/ASCII) or SM3D .meshbin"
+        },
+        "part_id": {
+          "type": "string",
+          "description": "Optional part_id from active loaded assembly"
+        },
+        "tilt_deg": {
+          "type": "number",
+          "default": 35.0
+        },
+        "layer_height_mm": {
+          "type": "number",
+          "default": 0.05
+        },
+        "hollow_enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "wall_thickness_mm": {
+          "type": "number",
+          "default": 2.0
+        },
+        "lattice_infill": {
+          "type": "boolean",
+          "default": true
+        },
+        "drain_holes_enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "printer_arch": {
+          "type": "string",
+          "enum": [
+            "bottom_up_msla",
+            "top_down_laser"
+          ],
+          "default": "bottom_up_msla"
+        },
+        "out_sld_path": {
+          "type": "string",
+          "description": "Optional output path for binary SLD1 (.sld) file"
+        }
+      }
+    }
+  }
+]

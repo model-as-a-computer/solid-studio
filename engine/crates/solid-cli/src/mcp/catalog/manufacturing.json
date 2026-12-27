@@ -1,0 +1,460 @@
+[
+  {
+    "name": "mold_analyze_demold",
+    "description": "ADR-17 View A: Real mesh draft-angle, parting line, area-weighted dual-ray undercut slider clustering, 8 ejector pins, steel & cavity comparisons, and 3 closed-arithmetic mold demold options (M-A/M-B/M-C) for ANY .stl or SM3D .meshbin.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mesh_path": {
+          "type": "string"
+        },
+        "part_id": {
+          "type": "string"
+        },
+        "pull_axis": {
+          "type": "string",
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "batch_qty": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 200
+        },
+        "mold_steel": {
+          "type": "string",
+          "enum": [
+            "al7075",
+            "p20",
+            "s718h"
+          ],
+          "default": "al7075"
+        },
+        "cavities": {
+          "type": "integer",
+          "enum": [
+            1,
+            2
+          ],
+          "default": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "mold_simulate_dfm_morph",
+    "description": "Four-stage mold geometry preview with remeasured fillets, draft, shell floor and optional through-slot. Checks slider estimates again on the finished mesh. Strength and cooling need separate studies. An explicit commit exports a faceted STEP and verifies its surfaces with OCCT.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mesh_path": {
+          "type": "string"
+        },
+        "part_id": {
+          "type": "string"
+        },
+        "step_path": {
+          "type": "string"
+        },
+        "batch_qty": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1000
+        },
+        "apply_fillet_mm": {
+          "type": "number",
+          "default": 2.5
+        },
+        "apply_draft_deg": {
+          "type": "number",
+          "default": 1.5
+        },
+        "remove_undercuts": {
+          "type": "boolean",
+          "default": true,
+          "description": "Create a through-slot and recheck the remaining undercuts."
+        },
+        "uniform_wall_mm": {
+          "type": "number",
+          "default": 2.2
+        },
+        "commit_step": {
+          "type": "boolean",
+          "default": false
+        },
+        "out_dir": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "cnc_analyze_toolpath",
+    "description": "ADR-17 Standalone 5-Axis vs 3-Axis CNC analysis: stock removal estimate, corner measurements and A/C approach directions. Compares ball-end cutter and cylindrical holder sweeps at sampled contacts per method. No linking moves, fixture proof or machine code.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mesh_path": {
+          "type": "string"
+        },
+        "part_id": {
+          "type": "string"
+        },
+        "batch_qty": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 200
+        },
+        "material": {
+          "type": "string",
+          "enum": [
+            "al6061",
+            "al7075",
+            "sus304"
+          ],
+          "default": "al6061"
+        },
+        "cutter_diameter_mm": {
+          "type": "number",
+          "default": 6.0
+        },
+        "enlarge_fillet_mm": {
+          "type": "number",
+          "default": 3.0
+        }
+      }
+    }
+  },
+  {
+    "name": "sla_analyze_orientation",
+    "description": "Compare S-A/S-B/S-C with the production mask slicer. Reports actual layers, contact tips, measured resin and drains for each sliceable pose, excluded poses, and any residual suction. Estimates use the common engineering-resin planning rate.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mesh_path": {
+          "type": "string"
+        },
+        "part_id": {
+          "type": "string"
+        },
+        "batch_qty": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 200
+        },
+        "layer_thickness_mm": {
+          "type": "number",
+          "default": 0.05
+        },
+        "wall_thickness_mm": {
+          "type": "number",
+          "default": 2.0
+        },
+        "resin_type": {
+          "type": "string",
+          "default": "tough_engineering"
+        }
+      }
+    }
+  },
+  {
+    "name": "assembly_optimize_process_mix",
+    "description": "ADR-18 Global batch & cost-driven process allocator across ANY AssemblyGraph: respects locked atomic units and min_safety_factor, ranks 80/20 Pareto units summing to 100%, and computes 3-curve Ramp-Up TCO crossover table (50..5000).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "assembly_json_path": {
+          "type": "string"
+        },
+        "project_dir": {
+          "type": "string"
+        },
+        "batch_qty": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 200
+        },
+        "strategy": {
+          "type": "string",
+          "enum": [
+            "zero_mold",
+            "balanced_optimal",
+            "steel_mass"
+          ],
+          "default": "balanced_optimal"
+        },
+        "target_unit_budget_cny": {
+          "type": "number"
+        },
+        "min_safety_factor": {
+          "type": "number",
+          "default": 1.8
+        }
+      }
+    }
+  },
+  {
+    "name": "assembly_evaluate_dfm_delta",
+    "description": "ADR-18 Before-vs-After DFM design-change ledger & strength safety guardrail verification aggregating applied and pending unit/tooling savings across ANY AssemblyGraph.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project_dir": {
+          "type": "string"
+        },
+        "assembly_json_path": {
+          "type": "string"
+        },
+        "batch_qty": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "mold_material_library",
+    "description": "ADR-19 50-material engineering plastics, FDM filaments, SLA photopolymers & aluminum reference library with Cross-WLF rheology, 2-Domain Tait PVT, anisotropic shrinkage, thermal & mechanical data. Supports list, get, and recommend.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "list",
+            "get",
+            "recommend"
+          ],
+          "default": "list"
+        },
+        "material_id": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "commodity",
+            "engineering",
+            "high_temp",
+            "elastomer",
+            "fdm",
+            "sla",
+            "metal_ref"
+          ]
+        },
+        "query": {
+          "type": "string"
+        },
+        "min_yield_mpa": {
+          "type": "number"
+        },
+        "max_cost_cny_kg": {
+          "type": "number"
+        },
+        "process": {
+          "type": "string",
+          "enum": [
+            "mold",
+            "fdm",
+            "sla",
+            "cnc"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "mold_simulate_packing_cooling",
+    "description": "ADR-19 Estimated packing pressure, shrinkage, sink marks and transient cooling for both layouts. Optional OpenFOAM dictionary template. Native CHT execution is unavailable.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mesh_sha256": {
+          "type": "string",
+          "description": "Required with studio_revision"
+        },
+        "studio_revision": {
+          "type": "string",
+          "description": "Required with mesh_sha256"
+        },
+        "mesh_path": {
+          "type": "string"
+        },
+        "part_id": {
+          "type": "string"
+        },
+        "material_id": {
+          "type": "string",
+          "default": "pc_abs"
+        },
+        "packing_pressure_mpa": {
+          "type": "number",
+          "minimum": 15,
+          "maximum": 160,
+          "default": 65.0
+        },
+        "coolant_inlet_c": {
+          "type": "number",
+          "minimum": 8,
+          "maximum": 90,
+          "default": 22.0
+        },
+        "coolant_flow_lpm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 30,
+          "default": 6.0
+        },
+        "cooling_layout": {
+          "type": "string",
+          "enum": [
+            "conformal",
+            "straight"
+          ],
+          "default": "conformal"
+        },
+        "batch_qty": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1000
+        },
+        "write_openfoam_case": {
+          "type": "boolean",
+          "default": false
+        },
+        "run_openfoam": {
+          "type": "boolean",
+          "default": false,
+          "enum": [
+            false
+          ]
+        },
+        "out_dir": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "mold_simulate_warpage_fea",
+    "description": "ADR-19 C3D8I warpage and flatness estimates with a same-load numerical comparison, full displacement field, and optional CalculiX C3D8I deck. If configured, compare every solved node with CalculiX. An explicit run_calculix requires the helper.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mesh_sha256": {
+          "type": "string",
+          "description": "Required with studio_revision"
+        },
+        "studio_revision": {
+          "type": "string",
+          "description": "Required with mesh_sha256"
+        },
+        "mesh_path": {
+          "type": "string"
+        },
+        "part_id": {
+          "type": "string"
+        },
+        "material_id": {
+          "type": "string",
+          "default": "pc_abs"
+        },
+        "cooling_layout": {
+          "type": "string",
+          "enum": [
+            "conformal",
+            "straight"
+          ],
+          "default": "conformal"
+        },
+        "tolerance_mm": {
+          "type": "number",
+          "minimum": 0.02,
+          "maximum": 10.0,
+          "default": 0.5
+        },
+        "packing_pressure_mpa": {
+          "type": "number",
+          "minimum": 15,
+          "maximum": 160,
+          "default": 65.0
+        },
+        "coolant_inlet_c": {
+          "type": "number",
+          "minimum": 8,
+          "maximum": 90,
+          "default": 22.0
+        },
+        "coolant_flow_lpm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 30,
+          "default": 6.0
+        },
+        "run_calculix": {
+          "type": "boolean"
+        },
+        "export_calculix_inp": {
+          "type": "boolean",
+          "default": false
+        },
+        "out_dir": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "mold_verify_undercut_ejector",
+    "description": "ADR-19 Pure-Rust BVH-accelerated dual-raycast (+pull/-pull) undercut detector, 3D slider-pocket stroke estimator, demold force calculator, and automated ejector pin stress & whitening-risk auditor (0.65 * sigma_y).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mesh_sha256": {
+          "type": "string",
+          "description": "Required with studio_revision"
+        },
+        "studio_revision": {
+          "type": "string",
+          "description": "Required with mesh_sha256"
+        },
+        "mesh_path": {
+          "type": "string"
+        },
+        "part_id": {
+          "type": "string"
+        },
+        "pull_axis": {
+          "type": "string",
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ],
+          "default": "z"
+        },
+        "material_id": {
+          "type": "string",
+          "default": "pc_abs"
+        },
+        "cooling_layout": {
+          "type": "string",
+          "enum": [
+            "straight",
+            "conformal"
+          ],
+          "description": "Also check the selected Z-axis coolant channels"
+        },
+        "pin_diameter_mm": {
+          "type": "number",
+          "minimum": 1.5,
+          "maximum": 16,
+          "default": 4.0
+        }
+      }
+    }
+  }
+]

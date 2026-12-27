@@ -1,0 +1,203 @@
+[
+  {
+    "name": "cad_import_step",
+    "description": "Native OpenCASCADE (OCCT) STEP AP214/AP242 assembly importer with content-verified caching and per-occurrence B-Rep paths when unambiguous, per-part binary STL & SM3D v2 .meshbin baking, exact B-Rep volume/bbox/face counts, and universal AssemblyGraph classification.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Absolute path to .stp or .step file"
+        },
+        "deflection_mm": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 5.0,
+          "default": 0.35
+        },
+        "batch_qty": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 200
+        },
+        "out_dir": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    }
+  },
+  {
+    "name": "cad_apply_dfm_brep",
+    "description": "Modify one STEP solid with OCCT and reimport the result. Assemblies require part_id from cad_import_step. For mesh DFM, supply a component STL or meshbin.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "input_path": {
+          "type": "string",
+          "description": "Absolute path to .stp/.step or .stl/.meshbin"
+        },
+        "part_id": {
+          "type": "string",
+          "description": "STEP occurrence ID from cad_import_step"
+        },
+        "input_sha256": {
+          "type": "string",
+          "description": "Source digest from cad_import_step. Reject changes since selection."
+        },
+        "process": {
+          "type": "string",
+          "enum": [
+            "mold",
+            "cnc",
+            "sla",
+            "fdm"
+          ],
+          "default": "mold"
+        },
+        "draft_deg": {
+          "type": "number",
+          "default": 0.0
+        },
+        "fillet_mm": {
+          "type": "number",
+          "default": 0.0
+        },
+        "shell_wall_mm": {
+          "type": "number",
+          "default": 0.0
+        },
+        "shrinkage_pct": {
+          "type": "number",
+          "default": 0.0
+        },
+        "cnc_corner_r_mm": {
+          "type": "number",
+          "default": 0.0
+        },
+        "out_dir": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "input_path"
+      ]
+    }
+  },
+  {
+    "name": "fea_analyze_load",
+    "description": "Pure-Rust 3D Hex8 linear elastic structural load FEA solver (SSOR-PCG) computing nodal max displacement, element Cauchy/Von Mises stress, minimum Factor of Safety (FoS), fracture risk verdict, 3D hotspot coordinates, mass, stress heatmap samples, and optional CalculiX C3D8I .inp deck.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mesh_path": {
+          "type": "string"
+        },
+        "part_id": {
+          "type": "string"
+        },
+        "material_id": {
+          "type": "string",
+          "default": "pa66_gf30"
+        },
+        "load_n": {
+          "type": "number",
+          "default": 9.81
+        },
+        "load_axis": {
+          "type": "string",
+          "enum": [
+            "-z",
+            "+z",
+            "-y",
+            "+y",
+            "-x",
+            "+x"
+          ],
+          "default": "-z"
+        },
+        "fixed_end": {
+          "type": "string",
+          "enum": [
+            "auto_root",
+            "min_x",
+            "max_x",
+            "min_y",
+            "max_y",
+            "min_z",
+            "max_z"
+          ],
+          "default": "auto_root"
+        },
+        "export_calculix_inp": {
+          "type": "boolean",
+          "default": false
+        },
+        "out_dir": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "fea_compare_materials",
+    "description": "Multi-material structural FEA comparison sweeping candidate materials (default: pla_plus, abs_gp, pa66_gf30, al_6061_t6, al_7075_t6) under identical load & boundary conditions, returning ranked FoS, Von Mises stress, deflection, mass, unit cost, and the lowest-cost recommendation meeting the safety and optional displacement limits. Empty recommendation fields mean no candidate passed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mesh_path": {
+          "type": "string"
+        },
+        "part_id": {
+          "type": "string"
+        },
+        "materials": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "load_n": {
+          "type": "number",
+          "default": 9.81
+        },
+        "load_axis": {
+          "type": "string",
+          "enum": [
+            "-z",
+            "+z",
+            "-y",
+            "+y",
+            "-x",
+            "+x"
+          ],
+          "default": "-z"
+        },
+        "fixed_end": {
+          "type": "string",
+          "enum": [
+            "auto_root",
+            "min_x",
+            "max_x",
+            "min_y",
+            "max_y",
+            "min_z",
+            "max_z"
+          ],
+          "default": "auto_root"
+        },
+        "batch_qty": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 200
+        },
+        "min_fos_req": {
+          "type": "number",
+          "default": 2.0
+        }
+      }
+    }
+  }
+]

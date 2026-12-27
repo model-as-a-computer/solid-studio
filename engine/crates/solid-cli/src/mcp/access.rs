@@ -355,7 +355,7 @@ pub(super) fn validate(name: &str, args: &Value) -> Result<(), String> {
     let home = solid_domain::resolve_solidworks_home();
     if (name == "project_new" && args["root_dir"].is_null())
         || (name == "project_status"
-            && args["include_workspace"].as_bool() == Some(true)
+            && args["include_workspace_list"].as_bool() == Some(true)
             && args["projects_root"].is_null())
         || (name == "project_lifecycle_op"
             && args["project_dir"].is_null()

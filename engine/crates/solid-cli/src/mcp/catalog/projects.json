@@ -1,0 +1,281 @@
+[
+  {
+    "name": "project_new",
+    "description": "ADR-11 Create a new canonical .solidproj/ directory bundle (project.json, 01_brief..04_ship, snapshots, agent_log, .trash) and set it as the active project.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Human-readable project name"
+        },
+        "root_dir": {
+          "type": "string",
+          "description": "Parent directory (defaults to ~/solidworks/projects)"
+        },
+        "template": {
+          "type": "string",
+          "enum": [
+            "adora_nano",
+            "so102_shoulder_proto",
+            "blank"
+          ],
+          "default": "adora_nano"
+        },
+        "force_discard_dirty": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "project_load",
+    "description": "ADR-11 Load an existing .solidproj/ directory bundle, verify SHA-256 checksums of all tracked assets, enforce dirty guard on any open project, and restore full StudioState.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project_path": {
+          "type": "string",
+          "description": "Absolute path to <Project>.solidproj directory"
+        },
+        "force_discard_dirty": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "project_path"
+      ]
+    }
+  },
+  {
+    "name": "project_save",
+    "description": "ADR-11 Atomically persist current stage states and project.json (.tmp + rename), clear dirty flag, and optionally record a named snapshot under snapshots/.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspace": {
+          "type": "object",
+          "description": "Desktop revision with path, operation, base_sha256, project_id and design. Validates source, identity and previous manifest before committing."
+        },
+        "snapshot_label": {
+          "type": "string",
+          "description": "Optional milestone snapshot label (e.g. 'v1.2_checkpoint')"
+        }
+      }
+    }
+  },
+  {
+    "name": "project_save_as",
+    "description": "ADR-11 Recursively clone the active .solidproj/ bundle (excluding .trash/) into an independent destination with a fresh project_id and switch active context.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "dest_path": {
+          "type": "string",
+          "description": "Destination .solidproj directory or parent folder"
+        },
+        "new_name": {
+          "type": "string",
+          "description": "Name of the new independent project"
+        }
+      },
+      "required": [
+        "dest_path",
+        "new_name"
+      ]
+    }
+  },
+  {
+    "name": "project_close",
+    "description": "ADR-11 Close the active .solidproj/ project. Returns structured dirty_guard_required error with unsaved_summary if dirty and neither save_before_close nor force_discard is true.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "save_before_close": {
+          "type": "boolean",
+          "default": false
+        },
+        "force_discard": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    }
+  },
+  {
+    "name": "project_status",
+    "description": "ADR-11 Inspect active project metadata, dirty/delivery_stale flags, stage file counts, recent snapshots, SHA-256 integrity summary, and optional workspace project cards.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "include_workspace_list": {
+          "type": "boolean",
+          "default": false
+        },
+        "projects_root": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "fs_list",
+    "description": "ADR-11 List files inside the active .solidproj/ sandbox, filterable by stage (all|brief|explore|tune|ship|snapshots|trash) and optional relative subfolder.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "stage": {
+          "type": "string",
+          "default": "all",
+          "enum": [
+            "all",
+            "brief",
+            "explore",
+            "tune",
+            "ship",
+            "snapshots",
+            "trash"
+          ]
+        },
+        "rel_dir": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "fs_read",
+    "description": "ADR-11 Read a file strictly inside the active .solidproj/ sandbox. Returns UTF-8 text (bounded by max_bytes) or structured binary metadata (size, SHA-256, format magic) for CAD/Office/ZIP files.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "rel_path": {
+          "type": "string"
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 64
+        }
+      },
+      "required": [
+        "rel_path"
+      ]
+    }
+  },
+  {
+    "name": "fs_write",
+    "description": "ADR-11 Atomically write a text/JSON/MD/URDF/OpenFOAM file inside the active .solidproj/ sandbox, updating project.json manifest, dirty/delivery_stale flags, and agent_log/audit.jsonl.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "rel_path": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "brief",
+            "explore",
+            "tune",
+            "ship"
+          ]
+        }
+      },
+      "required": [
+        "rel_path",
+        "content"
+      ]
+    }
+  },
+  {
+    "name": "fs_import_asset",
+    "description": "ADR-11 Import an external file (STEP/URDF/PPTX/XLSX/3MF/ZIP) into a stage folder of the active .solidproj/ sandbox with SHA-256 verification and audit trail.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "source_abs_path": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "brief",
+            "explore",
+            "tune",
+            "ship"
+          ]
+        },
+        "copy_mode": {
+          "type": "string",
+          "enum": [
+            "copy",
+            "link"
+          ],
+          "default": "copy"
+        },
+        "rel_subpath": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_abs_path",
+        "stage"
+      ]
+    }
+  },
+  {
+    "name": "fs_move_or_copy",
+    "description": "ADR-11 Move or copy a file strictly inside the active .solidproj/ sandbox, updating project.json manifest and audit log.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "src_rel_path": {
+          "type": "string"
+        },
+        "dst_rel_path": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "move",
+            "copy"
+          ],
+          "default": "copy"
+        }
+      },
+      "required": [
+        "src_rel_path",
+        "dst_rel_path"
+      ]
+    }
+  },
+  {
+    "name": "fs_delete",
+    "description": "ADR-11 Soft-delete a file strictly inside the active .solidproj/ sandbox into .trash/ (NEVER hard delete!), or restore a trashed file when restore_from_trash=true.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "rel_path": {
+          "type": "string",
+          "description": "Relative file path to soft-delete, or trash_id/original path to restore"
+        },
+        "restore_from_trash": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "rel_path"
+      ]
+    }
+  }
+]

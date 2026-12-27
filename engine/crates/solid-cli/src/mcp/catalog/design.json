@@ -1,0 +1,392 @@
+[
+  {
+    "name": "brief_ingest",
+    "description": "Inspect any list of STEP, 3MF, URDF, XLS or XLSX references without replacing the assembly. The older robot template uses adora_dir and so102_dir instead.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "reference_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Local CAD and workbook files to inspect together. Values are read from saved cells and no formulas are evaluated."
+        },
+        "adora_dir": {
+          "type": "string",
+          "description": "Path to adora-nano assets directory"
+        },
+        "so102_dir": {
+          "type": "string",
+          "description": "Path to SO-ARM102 reference directory"
+        },
+        "intent_text": {
+          "type": "string",
+          "description": "Natural language design brief"
+        }
+      }
+    }
+  },
+  {
+    "name": "zones_update",
+    "description": "Update three-color spatial constraint zones (preserve / avoid / grow) and semantic anchors.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "zone_kind": {
+          "type": "string",
+          "enum": [
+            "preserve",
+            "avoid",
+            "grow"
+          ]
+        },
+        "part_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "anchor": {
+          "type": "string"
+        },
+        "rule_text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "zone_kind",
+        "anchor"
+      ]
+    }
+  },
+  {
+    "name": "explore_pareto",
+    "description": "Adora reference only. Explore 4 multi-process candidate plans (A/B/C/D) with Euler-Bernoulli stiffness, Von Mises SF, STS3250 torque margin, and volume-scaled TCO.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "batch_volume": {
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 10000
+        },
+        "payload_g": {
+          "type": "number",
+          "default": 300.0
+        },
+        "max_deflection_mm": {
+          "type": "number",
+          "default": 3.5
+        }
+      }
+    }
+  },
+  {
+    "name": "proposal_review",
+    "description": "Adora reference only. Review active Octos structural proposal via ReviewStrip (preview_ghost / accept / decline).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "proposal_id": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "preview_ghost",
+            "accept",
+            "decline"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ]
+    }
+  },
+  {
+    "name": "dfm_inspect",
+    "description": "Adora reference only. Inspect plain-language 4-process DFM checks split into action_required (M02 sliders, M04 draft) and 16 quiet-pass items with 3D world coordinates.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "plan_id": {
+          "type": "string",
+          "default": "plan_b"
+        },
+        "batch_volume": {
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 10000
+        }
+      }
+    }
+  },
+  {
+    "name": "dfm_apply_decision",
+    "description": "Adora reference only. Apply interactive DFM decision (e.g. m02_sliders -> alu_steel_insert|steel_718h, m04_draft -> auto_draft_2deg) and update 8-Gate status, BOM, and active project dirty flag.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "finding_id": {
+          "type": "string"
+        },
+        "option_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "finding_id",
+        "option_id"
+      ]
+    }
+  },
+  {
+    "name": "bom_switch_process",
+    "description": "Adora reference only. Switch manufacturing process for any BOM line/group and recompute exact 6-item TCO reconciliation, 96 heat-set inserts, and 200->5k cost ramp curve.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "part_group_id": {
+          "type": "string"
+        },
+        "process": {
+          "type": "string"
+        },
+        "batch_volume": {
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 10000
+        }
+      },
+      "required": [
+        "part_group_id",
+        "process"
+      ]
+    }
+  },
+  {
+    "name": "deliver_export_pack",
+    "description": "Adora example only. Export a draft ZIP and checklist. Unmeasured printing and machining checks stay open.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "output_dir": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "output_dir"
+      ]
+    }
+  },
+  {
+    "name": "zoom_navigate",
+    "description": "ADR-09 Multi-level Semantic Zoom navigation across L0 System -> L1 Module -> L2 Sub-assembly -> L3 Part with fullscreen toggle, 15% frosted ghost context, auto-frozen interfaces, and exact 4-tier bubble-up TCO ledger.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "type": "string",
+          "enum": [
+            "L0",
+            "L1",
+            "L2",
+            "L3",
+            "l0_system",
+            "l1_module",
+            "l2_sub_assembly",
+            "l3_part"
+          ]
+        },
+        "target_id": {
+          "type": "string"
+        },
+        "fullscreen": {
+          "type": "boolean",
+          "default": false
+        },
+        "variant_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "level"
+      ]
+    }
+  },
+  {
+    "name": "occt_apply_dfm_edit",
+    "description": "Edit one selected STEP solid. Validates the requested operations, reopens the result with OCCT and publishes to unused output paths.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "step_path": {
+          "type": "string"
+        },
+        "output_step_path": {
+          "type": "string"
+        },
+        "part_id": {
+          "type": "string",
+          "description": "STEP occurrence from cad_import_step"
+        },
+        "input_sha256": {
+          "type": "string",
+          "description": "Original file digest from cad_import_step"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "fillet",
+            "coring",
+            "shrinkage",
+            "all"
+          ]
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "draft_deg": {
+              "type": "number"
+            },
+            "fillet_mm": {
+              "type": "number"
+            },
+            "coring_mm": {
+              "type": "number"
+            },
+            "shrinkage_pct": {
+              "type": "number"
+            },
+            "output_stl": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "required": [
+        "step_path"
+      ]
+    }
+  },
+  {
+    "name": "moldflow_run_fast",
+    "description": "Screen M02 with nominal wall and volume. May use labelled synthetic geometry. Custom gates snap to mesh vertices, have no price and cannot be applied. Only G0-G3 reference runners can set a budget. This does not approve a release.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "part_id": {
+          "type": "string",
+          "default": "M02_bottom_shell"
+        },
+        "resin_id": {
+          "type": "string",
+          "default": "pc_abs_pc345k"
+        },
+        "candidate_id": {
+          "type": "string",
+          "default": "G1"
+        },
+        "runner_kind": {
+          "type": "string"
+        },
+        "gates": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label",
+              "pos_mm",
+              "diameter_mm",
+              "valve_delay_s"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string"
+              },
+              "pos_mm": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "diameter_mm": {
+                "type": "number",
+                "minimum": 0.4,
+                "maximum": 8
+              },
+              "valve_delay_s": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "apply_decision": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    }
+  },
+  {
+    "name": "moldflow_verify_3d_batch",
+    "description": "Read-only M02 comparison. Supply recording_path and optionally tool_step and factory_pptx. Without recording_path export reference input templates. No volume solve or approval.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "part_id": {
+          "type": "string",
+          "default": "M02_bottom_shell"
+        },
+        "resin_id": {
+          "type": "string",
+          "default": "pc_abs_pc345k"
+        },
+        "recording_path": {
+          "type": "string",
+          "description": "Local reconciliation_3d.json, with its mesh and projected fields."
+        },
+        "factory_pptx": {
+          "type": "string",
+          "description": "Optional factory report. Unrecognized chart scales remain null."
+        },
+        "tool_step": {
+          "type": "string",
+          "description": "Single M02 solid. Requires recording_path. Estimates are projected onto the full-size tool."
+        },
+        "gate_candidates": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "G0",
+              "G1",
+              "G2",
+              "G3"
+            ]
+          }
+        },
+        "openfoam_out_dir": {
+          "type": "string"
+        }
+      }
+    }
+  }
+]

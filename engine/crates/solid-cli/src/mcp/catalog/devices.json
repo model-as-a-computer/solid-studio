@@ -1,0 +1,302 @@
+[
+  {
+    "name": "viewport_control",
+    "description": "ADR-12 Drive native Metal 3D viewport camera preset, projection, X/Y/Z section plane ratio, scalar field visualization mode, fill playback ratio, and active candidate (synced to active .solidproj).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "camera_preset": {
+          "type": "string",
+          "enum": [
+            "iso",
+            "front",
+            "side",
+            "top",
+            "back_wall",
+            "section_front"
+          ]
+        },
+        "projection": {
+          "type": "string",
+          "enum": [
+            "perspective",
+            "ortho"
+          ]
+        },
+        "section_axis": {
+          "type": "string",
+          "enum": [
+            "none",
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "section_ratio": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "field_mode": {
+          "type": "string",
+          "enum": [
+            "solid",
+            "section_fill",
+            "wavefront",
+            "temp",
+            "pressure",
+            "weld"
+          ]
+        },
+        "playback_ratio": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "candidate_id": {
+          "type": "string",
+          "enum": [
+            "G0",
+            "G1",
+            "G2",
+            "G3"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "moldflow_drag_gate",
+    "description": "Compare surface filling G0-G3 for mesh_path or an active assembly member. Move one gate with pos_mm and a zero-based face. Returns planning estimates and optional per-vertex fields. Without a member the reference M02 tool remains available.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "part_id": {
+          "type": "string"
+        },
+        "mesh_path": {
+          "type": "string"
+        },
+        "mesh_sha256": {
+          "type": "string"
+        },
+        "face": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "diameter_mm": {
+          "type": "number",
+          "minimum": 0.4,
+          "maximum": 8
+        },
+        "layout": {
+          "type": "object"
+        },
+        "cavities": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "include_fields": {
+          "type": "boolean",
+          "default": false
+        },
+        "resin_id": {
+          "type": "string",
+          "default": "pc_abs_pc345k"
+        },
+        "candidate_id": {
+          "type": "string",
+          "default": "G1",
+          "enum": [
+            "G0",
+            "G1",
+            "G2",
+            "G3"
+          ]
+        },
+        "gate_index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "pos_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "delta_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "apply_decision": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "gate_index"
+      ]
+    }
+  },
+  {
+    "name": "moldflow_solve_native_3d",
+    "description": "M02 / PC-345K reference only. Load locally checked projection files or create a surface preview. Set force_rerun for a new constant-property VOF run. Cross-WLF and Tait fields are post-processing diagnostics. Does not modify the active project.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "part_id": {
+          "type": "string",
+          "default": "M02_bottom_shell"
+        },
+        "resin_id": {
+          "type": "string",
+          "default": "pc_abs_pc345k"
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mesh_level": {
+          "type": "string",
+          "enum": [
+            "standard"
+          ],
+          "default": "standard"
+        },
+        "out_dir": {
+          "type": "string"
+        },
+        "force_rerun": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    }
+  },
+  {
+    "name": "printer_list_devices",
+    "description": "ADR-14 List the isolated Fab virtual X1C and its four material trays. No LAN access.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "include_virtual": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    }
+  },
+  {
+    "name": "printer_slice_plate",
+    "description": "ADR-14 Full-size review plate using Makepad Fab. Select active assembly member IDs or omit for assigned FDM parts. Without a model, only original Adora references can be used. Rejects oversized or missing parts. A slice cannot authorize printing.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "part_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "printer_id": {
+          "type": "string",
+          "default": "bambu_x1c_virtual"
+        },
+        "material": {
+          "type": "string",
+          "default": "PETG"
+        },
+        "layer_height_mm": {
+          "type": "number",
+          "default": 0.2
+        },
+        "out_dir": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "printer_send_and_start",
+    "description": "ADR-14 Start a verified Bambu plate in Fab VirtualLink. Requires the issued plate path, manifest SHA-256, revision, compatible tray and explicit confirmation. Never contacts a physical machine.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "printer_id": {
+          "type": "string",
+          "default": "bambu_x1c_virtual"
+        },
+        "plate_job_path": {
+          "type": "string"
+        },
+        "manifest_sha256": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "ams_tray_index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "default": 1
+        },
+        "confirmed": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "printer_id",
+        "plate_job_path",
+        "manifest_sha256",
+        "revision",
+        "confirmed"
+      ]
+    }
+  },
+  {
+    "name": "printer_control_status",
+    "description": "ADR-14 Read or control the active Fab virtual job. Advance to at least target_layer or omit it to run to completion. Reports actual observed progress.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "printer_id": {
+          "type": "string",
+          "default": "bambu_x1c_virtual"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "status",
+            "advance_sim",
+            "pause",
+            "resume",
+            "stop"
+          ],
+          "default": "status"
+        },
+        "target_layer": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "printer_id",
+        "action"
+      ]
+    }
+  }
+]
