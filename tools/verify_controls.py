@@ -414,6 +414,10 @@ def crop_hashes(output, frames, x=321, y=146, w=768, h=512):
     import tempfile
     reader=shutil.which("sips")
     if not reader:
+        import os
+        if os.getenv("SOLID_STRICT"):
+            raise RuntimeError("sips is required to verify the viewport crops")
+        print("SKIP viewport comparison (missing sips)")
         return {}
     hashes={}
     with tempfile.TemporaryDirectory() as tmp:
@@ -865,6 +869,43 @@ def study_inputs(qa, source):
             (output/name).write_bytes(data)
 
 
+def covered_at_seek(field, candidate, clock, seconds):
+    """Independently clip each painted triangle at the requested arrival time."""
+    import math
+
+    def area(a, b, c):
+        ux, uy, uz = (b[i] - a[i] for i in range(3))
+        vx, vy, vz = (c[i] - a[i] for i in range(3))
+        return 0.5 * math.hypot(uy*vz-uz*vy, uz*vx-ux*vz, ux*vy-uy*vx)
+
+    points = [(x, y, z, ts[candidate]) for x, y, z, *ts in struct.iter_unpack("<7f", field.read_bytes())]
+    require(len(points) == 54316 * 3 and all(math.isfinite(x) for p in points for x in p),
+            "Missing or invalid STEP arrival field")
+    duration = max(p[3] for p in points)
+    phase = min(range(101), key=lambda k: abs(k * duration / 100 - seconds))
+    cutoff = duration * phase / 100
+    require(f"预演 {phase}%" in clock and f"{cutoff:.4f} s" in clock,
+            "Seek did not select the closest elapsed time")
+    total = wet = 0.0
+    for i in range(0, len(points), 3):
+        face = points[i:i+3]
+        total += area(*face)
+        polygon = []
+        for a, b in zip(face, face[1:]+face[:1]):
+            if a[3] <= cutoff:
+                polygon.append(a)
+            if (a[3] <= cutoff) != (b[3] <= cutoff):
+                w = (cutoff - a[3]) / (b[3] - a[3])
+                polygon.append([x + w * (y-x) for x, y in zip(a,b)])
+        for j in range(2, len(polygon)):
+            wet += area(polygon[0], polygon[j-1], polygon[j])
+    covered = wet / total * 100
+    reported = float(re.search(r"表面覆盖 ([0-9.]+) %",clock)[1])
+    require(0 < covered < 100 and abs(covered-reported) < .0051,
+            f"Expected {covered:.3f}% surface coverage, read {reported}")
+    return dict(request_s=seconds, time_s=cutoff, elapsed_pct=phase, covered_pct=covered)
+
+
 def check_comparison(qa,output):
     ui={i:view(output,i) for i in range(543,568)}
     clock=lambda i:ui[i]["study_clock"]
@@ -906,8 +947,8 @@ def check_comparison(qa,output):
              estimated_piece_cny=float(re.search(r"¥([0-9.]+)",cost)[1])))
     require(len(set(r["estimated_inlet_mpa"] for r in trials))==4 and
             len(set(r["estimated_piece_cny"] for r in trials))>1,"Stale surface calculation")
-    require("预演 46%" in clock(556) and "66.24 %" in clock(556) and "压力口径不同" in reply(556),
-            "Seek mixed elapsed percentage and surface coverage")
+    seek = covered_at_seek(qa.parents[1]/"tmp/study-arrival.f32", 1, clock(556), 1.0)
+    require("G1" in clock(556) and "压力口径不同" in reply(556), "Missing study pressure warning")
     require(0<int(re.search(r"预演 (\d+)%",clock(557))[1])<100 and "337592" in reply(558)
             and "体积填充 85.49 %" in clock(559) and "表面覆盖" in clock(561),"Wrong source or paused view")
     for name in ("tool.step","factory.pptx"):
@@ -921,7 +962,7 @@ def check_comparison(qa,output):
     if images:
         require(len(set(images.values()))==6 and images[553]==images[561]==images[567],
                 "Surface field did not change or restore in the viewport")
-    return {"surface_solutions":trials,"report_sha256":source("factory.pptx"),"step_sha256":source("tool.step"),
+    return {"seek":seek,"surface_solutions":trials,"report_sha256":source("factory.pptx"),"step_sha256":source("tool.step"),
             "pressure_legend_mpa":113.901,"sprue_axis_mpa":149.663,"clamp_axis_t":401.752,
             "nonmanifold_edges":188,"winding_conflicts":6332,"repeated_faces":18,
             "step_faces_after_cleanup":54316,"bidirectional_samples":337592,

@@ -2,6 +2,27 @@
 //! imported plots and computed estimates outside the editable document.
 use super::*;
 
+/// Export the actual plotted vertices for the independent walkthrough
+/// verifier. This runs on the loading worker in an isolated capture only.
+fn capture_arrival_fields(preview: &Preview) -> Result<(), String> {
+    let Some(root) = std::env::var_os("SOLID_CAPTURE_ROOT") else { return Ok(()) };
+    let vertices = &preview.tool.xyz_mm;
+    if preview.fields.len() != 4 || preview.fields.iter().any(|field| field.values.len() != vertices.len()) {
+        return Err("Invalid study plot dimensions".into());
+    }
+    let mut bytes = Vec::with_capacity(vertices.len() * 28);
+    for (i, xyz) in vertices.iter().enumerate() {
+        for v in xyz {
+            bytes.extend_from_slice(&v.to_le_bytes());
+        }
+        for field in &preview.fields {
+            bytes.extend_from_slice(&field.values[i][0].to_le_bytes());
+        }
+    }
+    solid_domain::storage::atomic_write(&PathBuf::from(root).join("tmp/study-arrival.f32"), &bytes)
+        .map_err(|e|e.to_string())
+}
+
 impl Playback {
     pub(super) fn stage_input(&mut self, path: PathBuf) {
         let Some(study) = self.study.clone() else { return };
@@ -24,7 +45,9 @@ impl Playback {
                 if step {
                     let helper = paths::resolve_occt_cli_bin().ok_or("缺少 OCCT 运行库")?;
                     let tool = study.tooling(&path, &helper, &paths::step_cache_dir())?;
-                    sources.preview = Some(tool.preview(sources.report.as_deref())?);
+                    let preview = tool.preview(sources.report.as_deref())?;
+                    capture_arrival_fields(&preview)?;
+                    sources.preview = Some(preview);
                 } else {
                     let report = study.read_factory(&path)?;
                     if let Some(p) = &sources.preview {
