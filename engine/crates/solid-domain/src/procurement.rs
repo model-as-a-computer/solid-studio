@@ -4,6 +4,26 @@ use std::collections::BTreeMap;
 
 pub type Specifications = BTreeMap<String, String>;
 
+/// Quote user-authored labels as one literal text cell. Spreadsheet
+/// programs can evaluate formulas even when the CSV field is quoted.
+pub fn text_cell(value: &str) -> String {
+    let escaped = value.replace('"', "\"\"");
+    let first = value
+        .trim_start_matches(|ch: char| ch.is_whitespace() || ch.is_control() || ch == '\u{feff}');
+    let protect = first.starts_with(['=', '+', '-', '@', '＝', '＋', '－', '＠'])
+        || value.starts_with(['\t', '\r', '\n']);
+    let prefix = if protect { "'" } else { "" };
+    format!("\"{prefix}{escaped}\"")
+}
+
+#[test]
+fn spreadsheet_labels_are_one_literal_cell() {
+    assert_eq!(text_cell("Unit \"A\", 1"), "\"Unit \"\"A\"\", 1\"");
+    for text in ["=1+2", "+3", " -4", "@TEST", "\tX", "\u{feff}＝1"] {
+        assert!(text_cell(text).starts_with("\"'"), "{text}");
+    }
+}
+
 pub fn valid_spec(value: &str) -> bool {
     value.trim() == value
         && (3..=120).contains(&value.chars().count())

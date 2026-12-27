@@ -495,7 +495,6 @@ pub fn export_revision(
         serde_json::json!({"profile_sha256":c.profile_sha256,
         "checks":c.checks.len(),"failed":c.failed,"unverified":c.unverified,"passed":c.passed})
     });
-    let robot_count = usize::from(robot.is_some());
     let robot_assets = robot.as_ref().map_or(0, |r| r.assets.len());
     let collision_review = robot
         .as_ref()
@@ -505,48 +504,13 @@ pub fn export_revision(
         .map_or(&[][..], |r| r.inertia_review.as_slice());
     let robot_ok = collision_review.is_empty() && inertia_review.is_empty();
     let indexed = release::inventory_matches(&out_dir, &files)?;
-    let valid = |category: &str, kind: &str| {
-        files
-            .iter()
-            .filter(|f| f.category == category && f.format == kind && f.validated)
-            .count()
+    let outputs = solid_domain::release_index::Outputs {
+        fdm:fdm_parts.len(),cnc:cnc_parts.len(),sla:sla_parts.len(),
+        mold:mold_parts.len(),sls:sls_parts.len(),
+        fill:mold.expected_fill,masks:sla.expected_masks,trays:powder.tray_count,
+        robot:robot.is_some(),robot_assets,criteria:criteria.is_some(),
     };
-    let required = [
-        ("bom", "CSV", 1),
-        ("assembly", "PDF", 1),
-        ("cnc", "MARKDOWN", usize::from(!cnc_parts.is_empty())),
-        ("assembly", "ACCEPTANCE", usize::from(criteria.is_some())),
-        ("assembly", "URDF", robot_count),
-        ("assembly", "KINEMATICS", robot_count),
-        ("assembly", "URDF_ASSET", robot_assets),
-        ("assembly", "FIT", 1),
-        ("assembly", "DATUM", 1),
-        ("assembly", "STRUCTURAL", 1),
-        ("fdm", "GCODE", fdm_parts.len()),
-        ("fdm", "GCODE_3MF", fdm_parts.len()),
-        ("fdm", "SBD1", fdm_parts.len()),
-        ("fdm", "BEADS", fdm_parts.len()),
-        ("mold", "PDF", mold_parts.len()),
-        ("mold", "HTML", mold_parts.len()),
-        ("mold", "MARKDOWN", mold_parts.len()),
-        ("mold", "MESHBIN", mold_parts.len()),
-        ("mold", "JSON", mold_parts.len()),
-        ("mold", "FILL", mold.expected_fill),
-        ("mold", "THERMAL", mold_parts.len()),
-        ("mold", "STEP", mold_parts.len()),
-        ("mold", "STL", mold_parts.len()),
-        ("cnc", "FEATURES", cnc_parts.len()),
-        ("cnc", "STEP", cnc_parts.len()),
-        ("cnc", "PDF", cnc_parts.len()),
-        ("sla", "STL", sla_parts.len()),
-        ("sla", "CTB", sla.expected_masks),
-        ("sla", "SLD1", sla_parts.len()),
-        ("sla", "JSON", if sla_parts.is_empty() { 0 } else { 2 }),
-        ("sls_mjf", "3MF", powder.tray_count),
-        ("sls_mjf", "MARKDOWN", usize::from(!sls_parts.is_empty())),
-    ];
-    let complete = !inspect_only && required.iter().all(|(c, k, n)| valid(c, k) == *n);
-    let all_files_valid = complete && files.iter().all(|f| f.validated);
+    let all_files_valid = !inspect_only && outputs.complete(&files);
     let all_parts_committed = pending_part_count == 0;
     let no_fake_cnc_nc = !files.iter().any(|f| f.relative_path.ends_with(".nc"));
     // A predicted compensation cannot substitute for a measurement on the finished part.

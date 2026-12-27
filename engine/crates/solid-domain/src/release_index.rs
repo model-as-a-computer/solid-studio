@@ -6,8 +6,11 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs::File;
-use std::io::Read;
 use std::path::Path;
+
+mod evidence;
+mod outputs;
+pub use outputs::{verify_geometry, Outputs};
 
 pub const GATES: [&str; 8] = [
     "bom_closed_sum",
@@ -34,15 +37,7 @@ pub fn read_manifest(path: &Path) -> Result<(Value, String), String> {
     if checked_child(parent, Path::new("manifest.json"))? != path {
         return Err("Expected manifest.json".into());
     }
-    let mut bytes = Vec::new();
-    File::open(path)
-        .map_err(|e| e.to_string())?
-        .take(LIMIT + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > LIMIT {
-        return Err("Package manifest exceeds 64 MiB".into());
-    }
+    let bytes = crate::storage::read_capped(File::open(path).map_err(|e| e.to_string())?, LIMIT)?;
     let value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
     Ok((value, format!("{:x}", Sha256::digest(&bytes))))
 }
@@ -118,6 +113,9 @@ pub fn audit_manifest(m: &Value) -> Result<ReleaseIndex, String> {
     {
         return Err("Release status disagrees with gate results".into());
     }
+    if validated {
+        Outputs::signed(m, &files)?;
+    }
     Ok(ReleaseIndex {
         files,
         passed,
@@ -171,15 +169,75 @@ mod tests {
             .enumerate()
             .map(|(i, name)| json!({"id": format!("G{}",i+1), "name":name, "passed":true}))
             .collect();
+        gates[0]["missing_purchase_specs"] = json!([]);
         gates[1]["pending_parts"] = json!(0);
+        gates[2]["wall_changes_pending"] = json!(false);
+        gates[4]["structural_passed"] = json!(true);
+        for key in [
+            "structural_risks",
+            "robot_collision_review",
+            "robot_inertia_review",
+            "preview_conflicts",
+            "powder_review",
+            "sla_review",
+            "cnc_review",
+            "invalid_solids",
+            "mold_review",
+            "mold_missing_gate",
+            "mold_missing_source_step",
+        ] {
+            gates[4][key] = json!([]);
+        }
+        gates[5]["sequence"] = json!({"from_urdf":false});
+        gates[5]["sequence_sha256"] = json!("f".repeat(64));
+        let mut files = vec![];
+        for (category, formats) in [
+            ("bom", &["CSV"][..]),
+            ("assembly", &["DATUM", "STRUCTURAL", "FIT", "PDF"]),
+            ("fdm", &["GCODE", "GCODE_3MF", "SBD1", "BEADS"]),
+        ] {
+            for format in formats {
+                files.push(json!({"category":category,"format":format,"validated":true,"validation_note":"ok",
+                    "relative_path":format!("file-{format}"),"size_bytes":1,"sha256":"c".repeat(64)}));
+            }
+        }
         json!({
             "schema_version":"3.0","pending_parts":0,"status":"validated","all_validated":true,
-            "source_sha256":"b".repeat(64),"revision":"a".repeat(64),
+            "source_sha256":"b".repeat(64),"revision":"a".repeat(64),"batch_qty":2,
             "part_processes":{"x":"fdm"},"inspection_only":false,
+            "geometry":{"x":{"triangles":12,"is_watertight":true,"requires_solid":true,
+                             "unpaired_or_inconsistent_edges":0,"volume_cm3":1.}},
+            "units":[{"unit_id":"1","display_name":"u","locked_indivisible":false,"process":"fdm",
+                      "part_ids":["x"],"total_count":1,"committed_count":1,"unit_cost_cny":2.,
+                      "tooling_cost_cny":0.,"deliverable_label":"FDM","deliverable_ready":true}],
             "inputs":{"committed":["x"],"source_sha256":"b".repeat(64),"revision":"a".repeat(64)},
-            "release_gates_total":8,"release_gates_passed":8,"release_gates":gates,"total_files":1,
-            "files":[{"category":"bom","format":"CSV","validated":true,"validation_note":"ok",
-                "relative_path":"bom.csv","size_bytes":1,"sha256":"c".repeat(64)}]})
+            "release_gates_total":8,"release_gates_passed":8,"release_gates":gates,
+            "total_files":files.len(),"files":files})
+    }
+
+    #[test]
+    fn eight_labels_cannot_replace_process_or_assembly_evidence() {
+        let original = index();
+        for count in [1, 5, 8] {
+            let mut m = original.clone();
+            m["files"].as_array_mut().unwrap().truncate(count);
+            m["total_files"] = json!(count);
+            assert!(audit_manifest(&m).is_err());
+        }
+        for (key, value) in [
+            ("/geometry/x/is_watertight", json!(false)),
+            ("/units/0/committed_count", json!(0)),
+            ("/units/0/part_ids", json!(["z"])),
+            ("/units/0/process", json!("mold")),
+            ("/release_gates/0/missing_purchase_specs", json!(["x"])),
+            ("/release_gates/4/preview_conflicts", json!(["x"])),
+            ("/release_gates/4/structural_passed", json!(false)),
+            ("/files/6/format", json!("GCODE")),
+        ] {
+            let mut m = original.clone();
+            *m.pointer_mut(key).unwrap() = value;
+            assert!(audit_manifest(&m).is_err(), "{key}");
+        }
     }
 
     #[test]
@@ -217,6 +275,8 @@ mod tests {
         ));
         std::fs::create_dir(&folder).unwrap();
         let mut files = audit_manifest(&index()).unwrap().files;
+        files.truncate(1);
+        files[0].relative_path = "bom.csv".into();
         let path = folder.join("bom.csv");
         std::fs::write(&path, b"x").unwrap();
         files[0].sha256 = sha256_file(&path).unwrap().1;

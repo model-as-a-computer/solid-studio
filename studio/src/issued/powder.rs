@@ -28,11 +28,13 @@ impl Inventory<'_> {
             self.take(path, "sls_mjf", "3MF")?;
             let file = self.root.join(path);
             let mut zip = open_archive(&file)?;
-            let tray: Tray = serde_json::from_reader(
-                zip.by_name("Metadata/print_profile.json")
-                    .map_err(|e| e.to_string())?
-                    .take(8 * 1024 * 1024),
-            )
+            let profile = zip
+                .by_name("Metadata/print_profile.json")
+                .map_err(|e| e.to_string())?;
+            let tray: Tray = serde_json::from_slice(&solid_domain::storage::read_capped(
+                profile,
+                8 * 1024 * 1024,
+            )?)
             .map_err(|e| e.to_string())?;
             tray.validate()?;
             let tag = if tray.material == powder::GF {

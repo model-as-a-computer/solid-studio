@@ -48,18 +48,23 @@ impl Inventory<'_> {
         let material = profile["filament"].as_str().ok_or("缺少耗材")?;
         let preset = solid_fab::filament(material)?;
         if plate["validated"] == true {
-            let bytes = fs::read(self.root.join(&archive)).map_err(|e| e.to_string())?;
+            let bytes = solid_domain::storage::read_capped(
+                File::open(self.root.join(&archive)).map_err(|e| e.to_string())?,
+                solid_fab::MAX_PLATE_BYTES,
+            )?;
             if plate["sha256"] != format!("{:x}", Sha256::digest(&bytes)) {
                 return Err(format!("{id} · 虚拟打印校验时 3MF 已更改"));
             }
             solid_fab::check_virtual_package(bytes, &slug, material, nozzle, layer)?;
         }
         let mut zip = open_archive(&self.root.join(&archive))?;
-        let cfg: Value = serde_json::from_reader(
-            zip.by_name("Metadata/project_settings.config")
-                .map_err(|e| e.to_string())?
-                .take(4 * 1024 * 1024),
-        )
+        let config = zip
+            .by_name("Metadata/project_settings.config")
+            .map_err(|e| e.to_string())?;
+        let cfg: Value = serde_json::from_slice(&solid_domain::storage::read_capped(
+            config,
+            4 * 1024 * 1024,
+        )?)
         .map_err(|e| e.to_string())?;
         for (name, expected) in [
             ("layer_height", format!("{layer:.2}")),
@@ -99,13 +104,15 @@ impl Inventory<'_> {
                 return Err(format!("{id} · 3MF 打印配置 {name} 不符"));
             }
         }
-        let mut embedded = zip
+        let embedded = zip
             .by_name("Metadata/plate_1.gcode")
             .map_err(|e| e.to_string())?;
         let mut hash = Sha256::new();
-        if code["size_bytes"] != embedded.size()
-            || std::io::copy(&mut embedded, &mut hash).map_err(|e| e.to_string())?
-                != embedded.size()
+        let expected = embedded.size();
+        if code["size_bytes"] != expected
+            || std::io::copy(&mut embedded.take(expected.saturating_add(1)), &mut hash)
+                .map_err(|e| e.to_string())?
+                != expected
             || code["sha256"] != format!("{:x}", hash.finalize())
         {
             return Err(format!("{id} · 归档的 G-code 与单独输出不一致"));

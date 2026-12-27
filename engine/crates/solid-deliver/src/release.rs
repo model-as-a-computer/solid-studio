@@ -454,108 +454,9 @@ pub fn finished_datums(report: &mut solid_domain::DatumLockAndOffsetReport, edit
     );
 }
 
-/// Recheck the actual package at queue time. The UI's earlier result cannot
-/// authorize a file that was edited or replaced after publication.
-pub fn verify_job(
-    manifest: &Path,
-    sha: &str,
-    revision: &str,
-    job: &Path,
-    profile: &str,
-) -> Result<String, String> {
-    Ok(checked_plate(manifest, sha, revision, job, profile)?.digest)
-}
-
-pub(crate) struct ReviewedPlate {
-    pub(crate) digest: String,
-    pub(crate) setup: solid_fab::printer_link::VirtualSetup,
-    pub(crate) print: solid_fab::printer_link::PrintJob,
-    pub(crate) profile: SliceProfile,
-    pub(crate) layers: u32,
-}
-
-pub(crate) fn checked_plate(
-    manifest: &Path,
-    sha: &str,
-    revision: &str,
-    job: &Path,
-    profile: &str,
-) -> Result<ReviewedPlate, String> {
-    use sha2::Digest;
-
-    let (m, actual) = solid_domain::release_index::read_manifest(manifest)?;
-    if actual != sha {
-        return Err("Manifest identity mismatch".into());
-    }
-    let root = manifest.parent().ok_or("Missing package")?;
-    let index = solid_domain::release_index::audit_manifest(&m)?;
-    if m["revision"] != revision || !index.validated {
-        return Err("Only a matching verified package can enter the Studio queue".into());
-    }
-    let files = index.files;
-    if !inventory_matches(root, &files)? {
-        return Err("Package files changed after validation".into());
-    }
-    // Only released FDM plates have a checked device profile. A supported
-    // STL is a reference surface. It has no exposure or internal drain data.
-    if profile != "bambu_x1c" || m["inputs"]["settings"]["printer"] != "BambuX1C" {
-        return Err("Requested device does not match a released plate profile".into());
-    }
-    let member = |format: &str, path: &Path| {
-        files
-            .iter()
-            .find(|f| f.category == "fdm" && f.format == format && root.join(&f.relative_path) == path)
-    };
-    let code = member("GCODE", job).ok_or("Print file missing from approved plate")?;
-    let plate_path = job.with_extension("gcode.3mf");
-    let plate = member("GCODE_3MF", &plate_path).ok_or("Matching 3MF is missing")?;
-    let data = std::fs::read(&plate_path).map_err(|e| e.to_string())?;
-    if format!("{:x}", sha2::Sha256::digest(&data)) != plate.sha256 {
-        return Err("Plate changed during validation".into());
-    }
-    let fdm: SliceProfile = serde_json::from_value(m["inputs"]["fdm"].clone()).map_err(|e| e.to_string())?;
-    let name = job
-        .file_stem()
-        .and_then(|v| v.to_str())
-        .ok_or("Invalid print name")?;
-    let (setup, print) =
-        solid_fab::check_virtual_package(data, name, &fdm.filament, fdm.nozzle_mm, fdm.layer_height_mm)?;
-    let program = solid_fab::printer_link::package_gcode(&setup.model, print.job.bytes())?;
-    if format!("{:x}", sha2::Sha256::digest(&program)) != code.sha256 {
-        return Err("Queued G-code differs from approved 3MF".into());
-    }
-    let read = crate::printer_dispatch::inspect_gcode_file(job)?;
-    if !read.fits([256.; 3])
-        || read.layers == 0
-        || sha256_file(job).map_err(|e| e.to_string())?.1 != code.sha256
-    {
-        return Err("Plate no longer matches the measured build envelope".into());
-    }
-    let sbd = job.with_extension("sbd");
-    let proof = member("SBD1", &sbd).ok_or("Missing approved path")?;
-    let bytes = std::fs::read(sbd).map_err(|e| e.to_string())?;
-    if format!("{:x}", sha2::Sha256::digest(&bytes)) != proof.sha256
-        || bytes.len() < 48
-        || &bytes[0..4] != b"SBD1"
-        || bytes[4..8] != 1_u32.to_le_bytes()
-        || bytes[8..12] != read.layers.to_le_bytes()
-        || !bytes[48..].chunks_exact(40).any(|s| {
-            s[37] == 0
-                && matches!(s[36], 0 | 1 | 2 | 5)
-                && s[32..34] == [0, 0]
-                && (f32::from_le_bytes(s[20..24].try_into().unwrap()) - fdm.layer_height_mm).abs() < 0.001
-        })
-    {
-        return Err("No model extrusion on the approved first layer".into());
-    }
-    Ok(ReviewedPlate {
-        digest: code.sha256.clone(),
-        setup,
-        print,
-        profile: fdm,
-        layers: read.layers,
-    })
-}
+mod queue;
+pub use queue::verify_job;
+pub(crate) use queue::checked_plate;
 
 /// Pricing inputs are quoted base piece and tooling costs (separate from the
 /// solver's material estimates). Store those inputs in the package for audit.
@@ -645,7 +546,7 @@ pub(crate) fn verify_plate(
         path: &str,
     ) -> Result<serde_json::Value, String> {
         let file = zip.by_name(path).map_err(|e| e.to_string())?;
-        serde_json::from_reader(file.take(4 * 1024 * 1024)).map_err(|e| format!("Invalid {path}: {e}"))
+        serde_json::from_slice(&solid_domain::storage::read_capped(file, 4 * 1024 * 1024)?).map_err(|e| format!("Invalid {path}: {e}"))
     }
     let gc = Path::new(&r.gcode_path);
     let plate = Path::new(&r.gcode_3mf_path);
@@ -710,10 +611,10 @@ pub(crate) fn verify_plate(
         }
     }
     let gc_hash = sha256_file(gc).map_err(|e| e.to_string())?;
-    let mut packaged = zip.by_name("Metadata/plate_1.gcode").map_err(|e| e.to_string())?;
+    let packaged = zip.by_name("Metadata/plate_1.gcode").map_err(|e| e.to_string())?;
     let mut sha = Sha256::new();
     if packaged.size() != gc_hash.0
-        || std::io::copy(&mut packaged, &mut sha).map_err(|e| e.to_string())? != gc_hash.0
+        || std::io::copy(&mut packaged.take(gc_hash.0.saturating_add(1)), &mut sha).map_err(|e| e.to_string())? != gc_hash.0
         || format!("{:x}", sha.finalize()) != gc_hash.1
     {
         return Err("Machine code differs from archived plate".into());
@@ -763,7 +664,10 @@ pub(crate) fn verify_plate(
     if (read.model_hi[2] - span[2]).abs() > r.layer_height_mm as f64 + 0.01 {
         return Err(format!("Model height mismatch: {:.3} mm", read.model_hi[2]));
     }
-    let bytes = std::fs::read(plate).map_err(|e| e.to_string())?;
+    let bytes = solid_domain::storage::read_capped(
+        std::fs::File::open(plate).map_err(|e| e.to_string())?,
+        solid_fab::MAX_PLATE_BYTES,
+    )?;
     if format!("{:x}", Sha256::digest(&bytes)) != r.gcode_3mf_sha256 {
         return Err("Plate changed before virtual preflight".into());
     }

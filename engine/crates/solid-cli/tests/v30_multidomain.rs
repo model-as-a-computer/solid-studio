@@ -667,6 +667,29 @@ fn v30_approved_fdm_revision_and_stale_control() {
     assert!(status(7)["current_layer"].as_u64().unwrap()>=2);
     assert_eq!(status(10)["current_layer"],history[0]["layer_count"]);
     assert_eq!(status(11)["progress_pct"].as_f64(),Some(100.));
+    // Even a matching digest for a rewritten manifest cannot substitute
+    // for the indexed measurements, a confirmed design or a coherent plate.
+    let manifest = ws.join("published/manifest.json");
+    let original = std::fs::read(&manifest).unwrap();
+    let job = plate.with_extension("");
+    let verify = || {
+        let (_,sha) = solid_ingest::sha256_file(&manifest).unwrap();
+        solid_deliver::release::verify_job(&manifest,&sha,&digest,&job,"bambu_x1c")
+    };
+    assert_eq!(verify().unwrap(),file["sha256"]);
+    for (target, altered, reason) in [
+        ("/release_gates/3/passing_trials", json!(1), "G4"),
+        ("/release_gates/5/sequence_sha256", json!("0".repeat(64)), "Assembly guide"),
+        ("/release_gates/2/features_measured", json!(1000), "G3"),
+        ("/inputs/fdm/layer_height_mm", json!(0.32), "spacer"),
+    ] {
+        let mut doc = m.clone();
+        *doc.pointer_mut(target).unwrap() = altered;
+        std::fs::write(&manifest,serde_json::to_vec_pretty(&doc).unwrap()).unwrap();
+        let err=verify().unwrap_err();
+        assert!(err.contains(reason),"{target}: {err}");
+    }
+    std::fs::write(&manifest,original).unwrap();
     std::fs::write(&plate,b"modified").unwrap();
     assert_eq!(run_mcp_batch(&[start(21,3,true)])[0]["result"]["isError"],true);
     std::fs::remove_dir_all(ws).unwrap();

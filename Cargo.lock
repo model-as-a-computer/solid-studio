@@ -1673,11 +1673,13 @@ name = "solid-fab"
 version = "3.0.0"
 dependencies = [
  "fab-printer-link",
+ "flate2",
  "makepad-fab-gcode",
  "makepad-fab-package",
  "makepad-fab-settings",
  "makepad-fab-slicer",
  "makepad-fab-toolpath",
+ "makepad-zip-file",
  "sha2",
  "solid-geometry",
 ]

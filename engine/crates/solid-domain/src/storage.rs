@@ -1,11 +1,31 @@
 //! Shared storage rules for the desktop, engine and document service.
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+
+/// Read at most one byte beyond the limit so a valid prefix cannot hide
+/// trailing data. This also works on a live decompression stream.
+pub fn read_capped(source: impl Read, limit: u64) -> Result<Vec<u8>, String> {
+    let mut data = Vec::new();
+    source
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut data)
+        .map_err(|e| e.to_string())?;
+    if data.len() as u64 > limit {
+        return Err(format!("Input exceeds the {limit} byte limit"));
+    }
+    Ok(data)
+}
+
+#[test]
+fn capped_input_rejects_a_valid_prefix_with_extra_data() {
+    assert_eq!(read_capped(&b"{}"[..], 2).unwrap(), b"{}");
+    assert!(read_capped(&b"{} "[..], 2).is_err());
+}
 
 pub fn sha256_file(path: &Path) -> io::Result<(u64, String)> {
     let mut file = File::open(path)?;

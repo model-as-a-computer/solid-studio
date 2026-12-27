@@ -112,6 +112,7 @@ impl Review {
         {
             return Err("交付签核与队列任务不匹配".into());
         }
+        index.check_evidence(root, &m)?;
         let plate = self.path.with_extension("gcode.3mf");
         if m["inputs"]["settings"]["printer"] != "BambuX1C" || r.row["printer_profile"] != "bambu_x1c" {
             return Err("打印包机型与已确认的队列任务不符".into());
@@ -124,22 +125,17 @@ impl Review {
             let filename = &entry.relative_path;
             let path = root.join(filename);
             let hash = if path == plate && entry.format == "GCODE_3MF" {
-                let bytes = fs::read(&path).map_err(|e| e.to_string())?;
-                let hash = crate::cad_loader::digest_bytes(&bytes);
+                let bytes = index.read_indexed(root, filename, "fdm", "GCODE_3MF", solid_fab::MAX_PLATE_BYTES)?;
                 data = Some(bytes);
-                hash
+                entry.sha256.clone()
             } else if path == beads_path && entry.format == "SBD1" {
-                let bytes = fs::read(&path).map_err(|e| e.to_string())?;
-                let hash = crate::cad_loader::digest_bytes(&bytes);
-                if entry.sha256 != hash {
-                    return Err(format!("切片预览已更改 · {filename}"));
-                }
+                let bytes = index.read_indexed(root, filename, "fdm", "SBD1", 512 * 1024 * 1024)?;
                 let beads = BeadsFile::from_bytes(&bytes).ok_or("切片轨迹无法解析")?;
                 if r.row["layer_count"] != beads.layer_count || beads.layer_move_counts.contains(&0) {
                     return Err("打印任务与切片层数不匹配".into());
                 }
                 layers = Some(beads);
-                hash
+                entry.sha256.clone()
             } else if path == self.path && entry.format == "GCODE" {
                 file_digest(&path)?
             } else {

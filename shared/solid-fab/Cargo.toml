@@ -7,6 +7,8 @@ license = "MIT OR Apache-2.0"
 [dependencies]
 solid-geometry = { path = "../solid-geometry" }
 sha2.workspace = true
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+makepad-zip-file = { path = "../../makepad/libs/zip_file" }
 makepad-fab-slicer = { path = "../../makepad/apps/apps/fab/slicer" }
 makepad-fab-toolpath = { path = "../../makepad/apps/apps/fab/toolpath" }
 makepad-fab-gcode = { path = "../../makepad/apps/apps/fab/gcode" }

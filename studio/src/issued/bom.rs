@@ -47,9 +47,7 @@ fn amount(
     Ok((unit / 100., tool / 100.))
 }
 
-fn csv(text: &str) -> String {
-    format!("\"{}\"", text.replace('"', "\"\""))
-}
+use solid_domain::procurement::text_cell as csv;
 
 pub(super) fn bom(
     payload: &Path,

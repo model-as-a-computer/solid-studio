@@ -77,22 +77,23 @@ pub(super) fn write_procurement_bom_csv(
                 &hardware
             }
         };
-        let safe_name = unit.display_name.replace('"', "\"\"");
-        let ids = unit.part_ids.join("|").replace('"', "\"\"");
+        use solid_domain::procurement::text_cell;
+        let safe_name = text_cell(&unit.display_name);
+        let ids = text_cell(&unit.part_ids.join("|"));
         let (current, capex, _) = quote_at(asm.batch_qty);
-        let uid = unit.unit_id.replace('"', "\"\"");
+        let uid = text_cell(&unit.unit_id);
         let scope = if inspect_only {
             "inspection_only"
         } else {
             "cost_estimate"
         };
         csv.push_str(&format!(
-            "\"{}\",{},{},{},\"{}\",{:.2},{:.2},{:.2},{:.2},{:.2},{},{},{:.2},\"{}\",\"{}\",{}\n",
+            "{},{},{},{},{},{:.2},{:.2},{:.2},{:.2},{:.2},{},{},{:.2},{},{},{}\n",
             safe_name,
             unit.locked_indivisible,
             unit_parts.len(),
             unit.process.as_str(),
-            material.replace('"', "\"\""),
+            text_cell(material),
             c50,
             c200,
             c1000,

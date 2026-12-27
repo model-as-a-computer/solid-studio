@@ -653,6 +653,8 @@ fn build_fab_job(
     Job::new(cfg)
 }
 
+mod plate_archive;
+pub use plate_archive::MAX_PLATE_BYTES;
 pub use fab_printer_link as printer_link;
 
 /// Use the independent virtual machine and tray configuration, never the
@@ -666,6 +668,7 @@ pub fn check_virtual_package(
 ) -> Result<(printer_link::VirtualSetup, printer_link::PrintJob), String> {
     use printer_link::safety::{validate_job, MachineProfile};
     use printer_link::{model::TrayId, PrintJob, VirtualSetup, VirtualTray};
+    plate_archive::preflight(&bytes)?;
     let preset = filament(material)?;
     if !(0.2..=0.8).contains(&nozzle) {
         return Err(format!("Unsupported nozzle {nozzle}"));

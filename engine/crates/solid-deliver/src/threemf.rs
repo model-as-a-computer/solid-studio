@@ -333,11 +333,11 @@ pub fn write_powder_3mf(out_path:&Path, title:&str, tray:&Tray, parts:&[Input])-
 }
 
 pub fn verify_powder_3mf(file:&Path,tray:&Tray,parts:&[Input])->Result<(),String>{
-    use std::io::Read;
     tray.validate()?;
     let mut zip=zip::ZipArchive::new(File::open(file).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
-    let mut json=String::new();
-    zip.by_name("Metadata/print_profile.json").map_err(|e|e.to_string())?.read_to_string(&mut json).map_err(|e|e.to_string())?;
+    let entry = zip.by_name("Metadata/print_profile.json").map_err(|e|e.to_string())?;
+    let json = String::from_utf8(solid_domain::storage::read_capped(entry, 8 * 1024 * 1024)?)
+        .map_err(|e|e.to_string())?;
     let actual:Tray=serde_json::from_str(&json).map_err(|e|e.to_string())?;
     actual.validate()?;
     if json!=serde_json::to_string_pretty(&serde_json::to_value(tray).map_err(|e|e.to_string())?).map_err(|e|e.to_string())? {

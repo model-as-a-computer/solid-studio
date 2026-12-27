@@ -184,39 +184,6 @@ fn verify_robot(
     Ok(Some(record))
 }
 
-fn verify_geometry(m: &Value, gate: &Value) -> Result<usize, String> {
-    let geometry = m["geometry"].as_object().ok_or("无几何检查记录")?;
-    let processes = m["part_processes"].as_object().ok_or("无部件清单")?;
-    if geometry.len() != processes.len() {
-        return Err("几何检查缺少部件".into());
-    }
-    let mut failed = HashSet::new();
-    for (id, k) in processes {
-        let g = geometry.get(id).ok_or("几何检查缺少零件")?;
-        if !g["is_watertight"].is_boolean()
-            || g["triangles"].as_u64().unwrap_or(0) == 0
-            || g["requires_solid"] != (k != solid_domain::ProcessKind::StandardHardware.as_str())
-        {
-            return Err("几何检查与工艺清单不一致".into());
-        }
-        if g["requires_solid"] == true
-            && (g["is_watertight"] != true
-                || g["unpaired_or_inconsistent_edges"] != 0
-                || g["volume_cm3"].as_f64().unwrap_or_default() <= 0.)
-        {
-            failed.insert(id.as_str());
-        }
-    }
-    let ids = gate["invalid_solids"].as_array().ok_or("缺少实体检查")?;
-    if failed.len() != ids.len()
-        || ids.iter().filter_map(Value::as_str).collect::<HashSet<_>>() != failed
-        || m["inspection_only"] != (!failed.is_empty())
-    {
-        return Err("几何结果与交付门禁不一致".into());
-    }
-    Ok(failed.len())
-}
-
 /// Re-evaluate each declared tool, radius, axial setup and sampled stroke on
 /// the desktop's own mesh. A self-consistent checksum list alone cannot show
 /// that the issued milling report is about the approved workpiece.
@@ -391,7 +358,7 @@ fn check(p: Pending, report: Value) -> Result<Checked, String> {
     if !release_index::inventory_matches(&payload, &index.files)? {
         return Err("交付文件与清单不符".into());
     }
-    let invalid = verify_geometry(&m, &gates[4])?;
+    let invalid = release_index::verify_geometry(&m, &gates[4])?;
     if invalid > 0
         && (gates[2]["passed"] == true
             || gates[4]["passed"] == true
@@ -430,64 +397,29 @@ fn check(p: Pending, report: Value) -> Result<Checked, String> {
         ..Default::default()
     };
     let mut categories = BTreeMap::new();
-    let mut checks = HashSet::new();
+    let proof = index.check_evidence(&payload, &m)?;
+    let sample = &proof.sampling;
+    let single = proof.not_applicable;
+    summary.sample_summary = if single {
+        "单件 · 试装不适用".into()
+    } else if sample.trials == 0 {
+        "无配合对 · 未估算良率".into()
+    } else {
+        let label = if sample.incomplete {
+            "部分配合"
+        } else {
+            "估算良率"
+        };
+        format!(
+            "{label} {:.1}% · {}/{}",
+            sample.pre_fix_yield_pct, sample.passing_trials, sample.trials
+        )
+    };
     for file in &index.files {
         let rel = Path::new(&file.relative_path);
-        let path = payload.join(rel);
         let size = file.size_bytes;
         let cat = file.category.as_str();
         let kind = file.format.as_str();
-        if cat == "assembly" && matches!(kind, "STRUCTURAL" | "DATUM" | "FIT") {
-            let evidence: Value = serde_json::from_slice(&std::fs::read(&path).map_err(|e| e.to_string())?)
-                .map_err(|e| e.to_string())?;
-            if kind == "FIT" {
-                let proof: solid_domain::fit_evidence::FitEvidence =
-                    serde_json::from_slice(&std::fs::read(&path).map_err(|e| e.to_string())?)
-                        .map_err(|e| e.to_string())?;
-                let sample = &proof.sampling;
-                let single = p.approved.len() == 1;
-                if proof.not_applicable != single
-                    || !sample.matches_fit(&proof.fit)
-                    || !proof.disassembly.snap_matches()
-                    || proof.disassembly.snap_windows.iter().any(|s| {
-                        !p.approved.contains_key(&s.part_id) || !p.approved.contains_key(&s.receiver_id)
-                    })
-                    || m["batch_assembly_yield_pct"] != json!(proof.measured_yield())
-                    || proof.revision.as_deref() != Some(p.revision.as_str())
-                    || m["source_sha256"] != proof.source_sha256
-                    || json!(proof.members) != m["part_processes"]
-                    || proof.verified() != proof.passed
-                    || gates[3] != json!(proof.release_gate())
-                {
-                    return Err("试装轨迹、装配件、良率或版本与交付门禁不一致".into());
-                }
-                summary.sample_summary = if single {
-                    "单件 · 试装不适用".into()
-                } else if sample.trials == 0 {
-                    "无配合对 · 未估算良率".into()
-                } else {
-                    let label = if sample.incomplete {
-                        "部分配合"
-                    } else {
-                        "估算良率"
-                    };
-                    format!(
-                        "{label} {:.1}% · {}/{}",
-                        sample.pre_fix_yield_pct, sample.passing_trials, sample.trials
-                    )
-                };
-            }
-            if !checks.insert(kind)
-                || !evidence["passed"].is_boolean()
-                || (evidence["not_applicable"] != true && evidence["revision"] != p.revision)
-                || (kind == "DATUM" && gates[2]["passed"] == true && evidence["passed"] != true)
-                || (kind == "STRUCTURAL"
-                    && (gates[4]["structural_passed"] != evidence["passed"]
-                        || gates[4]["passed"] == true && evidence["passed"] != true))
-            {
-                return Err("复测记录与版本或门禁不一致".into());
-            }
-        }
         let target = out.join(rel);
         match (cat, kind) {
             ("fdm", "GCODE") => {
@@ -537,9 +469,6 @@ fn check(p: Pending, report: Value) -> Result<Checked, String> {
             "{} · {} 未通过，{} 未验证",
             c.profile.name, c.failed, c.unverified
         ));
-    }
-    if checks.len() != 3 {
-        return Err("缺少静载、试装或基准复测记录".into());
     }
     summary.categories = categories.into_values().collect();
     for (i, label) in ["清单", "工艺", "基准", "试装", "制造", "图册", "文件", "索引"]
