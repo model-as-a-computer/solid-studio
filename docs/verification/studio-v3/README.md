@@ -139,7 +139,7 @@ Set `ROBOT_DIR` to the folder containing the original Adora Nano URDF with its m
 ```sh
 export ROBOT_DIR="$PWD/../dorobot/aisle-studio/data/adora_nano"
 run=$(mktemp -d)
-python3 -B tools/solid-jit.py --offline --strict --check
+python3 -B tools/solid-jit.py --offline --strict --check --keep > "$run/check.log" 2>&1
 python3 -B tools/solid-jit.py --offline --strict --test all --robot "$ROBOT_DIR" --keep > "$run/tests.log" 2>&1
 python3 -B tools/solid-jit.py --offline --strict --walkthrough "$run/walk" --robot "$ROBOT_DIR" --keep > "$run/walk.log" 2>&1
 python3 -B tools/solid-jit.py --offline --strict --robot "$ROBOT_DIR" --metal --walkthrough "$run/metal" --filter folder --keep > "$run/metal.log" 2>&1
@@ -163,7 +163,7 @@ The collector stages a complete report, validates it and replaces the generated 
 
 ```sh
 python3 -B tools/review_evidence.py \
-  --captures "$run/walk" --walk-log "$run/walk.log" --tests "$run/tests.log" \
+  --check-log "$run/check.log" --captures "$run/walk" --walk-log "$run/walk.log" --tests "$run/tests.log" \
   --metal-log "$run/metal.log" --metal-captures "$run/metal" \
   --startup-log "$run/startup.log" --startup-captures "$run/startup" \
   --dimensions-log "$run/dimensions.log" --dimensions-captures "$run/dimensions" \

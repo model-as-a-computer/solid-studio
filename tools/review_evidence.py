@@ -92,6 +92,56 @@ def source_tree():
     return sources
 
 
+def verify_overlay(parent, sources):
+    """Check the exact Rust, native input and manifest bytes used by Relax."""
+    require((parent / "engine/Cargo.toml").read_text() == engine_manifest((ROOT / "Cargo.toml").read_text()),
+            "Unexpected JIT engine manifest")
+    for lock in ["engine", "mp", "shared/solid-geometry", "shared/solid-fab"]:
+        require(digest(parent / lock / "Cargo.lock") == sources["Cargo.lock"], f"Unexpected lock in {lock}")
+    for key, expected in sources.items():
+        p = parent / ("mp/apps/solid-studio/" + key[7:] if key.startswith("studio/") else key)
+        if key == "studio/Cargo.toml":
+            original = parent / "inputs" / key
+            require(p.read_bytes() == jit_manifest(original.read_text()).encode(), "Unexpected JIT Studio manifest")
+            p = original
+        require(p.is_file() and digest(p) == expected, f"The tested source differs from {key}")
+
+
+def checked_crates(log):
+    """Check-only runs retain sources without copying the test harness."""
+    text = log.read_text()
+    match = re.search(r"^Workspace (.*)$", text, re.M)
+    require(match and "JIT stopped." not in text, "Missing successful --check transcript")
+    sources = source_tree()
+    verify_overlay(Path(match[1]).parent, sources)
+    targets = {}
+    for block in text.split("\nRelax check ")[1:]:
+        target = block.splitlines()[0]
+        counts = re.findall(r"^relax check: (\d+) crates type- and borrow-checked in ", block, re.M)
+        errors = re.findall(r"^relax check: .*?, (\d+) errors?$", block, re.M)
+        require(target not in targets and len(counts) == 1 and int(counts[0]) > 0 and errors == ["0"],
+                "Missing or failed check for " + target)
+        targets[target] = {"crates": int(counts[0]), "errors": 0}
+    require(targets.keys() == {"solid-cli", "solid-studio"}, "Wrong --check targets")
+    return {"targets": targets, "implementation_sha256": fingerprint(sources)}
+
+
+def test_references(log):
+    text = log.read_text()
+    fixtures = dict(re.findall(r"^Testing factory fixture (.+) SHA-256 ([0-9a-f]{64})$", text, re.M))
+    require(len(fixtures) == 2 and "CalculiX cross-check enabled with " in text
+            and "OCCT exact shape, intersection, projection and section checks passed" in text
+            and "SKIP " not in text and "JIT stopped." not in text, "Missing strict test prerequisites")
+    root = Path(re.search(r"^Workspace (.*)$", text, re.M)[1])
+    for name, expected in fixtures.items():
+        require(Path(name).name == name and digest(root / "refs/adora-nano" / name) == expected,
+                "Fixture changed during test " + name)
+    incomplete = "Full historical SO-102 bundle unavailable. Testing the incomplete reference response." in text
+    require(incomplete != (root / "refs/SO-ARM102").exists(), "Ambiguous SO-102 test coverage")
+    return {"factory_inputs_sha256": fixtures, "calculix": True, "occt_exact_shape": True,
+            "so102": "incomplete_input_rejection" if incomplete else "bundle_supplied"}
+
+
 def tested_sources(logs):
     """Compare the tested snapshots with the checkout while the JIT overlays exist."""
     sources = source_tree()
@@ -106,17 +156,7 @@ def tested_sources(logs):
             require(digest(parent / "inputs" / key) == expected, f"Changed test input {key}")
             if key.startswith("engine/profiles/"):
                 require(digest(parent / key) == expected, f"Changed criteria {key}")
-        require((parent / "engine/Cargo.toml").read_text() == engine_manifest((ROOT / "Cargo.toml").read_text()),
-                "Unexpected JIT engine manifest")
-        for lock in ["engine", "mp", "shared/solid-geometry", "shared/solid-fab"]:
-            require(digest(parent / lock / "Cargo.lock") == sources["Cargo.lock"], f"Unexpected lock in {lock}")
-        for key, expected in sources.items():
-            p = parent / ("mp/apps/solid-studio/" + key[7:] if key.startswith("studio/") else key)
-            if key == "studio/Cargo.toml":
-                original = parent / "inputs" / key
-                require(p.read_bytes() == jit_manifest(original.read_text()).encode(), "Unexpected JIT Studio manifest")
-                p = original
-            require(p.is_file() and digest(p) == expected, f"The tested source differs from {key}")
+        verify_overlay(parent, sources)
     require(logs, "Missing JIT transcripts")
     return {**sources, **additional}
 
@@ -332,7 +372,16 @@ def verify_run(data, tests):
     names = {n for suite in tests["suites"].values() for n in suite}
     require({"v30_approved_fdm_revision_and_stale_control", "v30_assembly_slice_is_full_size_and_never_a_release"}
             <= names, "Missing plate controls")
-    for key in ["v30_unit_delivery_checks_every_member_and_rejects_stale_sources",
+    for key in ["v24_adapt_scope_toggle_and_ship_manifest_and_printer_queue",
+                "blank_projects_and_repeated_gates_never_certify_a_release",
+                "failed_audit_rolls_back_project_and_snapshot_and_keeps_changes_dirty",
+                "closed_slabs_match_brute_force_at_min_max_and_finite_range",
+                "full_bed_keeps_probe_resolution_and_finds_real_cavities",
+                "slender_cantilever_recovers_bending_without_shear_locking",
+                "review_routes_reject_oversize_pool_and_lock_bypasses_before_mutation",
+                "output_input_and_nested_arguments_share_one_workspace_policy",
+                "epoch_change_preempts_a_pending_call",
+                "v30_unit_delivery_checks_every_member_and_rejects_stale_sources",
                 "dual_cad_zero_hardcoding_end_to_end_synthetic_non_adora_stl_and_real_adora_urdf",
                 "reference_preview_isolation_failed_commits_and_unsigned_budget_roundtrip",
                 "integrated_square_hook_requires_a_through_window_with_actual_engagement",
@@ -872,7 +921,8 @@ def check_coverage_statement(stats):
     counts = reported_counts(text)
     require(all(stats[key] == value for key, value in counts.items())
             and f"script runs from {len(list((ROOT / 'tools/walk').glob('*.txt')))} files" in text
-            and f"each of the {stats['relax_tests']} JIT tests" in text,
+            and f"each of the {stats['relax_tests']} JIT tests" in text
+            and f"{stats['python_tests']} separate Python tests" in text,
             f"Coverage in the README does not match this run. Observed { {k:stats[k] for k in counts} } "
             f"and {stats['relax_tests']} JIT tests")
 
@@ -1297,6 +1347,12 @@ def mcp_report(out, bore):
 def render(out):
     payload = {name: read(out / (name + ".json")) for name in PAYLOADS}
     tests = read(out / "tests.json")
+    require(tests["check"]["implementation_sha256"] == fingerprint(source_tree())
+            and tests["check"]["targets"].keys() == {"solid-cli", "solid-studio"}
+            and all(v["crates"] > 0 and v["errors"] == 0 for v in tests["check"]["targets"].values())
+            and tests["references"]["calculix"] and tests["references"]["occt_exact_shape"]
+            and tests["references"]["so102"] in ("incomplete_input_rejection", "bundle_supplied"),
+            "Missing type or fixture evidence")
     results = payload["results"]
     stats = verify_run(payload, tests)
     check_coverage_statement(stats)
@@ -1564,10 +1620,12 @@ def collect(args, out):
         p = args.captures / f"{name}.json"
         require(not any(x in p.read_text() for x in ["/Users/", "/private/tmp/", "/tmp/"]), f"Private path in {name}")
         shutil.copyfile(p, out / p.name)
-    write(out / "tests.json", evidence(args.tests))
+    tests = evidence(args.tests)
+    tests.update(check=checked_crates(args.check_log), references=test_references(args.tests))
+    write(out / "tests.json", tests)
     logs = [args.tests, args.walk_log, args.metal_log, args.startup_log, args.dimensions_log]
     write(out / "sources.json", source_hashes(logs))
-    write(out / "step-runtime.json", step_runtime(logs))
+    write(out / "step-runtime.json", step_runtime([args.check_log, *logs]))
     supplementary(args, out)
     regressions(out, args.regressions)
     write(out / "mcp.json", read(args.mcp))
@@ -1609,6 +1667,10 @@ def check_links(out):
     clauses.update(d["id"] for d in data["decisions"])
     handoff = set(re.findall(r'\bid="([\w-]+)"', (out / "handoff.html").read_text()))
     handoff.update(pair["code"] for d in data["decisions"] for pair in d["comparisons"])
+    records_by_page = {
+        "mcp.html": Counter(item["tool"] for item in read(out / "mcp.json")["exchanges"]),
+        "regressions.html": {k: len(v["screens"]) for k, v in read(out / "regressions.json")["launches"].items()},
+    }
     links = set()
     for doc in (ROOT / "README.md", PRODUCT, ROOT / "docs/mcp/solid-gen-SKILL.md", out / "README.md", out / "index.md", out / "HANDOFF.zh-CN.md", out / "REPAIRS.md"):
         for destination in re.findall(r"\[[^\]\n]*\]\(([^)\n]+)\)",doc.read_text()):
@@ -1623,6 +1685,11 @@ def check_links(out):
                 if number:
                     require(number.isdecimal() and 1 <= int(number) <= len(records[item].get("frames",{})),
                             "Unknown scenario frame " + anchor)
+            elif target.name in records_by_page and anchor:
+                item, _, number = anchor.partition("/")
+                items = records_by_page[target.name]
+                require(item in items and (not number or number.isdecimal() and 1 <= int(number) <= items[item]),
+                        "Unknown replay link " + destination)
             elif target == (out / "adr.html").resolve() and anchor:
                 require(anchor in clauses, "Unknown ADR or decision line " + anchor)
             elif target == (out / "handoff.html").resolve() and anchor:
@@ -1771,6 +1838,7 @@ if __name__ == "__main__":
     parser.add_argument("--regressions", type=Path)
     parser.add_argument("--mcp", type=Path)
     parser.add_argument("--tests", type=Path)
+    parser.add_argument("--check-log", type=Path)
     parser.add_argument("--walk-log", type=Path)
     parser.add_argument("--metal-log", type=Path)
     parser.add_argument("--metal-captures", type=Path)
@@ -1783,9 +1851,9 @@ if __name__ == "__main__":
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     if not args.check:
-        if not all([args.captures, args.regressions, args.mcp, args.tests, args.walk_log, args.metal_log, args.metal_captures, args.materials, args.timing,
+        if not all([args.captures, args.regressions, args.mcp, args.tests, args.check_log, args.walk_log, args.metal_log, args.metal_captures, args.materials, args.timing,
                     args.startup_log, args.startup_captures, args.dimensions_log, args.dimensions_captures]):
-            parser.error("Supply kept test, walkthrough, launch, dimension, MCP, regression and Metal runs and the material and FDM timing sweeps or use --check")
+            parser.error("Supply kept check, test, walkthrough, launch, dimension, MCP, regression and Metal runs and the material and FDM timing sweeps or use --check")
         refresh(args)
     check(DOCS)
     print("Evidence matches captured results, implementation, tests and decision records")
