@@ -96,7 +96,7 @@ pub fn project_lifecycle_op(
                     if let Some(fname) = src.file_name() {
                         let rel = format!("01_brief/{}", fname.to_str().ok_or("Invalid source filename")?);
                         let dst = crate::sandbox::resolve_sandboxed_path(&target_dir, &rel)?;
-                        crate::reject_reserved_internal_path(&dst.rel_posix).map_err(|e|e.to_string())?;
+                        crate::files::reject_reserved_internal_path(&dst.rel_posix).map_err(|e|e.to_string())?;
                         std::fs::copy(src, &dst.abs_path).map_err(|e| e.to_string())?;
                         imported_rel = Some(dst.rel_posix);
                     }
