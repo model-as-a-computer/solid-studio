@@ -6,7 +6,7 @@ use crate::cad_loader::file_digest;
 use crate::model::{DeliverableCategoryEntry, UnitExportEntry};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
-use std::path::Component;
+use solid_domain::release_index;
 
 #[path = "issued.rs"]
 mod issued;
@@ -66,21 +66,6 @@ struct Checked {
     sha: String,
     revision: String,
     stage: PathBuf,
-}
-
-fn scan(dir: &Path, index: &mut HashSet<PathBuf>) -> Result<(), String> {
-    for item in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
-        let entry = item.map_err(|e| e.to_string())?;
-        let ty = entry.file_type().map_err(|e| e.to_string())?;
-        if ty.is_file() {
-            index.insert(entry.path());
-        } else if ty.is_dir() {
-            scan(&entry.path(), index)?;
-        } else {
-            return Err("交付目录包含无效链接".into());
-        }
-    }
-    Ok(())
 }
 
 fn verify_robot(
@@ -385,9 +370,7 @@ fn verify_cnc(payload: &Path, p: &Pending, gate: &Value, files: &[Value]) -> Res
 fn check(p: Pending, report: Value) -> Result<Checked, String> {
     let payload = p.stage.join("files");
     let manifest = payload.join("manifest.json");
-    let sha = file_digest(&manifest)?;
-    let m: Value = serde_json::from_slice(&std::fs::read(&manifest).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())?;
+    let (m, sha) = release_index::read_manifest(&manifest)?;
     if report["manifest_sha256"] != sha
         || report["manifest_path"] != json!(manifest)
         || report["out_dir"] != json!(payload)
@@ -404,15 +387,9 @@ fn check(p: Pending, report: Value) -> Result<Checked, String> {
     }
     let files = m["files"].as_array().ok_or("缺少交付清单")?;
     let gates = m["release_gates"].as_array().ok_or("缺少门禁记录")?;
-    if files.is_empty()
-        || m["total_files"] != files.len()
-        || gates.len() != 8
-        || gates
-            .iter()
-            .enumerate()
-            .any(|(i, g)| g["id"] != format!("G{}", i + 1) || !g["passed"].is_boolean())
-    {
-        return Err("校验记录不完整".into());
+    let index = release_index::audit_manifest(&m)?;
+    if !release_index::inventory_matches(&payload, &index.files)? {
+        return Err("交付文件与清单不符".into());
     }
     let invalid = verify_geometry(&m, &gates[4])?;
     if invalid > 0
@@ -430,15 +407,9 @@ fn check(p: Pending, report: Value) -> Result<Checked, String> {
         .filter(|g| g["passed"] != true)
         .map(|g| g["id"].as_str().unwrap_or("?"))
         .collect();
-    let passed = 8 - failed.len();
-    let validated =
-        failed.is_empty() && files.iter().all(|f| f["validated"] == true) && m["pending_parts"] == 0;
-    if m["all_validated"] != validated
-        || report["all_validated"] != validated
-        || m["release_gates_passed"] != passed
-        || report["release_gates_passed"] != passed
-        || m["status"] != if validated { "validated" } else { "draft" }
-    {
+    let passed = index.passed;
+    let validated = index.validated;
+    if report["all_validated"] != validated || report["release_gates_passed"] != passed {
         return Err("交付状态与校验明细不符".into());
     }
     let out = p.stage.with_file_name(format!(
@@ -451,11 +422,6 @@ fn check(p: Pending, report: Value) -> Result<Checked, String> {
             .trim_start_matches(".stage-")
     ));
     let out = out.join("files");
-    let mut disk = HashSet::new();
-    scan(&payload, &mut disk)?;
-    if !disk.remove(&manifest) || disk.len() != files.len() {
-        return Err("文件数量与清单不符".into());
-    }
     let mut summary = AtomicDeliverySummary {
         manifest_path: out.join("manifest.json"),
         out_dir: out.clone(),
@@ -465,18 +431,12 @@ fn check(p: Pending, report: Value) -> Result<Checked, String> {
     };
     let mut categories = BTreeMap::new();
     let mut checks = HashSet::new();
-    for f in files {
-        let rel = Path::new(f["relative_path"].as_str().ok_or("缺少文件名")?);
+    for file in &index.files {
+        let rel = Path::new(&file.relative_path);
         let path = payload.join(rel);
-        if !rel.components().all(|c| matches!(c, Component::Normal(_))) || !disk.remove(&path) {
-            return Err(format!("文件未找到或重复：{}", rel.display()));
-        }
-        let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
-        if size == 0 || f["size_bytes"] != size || f["sha256"] != file_digest(&path)? {
-            return Err(format!("文件校验失败：{}", rel.display()));
-        }
-        let cat = f["category"].as_str().ok_or("文件缺少工艺分类")?;
-        let kind = f["format"].as_str().ok_or("缺少格式")?;
+        let size = file.size_bytes;
+        let cat = file.category.as_str();
+        let kind = file.format.as_str();
         if cat == "assembly" && matches!(kind, "STRUCTURAL" | "DATUM" | "FIT") {
             let evidence: Value = serde_json::from_slice(&std::fs::read(&path).map_err(|e| e.to_string())?)
                 .map_err(|e| e.to_string())?;
@@ -566,7 +526,7 @@ fn check(p: Pending, report: Value) -> Result<Checked, String> {
         }
         c.file_count += 1;
         c.total_bytes += size;
-        c.validated &= f["validated"] == true;
+        c.validated &= file.validated;
         summary.total_bytes += size;
     }
     issued::verify(&payload, &p, &m, &report, files, gates)?;
@@ -1200,18 +1160,17 @@ impl StudioState {
             self.delivery_error("交付 ZIP 不存在或已更改".into());
             return Err("请重新生成交付包".into());
         }
-        let manifest = match std::fs::read(&d.manifest_path) {
-            Ok(m) => m,
+        let (m, sha) = match release_index::read_manifest(&d.manifest_path) {
+            Ok(record) => record,
             Err(e) => {
                 self.delivery_error(format!("清单不可读 · {e}"));
                 return Err("清单不可读".into());
             }
         };
-        if crate::cad_loader::digest_bytes(&manifest) != self.delivery.manifest_sha {
+        if sha != self.delivery.manifest_sha {
             self.delivery_error("交付清单已更改".into());
             return Err("交付清单已更改".into());
         }
-        let m: Value = serde_json::from_slice(&manifest).map_err(|e| e.to_string())?;
         let candidates: Vec<_> = m["files"]
             .as_array()
             .ok_or("缺少文件")?

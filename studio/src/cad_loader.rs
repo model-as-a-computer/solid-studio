@@ -1,10 +1,4 @@
-//! 100% Universal, zero-hardcoding CAD assembly loader & geometric manufacturing analyzer.
-//!
-//! Loads ANY `.urdf`, `.stl` (binary or ASCII, single manifold or multi-component assembly),
-//! directory of `.stl` files, or `.meshbin` into an `AssemblyGraph`, bakes per-part world-space
-//! `.meshbin` files for direct Metal GPU rendering, computes exact triangle-mesh geometry metrics,
-//! auto-detects tiny standard hardware (washers/spacers/nuts), calculates mathematical 4-process
-//! quotes from volume/bbox/overhang/batch, and builds geometric peel vectors & initial units.
+//! Convert shared CAD data into Studio parts, orientation, quotes and initial units.
 
 use crate::model::{
     AssemblyGraph, ColorCodeMode, DecisionState, ManufacturingUnit, PartGeometryMetrics, PartNode,
@@ -19,10 +13,9 @@ pub fn digest_bytes(bytes: &[u8]) -> String {
 }
 
 pub fn file_digest(path: &Path) -> Result<String, String> {
-    let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut digest = Sha256::new();
-    std::io::copy(&mut file, &mut digest).map_err(|e| e.to_string())?;
-    Ok(format!("{:x}", digest.finalize()))
+    solid_domain::storage::sha256_file(path)
+        .map(|(_, digest)| digest)
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// The order of import, file name, timestamp and byte length are not geometry identities.

@@ -2,7 +2,7 @@
 //! This module never infers approval from the existence of an output file.
 use serde::{Deserialize, Serialize};
 use solid_domain::{
-    AssemblyGraph, DecisionState, ManufacturingUnit, PartNode, ProcessDeliverableFile, ProcessKind,
+    AssemblyGraph, DecisionState, ManufacturingUnit, PartNode, ProcessKind,
 };
 use solid_ingest::sha256_file;
 use std::collections::{HashMap, HashSet};
@@ -345,39 +345,7 @@ pub(crate) fn apply_geometry(asm: &mut AssemblyGraph, rev: &Revision) -> Result<
     Ok(())
 }
 
-pub fn inventory_matches(root: &Path, files: &[ProcessDeliverableFile]) -> Result<bool, String> {
-    fn scan(dir: &Path, set: &mut HashSet<std::path::PathBuf>) -> Result<(), String> {
-        for e in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
-            let item = e.map_err(|e| e.to_string())?;
-            let ty = item.file_type().map_err(|e| e.to_string())?;
-            if ty.is_dir() {
-                scan(&item.path(), set)?;
-            } else if ty.is_file() {
-                set.insert(item.path());
-            } else {
-                return Err(format!("Cannot index {}", item.path().display()));
-            }
-        }
-        Ok(())
-    }
-    let mut disk = HashSet::new();
-    scan(root, &mut disk)?;
-    disk.remove(&root.join("manifest.json"));
-    if files.is_empty() || files.len() != disk.len() {
-        return Ok(false);
-    }
-    for f in files {
-        let path = root.join(&f.relative_path);
-        if !disk.remove(&path) || f.size_bytes == 0 {
-            return Ok(false);
-        }
-        let (size, hash) = sha256_file(&path).map_err(|e| e.to_string())?;
-        if hash != f.sha256 || size != f.size_bytes {
-            return Ok(false);
-        }
-    }
-    Ok(disk.is_empty())
-}
+pub use solid_domain::release_index::inventory_matches;
 
 /// Compare DRAW's independent, non-triangulated measurements and the
 /// existing converter. Its JSON rounds distances and cm³ to four places.
@@ -515,31 +483,17 @@ pub(crate) fn checked_plate(
 ) -> Result<ReviewedPlate, String> {
     use sha2::Digest;
 
-    let bytes = std::fs::read(manifest).map_err(|e| e.to_string())?;
-    if manifest.file_name().and_then(|n| n.to_str()) != Some("manifest.json")
-        || format!("{:x}", sha2::Sha256::digest(&bytes)) != sha
-    {
+    let (m, actual) = solid_domain::release_index::read_manifest(manifest)?;
+    if actual != sha {
         return Err("Manifest identity mismatch".into());
     }
     let root = manifest.parent().ok_or("Missing package")?;
-    let m: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-    let gates = m["release_gates"].as_array().ok_or("Missing gates")?;
-    if revision.len() != 64
-        || m["revision"] != revision
-        || m["all_validated"] != true
-        || m["status"] != "validated"
-        || m["pending_parts"] != 0
-        || gates.len() != 8
-        || gates
-            .iter()
-            .enumerate()
-            .any(|(i, g)| g["id"] != format!("G{}", i + 1) || g["passed"] != true)
-    {
+    let index = solid_domain::release_index::audit_manifest(&m)?;
+    if m["revision"] != revision || !index.validated {
         return Err("Only a matching verified package can enter the Studio queue".into());
     }
-    let files: Vec<ProcessDeliverableFile> =
-        serde_json::from_value(m["files"].clone()).map_err(|e| e.to_string())?;
-    if !inventory_matches(root, &files)? || !files.iter().all(|f| f.validated) {
+    let files = index.files;
+    if !inventory_matches(root, &files)? {
         return Err("Package files changed after validation".into());
     }
     // Only released FDM plates have a checked device profile. A supported

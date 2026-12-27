@@ -1,10 +1,18 @@
 //! Shared storage rules for the desktop, engine and document service.
+use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+
+pub fn sha256_file(path: &Path) -> io::Result<(u64, String)> {
+    let mut file = File::open(path)?;
+    let mut digest = Sha256::new();
+    let bytes = io::copy(&mut file, &mut digest)?;
+    Ok((bytes, format!("{:x}", digest.finalize())))
+}
 
 /// Publish complete bytes under one name. Concurrent writers never share a
 /// temporary file, even when a cache key or process ID is identical.
@@ -107,6 +115,13 @@ pub fn checked_child(root: &Path, rel: &Path) -> Result<PathBuf, String> {
 /// Reject links anywhere in a project, including ignored directories and
 /// absent link targets. Iterative traversal keeps untrusted nesting off the stack.
 pub fn check_tree(root: &Path) -> Result<(), String> {
+    visit_files(root, |_| Ok(()))
+}
+
+pub(crate) fn visit_files(
+    root: &Path,
+    mut visit: impl FnMut(PathBuf) -> Result<(), String>,
+) -> Result<(), String> {
     check_directory(root)?;
     let mut pending = vec![(root.to_owned(), 0)];
     while let Some((dir, depth)) = pending.pop() {
@@ -121,6 +136,8 @@ pub fn check_tree(root: &Path) -> Result<(), String> {
             }
             if meta.is_dir() {
                 pending.push((p, depth + 1));
+            } else {
+                visit(p)?;
             }
         }
     }

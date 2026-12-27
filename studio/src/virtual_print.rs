@@ -101,26 +101,17 @@ impl Review {
         {
             return Err("源设计或交付 ZIP 已更改".into());
         }
-        let manifest = fs::read(&self.manifest).map_err(|e| e.to_string())?;
-        if crate::cad_loader::digest_bytes(&manifest) != self.manifest_hash {
+        let (m, sha) = release_index::read_manifest(&self.manifest)?;
+        if sha != self.manifest_hash {
             return Err("交付清单已更改".into());
         }
-        let m: Value = serde_json::from_slice(&manifest).map_err(|e| e.to_string())?;
-        if m["all_validated"] != true
-            || m["revision"] != r.revision
-            || m["status"] != "validated"
-            || m["pending_parts"] != 0
-            || m["release_gates"].as_array().is_none_or(|gates| {
-                gates.len() != 8
-                    || gates
-                        .iter()
-                        .enumerate()
-                        .any(|(i, g)| g["id"] != format!("G{}", i + 1) || g["passed"] != true)
-            })
+        let root = self.manifest.parent().ok_or("缺少交付目录")?;
+        let index = release_index::audit_manifest(&m)?;
+        if !index.validated || m["revision"] != r.revision || m["source_sha256"] != self.source_hash
+            || !release_index::inventory_matches(root, &index.files)?
         {
             return Err("交付签核与队列任务不匹配".into());
         }
-        let root = self.manifest.parent().ok_or("缺少交付目录")?;
         let plate = self.path.with_extension("gcode.3mf");
         if m["inputs"]["settings"]["printer"] != "BambuX1C" || r.row["printer_profile"] != "bambu_x1c" {
             return Err("打印包机型与已确认的队列任务不符".into());
@@ -129,29 +120,18 @@ impl Review {
         let mut layers = None;
         let mut validated_code = false;
         let mut data = None;
-        let mut expected = HashSet::new();
-        for entry in m["files"].as_array().ok_or("缺少交付文件")? {
-            let filename = entry["relative_path"].as_str().ok_or("缺少文件名")?;
+        for entry in index.files.iter().filter(|entry| entry.category == "fdm") {
+            let filename = &entry.relative_path;
             let path = root.join(filename);
-            if entry["validated"] != true
-                || !expected.insert(filename)
-                || !Path::new(filename)
-                    .components()
-                    .all(|p| matches!(p, Component::Normal(_)))
-                || !fs::symlink_metadata(&path)
-                    .is_ok_and(|meta| meta.is_file() && entry["size_bytes"] == meta.len())
-            {
-                return Err(format!("交付文件无效 · {filename}"));
-            }
-            let hash = if path == plate && entry["format"] == "GCODE_3MF" && entry["category"] == "fdm" {
+            let hash = if path == plate && entry.format == "GCODE_3MF" {
                 let bytes = fs::read(&path).map_err(|e| e.to_string())?;
                 let hash = crate::cad_loader::digest_bytes(&bytes);
                 data = Some(bytes);
                 hash
-            } else if path == beads_path && entry["format"] == "SBD1" && entry["category"] == "fdm" {
+            } else if path == beads_path && entry.format == "SBD1" {
                 let bytes = fs::read(&path).map_err(|e| e.to_string())?;
                 let hash = crate::cad_loader::digest_bytes(&bytes);
-                if entry["sha256"] != hash {
+                if entry.sha256 != hash {
                     return Err(format!("切片预览已更改 · {filename}"));
                 }
                 let beads = BeadsFile::from_bytes(&bytes).ok_or("切片轨迹无法解析")?;
@@ -160,15 +140,16 @@ impl Review {
                 }
                 layers = Some(beads);
                 hash
-            } else {
+            } else if path == self.path && entry.format == "GCODE" {
                 file_digest(&path)?
+            } else {
+                continue;
             };
-            if entry["sha256"] != hash {
+            if entry.sha256 != hash {
                 return Err(format!("交付文件已更改 · {filename}"));
             }
             if path == self.path
-                && entry["format"] == "GCODE"
-                && entry["category"] == "fdm"
+                && entry.format == "GCODE"
                 && r.row["file_sha256"] == hash
                 && r.row["file_path"] == json!(path)
             {

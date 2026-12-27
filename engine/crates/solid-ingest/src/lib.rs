@@ -10,7 +10,7 @@ use solid_domain::{
 };
 use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
@@ -33,26 +33,10 @@ pub enum IngestError {
 pub type Result<T> = std::result::Result<T, IngestError>;
 
 pub fn sha256_file(path: &Path) -> Result<(u64, String)> {
-    let file = File::open(path).map_err(|e| IngestError::Io {
+    solid_domain::storage::sha256_file(path).map_err(|source| IngestError::Io {
         path: path.display().to_string(),
-        source: e,
-    })?;
-    let mut reader = BufReader::with_capacity(64 * 1024, file);
-    let mut hasher = Sha256::new();
-    let mut buf = [0u8; 64 * 1024];
-    let mut total: u64 = 0;
-    loop {
-        let n = reader.read(&mut buf).map_err(|e| IngestError::Io {
-            path: path.display().to_string(),
-            source: e,
-        })?;
-        if n == 0 {
-            break;
-        }
-        total += n as u64;
-        hasher.update(&buf[..n]);
-    }
-    Ok((total, hex_encode(&hasher.finalize())))
+        source,
+    })
 }
 
 pub fn hex_encode(bytes: &[u8]) -> String {

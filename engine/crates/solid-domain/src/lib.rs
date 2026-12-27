@@ -26,6 +26,7 @@ pub mod layer_strength;
 pub mod pricing;
 pub mod procurement;
 pub mod storage;
+pub mod release_index;
 pub use solid_geometry::timestamp::utc_timestamp;
 /// ADR-15 Real Makepad Fab Slicer (`SBD1`) Bead Role Counts.
 pub use solid_geometry::{FabBeadRoleCounts, FabSliceBeadsReport};

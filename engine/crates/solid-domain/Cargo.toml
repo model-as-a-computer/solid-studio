@@ -9,3 +9,4 @@ solid-geometry = { path = "../../../shared/solid-geometry" }
 serde.workspace = true
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 serde_json.workspace = true
+sha2.workspace = true

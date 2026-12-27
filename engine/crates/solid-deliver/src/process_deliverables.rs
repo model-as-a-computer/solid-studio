@@ -1123,11 +1123,8 @@ pub fn export_revision(req:&ExportProcessDeliverablesRequest<'_>, revision:Optio
         serde_json::json!({"id":"G7","name":"all_deliverables_validated","passed":all_files_valid}),
         serde_json::json!({"id":"G8","name":"manifest_100pct_indexed","passed":indexed}),
     ];
-    let release_gates_passed = release_gates
-        .iter()
-        .filter(|g| g["passed"].as_bool().unwrap_or(false))
-        .count();
-    let release_gates_total = release_gates.len();
+    let release_gates_passed = solid_domain::release_index::passed_count(&release_gates)?;
+    let release_gates_total = solid_domain::release_index::GATES.len();
     let all_validated = all_files_valid && all_parts_committed && release_gates_passed == release_gates_total;
 
     let manifest_path = out_dir.join("manifest.json");
@@ -1152,6 +1149,7 @@ pub fn export_revision(req:&ExportProcessDeliverablesRequest<'_>, revision:Optio
         "all_validated": all_validated,
         "files": files
     });
+    solid_domain::release_index::audit_manifest(&manifest_doc)?;
     std::fs::write(
         &manifest_path,
         serde_json::to_vec_pretty(&manifest_doc).map_err(|e| e.to_string())?,
