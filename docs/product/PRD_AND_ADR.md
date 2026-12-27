@@ -1,9 +1,7 @@
 # Maker Generative Design Studio — 详细产品需求分解（PRD）与架构/设计决策记录（ADR Registry v1.0）
 
 > **实施范围**。下文保留历次产品目标与历史方案。当前交付能力以 [验证报告](../verification/studio-v3/README.md) 和 [求解范围](../../README.md#what-the-molding-results-establish) 为准。R13 的非牛顿输运耦合、R19 的实物校准、多机生产调度及真机打印均未验收。
-
-> **产品定位**：面向创客与产品经理的 **Agent-First Generative Design 3D 工作台**（底层 Agent = **Octos**，桌面图形底座 = **Makepad** 并深度复用 `makepad/apps/fab` 大组件体系）。  
-> **核心理念**：不复刻传统 SolidWorks 的特征树与参数地狱，像消费级工业设计软件（Apple Pro Apps / Linear / Bambu Studio / Adobe Firefly Generative UX）一样，**让用户用“设计意图 + 商业约束”驱动 AI 生成可制造、可报价、可迭代的下游标准件**。  
+> **产品定位**。面向创客与产品经理的三维设计工作台，使用 Octos、Makepad 和 Fab，将设计意图、制造约束和批量预算转化为可复核的工艺与报价方案。
 > **1 号真实锚点案例**：**Adora Nano 双臂机器人升级**
 > - **褐地改造约束**：保留现有工业外观与原底座 `460 mm` 安装位（严禁改动）
 > - **性能目标**：保留 `机械臂-1031.stp` 原加长臂展，换装 `STS3250` 舵机，移植 `SO-ARM102` 防断裂强化结构，满伸展负载达 `≥ 300 g`、末端挠度 `≤ 3.5 mm`

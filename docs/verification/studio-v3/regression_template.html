@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Solid Studio · Repair replays</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:dark;--ink:#edf0f4;--muted:#b3bfcb;--mint:#89deb9;--line:#39414a;--panel:#20252c;font:15px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;background:#161a20;color:var(--ink)}
+body,h1,h2,p,figure,pre{margin:0}a{color:#b7d6ff;text-underline-offset:3px;text-decoration-color:#6789b6}a:hover{text-decoration-color:currentColor}button,select{cursor:pointer;font:inherit;color:inherit;background:#262d37;border:1px solid #414c59;border-radius:7px;padding:7px 10px;max-width:100%;min-width:0}button:hover,select:hover{background:#384554}:focus-visible{outline:2px solid var(--mint);outline-offset:3px}button:disabled{cursor:default;opacity:.45}button[aria-pressed=true]{background:#264439;color:#aff8d8;border-color:#47705f}
+header,section,#frames,footer,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{min-height:64px;background:#1c2128;border-bottom:1px solid var(--line);padding:14px clamp(15px,3vw,55px);font-size:14px;gap:12px 22px}
+header strong{margin-right:auto;font-size:17px;display:inline-flex;align-items:center;gap:12px}
+svg{color:var(--mint)}.warn{color:#f0bd82}
+main{display:grid;grid-template-columns:minmax(228px,20%) minmax(0,1fr);gap:clamp(20px,3vw,46px);max-width:1710px;margin:auto;padding:clamp(17px,2.6vw,45px)}
+aside{position:sticky;top:20px;align-self:start;max-height:calc(100dvh - 38px);overflow:auto;padding-right:4px}
+aside div{font-size:13px;color:var(--muted);margin:2px 0 16px 5px}
+nav a{display:flex;align-items:baseline;gap:12px;border-radius:8px;padding:12px 10px;color:#d8e1ed;text-decoration:none;margin:3px 0;border:1px solid transparent;font-weight:540;font-size:14px}
+nav a:hover{background:#212934}nav a[aria-current=true]{background:#293744;color:#fff;border-color:#3f566b}nav b,.num{color:var(--mint);font:600 13px/1.4 ui-monospace,monospace}
+article{min-width:0}h1{letter-spacing:-.6px;font-size:clamp(25px,2.3vw,37px);line-height:1.2;margin:9px 0 14px}h2{font-size:19px}
+#before{color:var(--muted);font-size:14px;margin-bottom:8px}#observed{font-size:17px;max-width:94ch}
+.line{justify-content:space-between}.line small,small,footer{font-size:13px;color:var(--muted)}#variants{gap:7px;margin:20px 0 10px}#variants button{font-size:14px}
+figure{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:var(--panel)}
+#frames{padding:11px 15px;gap:9px}#frames span{font-size:13px;color:var(--muted);margin-right:auto}#frames select{font-size:14px}
+#original{display:flex;background:#0f1217;cursor:zoom-in;justify-content:center;max-height:74vh;aspect-ratio:1.6;margin:auto}img{display:block;object-fit:contain;max-width:100%;max-height:74vh}
+figcaption{padding:12px 16px;min-height:46px;overflow-wrap:anywhere;color:#dee8f5;font-size:14px}
+.facts{display:grid;gap:10px;margin:15px 0 18px;grid-template-columns:repeat(auto-fit,minmax(min(208px,100%),1fr))}
+.tile{border-left:2px solid #49725f;background:#1d2429;padding:12px;overflow-wrap:anywhere}
+.tile strong{display:block;margin:3px 0}.tile p{font-size:13px;color:var(--muted)}
+details{margin:14px 0}summary{cursor:pointer;color:#bdd6ef}pre{max-height:360px;background:#101419;font:12px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;margin:10px 0;border-radius:8px;padding:14px}
+footer{border-top:1px solid var(--line);padding:18px 0;gap:14px}footer a:last-child{margin-left:auto}
+#issue{display:none}
+@media(max-width:850px){main{display:block}aside{position:static;max-height:none;padding:0 0 22px}nav{display:none}#issue{display:block;width:100%}aside div{margin:0 0 10px}#frames{padding:9px}#frames select{flex:1}#frames span{width:100%}header strong{width:100%}}
+@media(max-width:450px){header{gap:7px 16px}#variants button{font-size:13px;padding:6px 8px}#observed{font-size:16px}.line{gap:3px}}
+</style>
+<header><strong><svg width="25" height="27" viewBox="0 0 25 27" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12.5 1.5 23 7.4v12L12.5 25.5 2 19.4v-12zM2 7.4l10.5 6L23 7.4M12.5 13.4v12.1M7.3 4.5l10.5 5.9v5.9"/></svg>Solid Studio · Repair replays</strong><span class="warn">Production release on hold</span><a href="walkthrough.html#run-hub">All features</a><a href="handoff.html#release">Release checks</a><a href="REPAIRS.md">Review log</a></header>
+<main>
+<aside><div id="count"></div><select id="issue" aria-label="Review finding"></select><nav aria-label="Review findings"></nav></aside>
+<article>
+<div class="line"><span class="num" id="n"></span><small>macOS · Relax JIT · Isolated test state</small></div>
+<h1></h1><p id="before"></p><p id="observed"></p>
+<section id="variants" aria-label="Compare launches"></section>
+<figure>
+<div id="frames"><span id="counter"></span><button id="prev" aria-label="Previous frame">←</button><select id="frame" aria-label="Capture"></select><button id="next" aria-label="Next frame">→</button></div>
+<a id="original" target="_blank" rel="noopener"><img id="shot" alt=""></a>
+<figcaption lang="zh-CN" aria-live="polite"></figcaption>
+</figure>
+<div class="facts" id="facts"></div>
+<details><summary>Launch arguments and recorded actions</summary><pre id="steps"></pre></details>
+<details><summary>Saved project, delivery checks and screen evidence</summary><pre id="details"></pre></details>
+<footer><a href="regressions.json">All observations</a><a href="../../../tools/fixtures/regressions/cases.json">Test scripts</a><a href="regression_results.py">Assertions</a><a href="index.md">Verification index</a></footer>
+</article>
+</main>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+"use strict"
+const $=s=>document.querySelector(s), {results,cases}=JSON.parse($("#data").textContent)
+const groups=[
+ ["Folder import","A folder preserves both STL bodies","Opening the folder merged Base and Arm and skipped assembly checks.","Both imports retained 12 triangles per part. Both produced a 6/8 draft. Measurements and assembly fit still need review, and no release ZIP was issued.",[["lot","Folder"],["direct","Direct file"]]],
+ ["Truncated STL","Incomplete geometry stops the import","A truncated second body disappeared and the first body passed all eight checks.","Studio shows the filename and the import error in the Hub. It cancels the startup actions before creating a project or publishing any files.",[["missing","Missing end of Arm"]]],
+ ["Save and reopen","Names with spaces reopen correctly","A saved project could fail to reopen when its original filename included spaces.","Both filenames reopened from the Hub at a batch of 1,000. The saved manufacturing group names have no leading or trailing whitespace.",[["filename","Space in filename"],["clean","Underscore"]]],
+ ["Capture isolation","A capture edits only the private copy","Passing project.json directly to capture could change the supplied project.","All three launches saved a batch of 5,000 in isolation. Each supplied project kept its batch of 200 and the same hash for every file.",[["isolation","Separate arguments"],["aliasjson","--load=project.json"],["aliasfolder","--load=directory"]]],
+ ["Batch and price","Replanning uses the active batch","The recommended mix could retain the process chosen for 200 units.","After the change to 50 units, the recommended mix selected FDM at "+results.mix.screens["rail-fifty-saved"].controls.lbl_kpi_tco_val.label+" per unit. A fresh 10-unit launch and repeated strategy switches return the same quote for this rail.",[["mix","200 → 50 units"],["batch","Start at 10"],["prices","Switch twice"]]],
+ ["Save As","A branch starts without a release","A new project inherited the parent’s active delivery.","The parent kept its 8/8 package. Child saved the same engineering revision under a new project ID with no shipped files, no sign-off and a disabled print action.",[["branch","Parent → Child"]]],
+ ["Make or buy","Small parts can be made or purchased","A small custom part was classified as purchase-only.","The 8 mm part passed the FDM package checks. Entering a purchase specification enabled buying it. Changing back to FDM requested a fresh review.",[["custom","Make → buy → make"]]],
+ ["SLA build volume","The advisor checks the resin bed","The advisor offered resin printing for an oversized plate.","The advisor explains why the plate does not fit. It offers no acceptance action for the unavailable route, and the saved process stays outside SLA.",[["resinfit","SLA proposal"]]],
+ ["Blocked FDM route","Chat and planning respect machine capacity","Chat and zero-tooling actions could assign a disabled FDM process.","The chat request leaves the part on molding and explains the size limit. The zero-tooling strategy selects an eligible alternative for the oversized part.",[["oversize","Chat"],["zeroplan","Zero tooling"]]],
+ ["Resin and approval","A new resin needs a new approval","A launch override kept the old quote and committed material state.","Compare the saved PC/ABS plate with the POM 500P launches. Both paths show the same new estimate. The saved plate returns to Exploring with its old sign-off cleared.",[["moldcli","Command line"],["moldui","Desktop"],["mold","Saved PC/ABS"]]],
+ ["Crash recovery","An abandoned marker allows recovery","After a crash, the leftover save marker blocked both Save and Save As.","The isolated project saved a batch of 1,000 and branched to Rescue under a new ID. The supplied project retained the marker and its original batch of 200.",[["stalelock","Recover and branch"]]]
+]
+const pad=i=>String(i+1).padStart(2,"0")
+const pages=groups.flatMap(g=>g[4].map(v=>v[0]))
+if(pages.length!==Object.keys(results).length||new Set(pages).size!==pages.length||pages.some(k=>!results[k]))throw Error("Review launches and viewer differ")
+const total=Object.values(results).reduce((s,r)=>s+Object.keys(r.screens).length,0)
+$("#count").textContent=groups.length+" findings · "+pages.length+" launches · "+total+" frames"
+for(const [i,g] of groups.entries()){
+ const link=document.createElement("a"), num=document.createElement("b")
+ link.href="#"+g[4][0][0]
+ num.textContent=pad(i)
+ link.append(num,g[0])
+ $("nav").append(link)
+ $("#issue").add(new Option(pad(i)+"   "+g[0],g[4][0][0]))
+}
+$("#issue").onchange=e=>{location.hash=e.target.value}
+const tag=(t,s)=>{const el=document.createElement(t);el.textContent=s;return el}
+function tile(title,v,caption){
+ const d=document.createElement("div")
+ d.className="tile"
+ d.append(tag("small",title),tag("strong",v),tag("p",caption))
+ $("#facts").append(d)
+}
+function show(){
+ const [raw,num]=location.hash.slice(1).split("/")
+ const name=pages.includes(raw)?raw:pages[0]
+ const i=groups.findIndex(g=>g[4].some(([k])=>k===name)),g=groups[i]
+ const row=results[name],keys=Object.keys(row.screens)
+ const step=Number(num)>0&&Number.isInteger(+num)&&+num<=keys.length?num-1:keys.length-1
+ const key=keys[step],screen=row.screens[key]
+ $("nav").querySelectorAll("a").forEach((el,j)=>el.setAttribute("aria-current",String(i===j)))
+ $("#issue").value=g[4][0][0]
+ $("#n").textContent="REVIEW "+pad(i)+" / "+groups.length
+ $("h1").textContent=g[1]
+ document.title=g[1]+" · Solid Studio"
+ $("#before").textContent="Earlier finding · "+g[2]
+ $("#observed").textContent=g[3]
+ $("#variants").replaceChildren()
+ for(const [k,label] of g[4]){
+  const button=tag("button",label)
+  button.setAttribute("aria-pressed",String(name===k))
+  button.onclick=()=>{history.pushState(null,"","#"+k);show()}
+  $("#variants").append(button)
+ }
+ $("#frame").replaceChildren()
+ for(const [j,id] of keys.entries())$("#frame").add(new Option(id.replaceAll("-"," "),String(j)))
+ $("#frame").value=String(step)
+ const go=n=>{
+  if(n>=0&&n<keys.length){
+   history.pushState(null,"","#"+name+"/"+(n+1))
+   show()
+  }
+ }
+ $("#frame").onchange=e=>go(+e.target.value)
+ $("#prev").disabled=step===0
+ $("#next").disabled=step+1===keys.length
+ $("#prev").onclick=()=>go(step-1)
+ $("#next").onclick=()=>go(step+1)
+ document.onkeydown=e=>{
+  if(!e.altKey&&!e.ctrlKey&&!e.metaKey&&e.target.tagName!=="SELECT"){
+   if(e.key==="ArrowLeft")go(step-1)
+   if(e.key==="ArrowRight")go(step+1)
+  }
+ }
+ $("#counter").textContent="Frame "+(step+1)+" of "+keys.length+"  ·  Click for full size"
+ $("#shot").src=$("#original").href="regressions/"+name+"--"+key+".png"
+ $("#shot").alt=g[0]+" · "+key.replaceAll("-"," ")
+ const c=screen.controls
+ $("figcaption").textContent=[c.lbl_status_left?.label||c.lbl_hub_status?.label,c.lbl_ship_yield_cost?.label||c.lbl_kpi_tco_val?.label].filter(Boolean).join("　")
+ $("#facts").replaceChildren()
+ for(const [p,r] of Object.entries(row.projects)){
+  tile(p,r.batch_qty.toLocaleString("en")+" units · "+r.shipped+" shipped files",r.part_states.map(s=>s.join(" · ")).join(" / "))
+ }
+ if(row.supplied)tile("Supplied file tree",row.supplied.before===row.supplied.after?"Unchanged":"Changed",row.supplied.project.batch_qty+" units · SHA-256 "+row.supplied.before.slice(0,16))
+ for(const p of row.packages)tile("Package check",p.inventory.passed+"/8 · "+p.status,p.inventory.files+" files · "+p.archives+" ZIP · "+(p.inventory.failed.join(", ")||"Virtual queue only"))
+ if(!row.packages.length)tile("Packages","None",row.jobs+" queue entries")
+ if(!Object.keys(row.projects).length)tile("Saved projects","None","No project written during this launch")
+ $("#steps").textContent=cases[name].arguments.map(a=>JSON.stringify(a)).join(" ")+"\n\n"+cases[name].actions.join("\n")
+ const {screens,...observed}=row
+ $("#details").textContent=JSON.stringify({...observed,frame:key,screen},null,2)
+}
+window.addEventListener("hashchange",show)
+show()
+</script>
+</html>

@@ -4,6 +4,45 @@ const {join}=require('node:path')
 const {pathToFileURL,fileURLToPath}=require('node:url')
 const {existsSync,readFileSync}=require('node:fs')
 const assert=require('node:assert/strict')
+async function checkRepairs(page, url) {
+ const gallery=new URL("regressions.html",url)
+ await page.goto(gallery.href+"#lot")
+ const {results}=await page.locator("#data").evaluate(el=>JSON.parse(el.textContent))
+ assert.equal(await page.locator("nav a").count(),11)
+ assert.equal(Object.keys(results).length,20)
+ let frames=0
+ for(const [name,run] of Object.entries(results)){
+   for(const [i,key] of Object.keys(run.screens).entries()){
+     const frame=name+"--"+key+".png"
+     await page.goto(gallery.href+"#"+name+"/"+(i+1))
+     await page.waitForFunction(frame=>document.querySelector("#shot").src.endsWith("/"+frame),frame)
+     const href=await page.locator("#shot").evaluate(async img=>{await img.decode();return img.src})
+     assert.equal(href,await page.locator("#original").evaluate(a=>a.href))
+     assert.equal(JSON.parse(await page.textContent("#details")).screen.sha256,run.screens[key].sha256)
+     assert.equal(await page.locator("#frame").inputValue(),String(i))
+     frames++
+   }
+ }
+ assert.equal(frames,57)
+ await page.setViewportSize({width:1350,height:880})
+ await page.click('nav a[href="#lot"]')
+ await page.getByRole('button',{name:'Direct file'}).click()
+ await page.click("#prev")
+ await page.waitForURL(/#direct\/2$/)
+ await page.keyboard.press("ArrowRight")
+ await page.waitForURL(/#direct\/3$/)
+ for(const width of [320,390,768,960,1350]){
+   await page.setViewportSize({width,height:800})
+   for(const name of ["lot","oversize","custom","moldcli","aliasjson","missing"]){
+     await page.goto(gallery.href+"#"+name)
+     await page.waitForFunction(name=>document.querySelector("#shot").src.includes("/"+name+"--"),name)
+     await page.locator("#shot").evaluate(img=>img.decode())
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+" width "+width)
+   }
+ }
+ console.log("Decoded "+frames+" repair screens and checked navigation, evidence and narrow layouts")
+}
+
 async function checkViewportColors(page, url){
  const layout=JSON.parse(readFileSync(new URL("layout.json",url),"utf8"))
  const listed=[0x28282a,0x2f2f32,0x36363a,0x3f3f42,0x2a2a2d]
@@ -72,7 +111,7 @@ async function checkViewportColors(page, url){
  assert.equal(await page.locator('nav a').count(),53)
  await page.locator('nav a[href="#run-wrist"]').click()
  await page.waitForFunction(()=>document.querySelector('.scene img')?.src.endsWith('619-wrist-blocked.png'))
- for(const [index,name] of [[1,'619a-wrist-roll'],[7,'624a-finger-cancelled'],[12,'628a-finger-detail'],[13,'628b-finger-exposed']]){
+ for(const [index,name] of [[1,'619b-shoulder'],[14,'619a-wrist-roll'],[7,'624a-finger-cancelled'],[12,'628a-finger-detail'],[13,'628b-finger-exposed']]){
    await page.selectOption('.screen-nav select',String(index))
    await page.waitForFunction(name=>document.querySelector('.scene img')?.src.endsWith(name+'.png'),name)
  }
@@ -228,6 +267,13 @@ async function checkViewportColors(page, url){
  assert.equal(await page.locator("#historyPaths li").count(),26)
  assert.equal(await page.locator("#historyPaths").getByText("新增",{exact:true}).count(),3)
  assert.equal(report.target.deployed,false)
+ assert.equal(report.target.candidate.rehearsed,false)
+ assert.notEqual(report.target.candidate.implementation_sha256, report.target.implementation_sha256)
+ for(const key of ["canonical","mirror"]){
+   const r=report.target.candidate[key]
+   assert.equal(r.same+r.different+r.absent+r.unknown,r.total)
+   assert.ok(r.unknown>0)
+ }
  assert.equal(report.partial.length,4)
  assert.equal(await page.locator("#blockers a").count(),4)
  assert.equal(await page.locator("#cases tbody tr").count(),6)
@@ -264,11 +310,11 @@ async function checkViewportColors(page, url){
  await page.waitForFunction(()=>document.querySelector("#testImage")?.src.endsWith("628a-finger-detail.png"))
  assert.match(await page.getAttribute("#pairRun","href"),/#run-wrist\/13$/)
  const stepButtons=page.locator("#steps button")
- assert.equal(await stepButtons.count(),7)
+ assert.equal(await stepButtons.count(),8)
  const inspector=await browser.newPage()
  inspector.on('pageerror',e=>errors.push(String(e)))
  await inspector.route(/^https?:/,r=>r.abort())
- for(let index=0;index<7;index++){
+ for(let index=0;index<8;index++){
    await stepButtons.nth(index).click()
    const frame=await page.locator("#scene").evaluate(async img=>{await img.decode();return img.src})
    assert.equal(frame,await page.locator("#original").evaluate(a=>a.href))
@@ -522,6 +568,7 @@ async function checkViewportColors(page, url){
  )))
  for(const [key,frame] of Object.entries(mapped.map))assert.equal(routes[key],frame,key)
  for(const entry of report.gate_records)assert.equal(routes[entry.screen],entry.capture,entry.revision)
+ await checkRepairs(page,url)
  assert.deepEqual(errors,[])
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

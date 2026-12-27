@@ -24,15 +24,15 @@ sys.path.insert(0, str(ROOT / "tools"))
 from local_artifacts import BASELINE
 from jit_deps import test_files
 from studio_layout import jit_manifest, engine_manifest, devhub_preview
-from verify_handoff import comparison_rows, status
+from verify_handoff import relative, status
 DOCS = ROOT / "docs/verification/studio-v3"
 BASE = ROOT / "docs/review/studio-v3"
 PRODUCT = ROOT / "docs/product/PRD_AND_ADR.md"
 PAYLOADS = ("results", "inventory", "step-checks", "mold-reports", "coverage", "interactions")
 RUN_RECORDS = (*PAYLOADS, "tests", "startup", "dimensions", "metal", "receipts", "materials",
-               "mesh-audit", "fdm-timing", "layout")
+               "mesh-audit", "fdm-timing", "layout", "regressions")
 DERIVED_FILES = ("summary.json", "walkthrough.html", "index.md", "release.json", "handoff.html",
-                 "layout.html", "adr.html", "pending-files.csv", "input-delta.csv")
+                 "layout.html", "adr.html", "regressions.html", "pending-files.csv", "input-delta.csv")
 CASES = (("robot", "Adora Nano"), ("electronics", "Electronics STEP"), ("mechanical", "Mechanical bracket"),
          ("mixed", "Five processes and a purchase"), ("load", "Revised beam"), ("fdm", "Compensated bore"))
 
@@ -132,7 +132,8 @@ def design_links():
 def review_files():
     designs = [ROOT / "docs/ux/ld" / row["reference"] for row in design_links()]
     return [*designs, DOCS / "clauses.csv", DOCS / "adr_template.html", DOCS / "design-links.csv", DOCS / "implementation.csv", DOCS / "input-history.json",
-               DOCS / "HANDOFF.zh-CN.md", DOCS / "target-audit.json", DOCS / "handoff_template.html", DOCS / "layout_template.html",
+               DOCS / "regression_audit.py", DOCS / "regression_results.py", DOCS / "regression_template.html",
+               DOCS / "REPAIRS.md", DOCS / "HANDOFF.zh-CN.md", DOCS / "target-audit.json", DOCS / "handoff_template.html", DOCS / "layout_template.html",
                DOCS / "fdm_timing.py", ROOT / "README.md", DOCS / "README.md", DOCS / "material_audit.py", DOCS / "check_viewer.cjs", DOCS / "startup_audit.py",
                BASE / "startup.json", BASE / "dimensions.json", BASE / "fixtures.py", DOCS / "dimension_audit.py",
                BASE / "artifacts.json", BASE / "checksums.json", DOCS / "mesh_audit.py", DOCS / "decisions.csv", DOCS / "trace.csv",
@@ -805,36 +806,53 @@ def check_timing(data, mesh, wrist):
             require(data["median_s"][mode][key] == median(values), "Different measured median")
 
 
+# The remote observation is historical. It must not acquire a new
+# implementation digest when a local build changes or files are moved.
+HISTORICAL_TARGET = "ec877836a8d2e9b112fcfa0999921078c02eb3849230a01f55b566e9fbc8795f"
+
+
 def comparison_sheet(out, snapshot, target):
-    """Match the two candidate layouts to the read-only inventory, one row per destination."""
-    from prepare_handoff import encode, LOCKS
+    """Compare current local paths to the last observation, including gaps."""
     prior = target.pop("prior_files")
-    require(fingerprint(prior) == target["prior_sha256"], "Target baseline changed")
+    require(digest(DOCS / "target-audit.json") == HISTORICAL_TARGET
+            and fingerprint(prior) == target["prior_sha256"] and len(prior) == target["total_targets"],
+            "Historical device inventory changed")
     additions = (ROOT / "README.md", PRODUCT, ROOT / "tools/review_template.html", Path(__file__).resolve())
     canonical = {**snapshot, **{p.relative_to(ROOT).as_posix(): digest(p) for p in additions}}
     inputs = {k: (ROOT / k).read_bytes() for k in canonical
-              if k.endswith("/Cargo.toml") or k.startswith("studio/src/")}
-    preview = {k: sha256(value).hexdigest() for k,value in devhub_preview(inputs).items()}
-    source = {"solidworks/"+k:v for k,v in canonical.items()}
-    require({row["file"] for row in target["locks"]} == set(LOCKS), "Incomplete layout lock record")
+              if k == "Cargo.toml" or k.endswith("/Cargo.toml") or k.startswith("studio/src/")}
+    # Rebase paths for comparison only. Do not attach locks from another
+    # implementation or present the projection as a rehearsed install plan.
+    preview = {k: sha256(value).hexdigest() for k, value in devhub_preview(inputs).items()}
+    source = {"solidworks/" + k: v for k, v in canonical.items()}
     for row in target["locks"]:
-        require(row["prior"] == prior[row["file"]], "Different lock at " + row["file"])
-        preview[row["file"]] = row["preview"]
-    require(set(prior) == source.keys() | preview.keys()
-            and sha256(encode(preview)).hexdigest() == target["release_preview_sha256"],
-            "Scope or proposed release paths changed")
+        require(row["prior"] == prior[row["file"]], "Different historical lock " + row["file"])
 
-    for key, old in prior.items():
-        require(key.startswith(("solidworks/", "devhub/tree/")) and ".." not in Path(key).parts
-                and all(v is None or re.fullmatch("[0-9a-f]{64}", v)
-                        for v in (old, source.get(key), preview.get(key))), "Invalid comparison record")
+    def relation(key, value):
+        if not value:
+            return "本次无此文件"
+        if key not in prior:
+            return "未核对"
+        return {"新增": "当时缺失", "待比对": "内容不同", "相同": "相同"}[status(prior[key], value)]
+
+    candidate = {"implementation_sha256": fingerprint(source_tree()),
+                 "projection_sha256": fingerprint(preview), "rehearsed": False}
     with (out / "pending-files.csv").open("w", encoding="utf-8-sig", newline="") as file:
-        csv.writer(file).writerows(comparison_rows(prior, source, preview))
-    for label, group in (("canonical",source),("mirror",{k:v for k,v in preview.items()
-                                                         if k.startswith("devhub/tree/apps/solid_studio/")})):
-        counts = Counter(status(prior[k],value) for k,value in group.items())
-        require(target[label] == dict(total=len(group),same=counts["相同"],replace=counts["待比对"],new=counts["新增"]),
-                "Stale layout totals for " + label)
+        writer = csv.writer(file)
+        writer.writerow(["相对路径", "本机源码对照", "本机路径预览对照", "M3 历史 SHA-256", "本机源码 SHA-256", "本机路径预览 SHA-256"])
+        for key in sorted(prior.keys() | source.keys() | preview.keys()):
+            relative(key)
+            values = [group.get(key) for group in (prior, source, preview)]
+            require(key.startswith(("solidworks/", "devhub/tree/"))
+                    and all(v is None or re.fullmatch("[0-9a-f]{64}", v) for v in values),
+                    "Invalid comparison record")
+            writer.writerow([key, relation(key, values[1]), relation(key, values[2]), *values])
+    mirror = {k: v for k, v in preview.items() if k.startswith("devhub/tree/apps/solid_studio/")}
+    for label, group in (("canonical", source), ("mirror", mirror)):
+        counts = Counter(relation(k, v) for k, v in group.items())
+        candidate[label] = dict(total=len(group), same=counts["相同"], different=counts["内容不同"],
+                                absent=counts["当时缺失"], unknown=counts["未核对"])
+    target["candidate"] = candidate
 
 
 def reported_counts(text):
@@ -914,7 +932,7 @@ def release_report(out, summary, wrist, decisions, gate_records):
     for data, script in ((materials, "material_audit.py"), (timing, "fdm_timing.py")):
         require(data["implementation_sha256"] == implementation and data["snapshot_sha256"] == fingerprint(snapshot)
                 and data["producer_sha256"] == digest(DOCS / script), f"Run or inputs changed for {script}")
-    require(target["implementation_sha256"] == implementation and target["mode"] == "read-only"
+    require(target["candidate"]["implementation_sha256"] == implementation and target["mode"] == "read-only"
             and not any(target[k] for k in ("target_writes", "remote_app_run", "native_build", "deployed"))
             and target["baseline_changes"] == 0 and target["total_targets"] == target["existing"] + target["absent"]
             and len(target["missing_sources"]) + target["registry_installed"] == target["registry_required"]
@@ -1224,6 +1242,38 @@ def render_clauses(out, decisions, results, layouts, publications):
     return check_clause_totals(comparisons)
 
 
+def regressions(out, original=None):
+    """Pin all replays to the source snapshot and rerun their assertions offline."""
+    cases = read(ROOT / "tools/fixtures/regressions/cases.json")
+    producer = {name: digest(DOCS / name) for name in ("regression_audit.py", "regression_results.py")}
+    check = runpy.run_path(str(DOCS / "regression_results.py"))["check"]
+    media = out / "regressions"
+    if original:
+        results = read(original / "results.json")
+        require(read(original / "producer.json") == producer, "Regression driver changed since capture")
+        check(results, original, cases)
+        media.mkdir()
+        for name, result in results.items():
+            for key in result["screens"]:
+                shutil.copyfile(original / name / (key + ".png"), media / f"{name}--{key}.png")
+        write(out / "regressions.json", {"producer": producer, "launches": results})
+        return
+    evidence = read(out / "regressions.json")
+    results = evidence["launches"]
+    require(evidence["producer"] == producer, "Stale regression driver")
+    snapshot = {**source_tree(), **{p.relative_to(ROOT).as_posix(): digest(p) for p in test_files(ROOT)}}
+    require({row["snapshot"] for row in results.values()} == {fingerprint(snapshot)}, "Stale regression captures")
+    check(results, media, cases, flat=True)
+    template = (DOCS / "regression_template.html").read_text()
+    raw = json.dumps(dict(results=results, cases=cases), ensure_ascii=False, allow_nan=False,
+                     separators=(",", ":")).replace("<", r"\u003c")
+    require(not any(x in raw for x in ("/Users/", "/private/", "/tmp/")), "Private path in regression report")
+    require(template.count("/*DATA*/") == 1, "Missing regression template marker")
+    (out / "regressions.html").write_text(template.replace("/*DATA*/", raw))
+    return {"regression_launches": len(results),
+            "regression_screens": sum(len(row["screens"]) for row in results.values())}
+
+
 def render(out):
     payload = {name: read(out / (name + ".json")) for name in PAYLOADS}
     tests = read(out / "tests.json")
@@ -1310,6 +1360,7 @@ def render(out):
                             "launches": len(starts), "launch_screens": sum(len(x["current"]) for x in starts),
                             "launch_tool_calls": sum(len(x["launch"]["requests"])-3 for x in starts),
                             "metal_screens": len(read(out / "metal.json")["frames"])}
+    supplementary_counts.update(regressions(out))
     stats.update(checked_files=sum(m["total_files"] for m in groups.values()),
                  validated_packages=sum(m["all_validated"] for m in groups.values()),
                  draft_packages=sum(not m["all_validated"] for m in groups.values()))
@@ -1328,11 +1379,11 @@ def render(out):
     template = (Path(__file__).with_name("review_template.html")).read_text()
     value = json.dumps(content, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     (out / "walkthrough.html").write_text(template.replace("/*DATA*/", value))
-    lines = ["# Verification index", "", "[本机验收](handoff.html) · [逐条核对 ADR](adr.html) · [逐文件差异](pending-files.csv) · [Compare screens](walkthrough.html) · [Review scope and limits](README.md) · [Independent mesh comparisons](mesh-audit.json)",
+    lines = ["# Verification index", "", "[Repair log](REPAIRS.md) · [Replay 11 findings](regressions.html) · [本机验收](handoff.html) · [逐条核对 ADR](adr.html) · [逐文件差异](pending-files.csv) · [Compare screens](walkthrough.html) · [Review scope and limits](README.md) · [Independent mesh comparisons](mesh-audit.json)",
              "", f"{stats['scenarios']} scenarios produced {stats['captures']} captures and {stats['actions']:,} "
              f"observed events. The complete run exercised {stats['buttons_clicked']} buttons, "
              f"{stats['text_fields_changed']} text fields and all {stats['original_exercised']} original controls. "
-             f"{stats['relax_tests']} JIT tests and {stats['python_tests']} field reader tests passed.", "",
+             f"{stats['relax_tests']} JIT tests and {stats['python_tests']} Python tests passed.", "",
              "[Toolpath measurements](#toolpath-measurements) · [Launch checks](#launch-checks) · [Request trace](startup.json) · [FDM timing](fdm-timing.json) · [Material sweep](materials.json) · [STEP runtime](step-runtime.json) · "
              "[High-DPI folder check](metal.json) · [Unchanged input fingerprints](preserved.json)", "",
              f"The [line-by-line review](adr.html) connects {stats['requirements']['clauses']} decision items "
@@ -1497,6 +1548,7 @@ def collect(args, out):
     write(out / "sources.json", source_hashes(logs))
     write(out / "step-runtime.json", step_runtime(logs))
     supplementary(args, out)
+    regressions(out, args.regressions)
     workspace = Path(re.search(r"^Workspace (.*)$", args.walk_log.read_text(), re.M)[1])
     collect_receipts(workspace, out)
     timing = read(args.timing)
@@ -1536,7 +1588,7 @@ def check_links(out):
     handoff = set(re.findall(r'\bid="([\w-]+)"', (out / "handoff.html").read_text()))
     handoff.update(pair["code"] for d in data["decisions"] for pair in d["comparisons"])
     links = set()
-    for doc in (ROOT / "README.md", PRODUCT, out / "README.md", out / "index.md", out / "HANDOFF.zh-CN.md"):
+    for doc in (ROOT / "README.md", PRODUCT, out / "README.md", out / "index.md", out / "HANDOFF.zh-CN.md", out / "REPAIRS.md"):
         for destination in re.findall(r"\[[^\]\n]*\]\(([^)\n]+)\)",doc.read_text()):
             file, _, anchor = destination.partition("#")
             target = (doc.parent / file).resolve() if file else doc
@@ -1562,7 +1614,7 @@ def check_links(out):
 
 
 def verify_outputs(out):
-    """Check the complete published set, including the four screenshot groups and manifests."""
+    """Check the complete published set, including the screenshot groups and manifests."""
     index = read(out / "checksums.json")
     expected = {name + ".json" for name in (*RUN_RECORDS, "captures", "preserved", "step-runtime", "sources")}
     expected.update(DERIVED_FILES)
@@ -1608,6 +1660,7 @@ def check(out):
         shutil.copytree(out / "startup", dest / "startup")
         shutil.copytree(out / "dimensions", dest / "dimensions")
         shutil.copytree(out / "receipts", dest / "receipts")
+        shutil.copytree(out / "regressions", dest / "regressions")
         for name in RUN_RECORDS:
             shutil.copyfile(out / f"{name}.json", dest / f"{name}.json")
         chosen = render(dest)
@@ -1619,7 +1672,10 @@ def check(out):
 
 def indexed_media(root):
     """Identify previously generated files by their recorded hashes."""
+    data = read(root/"regressions.json")["launches"] if (root/"regressions.json").exists() else {}
     return {
+        **({"regressions": {f"{name}--{key}.png": row["sha256"] for name, result in data.items()
+                           for key, row in result["screens"].items()}} if data else {}),
         "receipts": {k+".json": v for k,v in read(root / "receipts.json").items()},
         "frames": {k: v["sha256"] for k,v in read(root / "captures.json").items()},
         "startup": {k+".png": v["sha256"] for run in read(root / "startup.json").values()
@@ -1690,6 +1746,7 @@ def refresh(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--captures", type=Path)
+    parser.add_argument("--regressions", type=Path)
     parser.add_argument("--tests", type=Path)
     parser.add_argument("--walk-log", type=Path)
     parser.add_argument("--metal-log", type=Path)
@@ -1703,9 +1760,9 @@ if __name__ == "__main__":
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     if not args.check:
-        if not all([args.captures, args.tests, args.walk_log, args.metal_log, args.metal_captures, args.materials, args.timing,
+        if not all([args.captures, args.regressions, args.tests, args.walk_log, args.metal_log, args.metal_captures, args.materials, args.timing,
                     args.startup_log, args.startup_captures, args.dimensions_log, args.dimensions_captures]):
-            parser.error("Supply kept test, walkthrough, launch, dimension and Metal runs and the material and FDM timing sweeps or use --check")
+            parser.error("Supply kept test, walkthrough, launch, dimension, regression and Metal runs and the material and FDM timing sweeps or use --check")
         refresh(args)
     check(DOCS)
     print("Evidence matches captured results, implementation, tests and decision records")

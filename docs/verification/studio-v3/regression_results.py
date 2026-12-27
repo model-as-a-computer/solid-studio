@@ -3,6 +3,21 @@
 from hashlib import sha256
 from pathlib import Path
 import re
+from decimal import Decimal, ROUND_HALF_UP
+
+
+def rail_quote():
+    """Reconstruct the pre-slice PETG-CF quote for the 200 × 12 × 4 mm rail."""
+    d = Decimal
+    length, width, height = map(d, ("20", "1.2", ".4"))
+    volume = length * width * height
+    area = 2 * (length * width + width * height + length * height)
+    grams = max(2, volume * d(".42") * d("1.27"))
+    minutes = max(8, volume * d("1.28") + area * d(".14"))
+    cost = grams * d(".165") + minutes * d(".24")
+    # This geometric estimate uses tenths of a yuan, after cent rounding.
+    cents = cost.quantize(d(".01"), rounding=ROUND_HALF_UP)
+    return f"¥{cents.quantize(d('.1'), rounding=ROUND_HALF_UP):.2f}"
 
 
 def require(test, message):
@@ -10,7 +25,7 @@ def require(test, message):
         raise ValueError(message)
 
 
-def check(data, out, cases, complete=True):
+def check(data, out, cases, complete=True, flat=False):
     if complete:
         require(set(data) == set(cases), "Missing or unexpected regression launch")
     require(data and len({v["snapshot"] for v in data.values()}) == 1, "Source snapshots differ")
@@ -18,11 +33,13 @@ def check(data, out, cases, complete=True):
     for name, result in data.items():
         frames = result["screens"]
         wanted = [c[1:] for c in cases[name]["actions"] if c.startswith("@")]
-        require(list(frames) == wanted and
-                set(wanted) == {p.stem for p in (out / name).glob("*.png")}, f"{name} frame mismatch")
+        require(list(frames) == wanted and len(set(wanted)) == len(wanted), f"{name} frame mismatch")
+        if not flat:
+            require(not (out / name).is_symlink() and
+                    set(wanted) == {p.stem for p in (out / name).glob("*.png")}, f"{name} extra frames")
         for key, row in frames.items():
             require(re.fullmatch(r"[\w-]+", key), f"Invalid frame name {key}")
-            path = out / name / (key + ".png")
+            path = out / f"{name}--{key}.png" if flat else out / name / (key + ".png")
             require(not path.is_symlink() and sha256(path.read_bytes()).hexdigest() == row["sha256"],
                     f"{name}/{key} changed")
             screens += 1
@@ -118,7 +135,7 @@ def check(data, out, cases, complete=True):
                          "Process not selected at the requested quantity")
             for frame in frames:
                 if frame != "rail-default":
-                    require_case(label(frame, "lbl_kpi_tco_val") == "¥5.90", f"Unexpected price in {frame}")
+                    require_case(label(frame, "lbl_kpi_tco_val") == rail_quote(), f"Unexpected price in {frame}")
         elif name == "resinfit":
             status("resin-advice", "超出 SLA 成形范围")
             require_case("btn_accept_proposal" not in controls("resin-advice")

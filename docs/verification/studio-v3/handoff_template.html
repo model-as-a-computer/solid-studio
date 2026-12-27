@@ -113,8 +113,8 @@ footer{border-top:1px solid var(--line);margin-top:28px;padding:22px 0 34px}foot
 </div></header>
 <main class="wrap" id="overview">
 <div class="intro">
-<div class="row"><h1>本机验收与交接</h1><span class="flag">M3 只读核对 · 待同步</span></div>
-<p>本机通过 Relax JIT 运行真实桌面和引擎。三套参考装配仍为草稿，旧版可执行文件保持原样。</p>
+<div class="row"><h1>本机验收与交接</h1><span class="flag">本机 JIT 复测 · 未部署</span></div>
+<p>本机通过 Relax JIT 运行真实桌面和引擎。三套参考装配仍为草稿，旧版可执行文件已单独封存。</p>
 </div>
 <div id="stats" class="stats"></div>
 <section id="fdm" aria-labelledby="fdmTitle">
@@ -185,7 +185,7 @@ footer{border-top:1px solid var(--line);margin-top:28px;padding:22px 0 34px}foot
 </div>
 </section>
 <section id="sync" aria-labelledby="syncTitle">
-<div class="heading"><h2 id="syncTitle"><span class="num">03</span>冷却验证与 M3 交接</h2><a href="HANDOFF.zh-CN.md">阅读交接说明 ↗</a></div>
+<div class="heading"><h2 id="syncTitle"><span class="num">03</span>冷却验证与历史设备记录</h2><a href="HANDOFF.zh-CN.md">阅读交接说明 ↗</a></div>
 <div class="grid">
 <div class="box"><div class="heading"><h3>水路方案如何受流量影响</h3><a href="materials.json">计算记录 ↗</a></div>
 <p class="note">PC/ABS 同一算例。点击工况查看两条水路的冷却时间与出口温度。</p>
@@ -194,7 +194,7 @@ footer{border-top:1px solid var(--line);margin-top:28px;padding:22px 0 34px}foot
 <p id="ccx" class="note"></p>
 </div>
 <div class="box">
-<div class="heading"><h3>待同步范围</h3><a href="pending-files.csv">逐文件差异表 ↗</a></div>
+<div class="heading"><h3>本机路径与历史清单</h3><a href="pending-files.csv">逐文件差异表 ↗</a></div>
 <p id="audit" class="note"></p>
 <div id="destinations"></div>
 <ul class="steps">
@@ -202,7 +202,7 @@ footer{border-top:1px solid var(--line);margin-top:28px;padding:22px 0 34px}foot
 <li id="runtime"></li>
 <li>主源码和发布路径预览分别存放。包内校验器只读，项目、原生程序和用户缓存均未打包。</li>
 </ul>
-<div class="action"><a href="HANDOFF.zh-CN.md" class="primary">核对待同步包</a><a href="target-audit.json">只读记录 ↗</a><a href="../../../README.md">本机启动 ↗</a></div>
+<div class="action"><a href="HANDOFF.zh-CN.md" class="primary">核对本机证据</a><a href="target-audit.json">历史只读记录 ↗</a><a href="../../../README.md">本机启动 ↗</a></div>
 </div>
 </div>
 </section>
@@ -237,7 +237,8 @@ const $=q=>document.querySelector(q), data=JSON.parse($("#data").textContent), s
 const fmt=v=>v.toLocaleString("zh-CN"), secs=v=>v.toFixed(2)+" s", percent=(n,total)=>(100*n/total).toFixed(2)+"%"
 const frameSet=[
  ["手腕拦截",1,"619-wrist-blocked","实际没有启动切片。可检查截面或选择另一个部件。"],
- ["腕旋转件",2,"619a-wrist-roll","左右腕旋转件先按原始精度计数，桌面和引擎均检出 7,543 条异常边。"],
+ ["右肩",2,"619b-shoulder","按本次批量与价格排序，下一个 FDM 零件是右肩。该网格也未闭合。"],
+ ["腕旋转件",15,"619a-wrist-roll","左右腕旋转件先按原始精度计数，桌面和引擎均检出 7,543 条异常边。"],
  ["查看截面",4,"621-wrist-cut","剖切平面通过手腕中心。退出剖切后仍选择原零件。"],
  ["停止",8,"624a-finger-cancelled","停止后回到“开始切片”，不显示未完成的层数与轨迹。"],
  ["重新快切",9,"625-finger-ready","重新试切手指，快切档返回 86 层和 45,380 条移动指令。"],
@@ -437,7 +438,7 @@ window.addEventListener("hashchange",restorePackage)
 restorePackage()
 $("#adrStats").textContent=data.decisions.Verified+" 项核心流程已验证，"+data.decisions.Scoped+" 项在限定范围内成立，"+data.decisions.Partial+" 项仍需补证。另按原文逐条核对 "+s.requirements.clauses+" 条要求，其中 "+s.requirements.assessments["实现差异"]+" 条与设计有差异。"
 const openItems=[
- ["体积流动","现有归档与表面估算可复核。尚缺兼容 OpenFOAM 的新体积算例。"],
+ ["体积流动","OpenFOAM 的 Cross-WLF 与 Tait 字段仅用于后处理。仍需将流变和密度模型接入方程并验证新算例。"],
  ["FDM 设备","预览、拒收与虚拟队列已验证。尚缺局域网下发及实体打印回执。"],
  ["耦合冷却","已复算水路热量与变形。还需实测标定和原生流固耦合传热验证。"],
  ["量产交付","参考装配仍有几何或配合问题。SLA 文件待商业切片器和设备复核。"]]
@@ -457,16 +458,17 @@ for(const key of Object.keys(namesCool)){
 }
 $('#cool button[data-case="slow"]').click()
 const m=data.materials
-$("#ccx").textContent="另有 "+m.measured+" 个牌号、"+m.layouts+" 组计算通过 CalculiX 位移对照。共检查 "+fmt(m.nodes)+" 个节点，最大向量误差 "+m.max_error_mm.toExponential(3)+" mm。另有 "+m.insufficient+" 个牌号因注塑数据不足被拦截。"
-$("#audit").textContent="核对 "+target.total_targets+" 个目标路径，其中 "+target.existing+" 个已有文件，"+target.absent+" 个为空缺。相对首次读取发现 "+target.baseline_changes+" 项变更。"
-for(const [label,row] of [["主源码",target.canonical],["DevHub 镜像",target.mirror]]){
- $("#destinations").insertAdjacentHTML("beforeend",'<div class="data"><div class="row"><b>'+label+'</b><small>新增 '+row.new+'　待更新 '+row.replace+'　相同 '+row.same+'</small></div><div class="flow" aria-hidden="true">'+[row.new,row.replace,row.same].map(n=>'<i style="width:'+percent(n,row.total)+'"></i>').join("")+'</div></div>')
+$("#ccx").textContent="另有 "+m.measured+" 个牌号、"+m.layouts+" 组计算通过 CalculiX 位移对照。此项仅验证相同离散模型的数值求解，材料及翘曲精度仍待实测。共检查 "+fmt(m.nodes)+" 个节点，最大向量误差 "+m.max_error_mm.toExponential(3)+" mm。另有 "+m.insufficient+" 个牌号因注塑数据不足被拦截。"
+const local=target.candidate
+$("#audit").textContent="历史只读清单检查了 "+target.total_targets+" 个路径，其中 "+target.existing+" 个当时存在，"+target.absent+" 个当时缺失。本次仅根据本机源码重新计算路径，未核对新路径的设备状态。"
+for(const [label,row] of [["本机源码",local.canonical],["DevHub 路径预览",local.mirror]]){
+ $("#destinations").insertAdjacentHTML("beforeend",'<div class="data"><div class="row"><b>'+label+'</b><small>未核对 '+row.unknown+'　当时缺失 '+row.absent+'　内容不同 '+row.different+'　相同 '+row.same+'</small></div><div class="flow" aria-hidden="true">'+[row.unknown+row.absent,row.different,row.same].map(n=>'<i style="width:'+percent(n,row.total)+'"></i>').join("")+'</div></div>')
 }
-$("#archives").textContent="已安装 "+target.registry_installed+" / "+target.registry_required+" 个依赖。待同步包附 "+target.missing_sources.length+" 个带校验值的源码归档，约 "+(target.archives_bytes/1e6).toFixed(2)+" MB。"
+$("#archives").textContent="M3 历史记录中的源码依赖为 "+target.registry_installed+" / "+target.registry_required+"。当前使用工作区统一锁文件。部署前仍需重新读取目标环境并核对依赖。"
 const layout=s.layout, sets=layout.by_group
 $("#boundsSummary").textContent="共 "+layout.frames+" 张画面，包括 "+sets.frames+" 张操作截图、"+sets.startup+" 张启动记录、"+sets.dimensions+" 张尺寸复测和 "+sets.metal+" 张 Metal 实机截图。检查 "+fmt(layout.observations)+" 次控件记录，检测到 "+layout.clipped+" 处矩形裁切。"
 const priorRun=data.history
-$("#historyNote").textContent="本次共核对 "+priorRun.verified+" 份输入，包含源码、测试、参考图和评审资料。与上次的 "+priorRun.previous+" 份输入相比，"+priorRun.changes.unchanged+" 份未变，"+priorRun.changes.changed+" 份有改动，另有 "+priorRun.changes.added+" 份新增。"
+$("#historyNote").textContent="本次共核对 "+priorRun.verified+" 份输入，包含源码、测试、参考图和评审资料。与上次的 "+priorRun.previous+" 份输入相比，"+priorRun.changes.unchanged+" 份未变，"+priorRun.changes.changed+" 份有改动，另有 "+priorRun.changes.added+" 份新增，"+(priorRun.changes.removed||0)+" 份移除。"
 $("#historyScope").textContent="修复前的局部备份覆盖旧清单中的 "+priorRun.sampled+" 份，其中 "+priorRun.overlap.changed+" 份在当时已改变，另有 "+priorRun.overlap.added+" 份新文件。旧清单中另外 "+(priorRun.previous-priorRun.sampled)+" 份未在该备份中采样。"
 for(const [label,counts] of [["上次实跑",priorRun.previous_run],["中间文档",priorRun.interim_documentation],["本次实跑",s]]){
  const tr=document.createElement("tr")
@@ -483,8 +485,8 @@ for(const path of priorRun.paths){
  line.append(kind,path)
  $("#historyPaths").append(line)
 }
-$("#runtime").textContent="两台机器的 Relax 可执行文件不同。已在本机核对三套路径、锁文件和 "+target.widget_assets+" 个内嵌资源。M3 尚未运行新版。"
-$("#build").textContent="M3 · "+target.checked_utc+" · "+target.implementation_sha256.slice(0,12)
+$("#runtime").textContent="本次未在 M3 上运行应用、排练锁文件或写入目标目录。路径预览仅供评审。"
+$("#build").textContent="M3 历史记录 · "+target.checked_utc+" · "+target.implementation_sha256.slice(0,12)+"　/　本机 · "+local.implementation_sha256.slice(0,12)
 </script>
 </body>
 </html>

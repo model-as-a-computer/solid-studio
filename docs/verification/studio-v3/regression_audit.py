@@ -140,6 +140,8 @@ def launch(name, out, models, seeds):
 
 def run(out, names):
     out.mkdir(parents=True, exist_ok=False)
+    record(out / "producer.json", {name: digest(HERE / name)
+           for name in ("regression_audit.py", "regression_results.py")})
     results = {}
     with tempfile.TemporaryDirectory(prefix="solid-models-") as work:
         work = Path(work).resolve()

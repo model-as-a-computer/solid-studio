@@ -42,7 +42,7 @@ ADR-12,265,范围受限,494 495 496 498,剖切与翻转,实测三个轴向截面
 ADR-12,266,待补证,43 44 46,拖动浇口的延时,实测浇口拖动改变结果。截图间隔含等待与编码，没有据此宣称每次全网格计算低于 50 ms。,lbl_fill_detail lbl_fill_detail lbl_fill_detail
 ADR-12,267,实现差异,501 503 504 506,对话与视口联动,已验证剖切命令确认和重开。当前使用有边界的指令集，未覆盖所有操作的任意自然语言表达，也不保证全程 72% 视口面积。,ai_input proposal_detail lbl_receipt_0 section_bar
 ADR-13,277,待补证,548,原生 OpenFOAM 环境,M3 清单能看到 OpenFOAM，本次仅核对文件。本机没有相容求解器，打开旧报告不能证明当前原生求解链可用。,study_status
-ADR-13,278,待补证,552 553 554 555,Cross-WLF 与 Tait,四套历史浇口方案可以逐一查看。没有按当前几何重新划分体积网格和运行插件，不能签发新的充模结果。,study_reply study_reply study_reply study_reply
+ADR-13,278,待补证,552 553 554 555,Cross-WLF 与 Tait,历史算例使用常黏度与常密度。插件只在写出时计算 Cross-WLF 和 Tait 诊断场。尚无本构耦合或当前修订的新体积结果。,study_reply study_reply study_reply study_reply
 ADR-13,279,范围受限,388 389 557 563,时间步回放与三方对账,既有记录支持热场、压力和时间步回放，调整温度会改变表面预测。不能用历史体积场替代同一修订的三方对账。,study_clock study_pressure study_reply study_comparison
 ADR-14,289,范围受限,619 621 620 624 624a 625 629 13,切片与打印仓,手腕未通过实体检查。查看截面后手动切换到手指，实测停止、重试和预览。另核对 G-code 和 256 mm 越界拒收。未将十四个名义零件全部列为可打印。,lbl_fdm_reason section_bar btn_fdm_alternative btn_fdm_stop btn_review_cta lbl_fdm_layers lbl_fdm_reason lbl_print_detail
 ADR-14,290,待补证,540 536 538,打印状态与控制,验证虚拟层预览、对话暂停及完成状态。未接入实体打印机或 AMS，没有机台遥测、换料或实打回执。,btn_virtual_pause lbl_print_status btn_virtual_run
@@ -77,7 +77,7 @@ ADR-18,354,范围受限,264 270 33,优化与改模差额服务,两个服务有�
 ADR-19,364,待补证,47 48 49,保压与耦合冷却,两种水路各复算五个边界条件。流量会改变优劣顺序。尚缺校准后的原生共轭传热、热节测量和真实机台周期。,btn_cool_conformal btn_cool_straight lbl_review_summary
 ADR-19,365,范围受限,220 221 222,脱模与翘曲,可查看顶针检查和位移结果，变更设置触发重算。各模型分别验证，尚无端到端实物校准。,lbl_cool_eject lbl_cool_warp lbl_cool_eject
 ADR-19,366,范围受限,220 222,倒扣和顶针受力,检查了顶出条件与顶针变更。没有确认所有输入均低于 100 ms，摩擦与热态强度仍需标定。,lbl_cool_eject lbl_cool_eject
-ADR-19,367,范围受限,221 223,独立求解对照,76 组 HEX8 位移与 CalculiX 对照，共 15048 个节点。没有把独立位移对照当作已完成新体积温压场耦合。,lbl_cool_warp lbl_cool_cycle
+ADR-19,367,范围受限,221 223,独立求解对照,76 组 C3D8I 位移与 CalculiX 对照，每组 765 个节点，共 58140 个。两者使用同一离散网格和等效载荷。实物翘曲仍需校准。,lbl_cool_warp lbl_cool_cycle
 ADR-19,368,实现差异,45 564,材料库完整性,目录有 50 个牌号，其中 38 个有足够注塑数据，12 个数据不足。未对全部牌号核实完整流变、PVT 和实时市场价格。,lbl_mold_mat_spec study_reply
 ADR-19,369,范围受限,217 219 221 223,注塑页面与四项服务,切换开模、浇口、翘曲和水路，复核服务回执。模型时间轴尚未按真实机台整周期校准。,adapt_mold btn_mold_sub_demold lbl_cool_warp lbl_cool_cycle
 ADR-20,379,对照通过,167 197 229,粉末工艺,粉末路线进入分配、装箱、隔离预览和账目。实测样例不证明所有小批量零件都适合烧结。,adapt_sls btn_sls_nest viewport_3d
