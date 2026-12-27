@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Solid Studio · 本机验收与交接</title>
+<style>
+:root{--ink:#152727;--teal:#006856;--line:#d7dfda;--quiet:#516563;--amber:#954310;--bone:#f4f6f3;--dark:#112f2e;--mono:"SFMono-Regular",Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bone);font:15px/1.65 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+a{color:var(--teal);text-underline-offset:4px}a:hover{text-decoration-thickness:2px}
+button{font:inherit;cursor:pointer;color:var(--ink)}:focus-visible{outline:3px solid #df7226;outline-offset:3px}
+h1,h2,h3,p,ul,figure{margin:0}p+p{margin-top:8px}h1,h2,h3{line-height:1.35;letter-spacing:-.025em}h1{font-size:clamp(29px,3vw,42px)}h2{font-size:clamp(21px,2vw,27px)}h3{font-size:18px}
+.wrap{max-width:1312px;padding:0 36px;margin:auto}header{background:var(--dark);color:white}header a{color:#f5fffc;text-decoration:none}
+.top,.brand,nav,.heading,.row,.tags,.switch,.tip,.action,.cap,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.top,.row,.heading,.cap,footer{justify-content:space-between}.top{padding:18px 0}.brand{font-size:18px;font-weight:650;letter-spacing:-.02em}.brand svg{width:28px;height:28px}.brand b{color:#89c3b7;font-size:13px;font-weight:550;border-left:1px solid #42625f;padding-left:12px}nav{font-size:14px;gap:22px}nav a:hover{text-decoration:underline}
+main{padding-bottom:18px}.intro{padding:36px 0 22px}.intro p{max-width:62em;color:var(--quiet);margin-top:10px}.flag{padding:5px 11px;font-size:13px;border:1px solid #ebc6a3;color:var(--amber);background:#fff3e7;border-radius:6px;font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--line);background:white;border-radius:12px}
+.stats a{padding:18px 22px;text-decoration:none;color:inherit;display:grid;gap:3px}
+.stats a+a{border-left:1px solid var(--line)}.stats a:hover{background:#eff8f3}.stats span,.subtle,small,.note,footer{color:var(--quiet);font-size:13px}
+.stats strong{font-size:26px;letter-spacing:-.04em;line-height:1.3;color:var(--teal)}.stats a:nth-child(4) strong{color:var(--amber)}
+section{margin-top:38px;scroll-margin-top:14px}.heading{margin-bottom:16px;gap:10px}.heading a,.action a{font-size:14px}.heading h2{display:flex;align-items:center;gap:12px}.num,code,.mono{font:13px/1.55 var(--mono);letter-spacing:0;overflow-wrap:anywhere}.num{color:#53756d;border:1px solid #c5d6d0;border-radius:6px;padding:3px 7px}
+.duo{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(340px,1fr);gap:18px;align-items:stretch}.box{padding:23px;background:#fff;border:1px solid var(--line);border-radius:12px;min-width:0}
+#gallery{background:#202327;border:1px solid #202327;border-radius:12px;min-width:0;display:flex;flex-direction:column}
+#gallery>a{display:block;flex:1;align-content:center}#scene{width:100%;height:auto;display:block;aspect-ratio:8 / 5;object-fit:contain}
+.tags{padding:13px 14px;gap:5px;border-bottom:1px solid #3b4145}
+.tags button,.switch button{border-radius:6px;background:transparent;border:0;padding:6px 10px;line-height:1.35;font-size:14px}
+.tags button{color:#d2d7da}.tags button:hover{background:#3b4448}.tags button[aria-pressed=true]{background:#f4c088;color:#2e251a;font-weight:620}
+.cap{border-top:1px solid #3b4145;padding:13px 18px;color:#e8eeef;font-size:14px;align-items:baseline;gap:7px}.cap span{max-width:85%;flex:1}.cap a{color:#a7dfcd}
+.panel{display:flex;flex-direction:column;gap:17px}.panel p{color:var(--quiet);font-size:14px}.panel h3{margin-bottom:6px}.panel strong{color:var(--teal)}
+.switch{display:inline-flex;gap:3px;background:#edf1ef;border-radius:8px;padding:3px}.switch button:hover{background:#dfe9e4}.switch button[aria-pressed=true]{background:var(--teal);color:#fff}
+.bars{display:grid;gap:13px}.bar{display:grid;grid-template-columns:5em 1fr max-content;gap:9px;font-size:13px;align-items:center}.rail{height:12px;overflow:hidden;background:#edf1ef;border-radius:2px}.rail i{display:block;height:100%;background:#7a898e}.bar:last-child i{background:var(--teal)}.bar b{min-width:5.4em;text-align:right;font:600 14px var(--mono)}
+.note{line-height:1.65}.panel .note{font-size:13px}.tip{gap:8px;margin-top:auto}.tip a{font-size:13px}
+details{font-size:14px;min-width:0}summary{cursor:pointer;color:var(--teal);font-weight:580}
+.data{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.table{margin-top:13px;width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+th{font-size:13px;font-weight:560;color:var(--quiet);white-space:normal}th,td{padding:11px 10px;border-bottom:1px solid #e4e8e5}td:first-child,th:first-child{padding-left:0}tr:last-child td{border-bottom:0}
+.table td:last-child,.table th:last-child{text-align:right;padding-right:0}.table td:last-child a{white-space:nowrap}.table tr:hover td{background:#f5faf8}
+#paths{margin-top:14px;padding:13px 20px}.profile{border-top:1px solid var(--line);padding:12px 0}.profile code{font-size:12px;color:var(--quiet)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:stretch}.box .heading{margin-bottom:10px}
+.gates{display:inline-flex;gap:3px;vertical-align:middle;margin-right:9px}.gates i{height:15px;width:8px;border-radius:2px;background:var(--teal)}.gates .miss{background:#e59956}
+.yes{color:var(--teal)}.hold{color:var(--amber)}.med{font-weight:600}.status{font:600 14px var(--mono)}.nowrap{white-space:nowrap}
+#blockers{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+#blockers a{display:grid;gap:6px;text-decoration:none;background:#f8f6f0;padding:14px;border-radius:7px;font-size:14px;color:var(--ink);border:1px solid transparent}
+#blockers a:hover{border-color:#ae845d}#blockers b{font-size:13px;color:var(--amber)}#blockers p{font-size:13px;color:#524f47}
+.flow{height:14px;display:flex;border-radius:3px;overflow:hidden;background:#e7eeeb;margin:10px 0 14px}.flow i{background:#247467}.flow i+i{background:#de9952}.flow i+i+i{background:#a7b6b6}
+#cool td{padding-top:10px;padding-bottom:10px}#cool .active td{background:#ebf6f0;font-weight:600}
+#cool .select{width:100%;text-align:left;border:0;padding:4px 1px;background:none;color:var(--teal);text-decoration:underline;text-underline-offset:3px}
+#coolDetail{background:#f1f6f3;border-radius:7px;padding:14px;font-size:14px;margin-top:10px}.row+.note,.table+.note,#coolDetail+p{margin-top:12px}
+.kpi{font-weight:630;color:var(--teal);font-size:20px}.steps{padding-left:20px;line-height:1.8;margin:14px 0}.steps li{padding-left:2px;margin:8px 0}
+.action{gap:12px;margin-top:14px}.primary{background:var(--teal);padding:8px 14px;border-radius:6px;color:white;text-decoration:none}.primary:hover{background:#01483d}
+footer{border-top:1px solid var(--line);margin-top:28px;padding:22px 0 34px}footer code{font-size:12px}
+@media(max-width:1030px){.wrap{padding:0 23px}.duo,.grid{grid-template-columns:1fr}.stats a{padding:15px}.panel{gap:14px}.panel h3{margin-bottom:8px}.panel .tip{margin-top:0}#gallery{max-width:100%}#scene{max-height:66vh}.box{padding:20px}}
+@media(max-width:760px){.stats{grid-template-columns:repeat(3,1fr)}.stats a{padding:12px 13px}.stats a:nth-child(4){border-left:0}.stats a:nth-child(n+4){border-top:1px solid var(--line)}
+.stats a:nth-child(5){grid-column:span 2}.stats strong{font-size:22px}.intro{padding:22px 0 15px}.top,nav{gap:14px}nav{font-size:13px}section{margin-top:27px}nav a{white-space:nowrap}.wrap{padding:0 15px}.box{padding:15px}.panel{gap:12px}.tags{padding:9px}.tags button{padding:6px 8px}.cap{padding:12px}.cap span{max-width:100%;flex-basis:100%}.switch button{font-size:13px}th,td{padding:10px 5px}.gates{gap:2px}.gates i{width:5px}}
+@media(max-width:520px){.brand b{font-size:12px}.stats span{font-size:12px}.stats strong{font-size:20px}.stats a{padding:11px}.stats a small{font-size:12px}
+.table{font-size:13px}#blockers{grid-template-columns:1fr}.heading h2,.row h2{font-size:21px}.bar{grid-template-columns:4em 1fr max-content;gap:6px}.num{font-size:12px}
+#cases thead{display:none}#cases tr{display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px;padding:12px 0;border-bottom:1px solid var(--line)}#cases td{padding:0;border:0}#cases td:first-child{font-size:14px;font-weight:610}#cases .judgement{text-align:right}#cases .file-count{display:none}#cases .status{font-size:13px}
+#cool td:first-child{min-width:4em}#cool td,#cool th{font-size:12px}#paths{padding:12px 14px}.box .table th,.box .table td{padding-left:3px;padding-right:3px}}
+@media(max-width:370px){.stats{grid-template-columns:1fr 1fr}.stats a:nth-child(3){border-left:0;border-top:1px solid var(--line)}.stats a:nth-child(4){border-left:1px solid var(--line)}.top{gap:9px}nav{gap:10px}}
+@media print{header,nav,.tags,.switch{display:none}body{background:white}section,.box{break-inside:avoid}.wrap{padding:0}.grid,.duo{display:block}.box{margin:10px 0}}
+#compare{margin-top:18px;scroll-margin-top:16px}
+#pairTools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:18px 0 8px}
+#pairTools select{min-width:0;flex:1 1 300px;padding:9px 12px;font:inherit;font-weight:600;color:var(--ink);border:1px solid #96afa9;border-radius:7px;background:#fff}
+#pairTools button{border:1px solid var(--line);padding:8px 13px;border-radius:7px;background:var(--bone)}
+#pairTools button:hover{background:#e6eeea}
+#pairIndex{color:var(--quiet);font:14px var(--mono);margin:0 4px}
+#pairStatus{font-size:14px;color:var(--teal);font-weight:630}
+#pairStatus[data-level="Partial"]{color:var(--amber)}
+.pair-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pair-grid figcaption{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap;font-weight:630;padding:10px 0}
+.pair-grid code{font:12px var(--mono);color:var(--quiet);overflow-wrap:anywhere}
+.pair-grid img{width:100%;aspect-ratio:1.6;display:block;object-fit:contain;background:#171c22;border-radius:8px;cursor:zoom-in}
+#history{margin-top:18px}
+#runCounts{max-width:810px;margin:14px 0;table-layout:fixed}
+#runCounts th,#runCounts td{text-align:right}
+#runCounts th:first-child,#runCounts td:first-child{width:24%;text-align:left}
+#runCounts tbody tr:last-child{color:var(--teal);font-weight:650}
+@media(max-width:530px){#runCounts td,#runCounts th{font-size:11px;padding:7px 1px}}
+#history summary{cursor:pointer;font-weight:600;color:var(--teal)}
+#historyPaths{list-style:none;padding:0;columns:2;column-gap:30px}
+#historyPaths li{border-bottom:1px solid var(--line);padding:6px 0;break-inside:avoid;font:12px/1.6 var(--mono);overflow-wrap:anywhere}
+#historyPaths span{display:inline-block;color:var(--quiet);min-width:48px}
+@media(max-width:820px){#historyPaths{columns:1}}
+#pairNote{max-width:82ch;margin-top:16px}
+#pairScope{max-width:86ch;border-left:3px solid var(--teal);padding:0 0 0 14px;line-height:1.7}
+#pairCode{margin:16px 0 8px;overflow-wrap:anywhere}
+#pairCode summary{cursor:pointer;color:var(--teal);font-size:14px;font-weight:640}
+#pairCode .sourceRow{display:block;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+#pairCode .sourceRow code{display:block;font:13px/1.5 var(--mono);white-space:normal;overflow-wrap:anywhere}
+#pairCode .sourceRow small{color:var(--quiet);display:block;margin-top:3px;font-size:12px}
+@media(max-width:760px){.pair-grid{grid-template-columns:1fr;gap:4px}#pairTools select{flex-basis:100%}}
+.gateOpen{padding:4px 1px;border:0;background:transparent;color:var(--teal);font-weight:650;text-decoration:underline;text-underline-offset:4px}
+#gateDetails{margin-top:16px}
+#gateDetails summary{line-height:1.5}
+#gatePick{min-width:0;width:min(100%,520px);margin-top:12px;padding:8px 10px;font:inherit;background:var(--bone);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+#gateRevision{overflow-wrap:anywhere;color:var(--quiet);margin:9px 0 12px;font-size:13px}
+#gateList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;align-items:start}
+#gateList>div{border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0;overflow-wrap:anywhere}
+#gateList>div[data-status="open"]{background:#fffbf4;border-color:#efd6b5}
+#gateList b{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+#gateList span{white-space:nowrap;font-size:13px}
+#gateList p{font-size:14px;color:var(--quiet);line-height:1.65;white-space:pre-line;margin:6px 0}
+#gateList summary{font-size:13px;font-weight:500}
+#gateList pre{max-height:265px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 var(--mono);background:var(--bone);padding:10px;border-radius:6px}
+@media(max-width:760px){#gateList{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header><div class="wrap top">
+<a class="brand" href="#overview"><svg viewBox="0 0 32 32" fill="none" stroke="#98e6cc" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m2 10 14-8 14 8-14 8z" fill="#2d7a6c"/><path d="m2 16 14 8 14-8M2 22l14 8 14-8"/></svg>Solid Studio <b>工程验证</b></a>
+<nav aria-label="查看证据"><a href="#fdm">切片</a><a href="#release">门禁与 ADR</a><a href="#sync">交接</a><a href="adr.html">逐条核对</a><a href="layout.html">控件检查 ↗</a><a href="walkthrough.html">完整回放 ↗</a></nav>
+</div></header>
+<main class="wrap" id="overview">
+<div class="intro">
+<div class="row"><h1>本机验收与交接</h1><span class="flag">M3 只读核对 · 待同步</span></div>
+<p>本机通过 Relax JIT 运行真实桌面和引擎。三套参考装配仍为草稿，旧版可执行文件保持原样。</p>
+</div>
+<div id="stats" class="stats"></div>
+<section id="fdm" aria-labelledby="fdmTitle">
+<div class="heading"><h2 id="fdmTitle"><span class="num">01</span>手腕为何一直没有刀路</h2><a href="walkthrough.html#run-wrist">回放 5,000 件批量场景 ↗</a></div>
+<div class="duo">
+<figure id="gallery"><div class="tags" id="steps" role="group" aria-label="选择实机截帧"></div>
+<a id="original" aria-label="打开原尺寸截图"><img width="1440" height="900" id="scene" alt="手腕在切片前被拦截"></a>
+<figcaption class="cap"><span id="caption" aria-live="polite"></span><a id="at" href="walkthrough.html#run-wrist">查看此帧 ↗</a></figcaption>
+</figure>
+<div class="box panel">
+<div><h3>手腕在切片前就被拦截</h3>
+<p><code>left_wrist_pitch</code> 有 <b id="errors"></b> 条边未正确配对。原界面误报“切片中”。现在可直接查看截面，或手动切换到闭合的 <code>left_finger_a</code> 试切。</p><p class="note" id="wristStart"></p></div>
+<div><h3>手指试切耗时</h3><p id="measures"></p></div>
+<div id="timingSelect" class="switch" role="group" aria-label="选择计时终点">
+<button data-key="first_preview_s" aria-pressed="true">首份路径可用</button><button data-key="all_profiles_s" aria-pressed="false">三档均可用</button></div>
+<div class="bars" id="timings"></div>
+<p id="speed" aria-live="polite"></p>
+<p class="note">每次从独立空缓存开始，计时从点击“切换并试切”到桌面确认收到路径。排除启动和导入耗时。每次计算一件的路径。</p>
+<div class="tip"><a href="fdm-timing.json">逐次计时 ↗</a><a href="mesh-audit.json">逐件网格 ↗</a><a href="walkthrough.html#SS-58">缓存复测 ↗</a></div>
+</div>
+</div>
+<details class="box" id="paths"><summary>展开查看三档层高、路径条数、校验值与逐轮计时</summary>
+<p class="note">在串行与默认线程预算下，三档切片文件逐字节一致。三档均与完整桌面走查逐字节核对。</p>
+<div id="profiles"></div><div id="measurements"></div>
+<p class="note" id="startupTimes"></p>
+<p class="note">计时器每 10 毫秒读取一次回执。小于一次轮询的缓存命中可能显示为零。</p>
+<p class="note">另用 <a href="walkthrough.html#SS-57">200 mm 料条</a> 核对尺寸。首尾挤出中心相距 199.58 mm，外缘各加半条 0.42 mm 的线宽。手动选择 FDM 后，项目中心和命令行生成的指令与预览分别一致。<a href="walkthrough.html#SS-58">两个同名文件</a> 的厚度分别为 2 和 18 mm，实测为 10 层和 90 层。<a href="dimensions.json">尺寸与摘要 ↗</a></p></details>
+</section>
+<section id="release" aria-labelledby="releaseTitle">
+<div class="heading"><h2 id="releaseTitle"><span class="num">02</span>交付门禁与架构决策</h2><a href="walkthrough.html#ADR-24">查看交付证据 ↗</a></div>
+<div class="grid">
+<div class="box">
+<div class="heading"><h3>六个代表案例</h3><span class="note">按 G1 到 G8 排列</span></div>
+<table class="table" id="cases"><thead><tr><th>对象</th><th>通过项</th><th>结论</th><th class="file-count">文件</th><th>证据</th></tr></thead><tbody></tbody></table>
+<p class="note" id="gatenote"></p>
+<div class="action"><a href="index.md#all-package-manifests">全部交付记录 ↗</a><a href="walkthrough.html#SS-36">修改后撤销旧回执 ↗</a></div>
+</div>
+<div class="box">
+<div class="heading"><h3>还缺哪些证据</h3><a href="decisions.csv">24 项 ADR ↗</a></div>
+<p class="note" id="adrStats"></p>
+<div id="blockers"></div>
+<p class="note data">遗留缺陷中，<a href="walkthrough.html#SS-43">SS-43</a> 已拦截未经验证的 CTB 下发。<a href="walkthrough.html#SS-48">SS-48</a> 在隔离的用户目录通过，仍需全新系统安装验证。</p>
+</div>
+</div>
+<details class="box" id="gateDetails">
+<summary>逐包查看八道门禁、数值和未通过原因</summary>
+<select id="gatePick" aria-label="选择交付包和修订"></select>
+<p id="gateRevision" aria-live="polite"></p>
+<div id="gateList"></div>
+<div class="action"><a id="gateReplay">查看签发时的画面 ↗</a><a id="gateInspect">核对界面回执 ↗</a><a id="gateSource">原始清单 ↗</a></div>
+<p class="note"><a href="adr.html#L433">查看三套参考装配的修订对照 ↗</a>　每次修改都可能产生新修订。通过数仅适用于所选清单。抽样结果来自计算模型。原始字段中的 null 表示此项没有数值。</p>
+</details>
+<div class="box" id="compare">
+<div class="heading"><h3>从设计到实机</h3><span id="pairStatus"></span></div>
+<p class="note">24 项 ADR 共引用 31 张设计图。设计图说明交互意图。实机图来自测试记录，模型和窗口尺寸随场景变化。点击图片可查看原图。</p>
+<div id="pairTools">
+<select id="pairSelect" aria-label="选择架构决策和设计图"></select>
+<button id="pairBack" type="button">上一组</button><span id="pairIndex"></span><button id="pairNext" type="button">下一组</button>
+</div>
+<div class="pair-grid">
+<figure><figcaption>设计参考<code id="refName"></code></figcaption><a id="refLink" target="_blank" rel="noopener"><img id="refImage" alt=""></a></figure>
+<figure><figcaption>JIT 实机记录<code id="testName"></code></figcaption><a id="testLink" target="_blank" rel="noopener"><img id="testImage" alt=""></a></figure>
+</div>
+<p id="pairNote" aria-live="polite"></p>
+<p id="pairScope"></p>
+<details id="pairCode"><summary></summary><div id="codeList"></div></details>
+<div class="action"><a id="pairRun" class="primary">回看这一步</a><a id="pairChecks">逐条核对 ↗</a><a id="pairSpec">决策原文与验收范围 ↗</a><a href="index.md#implementation-and-regression-tests">24 项实现与测试 ↗</a><a href="index.md#design-comparisons">对照清单 ↗</a></div>
+</div>
+</section>
+<section id="sync" aria-labelledby="syncTitle">
+<div class="heading"><h2 id="syncTitle"><span class="num">03</span>冷却验证与 M3 交接</h2><a href="HANDOFF.zh-CN.md">阅读交接说明 ↗</a></div>
+<div class="grid">
+<div class="box"><div class="heading"><h3>水路方案如何受流量影响</h3><a href="materials.json">计算记录 ↗</a></div>
+<p class="note">PC/ABS 同一算例。点击工况查看两条水路的冷却时间与出口温度。</p>
+<table class="table" id="cool"><thead><tr><th>工况</th><th>入口 °C</th><th>流量 L/min</th><th>直钻 s</th><th>随形 s</th></tr></thead><tbody></tbody></table>
+<div id="coolDetail" aria-live="polite"></div>
+<p id="ccx" class="note"></p>
+</div>
+<div class="box">
+<div class="heading"><h3>待同步范围</h3><a href="pending-files.csv">逐文件差异表 ↗</a></div>
+<p id="audit" class="note"></p>
+<div id="destinations"></div>
+<ul class="steps">
+<li id="archives"></li>
+<li id="runtime"></li>
+<li>主源码和发布路径预览分别存放。包内校验器只读，项目、原生程序和用户缓存均未打包。</li>
+</ul>
+<div class="action"><a href="HANDOFF.zh-CN.md" class="primary">核对待同步包</a><a href="target-audit.json">只读记录 ↗</a><a href="../../../README.md">本机启动 ↗</a></div>
+</div>
+</div>
+</section>
+<section class="box" id="bounds">
+<div class="heading"><h3>画面上的控件能否看全</h3><a class="primary" href="layout.html">逐帧检查 ↗</a></div>
+<p id="boundsSummary"></p><p class="note">选中控件可以查看位置、尺寸和可见范围。此项检查针对控件矩形，文字排版和浮层遮挡仍要查看原图。</p>
+<div class="action">
+<a href="layout.html#frames/150-enclosure-overload.png/lbl_receipt_1">查看完整警告 ↗</a>
+<a href="layout.html#frames/84-cnc-check.png/lbl_cnc_tool">CNC 夹具提示 ↗</a>
+<a href="layout.html#frames/632-hub-seven.png/hub_project_search">工程筛选 ↗</a>
+<a href="layout.html#frames/628a-finger-detail.png/btn_mv_1">FDM 路径定位 ↗</a>
+<a href="adr.html#L127">背景色实测 ↗</a>
+<a href="adr.html#L129">舞台占比 ↗</a>
+<a href="adr.html#L392">梁端误选与重选 ↗</a>
+</div></section>
+<section class="box" id="history">
+<div class="heading"><h3>从上次验证到本次复验</h3><a href="input-delta.csv">全部输入差异 ↗</a></div>
+<p id="historyNote"></p><p class="note" id="historyScope"></p>
+<table id="runCounts" class="table">
+<thead><tr><th>记录来源</th><th>场景</th><th>运行</th><th>截图</th><th>按钮</th><th>输入框</th></tr></thead><tbody></tbody></table>
+<p class="note">“运行”统计脚本执行次数。中间版本的说明先于证据更新，表中单列文档数字。截图仅统计主流程，启动、尺寸和 Metal 另计。</p>
+<details><summary>查看修复前已变动的文件</summary><ul id="historyPaths"></ul></details>
+<div class="action"><a href="input-history.json">历史指纹 ↗</a><a href="sources.json">本次输入指纹 ↗</a><a href="tests.json">回归测试记录 ↗</a></div>
+</section>
+<footer><span>本地离线报告 · <a href="release.json">汇总数据</a> · <a href="README.md">复现实验</a> · <a href="sources.json">源码指纹</a></span><code id="build"></code></footer>
+<noscript>本页使用内嵌脚本显示结果。也可以阅读 <a href="index.md">纯文本索引</a>。</noscript>
+</main>
+<script id="data" type="application/json">/*RELEASE*/</script>
+<script>
+"use strict"
+const $=q=>document.querySelector(q), data=JSON.parse($("#data").textContent), s=data.stats, t=data.timing, target=data.target
+const fmt=v=>v.toLocaleString("zh-CN"), secs=v=>v.toFixed(2)+" s", percent=(n,total)=>(100*n/total).toFixed(2)+"%"
+const frameSet=[
+ ["手腕拦截",1,"619-wrist-blocked","实际没有启动切片。可检查截面或选择另一个部件。"],
+ ["腕旋转件",2,"619a-wrist-roll","左右腕旋转件先按原始精度计数，桌面和引擎均检出 7,543 条异常边。"],
+ ["查看截面",4,"621-wrist-cut","剖切平面通过手腕中心。退出剖切后仍选择原零件。"],
+ ["停止",8,"624a-finger-cancelled","停止后回到“开始切片”，不显示未完成的层数与轨迹。"],
+ ["重新快切",9,"625-finger-ready","重新试切手指，快切档返回 86 层和 45,380 条移动指令。"],
+ ["精细层",13,"628a-finger-detail","第 146 层的实际高度为 12.16 mm。轮廓与挤出路径使用同一套放置坐标。"],
+ ["关闭轮廓",14,"628b-finger-exposed","保持第 146 层不变，关闭模型轮廓以检查填充和支撑。"]
+]
+const buttons=(parent,selected)=>parent.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b===selected)))
+const entries=[
+ ["桌面场景",s.scenarios,fmt(s.captures)+" 帧主回放","walkthrough.html#run-hub"],
+ ["按钮与输入",s.buttons_clicked+" / "+s.buttons,s.text_fields_changed+" 个输入框","coverage.json"],
+ ["JIT 测试",s.relax_tests,"另有 "+s.python_tests+" 项 Python","tests.json"],
+ ["已验证缺陷",data.findings.Verified+" / 58","1 项已控制 · 1 项部分通过","walkthrough.html#SS-43"],
+ ["交付包",s.packages,"复核 "+fmt(s.checked_files)+" 个文件","index.md#all-package-manifests"]]
+$("#stats").innerHTML=entries.map(([label,value,sub,link])=>'<a href="'+link+'"><span>'+label+'</span><strong>'+value+'</strong><small>'+sub+'</small></a>').join("")
+$("#errors").textContent=fmt(data.wrist.edge_errors)
+$("#measures").textContent=t.samples.length+" 次独立启动，按模式比较中位数。"
+frameSet.forEach(([label,number,name,desc],i)=>{
+ const b=document.createElement("button")
+ b.textContent=label
+ b.onclick=()=>{
+   buttons($("#steps"),b)
+   $("#scene").alt=desc
+   $("#scene").src=$("#original").href="frames/"+name+".png"
+   $("#caption").textContent=desc
+   $("#at").href="walkthrough.html#run-wrist/"+number
+ }
+ $("#steps").append(b)
+ if(i===0)b.click()
+})
+buttons($("#steps"),$("#steps button"))
+function timingView(button){
+ const key=button.dataset.key
+ buttons($("#timingSelect"),button)
+ const base=t.median_s.serial[key],current=t.median_s.default[key]
+ $("#timings").innerHTML=[["单线程",base],["默认配置",current]].map(([name,n])=>
+  '<div class="bar"><span>'+name+'</span><div class="rail"><i style="width:'+percent(n,Math.max(base,current))+'"></i></div><b>'+secs(n)+'</b></div>').join("")
+ const change=Math.abs(100*(1-current/base)).toFixed(1)
+ $("#speed").innerHTML="本机默认配置的中位耗时<strong>"+(current<base?"缩短 ":current>base?"增加 ":"变化 ")+change+"%</strong>。模型、线程预算和系统负载会影响结果。"
+}
+$("#timingSelect").querySelectorAll("button").forEach(b=>b.onclick=()=>timingView(b))
+timingView($("#timingSelect button"))
+$("#profiles").innerHTML=Object.entries(t.profiles).sort(([a],[b])=>a.localeCompare(b)).map(([key,p])=>
+ '<div class="profile"><b>'+key+' · '+p.pitch_mm.toFixed(2)+' mm</b>　'+p.layers+' 层 · '+fmt(p.moves)+' 条移动指令<br><code>'+p.sha256+'</code></div>').join("")
+$("#measurements").innerHTML='<table class="table"><thead><tr><th>轮次</th><th>配置</th><th>首份 s</th><th>全部 s</th><th>最长回读 s</th></tr></thead><tbody>'+
+ t.samples.map((r,i)=>'<tr><td>'+ (Math.floor(i/2)+1) +'</td><td>'+(r.mode==="serial"?"单线程":"默认")+'</td><td>'+r.first_preview_s.toFixed(2)+'</td><td>'+r.all_profiles_s.toFixed(2)+'</td><td>'+Math.max(...Object.values(r.cached_s)).toFixed(3)+'</td></tr>').join("")+'</tbody></table>'
+$("#wristStart").textContent="从检测到新的 Studio 日志起，默认配置在 "+secs(t.median_s.default.wrist_refusal_s)+" 时报告手腕拒绝，在 "+secs(t.median_s.default.engine_ready_s)+" 时报告引擎就绪。均为中位数，含启动与导入，两个时间不相加。"
+$("#startupTimes").textContent="从启动 Studio 子进程到首次成功取帧，中位数为默认 "+secs(t.median_s.default.first_frame_s)+"、单线程 "+secs(t.median_s.serial.first_frame_s)+"。首帧由截屏工具单独计时。其余事件每 10 ms 读取一次日志，回读时间接近该间隔时只能视作近似值。启动与预热均未计入点击后的切片耗时。"
+const pairs=data.comparisons, choice=$("#pairSelect")
+const levels={Verified:"测试通过",Scoped:"限定范围通过",Partial:"部分完成"}
+for(const row of pairs)choice.add(new Option(row.code+"　"+row.title_zh+"　· "+levels[row.status],row.code))
+function showPair(i,write=false){
+  const n=(i+pairs.length)%pairs.length,p=pairs[n]
+  choice.selectedIndex=n
+  $("#pairIndex").textContent=(n+1)+" / "+pairs.length
+  $("#pairStatus").dataset.level=p.status
+  $("#pairStatus").textContent=p.adr+"　"+levels[p.status]
+  $("#pairNote").textContent=p.review_zh
+  const impl=data.implementation[p.adr],list=$("#codeList")
+  $("#pairScope").textContent=impl.scope
+  $("#pairCode summary").textContent="查看 "+p.adr+" 对应的 "+impl.code.length+" 个源码位置与 "+impl.tests.length+" 项已通过的回归测试"
+  list.replaceChildren()
+  for(const row of [...impl.code,...impl.tests]){
+    const a=document.createElement("a"),name=document.createElement("code"),path=document.createElement("small")
+    a.className="sourceRow"
+    a.href="../../../"+row.path+"#L"+row.line
+    a.target="_blank"
+    a.rel="noopener"
+    name.textContent=row.case||row.name+"()"
+    path.textContent=(row.suite?"测试 · "+row.suite+" · ":"实现 · ")+row.path+" · 第 "+row.line+" 行"
+    a.append(name,path)
+    list.append(a)
+  }
+  $("#refName").textContent=p.reference
+  $("#testName").textContent=p.frame
+  $("#refImage").alt=p.title_zh+"设计图"
+  $("#testImage").alt=p.title_zh+"实机画面"
+  $("#refImage").src=$("#refLink").href="../../ux/ld/"+p.reference
+  $("#testImage").src=$("#testLink").href="frames/"+p.frame
+  $("#pairRun").href="walkthrough.html"+p.route
+  $("#pairChecks").href="adr.html#"+p.adr
+  $("#pairSpec").href="walkthrough.html#"+p.adr
+  if(write)history.replaceState(null,"","#"+p.code)
+}
+function visitPair(){
+  const n=pairs.findIndex(p=>"#"+p.code===location.hash)
+  if(n<0)return
+  showPair(n)
+  requestAnimationFrame(()=>$("#compare").scrollIntoView())
+}
+choice.onchange=()=>showPair(choice.selectedIndex,true)
+$("#pairBack").onclick=()=>showPair(choice.selectedIndex-1,true)
+$("#pairNext").onclick=()=>showPair(choice.selectedIndex+1,true)
+showPair(0)
+visitPair()
+window.addEventListener("hashchange",visitPair)
+const names=["Adora Nano","电子外壳","机械支架","五工艺与外购","修订梁","补偿孔"]
+$("#cases tbody").innerHTML=data.cases.map((c,i)=>{
+ const pass=c.status==="validated"
+ const bars=Array.from({length:8},(_,j)=>'<i class="'+(c.failed.includes("G"+(j+1))?"miss":"")+'"></i>').join("")
+ return '<tr><td><a href="walkthrough.html'+c.screen+'">'+names[i]+'</a></td><td class="nowrap"><span title="'+(c.failed.length?"未通过 "+c.failed.join("、"):"通过全部门禁")+'" class="gates">'+bars+'</span><button class="gateOpen status">'+c.passed+'/8</button></td><td class="judgement '+(pass?"yes":"hold")+'">'+(pass?"通过":"草稿")+'</td><td class="file-count">'+c.files+'</td><td><a href="'+c.receipt+'">回执 ↗</a></td></tr>'
+}).join("")
+$("#gatenote").textContent="全部 "+s.packages+" 个交付包中，"+s.validated_packages+" 个通过本地门禁，"+s.draft_packages+" 个为草稿。橙色表示未通过。点击案例查看原始桌面，点击通过数查看各项数值和原因。"
+const records=data.gate_records
+const checkpoint=["成本与 BOM","方案确认","几何与基准","配合、运动与抽样","工艺输出与结构","装配图册","交付物校验","清单索引"]
+const picker=$("#gatePick")
+function selectedName(row){
+ const i=data.cases.findIndex(c=>c.receipt===row.receipt||c.before===row.screen)
+ return i<0?row.assembly:names[i]+" · "+row.assembly
+}
+for(const row of records){
+ picker.add(new Option(selectedName(row)+"　"+row.passed+"/8 · "+row.revision.slice(0,10),row.revision))
+}
+function reason(g,r){
+ const parts=[]
+ switch(g.id){
+  case "G1":return g.passed?"分项与汇总金额一致。价格沿用当前成本模型。":"费用汇总未通过核对。"
+  case "G2":return "待确认部件 "+g.pending_parts+" 件"
+  case "G3":
+   parts.push("已量测 "+g.features_measured+" 处特征，检查记录 "+g.details.length+" 条。")
+   if(g.wall_changes_pending)parts.push("仍有壁厚调整待处理。")
+   if(g.details.length)parts.push(g.details[0])
+   break
+  case "G4":
+   if(g.not_applicable)return "当前清单无需该项装配试算。"
+   if(Number.isFinite(g.estimated_tip_drift_mm))parts.push("预计漂移 "+g.estimated_tip_drift_mm.toFixed(2)+" mm，上限 "+Number(g.tip_drift_limit_mm).toFixed(2)+" mm。")
+   else parts.push("漂移尚无可用数值。")
+   if(g.incomplete_surfaces?.length)parts.push("表面资料不完整 "+g.incomplete_surfaces.length+" 件。")
+   if(g.trials>0)parts.push("抽样通过 "+g.passing_trials+" / "+g.trials+" 次。")
+   else parts.push("本次没有抽样结果。")
+   if(g.contact_pair?.length)parts.push("接触部件 "+g.contact_pair.join(" 与 "))
+   if(g.untested_joints?.length)parts.push("未测试关节 "+g.untested_joints.length+" 处。")
+   if(g.snap_problems?.length)parts.push(...g.snap_problems)
+   break
+  case "G5":
+   if(g.invalid_solids?.length)parts.push(g.invalid_solids.length+" 件未通过实体检查。")
+   if(g.structural_risks?.length)parts.push("结构风险 "+g.structural_risks.join("、"))
+   if(Object.keys(g.structural_errors||{}).length)parts.push("部分结构分析未完成。")
+   if(!parts.length)parts.push(g.passed?"工艺输出及适用的结构检查通过。":"仍有工艺输出或分析待复核，详见原始记录。")
+   break
+  case "G6":return "图册序列 "+g.sequence.operations.length+" 步。"+(g.sequence.from_urdf?"使用 URDF 父子关系。":"使用几何装配记录。")
+  case "G7":return g.passed?"所列交付物通过本机文件检查。":"部分交付物尚未通过文件校验。"
+  case "G8":return "清单列出 "+r.files+" 个文件。"
+ }
+ return parts.join("\n")
+}
+function choosePackage(row){
+ picker.value=row.revision
+ $("#gateRevision").textContent=selectedName(row)+"　·　批量 "+fmt(row.batch)+"　·　"+row.passed+"/8　·　"+(row.passed===8?"本机通过":"草稿")+"　·　修订 "+row.revision.slice(0,16)
+ $("#gateReplay").href="walkthrough.html"+row.screen
+ $("#gateInspect").href="layout.html#frames/"+row.capture+"/lbl_receipt_1"
+ $("#gateSource").href=row.receipt
+ $("#gateList").replaceChildren(...row.gates.map((g,i)=>{
+   const box=document.createElement("div"),title=document.createElement("b"),badge=document.createElement("span")
+   const line=document.createElement("p"),detail=document.createElement("details"),heading=document.createElement("summary"),raw=document.createElement("pre")
+   title.textContent=g.id+" · "+checkpoint[i]
+   box.dataset.status=g.passed?"pass":"open"
+   badge.textContent=g.passed?"通过":"未通过"
+   badge.className=g.passed?"yes":"hold"
+   title.append(badge)
+   line.textContent=reason(g,row)
+   heading.textContent="原始记录"
+   raw.textContent=JSON.stringify(g,null,2)
+   detail.append(heading,raw)
+   box.append(title,line,detail)
+   return box
+ }))
+}
+function selectPackage(row){
+ choosePackage(row)
+ history.replaceState(null,"","#receipt-"+row.revision)
+}
+function openPackage(row){
+ $("#gateDetails").open=true
+ choosePackage(row)
+ $("#gateDetails").scrollIntoView({block:"start"})
+}
+function restorePackage(){
+ if(location.hash==="#gateDetails"){
+  $("#gateDetails").open=true
+  return
+ }
+ const row=records.find(r=>location.hash==="#receipt-"+r.revision)
+ if(row)openPackage(row)
+}
+picker.onchange=()=>selectPackage(records[picker.selectedIndex])
+document.querySelectorAll(".gateOpen").forEach((b,i)=>{
+ b.setAttribute("aria-label","查看"+names[i]+"的八道门禁")
+ b.onclick=()=>{
+  const row=records.find(r=>r.receipt===data.cases[i].receipt)
+  history.replaceState(null,"","#receipt-"+row.revision)
+  openPackage(row)
+  picker.focus({preventScroll:true})
+ }
+})
+choosePackage(records.find(r=>r.receipt===data.cases[0].receipt))
+window.addEventListener("hashchange",restorePackage)
+restorePackage()
+$("#adrStats").textContent=data.decisions.Verified+" 项核心流程已验证，"+data.decisions.Scoped+" 项在限定范围内成立，"+data.decisions.Partial+" 项仍需补证。另按原文逐条核对 "+s.requirements.clauses+" 条要求，其中 "+s.requirements.assessments["实现差异"]+" 条与设计有差异。"
+const openItems=[
+ ["体积流动","现有归档与表面估算可复核。尚缺兼容 OpenFOAM 的新体积算例。"],
+ ["FDM 设备","预览、拒收与虚拟队列已验证。尚缺局域网下发及实体打印回执。"],
+ ["耦合冷却","已复算水路热量与变形。还需实测标定和原生流固耦合传热验证。"],
+ ["量产交付","参考装配仍有几何或配合问题。SLA 文件待商业切片器和设备复核。"]]
+$("#blockers").innerHTML=data.partial.map((id,i)=>'<a href="walkthrough.html#'+id+'"><b>'+id+' ↗</b><span class="med">'+openItems[i][0]+'</span><p>'+openItems[i][1]+'</p></a>').join("")
+const cool=data.materials.water.cases, namesCool={baseline:"基准",cool:"低温",warm:"高温",slow:"低流量",fast:"高流量"}
+for(const key of Object.keys(namesCool)){
+ const a=cool[key].straight,b=cool[key].conformal
+ const row=$("#cool tbody").insertRow()
+ row.innerHTML='<td><button data-case="'+key+'" class="select">'+namesCool[key]+'</button></td><td>'+a.inlet_c+'</td><td>'+a.flow_lpm+'</td><td>'+a.cooling_s.toFixed(2)+'</td><td>'+b.cooling_s.toFixed(2)+'</td>'
+ const button=row.querySelector("button")
+ button.onclick=()=>{
+   buttons($("#cool"),button)
+   $("#cool").querySelectorAll("tbody tr").forEach(r=>r.classList.toggle("active",r===row))
+   const delta=b.cooling_s-a.cooling_s
+   $("#coolDetail").innerHTML='<b>'+a.flow_lpm+' L/min、入口 '+a.inlet_c+' °C 时，随形比直钻'+(delta>0?"慢 ":"快 ")+secs(Math.abs(delta))+'。</b><br>出口温度分别为 '+b.outlet_c.toFixed(2)+' °C 和 '+a.outlet_c.toFixed(2)+' °C。结果来自模型计算，仍待实测标定。'
+ }
+}
+$('#cool button[data-case="slow"]').click()
+const m=data.materials
+$("#ccx").textContent="另有 "+m.measured+" 个牌号、"+m.layouts+" 组计算通过 CalculiX 位移对照。共检查 "+fmt(m.nodes)+" 个节点，最大向量误差 "+m.max_error_mm.toExponential(3)+" mm。另有 "+m.insufficient+" 个牌号因注塑数据不足被拦截。"
+$("#audit").textContent="核对 "+target.total_targets+" 个目标路径，其中 "+target.existing+" 个已有文件，"+target.absent+" 个为空缺。相对首次读取发现 "+target.baseline_changes+" 项变更。"
+for(const [label,row] of [["主源码",target.canonical],["DevHub 镜像",target.mirror]]){
+ $("#destinations").insertAdjacentHTML("beforeend",'<div class="data"><div class="row"><b>'+label+'</b><small>新增 '+row.new+'　待更新 '+row.replace+'　相同 '+row.same+'</small></div><div class="flow" aria-hidden="true">'+[row.new,row.replace,row.same].map(n=>'<i style="width:'+percent(n,row.total)+'"></i>').join("")+'</div></div>')
+}
+$("#archives").textContent="已安装 "+target.registry_installed+" / "+target.registry_required+" 个依赖。待同步包附 "+target.missing_sources.length+" 个带校验值的源码归档，约 "+(target.archives_bytes/1e6).toFixed(2)+" MB。"
+const layout=s.layout, sets=layout.by_group
+$("#boundsSummary").textContent="共 "+layout.frames+" 张画面，包括 "+sets.frames+" 张操作截图、"+sets.startup+" 张启动记录、"+sets.dimensions+" 张尺寸复测和 "+sets.metal+" 张 Metal 实机截图。检查 "+fmt(layout.observations)+" 次控件记录，检测到 "+layout.clipped+" 处矩形裁切。"
+const priorRun=data.history
+$("#historyNote").textContent="本次共核对 "+priorRun.verified+" 份输入，包含源码、测试、参考图和评审资料。与上次的 "+priorRun.previous+" 份输入相比，"+priorRun.changes.unchanged+" 份未变，"+priorRun.changes.changed+" 份有改动，另有 "+priorRun.changes.added+" 份新增。"
+$("#historyScope").textContent="修复前的局部备份覆盖旧清单中的 "+priorRun.sampled+" 份，其中 "+priorRun.overlap.changed+" 份在当时已改变，另有 "+priorRun.overlap.added+" 份新文件。旧清单中另外 "+(priorRun.previous-priorRun.sampled)+" 份未在该备份中采样。"
+for(const [label,counts] of [["上次实跑",priorRun.previous_run],["中间文档",priorRun.interim_documentation],["本次实跑",s]]){
+ const tr=document.createElement("tr")
+ for(const value of [label,counts.scenarios,counts.scripts,counts.captures,counts.buttons,counts.text_fields]){
+    const td=document.createElement("td")
+    td.textContent=value
+    tr.append(td)
+ }
+ $("#runCounts tbody").append(tr)
+}
+for(const path of priorRun.paths){
+ const line=document.createElement("li"),kind=document.createElement("span")
+ kind.textContent=priorRun.additions.includes(path)?"新增":"变更"
+ line.append(kind,path)
+ $("#historyPaths").append(line)
+}
+$("#runtime").textContent="两台机器的 Relax 可执行文件不同。已在本机核对三套路径、锁文件和 "+target.widget_assets+" 个内嵌资源。M3 尚未运行新版。"
+$("#build").textContent="M3 · "+target.checked_utc+" · "+target.implementation_sha256.slice(0,12)
+</script>
+</body>
+</html>
+

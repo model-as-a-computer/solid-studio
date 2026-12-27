@@ -1,0 +1,527 @@
+// Optional offline smoke test. Supply an installed Playwright and Chromium.
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const {join}=require('node:path')
+const {pathToFileURL,fileURLToPath}=require('node:url')
+const {existsSync,readFileSync}=require('node:fs')
+const assert=require('node:assert/strict')
+async function checkViewportColors(page, url){
+ const layout=JSON.parse(readFileSync(new URL("layout.json",url),"utf8"))
+ const listed=[0x28282a,0x2f2f32,0x36363a,0x3f3f42,0x2a2a2d]
+ for(const file of ["443-default.png","444-two-panes.png","318-canvas.png"]){
+   const key="frames/"+file
+   const nodes=layout[key].nodes.filter(n=>n.id==="viewport_3d")
+   assert.equal(nodes.length,1,key)
+   // Decode bytes without loading a separate origin or relaxing the report's file-only CSP.
+   const src=readFileSync(new URL(key,url)).toString("base64")
+   const counts=await page.evaluate(async({src,bounds,palette})=>{
+     const bytes=Uint8Array.from(atob(src),c=>c.charCodeAt(0))
+     const img=await createImageBitmap(new Blob([bytes],{type:"image/png"}))
+     const [x,y,w,h]=bounds
+     if(!bounds.every(Number.isInteger)||x<0||y<0||x+w>img.width||y+h>img.height)
+       throw Error("Viewport lies outside the frame")
+     const canvas=document.createElement("canvas")
+     canvas.width=w
+     canvas.height=h
+     const ctx=canvas.getContext("2d")
+     ctx.drawImage(img,x,y,w,h,0,0,w,h)
+     img.close()
+     const rgba=ctx.getImageData(0,0,w,h).data
+     const bins=palette.map(()=>0)
+     for(let i=0;i<rgba.length;i+=4){
+       if(rgba[i+3]!==255)continue
+       const index=palette.indexOf((rgba[i]<<16)|(rgba[i+1]<<8)|rgba[i+2])
+       if(index>=0)bins[index]++
+     }
+     return {pixels:w*h,bins}
+   },{src,bounds:nodes[0].bounds,palette:[0x25262b,...listed]})
+   assert.ok(counts.bins[0]>counts.pixels/2,key+" background changed")
+   assert.deepEqual(counts.bins.slice(1),listed.map(()=>0),key+" ADR-01 colors changed")
+   console.log(key,"#25262b",counts.bins[0],"/",counts.pixels)
+ }
+}
+;(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE,headless:true,args:['--disable-background-networking','--disable-extensions','--disable-default-apps','--no-first-run']})
+ try{
+ const page=await browser.newPage({viewport:{width:1540,height:970}})
+ const errors=[]
+ page.on('pageerror',e=>errors.push(String(e)))
+ page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text())})
+ await page.route(/^https?:/, r=>r.abort())
+ const url=pathToFileURL(process.argv[2] || join(__dirname,'walkthrough.html')).href
+ await page.goto(url+'#SS-46')
+ assert.equal(await page.locator('nav a').count(),58)
+ await page.click('#panel figure:last-child .picks button:last-child')
+ await page.locator('#panel figure:last-child img').evaluate(i=>i.decode())
+ assert.match(await page.locator('#panel figure:last-child img').getAttribute('src'),/542-virtual-return/)
+ await page.selectOption('#filter','P0')
+ assert.equal(await page.locator('nav a').count(),await page.evaluate(()=>data.findings.filter(d=>d.priority==='P0').length))
+ await page.fill('#search','wrongsearchhere')
+ assert.equal(await page.locator('nav a').count(),0)
+ await page.fill('#search','plate')
+ assert.ok(await page.locator('nav a').count()>0)
+ await page.fill('#search','')
+ await page.click('#adrs')
+ assert.equal(await page.locator('nav a').count(),24)
+ await page.locator('nav a[href="#ADR-14"]').click()
+ await page.locator('#panel h1').getByText('Direct print and verification').waitFor({timeout:4000})
+ await page.locator('#panel a[href="#SS-46"]').click()
+ await page.locator('#panel h1').getByText("Virtual dispatch").waitFor({timeout:3000})
+ assert.equal(await page.locator('nav a').count(),58)
+ await page.click('#runs')
+ await page.waitForFunction(()=>location.hash==="#run-hub"&&document.querySelector(".screen-nav"))
+ assert.equal(await page.locator('nav a').count(),53)
+ await page.locator('nav a[href="#run-wrist"]').click()
+ await page.waitForFunction(()=>document.querySelector('.scene img')?.src.endsWith('619-wrist-blocked.png'))
+ for(const [index,name] of [[1,'619a-wrist-roll'],[7,'624a-finger-cancelled'],[12,'628a-finger-detail'],[13,'628b-finger-exposed']]){
+   await page.selectOption('.screen-nav select',String(index))
+   await page.waitForFunction(name=>document.querySelector('.scene img')?.src.endsWith(name+'.png'),name)
+ }
+ await page.locator('nav a[href="#run-oversized"]').click()
+ await page.waitForFunction(()=>document.querySelector('.scene img')?.src.endsWith('629-over-failed.png'))
+ await page.selectOption('#filter','Engineering')
+ assert.ok(await page.locator('nav a').count()>8)
+ await page.locator('nav a[href="#run-study"]').click()
+ await page.waitForFunction(()=>document.querySelector(".screen-nav select").options.length>=35)
+ await page.selectOption('.screen-nav select','5')
+ assert.equal(await page.evaluate(()=>location.hash),'#run-study/6')
+ await page.reload()
+ assert.equal(await page.locator('.screen-nav select').inputValue(),'5')
+ await page.keyboard.press("ArrowRight")
+ assert.equal(await page.locator('.screen-nav select').inputValue(),'6')
+ await page.keyboard.press("ArrowLeft")
+ assert.equal(await page.locator('.screen-nav select').inputValue(),'5')
+ await page.getByRole("button",{name:"Previous screen"}).click()
+ assert.equal(await page.locator('.screen-nav select').inputValue(),'4')
+ await page.locator('#panel details summary').first().click()
+ assert.match(await page.locator('#panel pre').first().textContent(), /M02_bottom_shell/)
+ await page.fill('#search','holder')
+ assert.ok(await page.locator('nav a[href="#run-milling_holder"]').count())
+ await page.click("#starts")
+ assert.equal(await page.locator("nav a").count(),34)
+ await page.selectOption("#filter","Repeated action")
+ assert.equal(await page.locator("nav a").count(),4)
+ await page.locator('nav a[href="#E13"]').click()
+ await page.locator("#panel figure:last-child .picks button:last-child").click()
+ await page.locator("#panel figure:last-child img").evaluate(i=>i.decode())
+ assert.match(await page.locator("#panel figure:last-child img").getAttribute("src"),/startup\/E13resume/)
+ await page.locator('#panel a[href="#SS-55"]').click()
+ await page.locator('#panel figure:first-child button[title="D14.png"]').click()
+ assert.match(await page.locator('#panel figure:last-child img').getAttribute("src"),/startup\/D14/)
+ await page.locator('#panel figure:last-child button[title="D16.png"]').click()
+ assert.match(await page.locator('#panel figure:first-child img').getAttribute("src"),/review\/studio-v3\/frames\/D16/)
+ await page.locator('#panel a[href="#D14"]').click()
+ await page.locator("#panel details summary").first().click()
+ assert.match(await page.locator("#panel details pre").first().textContent(), /tools\/list/)
+ await page.goto(url+'#SS-57')
+ await page.locator('.measures').getByText('P05 ·').click({timeout:3000})
+ assert.match(await page.locator('.compare figure:first-child img').getAttribute('src'),/frames\/F05.png$/)
+ assert.match(await page.locator('.compare figure:last-child img').getAttribute('src'),/dimensions\/P05b.png$/)
+ await page.locator('.measures').getByText('F02 ·').click()
+ assert.match(await page.locator('.compare figure:last-child img').getAttribute('src'),/dimensions\/F02.png$/)
+ await page.goto(url+'#SS-58')
+ await page.locator('.compare figure:last-child button[title="F07.png"]').click()
+ assert.match(await page.locator('.compare figure:first-child img').getAttribute('src'),/frames\/F07.png$/)
+ await page.locator('.compare figure:last-child button[title="Q01a.png"]').click()
+ assert.match(await page.locator('.compare figure:first-child img').getAttribute('src'),/frames\/G01.png$/)
+ const hashes=await page.locator('.measures code').allTextContents()
+ assert.equal(hashes.length,9)
+ assert.equal(hashes[0],hashes[3])
+ assert.notEqual(hashes[1],hashes[4])
+ assert.equal(hashes[4],hashes[7])
+ assert.equal(hashes[5],hashes[8])
+ await page.goto(url+'#ADR-24')
+ const gates=page.locator('#panel .gates')
+ await gates.waitFor()
+ assert.equal(await gates.locator('tr').count(),7)
+ assert.equal(await gates.locator('td[aria-label]').count(),48)
+ assert.equal(await gates.locator('td[aria-label$="Unresolved"]').count(),10)
+ for(const [i,row] of (await page.evaluate(()=>data.cases)).entries()){
+   const scores=gates.locator('tr').nth(i+1).locator('td:nth-child(4) a')
+   assert.deepEqual(await scores.evaluateAll(a=>a.map(l=>l.hash)), [row.before,row.screen].filter(Boolean))
+ }
+ await gates.getByText("Mechanical bracket").click()
+ await page.waitForFunction(()=>document.querySelector('.scene img')?.src.endsWith("613-mach-adjusted-draft.png"))
+ await page.goto(url+'#ADR-08')
+ await page.locator('#panel .gates').getByText("5/8").click({timeout:3000})
+ await page.waitForFunction(()=>document.querySelector('.scene img')?.src.endsWith("171-mach-issued.png"))
+ const result=await page.evaluate(async()=>{
+   const refs=new Set(Array.from(document.querySelectorAll("header a,footer a"),a=>a.href))
+   let count=0, pairs=0
+   for(const d of data.findings.concat(data.decisions,data.starts)) {
+     expanded(d)
+     document.querySelectorAll('#panel a').forEach(a=>refs.add(a.href))
+     if(d.comparisons){
+       const spec=document.querySelector('#panel .spec pre').textContent
+       if(!spec.startsWith("### "+d.id))throw Error("Missing original text for "+d.id)
+       const sources=d.implementation, nodes=[...document.querySelectorAll('#panel .source-map a')]
+       const entries=sources.code.concat(sources.tests)
+       if(!sources.code.length||!sources.tests.length||!sources.scope||nodes.length!==entries.length)
+         throw Error("Missing implementation map for "+d.id)
+       for(const [i,e] of entries.entries()){
+         if(nodes[i].getAttribute("href")!=="../../../"+e.path+"#L"+e.line||
+           !nodes[i].textContent.includes(e.name))throw Error("Bad implementation link "+e.name)
+       }
+       const sections=document.querySelectorAll('#panel .design-set .compare')
+       if(sections.length!==d.comparisons.length)throw Error("Incomplete design list for "+d.id)
+       for(const [i,section] of Array.from(sections).entries()){
+         const pair=d.comparisons[i],images=[...section.querySelectorAll('img')]
+         if(images.length!==2||!images[0].src.endsWith('/ux/ld/'+pair.reference)
+             ||!images[1].src.endsWith('/frames/'+pair.frame))throw Error("Missing comparison "+pair.code)
+         await Promise.all(images.map(img=>img.decode()))
+         const [id,num]=pair.route.substring(1).split("/")
+         const record=data.runs.find(x=>x.id===id)
+         if(Object.keys(record.frames)[Number(num)-1]!==pair.frame)throw Error("Wrong frame link "+pair.code)
+         pairs++
+       }
+     }
+     for(const b of document.querySelectorAll('#panel .picks button')){
+       b.click()
+       const img=b.closest('figure').querySelector('img')
+       await img.decode()
+       if(img.naturalWidth<=0)throw Error(img.src)
+       count++
+     }
+   }
+   const receipts=new Set()
+   let scenes=0, events=0
+   for(const d of data.runs){
+     expanded(d)
+     document.querySelectorAll('#panel a').forEach(a=>refs.add(a.href))
+     for(const m of (d.manifests||[])){
+       const links=[...document.querySelectorAll("#panel a")]
+       if(!links.some(a=>a.hash===m.screen)||!links.some(a=>a.href.endsWith(m.receipt)))
+         throw Error("Missing receipt or publication screen for "+d.key)
+       receipts.add(m.receipt)
+     }
+     const sel=document.querySelector('.screen-nav select'),img=document.querySelector('.scene img')
+     if(sel.options.length!==Object.keys(d.frames).length)throw Error("selector count")
+     for(const [idx,[frame,dims]] of Object.entries(d.frames).entries()){
+       sel.selectedIndex=idx
+       sel.dispatchEvent(new Event('change'))
+       await img.decode()
+       if(!img.src.endsWith('/'+frame)||img.naturalWidth!==dims[0]||img.naturalHeight!==dims[1])throw Error(img.src)
+       ++scenes
+     }
+     events+=d.events
+   }
+   if(scenes!==data.stats.captures||events!==data.stats.actions||data.runs.length!==data.stats.scenarios)
+     throw Error("Scenario statistics do not match the report")
+   if(receipts.size!==data.stats.packages)throw Error("Incorrect manifest count")
+   return {count,pairs,scenes,events,receipts:receipts.size,links:Array.from(refs)}
+ })
+ assert.ok(result.links.every(url=>url.startsWith("file:")))
+ const missing=result.links.filter(p=>!existsSync(fileURLToPath(p)))
+ assert.equal(result.pairs,31)
+ console.log({designs:result.pairs,screens:result.count,scenes:result.scenes,events:result.events,receipts:result.receipts,links:result.links.length,errors:errors.slice(0,3),missing:missing.slice(0,5)})
+ assert.deepEqual(missing,[])
+ await page.goto(new URL("handoff.html",url).href)
+ const report=await page.locator("#data").evaluate(el=>JSON.parse(el.textContent))
+ assert.equal(report.stats.scenarios,53)
+ assert.equal(report.stats.layout.clipped,0)
+ assert.equal(report.stats.layout.frames,report.stats.captures+40+33+6)
+ assert.equal(report.target.mode,"read-only")
+ assert.deepEqual(await page.locator("#runCounts tbody td:nth-child(4)").allTextContents(),
+                   ["678","691",String(report.stats.captures)])
+ assert.equal(report.history.overlap.changed,23)
+ assert.equal(report.history.overlap.added,3)
+ assert.equal(report.history.previous-report.history.sampled,155)
+ assert.equal(await page.locator("#historyPaths li").count(),26)
+ assert.equal(await page.locator("#historyPaths").getByText("新增",{exact:true}).count(),3)
+ assert.equal(report.target.deployed,false)
+ assert.equal(report.partial.length,4)
+ assert.equal(await page.locator("#blockers a").count(),4)
+ assert.equal(await page.locator("#cases tbody tr").count(),6)
+ assert.equal(await page.locator("#cases .miss").count(),10)
+ assert.equal(report.comparisons.length,31)
+ assert.equal(new Set(report.comparisons.map(p=>p.adr)).size,24)
+ assert.equal(Object.keys(report.implementation).length,24)
+ assert.equal(await page.locator('#pairSelect option').count(),31)
+ await page.click("#pairCode summary")
+ for(const p of report.comparisons){
+   await page.selectOption('#pairSelect',p.code)
+   assert.equal(await page.locator("#pairChecks").getAttribute("href"),"adr.html#"+p.adr)
+   const details=report.implementation[p.adr]
+   assert.equal(await page.textContent('#pairScope'),details.scope)
+   const anchors=await page.locator('#codeList a').evaluateAll(nodes=>nodes.map(a=>a.getAttribute("href")))
+   assert.deepEqual(anchors,[...details.code,...details.tests].map(e=>"../../../"+e.path+"#L"+e.line))
+   const actual=await page.evaluate(async()=>{
+     const images=[...document.querySelectorAll(".pair-grid img")]
+     await Promise.all(images.map(img=>img.decode()))
+     return [images[0].getAttribute("src"),images[1].getAttribute("src"),
+       document.querySelector('#pairRun').getAttribute("href"),document.querySelector('#pairNote').textContent,
+       document.querySelector("#pairStatus").dataset.level]
+   })
+   assert.deepEqual(actual,["../../ux/ld/"+p.reference,"frames/"+p.frame,"walkthrough.html"+p.route,p.review_zh,p.status])
+ }
+ await page.click("#pairCode summary")
+ await page.click('#pairNext')
+ assert.equal(await page.inputValue('#pairSelect'),'LD-01')
+ await page.click('#pairBack')
+ assert.equal(await page.inputValue('#pairSelect'),'LD-24')
+ await page.goto(new URL("handoff.html#LD-15B",url).href)
+ await page.waitForFunction(()=>document.querySelector("#pairSelect")?.value==="LD-15B")
+ await page.reload()
+ await page.waitForFunction(()=>document.querySelector("#testImage")?.src.endsWith("628a-finger-detail.png"))
+ assert.match(await page.getAttribute("#pairRun","href"),/#run-wrist\/13$/)
+ const stepButtons=page.locator("#steps button")
+ assert.equal(await stepButtons.count(),7)
+ const inspector=await browser.newPage()
+ inspector.on('pageerror',e=>errors.push(String(e)))
+ await inspector.route(/^https?:/,r=>r.abort())
+ for(let index=0;index<7;index++){
+   await stepButtons.nth(index).click()
+   const frame=await page.locator("#scene").evaluate(async img=>{await img.decode();return img.src})
+   assert.equal(frame,await page.locator("#original").evaluate(a=>a.href))
+   await inspector.goto(await page.locator("#at").evaluate(a=>a.href))
+   await inspector.waitForFunction(frame=>document.querySelector(".scene img")?.src===frame,frame)
+ }
+ await inspector.close()
+ for(const key of ["all_profiles_s","first_preview_s"]){
+   await page.click('#timingSelect [data-key="'+key+'"]')
+   const values=await page.locator('#timings b').allTextContents()
+   assert.deepEqual(values,["serial","default"].map(mode=>report.timing.median_s[mode][key].toFixed(2)+" s"))
+ }
+ await page.click("#paths summary")
+ assert.equal(await page.locator("#measurements tbody tr").count(),report.timing.samples.length)
+ for(const key of ["wrist_refusal_s","engine_ready_s"])
+   assert((await page.textContent("#wristStart")).includes(report.timing.median_s.default[key].toFixed(2)+" s"))
+ assert.equal(await page.locator("#profiles code").count(),3)
+ await page.click('#cool [data-case="baseline"]')
+ assert.match(await page.locator("#coolDetail").innerText(),/快 2\.54 s/)
+ await page.click('#cool [data-case="slow"]')
+ assert.match(await page.locator("#coolDetail").innerText(),/慢 4\.62 s/)
+ for(const link of await page.locator("a[href]").evaluateAll(links=>links.map(a=>a.href))){
+   const href=new URL(link)
+   assert.equal(href.protocol,"file:")
+   assert.ok(existsSync(fileURLToPath(href)),link)
+ }
+ for(const width of [1440,1050,800,440,390,320]){
+   await page.setViewportSize({width,height:880})
+   const overflow=await page.evaluate(()=>[document.documentElement,...document.querySelectorAll(".box,.stats,table,td,th")]
+     .filter(el=>el.clientWidth>1&&el.scrollWidth>el.clientWidth+3).map(el=>el.id||el.tagName))
+   assert.deepEqual(overflow,[],width+"px handoff")
+ }
+ const gateSelect=page.locator("#gatePick")
+ assert.equal(await gateSelect.locator("option").count(),report.stats.packages)
+ for(const [i,c] of report.cases.entries()){
+   await page.locator(".gateOpen").nth(i).click()
+   assert(await page.locator("#gateDetails").evaluate(d=>d.open))
+   assert.equal(await page.locator("#gateList>div").count(),8)
+   assert.equal(await page.locator('#gateList>div[data-status="open"]').count(),c.failed.length)
+   assert.equal(await page.locator("#gateSource").getAttribute("href"),c.receipt)
+   assert.equal(await page.locator("#gateReplay").getAttribute("href"),"walkthrough.html"+c.screen)
+   const fit=await page.locator("#gateList>div:nth-child(4) p").innerText()
+   if(i===0)assert.match(fit,/尚无可用数值/)
+   if(i===1)assert.match(fit,/1\.42 mm.*0\.50 mm[^\n]*\n抽样通过 0 \/ 1000 次/)
+   if(i===2)assert.match(fit,/1\.39 mm.*0\.50 mm[^\n]*\n抽样通过 994 \/ 1000 次/)
+ }
+ const verified=new Set()
+ for(const revision of await gateSelect.locator("option").evaluateAll(ns=>ns.map(n=>n.value))){
+   await gateSelect.selectOption(revision)
+   assert(page.url().endsWith("#receipt-"+revision))
+   const file=new URL(await page.locator("#gateSource").getAttribute("href"),url)
+   assert.equal(file.protocol,'file:')
+   const source=JSON.parse(require("node:fs").readFileSync(file,"utf8"))
+   assert.equal(source.revision,revision)
+   const record=report.gate_records.find(r=>r.revision===revision)
+   assert.equal(await page.getAttribute("#gateInspect","href"),"layout.html#frames/"+record.capture+"/lbl_receipt_1")
+   assert.equal(await page.getAttribute("#gateReplay","href"),"walkthrough.html"+record.screen)
+   assert.equal(await page.locator('#gateList>div[data-status="pass"]').count(),source.release_gates_passed)
+   const checks=await page.locator("#gateList pre").evaluateAll(ns=>ns.map(n=>JSON.parse(n.textContent)))
+   assert.deepEqual(checks,source.release_gates)
+   const text=await page.locator("#gateList").innerText()
+   assert.doesNotMatch(text,/\bNaN\b|undefined|\[object Object\]/)
+   verified.add(revision)
+ }
+ assert.equal(verified.size,report.stats.packages)
+ const selection=await gateSelect.inputValue()
+ await page.reload()
+ assert.equal(await gateSelect.inputValue(),selection)
+ assert(await page.locator("#gateDetails").evaluate(d=>d.open))
+ for(const width of [320,390,768,1024,1440]){
+   await page.setViewportSize({width,height:850})
+   const problems=await page.evaluate(()=>{
+     const bad=[]
+     for(const row of data.gate_records){
+       choosePackage(row)
+       const section=document.getElementById("gateDetails")
+       section.querySelectorAll("details").forEach(el=>el.open=true)
+       if(section.scrollWidth>section.clientWidth+2)bad.push(row.revision)
+     }
+     return bad
+   })
+   assert.deepEqual(problems,[],width+"px release details")
+ }
+ await page.setViewportSize({width:1440,height:946})
+ await page.locator(".gateOpen").nth(2).click()
+ await page.locator("#gateList summary").nth(3).click()
+ assert(await page.locator("#gateList pre").nth(3).isVisible())
+ assert.deepEqual(errors,[])
+ await page.goto(url+'#SS-43')
+ await page.setViewportSize({width:390,height:850})
+ await page.reload()
+ const dims=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth])
+ assert.equal(dims[0],dims[1])
+ for(const width of [320,390,768,1024,1440]){
+   await page.setViewportSize({width,height:840})
+   const overflow=await page.evaluate(()=>{
+     const tooWide=[]
+     for(const d of data.runs.concat(data.findings,data.decisions,data.starts)){
+       expanded(d)
+       const w=document.documentElement
+       if(w.scrollWidth>w.clientWidth+1)tooWide.push([d.id,w.clientWidth,w.scrollWidth])
+     }
+     return tooWide
+   })
+   if(overflow.length)throw Error("Overflow at "+width+" "+JSON.stringify(overflow.slice(0,5)))
+ }
+ const adrURL=new URL("adr.html",url)
+ await page.goto(adrURL.href+"#ADR-11")
+ assert.equal(await page.inputValue("#group"),"ADR-11")
+ assert.equal(await page.locator("#list button").count(),6)
+ await page.locator("#list button").filter({hasText:"项目中心"}).click()
+ assert.match(page.url(),/#L249$/)
+ await page.click("#picks button:nth-child(2)")
+ await page.locator("#shot").evaluate(img=>img.decode())
+ assert.match(await page.textContent("#file"),/633-hub-next/)
+ await page.reload()
+ assert.match(await page.textContent("#file"),/633-hub-next/)
+ await page.click("#next")
+ assert.match(await page.textContent("#key"),/L250/)
+ await page.click("#prev")
+ assert.match(await page.textContent("#key"),/L249/)
+ await page.getByRole("button",{name:/^实现差异/}).click()
+ assert.equal(await page.locator("#list button").count(),report.stats.requirements.assessments["实现差异"])
+ await page.fill("#q","no-matching-decision")
+ assert(await page.isVisible("#empty"))
+ assert(!(await page.isVisible("#item")))
+ await page.click("#reset")
+ await page.fill("#q","628a-finger")
+ assert.match(await page.textContent("#key"),/L304/)
+ await page.click("#reset")
+ const mapped=await page.evaluate(async()=>{
+   const seen=new Set(),mapping={},links=[]
+   for(const [i,r] of items.entries()){
+     display(r,0,false)
+     if(document.getElementById("note").textContent!==r.observation ||
+       !document.getElementById("key").textContent.endsWith("L"+r.line))throw Error("Wrong decision "+i)
+     for(const [j,c] of r.captures.entries()){
+       shot(j,false)
+       const img=document.getElementById("shot")
+       if(img.getAttribute("src")!=="frames/"+c.frame||
+         document.getElementById("replay").getAttribute("href")!=="walkthrough.html"+c.route||
+         document.getElementById("bounds").getAttribute("href")!=="layout.html#frames/"+c.frame+"/"+c.control)
+         throw Error("Wrong frame or widget at L"+r.line)
+       const receipt=document.getElementById("revision")
+       if(c.revision){
+         if(receipt.hidden||receipt.getAttribute("href")!=="handoff.html#receipt-"+c.revision||
+             !receipt.textContent.includes(c.passed+"/8"))throw Error("Wrong receipt at L"+r.line)
+       }else if(!receipt.hidden||receipt.hasAttribute("href"))throw Error("Stale receipt at L"+r.line)
+       links.push(c)
+       if(!seen.has(c.frame))await img.decode()
+       seen.add(c.frame)
+       mapping[c.route]=c.frame
+     }
+   }
+   return {map:mapping,count:items.length,frames:seen.size,links}
+ })
+ assert.equal(mapped.count,report.stats.requirements.clauses)
+ assert.equal(mapped.frames,report.stats.requirements.captures)
+ assert.equal(mapped.links.length,report.stats.requirements.links)
+ for(const c of mapped.links.filter(c=>c.revision)){
+   const gate=report.gate_records.find(x=>x.revision===c.revision)
+   assert(gate&&gate.screen===c.route&&gate.passed===c.passed,c.frame+" is linked to another manifest")
+ }
+ await page.goto(adrURL.href+"#L433/3")
+ await page.waitForFunction(()=>document.getElementById("file")?.textContent==="618-module-draft.png")
+ assert.match(await page.textContent("#revision"),/7\/8/)
+ const adjusted=await page.getAttribute("#revision","href")
+ await page.click("#revision")
+ await page.waitForFunction(()=>document.querySelector("#gateDetails")?.open)
+ assert.equal(await gateSelect.inputValue(),adjusted.split("#receipt-")[1])
+ await page.goto(adrURL.href+"#L415/2")
+ await page.waitForFunction(()=>document.getElementById("file")?.textContent==="171-mach-issued.png")
+ await page.click("#bounds")
+ await page.waitForFunction(()=>document.getElementById("picked")?.textContent==="lbl_ship_yield_cost")
+ assert.match(await page.textContent("#message"),/956\/1000/)
+ await page.goto(adrURL.href+"#L127")
+ for(const width of [320,390,768,1024,1440]){
+   await page.setViewportSize({width,height:840})
+   const issues=await page.evaluate(()=>{
+     const problems=[]
+     for(const i of [0,1,3,15,24,37,48,56,77,94,99]){
+       display(items[i],0,false)
+       if(document.documentElement.scrollWidth>innerWidth+1)problems.push(items[i].line)
+     }
+     return problems
+   })
+   assert.deepEqual(issues,[],width+"px ADR details")
+ }
+ await page.goto(adrURL.href+"#L129")
+ await page.waitForFunction(()=>document.getElementById("key")?.textContent.includes("L129"))
+ await page.locator("#shot").evaluate(img=>img.decode())
+ assert.match(await page.textContent("#note"),/51\.2%/)
+ await checkViewportColors(page,url)
+ const layoutURL=new URL("layout.html",url)
+ await page.goto(layoutURL.href)
+ assert.equal(await page.locator('#frame option').count(),report.stats.layout.frames)
+ const misplaced=await page.evaluate(entries=>{
+   const problems=[]
+   for(const c of entries){
+     history.replaceState(null,"","#frames/"+c.frame+"/"+encodeURIComponent(c.control))
+     restore()
+     if(document.getElementById("file").textContent!=="frames/"+c.frame||
+        document.getElementById("picked").textContent!==c.control||
+        document.querySelectorAll("#areas .selected").length!==1)problems.push(c)
+   }
+   return problems
+ },mapped.links)
+ assert.deepEqual(misplaced,[])
+ console.log("ADR checks",mapped.count,"frames",mapped.frames,"linked controls",mapped.links.length)
+ const links=await page.evaluate(()=>model.frames.flatMap(row=>[
+   new URL(row.file,location.href).href,new URL(row.route,location.href).href
+ ]))
+ assert.ok(links.every(href=>href.startsWith("file:")&&existsSync(fileURLToPath(href))))
+ for(const [i,id] of ["lbl_receipt_1","lbl_cnc_tool","hub_project_search","trade_next","study_query","btn_mv_1"].entries()){
+   await page.locator(".quick button").nth(i).click()
+   await page.locator("#picture").evaluate(p=>p.decode())
+   assert.equal(await page.textContent("#picked"),id)
+   assert.equal(await page.locator("#areas .selected").count(),1)
+   const offset=await page.evaluate(()=>{
+     const [x,y,w,h]=visible[selected].bounds,[width,height]=current.size
+     const rect=document.getElementById('picture').getBoundingClientRect()
+     const mark=document.querySelector('#areas .selected').getBoundingClientRect()
+     return Math.max(Math.abs(mark.x-rect.x-x*rect.width/width),Math.abs(mark.y-rect.y-y*rect.height/height),
+       Math.abs(mark.width-w*rect.width/width),Math.abs(mark.height-h*rect.height/height))
+   })
+   assert(offset<1,"Misplaced inspected widget "+id)
+ }
+ await page.fill('#q',"study_query")
+ assert((await page.locator('#frame option').count())>=30)
+ await page.fill('#q',"missing-control-no-results")
+ assert(await page.locator('#empty').isVisible())
+ await page.click('#reset')
+ for(const [group,n] of Object.entries(report.stats.layout.by_group)){
+   await page.selectOption('#group',group)
+   assert.equal(await page.locator('#frame option').count(),n)
+   await page.locator("#picture").evaluate(p=>p.decode())
+ }
+ await page.goto(layoutURL.href+'#frames/84-cnc-check.png/lbl_cnc_tool')
+ await page.waitForFunction(()=>document.querySelector('#picked')?.textContent==='lbl_cnc_tool')
+ await page.reload()
+ assert.equal(await page.textContent('#picked'),'lbl_cnc_tool')
+ for(const width of [320,390,768,1024,1440]){
+   await page.setViewportSize({width,height:840})
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+ }
+ await page.goto(url+'#run-robot/5')
+ await page.reload()
+ await page.locator('.scene img').evaluate(i=>i.decode())
+ const routes=await page.evaluate(()=>Object.fromEntries(data.runs.flatMap(run=>
+   Object.keys(run.frames).map((frame,i)=>["#"+run.id+"/"+(i+1),frame])
+ )))
+ for(const [key,frame] of Object.entries(mapped.map))assert.equal(routes[key],frame,key)
+ for(const entry of report.gate_records)assert.equal(routes[entry.screen],entry.capture,entry.revision)
+ assert.deepEqual(errors,[])
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

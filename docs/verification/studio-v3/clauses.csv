@@ -1,0 +1,101 @@
+id,line,assessment,frames,subject,observation,controls
+ADR-01,127,实现差异,443 444 318,石墨色工作区,默认分配页、双侧栏和全画布的三维区都以 #25262b 为主色。三个区域内均未检出原稿的五个精确色值。viewport3d.rs 使用恒定清屏色，未呈现指定的舞台渐变。,viewport_3d viewport_3d viewport_3d
+ADR-01,128,后续修订,443,顶栏和阶段名,实测顶栏高 40 px，原稿要求 38 px。四阶段名称已按 ADR-18 改为 Import、Allocate、Adapt 和 Ship。,top_bar
+ADR-01,129,实现差异,443 444,舞台占比与底栏,1440 × 900 的默认分配页中，视口为 1132 × 586，宽度占 78.6%，面积占 51.2%。按面积算未达到 68%。底栏为 22 px，原稿为 24 px。,viewport_3d status_bar
+ADR-02,139,范围受限,289 298,导入中的反馈,实测单位选择和 40 个实体导入。当前截图不能确认解析全程使用指定的进度卡，也未在解析中连续旋转验证。,btn_units_mm unit_hint
+ADR-02,140,实现差异,465 468,目标、红线和工艺池,从中文输入提取负载、预算、批量及锁定项，确认后生效。入口用五个页签和可编辑表单，未固定为原稿三张卡片。,imp_purpose imp_warning
+ADR-03,150,实现差异,483,区域和视口模式,导入左栏有目标、装配树、区域、受力、DFM 五个入口，区域内可保持、避让、加材和冻结。与舞台顶部四态开关不同。,zone_keep
+ADR-03,151,范围受限,475 476 344,面上提问与锚点,点击面后显示部件、坐标和半径，可落针并冻结。重开后平面锚点仍为 12 mm。没有验证任意移植指令都能生成结构。,surface_anchor imp_pins pin_note
+ADR-04,161,范围受限,490 491,Follow 空间跟随,右栏有跟随开关，点选后可检查关联部件。当前界面未展示原稿的引擎下拉选择，不能推断支持随意切换模型。,btn_ai_follow lbl_receipt_0
+ADR-04,162,范围受限,275 278,提案中的变化量,提案直接给出首批 200 到 5000 台的变化和重报价提示。未逐项验证所有回答都按两至三个指标呈现。,proposal_detail lbl_receipt_0
+ADR-04,163,范围受限,276 278 485 487,修改前确认与返回,实测提案拒绝、接受以及临时剖切后返回。尚未证实每种几何操作都带有半透明预览和统一的确认条。,lbl_receipt_0 lbl_receipt_0 lbl_receipt_0 lbl_receipt_0
+ADR-05,173,后续修订,28 31,权衡图与探索栏,评分、刚度和批量可以切换。按 ADR-16 和 ADR-18，左栏为 308 px，图表位于舞台下方。候选数量与刚度约束由输入决定。,tco_chart left_workbench
+ADR-05,174,范围受限,30 32 33,方案预览,方案先评审再应用。没有复现指定机械臂在同一载荷下的 7.5 mm 原型残影，不能把示例挠度当成实测值。,trade_disp lbl_kpi_tco_hdr lbl_kpi_tco_hdr
+ADR-06,184,实现差异,84 93,检查项分组,刀具检查与注塑修改按工艺分别展示，未按原稿集中为两组。风险条数取决于零件和当前工序。,lbl_cnc_tool lbl_morph_tool_diff
+ADR-06,185,范围受限,93 94 95,滑块与模具寿命选择,实机执行了抽壳、插穿、拔模和圆角，复查了修订型腔。未验证原案四面行位的两套镶件报价和外观零变化。,btn_morph_pass btn_morph_draft lbl_ship_export_detail
+ADR-07,195,后续修订,28 201b,核算工作区,成本比较随 ADR-18 移至 Allocate。Ship 中可查看独立的报价 BOM，能从整机追到成员。,allocate_tco_dock btn_ship_view_bom
+ADR-07,196,范围受限,310 29,批量成本拐点,图表有实际成本尺度，重算考虑寿命与批量。给定小样不能验证原案 17 套转 3 套、约 2400 台切钢模等示例。,tco_chart trade_cost
+ADR-07,197,范围受限,257 266-change-1 270,分组与重新计价,按动态分组、成员或排序切换工艺后，核对成员身份和单价。未限定三组固定部件，也未取得供应商报价。,unit_btn_0 btn_alloc_proc_0 lbl_kpi_tco_val
+ADR-08,207,后续修订,198 201b,交付工作区,按 ADR-24，交付页可切换三维与二维对照、图册和 BOM，左栏保留交付操作。,ship_view_bar iso_drawing_view
+ADR-08,208,对照通过,25 210 212,八道门禁,重叠体被拦截。修订梁通过八道门禁，改变工况后旧回执失效。绿灯仅表示当前修订通过本地检查。,gate_3 lbl_receipt_1 lbl_ship_export_detail
+ADR-08,209,后续修订,200 201b 304,分工艺查验,按 ADR-20 和 ADR-24 扩展到五种制造工艺与采购项。按实际成员查看清单和装配图册。,ship_deliv_card iso_drawing_view iso_drawing_view
+ADR-08,210,范围受限,198 199 200,打包与外部同步,交付操作生成并校验包，随后可查清单。未在外部 aisle-studio 验证 URDF 更新。,btn_ship_export btn_review_cta lbl_ship_export_detail
+ADR-09,220,对照通过,02 605 607,四级语义定位,视口有 L0 至 L3 轨道与面包屑。已在实际装配上切换整机、分支、部件及单件，再返回上层。,zoom_rail lbl_canvas_crumb lbl_canvas_crumb
+ADR-09,221,范围受限,02 03 09b,父子接口保护,验证两侧可识别的配合面及冻结后的拒改。未测定所有幽灵层的透明度，也不能为未知接触几何自动确定接口。,zone_freeze zoom_sum lbl_canvas_crumb
+ADR-09,222,范围受限,07b 08 06,局部变更与整机账目,验证了局部选择、整机分配与保存重开。没有证明每张局部卡都展示向上传递的四级刚度差量。,lbl_alloc_budget lbl_kpi_tco_val zoom_sum
+ADR-10,232,范围受限,43 548,双层模流,前台表面计算与既有体积报告均可检查。报告来源和当前几何需要匹配，无法由读档证明本次跑过体积求解。,adapt_mold_fill study_status
+ADR-10,233,范围受限,551 558,模具几何,从关联 STEP 核对工装和表面网格。不能由 STEP 回读推出所有拔模、清根、减胶及收缩补偿都已通过模厂验收。,study_reply study_origin
+ADR-10,234,范围受限,44 46a 46b,交互计算,改动浇口后可检查场值、前沿和晚填区。未在约定规模和相同硬件上验证所有模型都在一至两秒内完成。,lbl_fill_detail lbl_fill_detail lbl_fill_detail
+ADR-10,235,待补证,548 556,四节点体积校验,可比较四个已保存方案。此次没有启动四个并行求解节点，没有对应的新 Cross-WLF 与 Tait 体积结果。,study_origin study_mapping
+ADR-10,236,范围受限,387 389 390 46,模流显示与回放,可切换到达时间、压力等场并暂停播放。归档回放和在件交互分别验证，未核实原型指定的所有视图在单一 L3 全屏状态下同时可用。,study_front study_pressure study_play lbl_fill_detail
+ADR-10,237,范围受限,49 50 556,锁模力与成本,核对方案比较、重新计价和缺陷拦截。未对照原模厂的三条锁模力基线和十四处排气槽实物。,lbl_fill_detail ship_detail study_comparison
+ADR-11,247,范围受限,365 367 372 431,工程目录和恢复,读取工程索引，恢复快照并另存分支，旧工程升级后可重开。未做每个写入点的断电恢复实验。,doc_list btn_document btn_document btn_document
+ADR-11,248,对照通过,373 374 434,项目生命周期,验证关闭后回到项目中心、重开父项目、未保存退出保护和继续编辑。,btn_hub_proj_0 btn_document doc_submit
+ADR-11,249,实现差异,632 633 637 638,项目中心,实际是每页六项的可搜索列表，缺少设计稿的三维预览卡。第七项可通过翻页和文件夹名检索正确打开。,hub_project_search btn_hub_prev hub_project_search btn_document
+ADR-11,250,范围受限,358 359 372 434,文档菜单与关闭保护,实测列表、创建快照、另存和退出确认。没有在每个焦点位置逐个验证系统级快捷键。,doc_toolbar btn_document btn_proj_save_as doc_title
+ADR-11,251,范围受限,360 363 364 365,跨阶段文件,可定位来源、调整记录、交付和索引。文件校验不涵盖任意外部文档内的所有变动。,doc_1 doc_3 doc_4 doc_list
+ADR-11,252,范围受限,365 367,工程和文件工具,命令行服务有六项工程工具和六项文件工具。已验收快照恢复、分支和文件记录。不能由界面回放推断所有访问边界都已审计。,doc_f0 btn_document
+ADR-12,262,待补证,507 510 513,M3 图形性能,本机验证相机与遮挡，另有隐藏 Metal 窗口截图。M3 只读核对，未在该机测量真实模型持续 60 帧的能力。,viewport_3d viewport_3d viewport_3d
+ADR-12,263,对照通过,507 494,悬浮操纵件,可直接在视口使用相机和剖切控件，保留中央三维舞台。,btn_view_section section_bar
+ADR-12,264,对照通过,508 509 513 516,视角立方,验证顶部视角、正交投影、复位和保存重开，另验证正交下的拾取。,viewport_3d viewport_3d viewport_3d viewport_3d
+ADR-12,265,范围受限,494 495 496 498,剖切与翻转,实测三个轴向截面、位置调整和方向反转。剖面可见性不等于已经验证任意平面上的壁厚精度。,section_x section_y section_z section_flip
+ADR-12,266,待补证,43 44 46,拖动浇口的延时,实测浇口拖动改变结果。截图间隔含等待与编码，没有据此宣称每次全网格计算低于 50 ms。,lbl_fill_detail lbl_fill_detail lbl_fill_detail
+ADR-12,267,实现差异,501 503 504 506,对话与视口联动,已验证剖切命令确认和重开。当前使用有边界的指令集，未覆盖所有操作的任意自然语言表达，也不保证全程 72% 视口面积。,ai_input proposal_detail lbl_receipt_0 section_bar
+ADR-13,277,待补证,548,原生 OpenFOAM 环境,M3 清单能看到 OpenFOAM，本次仅核对文件。本机没有相容求解器，打开旧报告不能证明当前原生求解链可用。,study_status
+ADR-13,278,待补证,552 553 554 555,Cross-WLF 与 Tait,四套历史浇口方案可以逐一查看。没有按当前几何重新划分体积网格和运行插件，不能签发新的充模结果。,study_reply study_reply study_reply study_reply
+ADR-13,279,范围受限,388 389 557 563,时间步回放与三方对账,既有记录支持热场、压力和时间步回放，调整温度会改变表面预测。不能用历史体积场替代同一修订的三方对账。,study_clock study_pressure study_reply study_comparison
+ADR-14,289,范围受限,619 621 620 624 624a 625 629 13,切片与打印仓,手腕未通过实体检查。查看截面后手动切换到手指，实测停止、重试和预览。另核对 G-code 和 256 mm 越界拒收。未将十四个名义零件全部列为可打印。,lbl_fdm_reason section_bar btn_fdm_alternative btn_fdm_stop btn_review_cta lbl_fdm_layers lbl_fdm_reason lbl_print_detail
+ADR-14,290,待补证,540 536 538,打印状态与控制,验证虚拟层预览、对话暂停及完成状态。未接入实体打印机或 AMS，没有机台遥测、换料或实打回执。,btn_virtual_pause lbl_print_status btn_virtual_run
+ADR-14,291,范围受限,14 529 533 630,打印前确认,测试了虚拟入队、启停和失败重试，复查失效凭据。没有向真实机台发送指令，也未验收设备端首层表现。,btn_virtual_run btn_virtual_stop lbl_print_status lbl_fdm_reason
+ADR-15,301,实现差异,298 437 173,装配数据来源,多实体、目录和机器人均能加载。桌面与引擎复用几何和制造模块，部分预览直接在本地计算，未逐项通过 MCP 请求。,unit_hint lbl_sel_unit_title lbl_alloc_parts_cnt
+ADR-15,302,对照通过,320 322 323,掀开与内部选择,可从整机掀开外层、查看内部和选择外购件。验证针对本次有可识别外罩的场景。,viewport_3d btn_peel_75 lbl_canvas_crumb
+ADR-15,303,后续修订,103 105 108 110 69 71,制造单元与着色,分组锁定、撤销、重开和粉末工艺切换均有记录。按 ADR-20 增加粉末工艺，图例已超过原来的五类。锁定组内含 270 mm 零件时，FDM 和 SLA 同时置灰，保存后原工艺分配保持不变。,doc_group_actions btn_adapt_unit_lock lbl_adapt_unit_badge lbl_adapt_unit_badge btn_proc_sla lbl_process_unavailable
+ADR-15,304,范围受限,231 234 626 627 628 628a 628b,真实挤出丝与回放,显示 Fab 计算的挤出路径，可逐层、逐笔播放。已核对三档实测路径，未验证外部 Octos 进程同时改写同一份工程。,lbl_fdm_layers viewport_3d lbl_fdm_layers lbl_fdm_reason lbl_fdm_layers viewport_3d viewport_3d
+ADR-16,314,对照通过,444 316,三栏独立,展开两侧时，工程控件、三维视口和对话各有独立区域，画布随可用宽度调整。,viewport_3d viewport_3d
+ADR-16,315,后续修订,316 455 456,左侧探索台,宽屏左栏为 308 px。阶段和工艺按 ADR-18、ADR-20 更新，另有粉末工艺与全局分配。,left_workbench left_workbench left_workbench
+ADR-16,316,范围受限,318 319 452,中央舞台与主操作,可收起侧栏、聚焦分支、在窄窗继续操作。未把所有浮层下的遮挡或全部屏幕的主按钮数当作已验证。,viewport_3d viewport_3d viewport_3d
+ADR-16,317,范围受限,317 444 17,对话侧栏,宽屏右栏为 336 px，1024 px 窗口下为 332 px。支持已定义的指令与回执，不保证任意指令都能执行。,ai_dock ai_dock ai_dock
+ADR-16,318,对照通过,316 317 318 445,双侧独立折叠,宽屏可分别展开、收起两侧。窄屏优先显示最后打开的侧栏，避免压垮中间操作区。,btn_left_toggle btn_ai_toggle viewport_3d btn_left_toggle
+ADR-17,328,后续修订,217 224 226 231,切换工艺视图,原有四种工艺均能在中间舞台切换。ADR-20 又加入粉末装箱和分层视图。,adapt_mold adapt_cnc adapt_sla adapt_fdm
+ADR-17,329,对照通过,217 218 94,开模与改模,同一工作区可以分别查看开模状态和改模前后轮廓，二者有独立的操作记录。,adapt_mold btn_mold_sub_morph lbl_morph_delta
+ADR-17,330,范围受限,214 216 217,开模过程,实测起始、结束和双穴设置。未验收生产模具的实际抽芯、顶出行程或示例中的节省金额。,viewport_3d viewport_3d viewport_3d
+ADR-17,331,范围受限,91 93 94 95,改模顺序和几何,同一测试件执行抽壳、插穿、圆角及拔模并重测型腔。尚无证据说明每种输入都满足 0.8 mm 外观变化和模厂验收。,btn_morph_ghost btn_morph_pass btn_morph_draft ship_detail
+ADR-17,332,对照通过,231 232 233 234,挤出丝与喷头,验证路径显隐、材料流动、移动播放和层切换。另以切片记录核对外壁及填充，不以画面估算料长。,fdm_path_layers viewport_3d viewport_3d btn_mv_1
+ADR-17,333,范围受限,85 568 87 88,五轴加工,可切换五轴方案、核对刀具可达性并改变内角。机床联动、夹具装夹和特定后处理器仍需车间验证。,lbl_cnc_tool viewport_3d lbl_cnc_removal viewport_3d
+ADR-17,334,范围受限,74 226 227 228,树脂成型,检查树脂槽、层预览及参数变化。支撑与排液取决于零件，未验证原图给出的省料率或具体设备成型。,adapt_sla btn_sla_arch_msla viewport_3d viewport_3d
+ADR-17,335,范围受限,94 85 74,四个工艺服务,命令行往返测试覆盖脱模、改模、刀路和树脂朝向服务。测试件通过不代表所有实体都有可行的自动改模或排液方案。,lbl_morph_delta lbl_cnc_tool lbl_sla_total_layers
+ADR-18,345,对照通过,27 192 194 198,导入到交付,顶栏按 Import、Allocate、Adapt、Ship 排列，同一工程可在阶段之间往返。,stage_tabs_wrap lbl_review_summary adapt_mold ship_view_bar
+ADR-18,346,对照通过,298 322 105,导入和锁定,实测多实体识别、掀开、选择和锁定制造单元。无法识别的接触关系保留未知。,unit_hint btn_peel_45 btn_adapt_unit_lock
+ADR-18,347,范围受限,26 27 28,成本分配,可按评分、成本和刚度查看候选。优化在给定工艺池和已知材料数据内进行，不能据此声称全局最优。,lbl_adv_score lbl_alloc_budget tco_chart
+ADR-18,348,范围受限,193 194 195 270,改模与回写,已检查各工艺的参数、成员和重新计价。并非每种操作都有原设计与改设计利润的双行对照。,lbl_fdm_layers lbl_fill_detail lbl_cnc_tool lbl_kpi_tco_val
+ADR-18,349,范围受限,198 199 200 201b,混合交付,实测打包、回读与报价清单。打印验证限于虚拟通道，未把混合包的通过视为实物验收。,lbl_ship_yield_cost lbl_review_summary lbl_ship_export_detail btn_ship_view_bom
+ADR-18,350,对照通过,310 28 29,批量与成本曲线,分配页可在批量、评分及刚度间切换，查看实测候选和成本尺度。,trade_cost trade_disp tco_chart
+ADR-18,351,范围受限,254 264 269 270,成员重排,有批量和约束设置，可按成本排序，更改成员并重新报价。尚未证明每个输入都存在三种可行策略。,lbl_adapt_unit_idx alloc_number btn_alloc_proc_0 alloc_cost_0
+ADR-18,352,后续修订,27 29 31,曲线和整机着色,工艺图例随 ADR-20 扩展，图表适应窄窗。没有把原稿的 135 台和 2400 台拐点写成固定目标。,viewport_3d tco_chart trade_tabs
+ADR-18,353,范围受限,275 276 278 279,对话改批量,已实测提议、拒绝、确认和撤销。不同表述的多重预算与载荷约束仍需输入确认。,proposal_detail lbl_receipt_0 lbl_receipt_0 lbl_alloc_batch
+ADR-18,354,范围受限,264 270 33,优化与改模差额服务,两个服务有命令行往返测试。实测成员修改会影响报价。搜索范围、材料与工装假设会影响组合及差额。,lbl_adv_score lbl_kpi_tco_val lbl_kpi_tco_val
+ADR-19,364,待补证,47 48 49,保压与耦合冷却,两种水路各复算五个边界条件。流量会改变优劣顺序。尚缺校准后的原生共轭传热、热节测量和真实机台周期。,btn_cool_conformal btn_cool_straight lbl_review_summary
+ADR-19,365,范围受限,220 221 222,脱模与翘曲,可查看顶针检查和位移结果，变更设置触发重算。各模型分别验证，尚无端到端实物校准。,lbl_cool_eject lbl_cool_warp lbl_cool_eject
+ADR-19,366,范围受限,220 222,倒扣和顶针受力,检查了顶出条件与顶针变更。没有确认所有输入均低于 100 ms，摩擦与热态强度仍需标定。,lbl_cool_eject lbl_cool_eject
+ADR-19,367,范围受限,221 223,独立求解对照,76 组 HEX8 位移与 CalculiX 对照，共 15048 个节点。没有把独立位移对照当作已完成新体积温压场耦合。,lbl_cool_warp lbl_cool_cycle
+ADR-19,368,实现差异,45 564,材料库完整性,目录有 50 个牌号，其中 38 个有足够注塑数据，12 个数据不足。未对全部牌号核实完整流变、PVT 和实时市场价格。,lbl_mold_mat_spec study_reply
+ADR-19,369,范围受限,217 219 221 223,注塑页面与四项服务,切换开模、浇口、翘曲和水路，复核服务回执。模型时间轴尚未按真实机台整周期校准。,adapt_mold btn_mold_sub_demold lbl_cool_warp lbl_cool_cycle
+ADR-20,379,对照通过,167 197 229,粉末工艺,粉末路线进入分配、装箱、隔离预览和账目。实测样例不证明所有小批量零件都适合烧结。,adapt_sls btn_sls_nest viewport_3d
+ADR-20,380,范围受限,174 150 151 162 59 60,约束与淘汰,批量、预算、载荷、几何及工艺限制能淘汰不合格组合。报价和交期来自本地假设，不能承诺所有行业通用。密闭件可查看积粉风险，工艺页和复核栏都无法确认。,lbl_adv_elim_0 lbl_receipt_1 lbl_review_summary lbl_review_summary btn_sls_commit btn_review_cta
+ADR-20,381,实现差异,173 174 181,Adora Nano 算例,实际 28 件中仅 4 件通过实体检查，交付停在 3/8。未复现设计稿每台 1646 元且全部合格的组合。,lbl_alloc_parts_cnt lbl_adv_elim_0 ship_detail
+ADR-21,391,范围受限,204 205 207,方向、蠕变与壁厚,改变方向及工艺会影响算例。材料模型参数不等同于试样测得的层间强度、蠕变或疲劳寿命。,btn_wall_angle btn_wall_case lbl_wall_opt_sub_0
+ADR-21,392,范围受限,202 202a 202b 203 208 210,逆向尺寸设计,施力面与固定端重叠时撤回旧结果。正对自由端重选后，两端坐标为 0 和 80 mm。修订梁复测到 8/8。未证明任意 STEP、任意载荷都有可应用的最小壁厚解。,btn_wall_fixed lbl_receipt_1 viewport_3d btn_wall_loaded lbl_wall_orig_note lbl_receipt_1
+ADR-22,402,范围受限,09b 165 157,几何基准,验证了无机器人关节描述的装配基准、孔和卡扣。无法从缺失接触几何推出所有配合或设计意图。,viewport_3d lbl_datum_0 lbl_datum_1
+ADR-22,403,范围受限,11 13 609 611 615,工艺间让位,验证补偿孔、支架的两处 0.05 mm 让位和电子壳的 0.12 mm 让位。未覆盖全部公差配对和所有承力螺纹孔的自动镶件替换。,allowance_text lbl_receipt_1 allowance_text allowance_text allowance_text
+ADR-22,404,范围受限,338 340 342 344,落针与修改历史,原始三角面上的坐标在偏移、冻结与重开后可追踪。支持明确的修改配方，未实现任意自然语言特征树编辑。,btn_datum_pin_mode pin_note pin_delta pin_note
+ADR-23,414,范围受限,37 38 23,制造后干涉,对照制造态和名义态，故意重叠的实体未获签核。变形和间隙估计仍依赖给定工况。,btn_fit_predicted btn_fit_nominal lbl_fit_clash_detail
+ADR-23,415,范围受限,166 171 612 613,公差抽样,支架切换粉末工艺前预估 88.1%。交付清单记录每次抽样 1000 次，首次通过 956 次，调整接口后通过 994 次，仍有约 1.39 mm 漂移。模型抽样率不能替代实测良率或 Cpk。,lbl_review_summary lbl_ship_yield_cost lbl_review_summary lbl_ship_yield_cost
+ADR-23,416,范围受限,345 349 352 158 617,卡扣与运动扫掠,实测 36° 与 72° 采样之间的 45° 障碍。直角卡扣无入口斜面，未给出受力通过。没有核验任意工具的拆装路径。,lbl_fit_contact_detail lbl_fit_contact_detail lbl_fit_joint lbl_fit_contact_detail lbl_fit_contact_detail
+ADR-24,426,待补证,181 618 613,生产交付条件,机器人原件 3/8，电子壳和机械支架经接口调整后分别为 7/8 和 6/8。各修订均有原始回执，都是草稿。,lbl_receipt_1 lbl_receipt_1 lbl_receipt_1
+ADR-24,427,范围受限,200 201b 551,注塑几何与报告,核对资料清单、工装和已关联几何。尚缺本次修订的原生耦合结果和模厂对实物收缩、拔模及尺寸的接受记录。,lbl_ship_export_detail iso_drawing_view study_origin
+ADR-24,428,范围受限,12a 312 200,机加几何与图纸,可复核 STEP 和工程图投影。未签认的表面处理、螺纹与配合标注不能从示例直接移用到实物。,iso_drawing_view iso_drawing_view ship_deliv_card
+ADR-24,429,范围受限,167 197 200,烧结装箱与清粉,回读粉末摆放、变换和清粉条件。未在实际设备验证整箱热变形与清粉可达性。,btn_sls_nest btn_sls_mat_pa12 lbl_ship_export_detail
+ADR-24,430,范围受限,11 13 309,FDM 机型包,检查切片层、补偿孔和归档指令。未对目标固件实打测量，也未验证所有设备起止宏。,lbl_datum_0 lbl_print_detail lbl_print_detail
+ADR-24,431,待补证,76 80 82,SLA 文件兼容,独立读回测试件 240 层和掩膜。尚未用商业切片器和实体打印机验收 CTB，也未确认所有目标格式互通。,lbl_sla_total_layers btn_sla_arch_msla ship_detail
+ADR-24,432,范围受限,12a 182 581 594,图册与装配核验,实测双视图和机器人 14 步父件优先顺序。草稿保留真实失败信息，不给预设良率与直发签章。,iso_drawing_view iso_drawing_view iso_drawing_view iso_drawing_view
+ADR-24,433,待补证,181 160 618 171 613,跨品类硬验收,机器人为 3/8。电子壳从 6/8 到 7/8，支架从 5/8 到 6/8。三者均未满足放行条件。画面按项目排列，可逐份核对原始清单。,lbl_receipt_1 lbl_receipt_1 lbl_receipt_1 lbl_receipt_1 lbl_receipt_1

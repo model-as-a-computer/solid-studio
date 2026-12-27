@@ -1,0 +1,66 @@
+[
+  [
+    "Default launch",
+    ""
+  ],
+  [
+    "Missing file with delivery requested",
+    "--load %APP%/qa/not-found.stl --stage ship --commit-all --export-units"
+  ],
+  [
+    "Import in section with 750 units",
+    "--load %APP%/qa/m03.stl --stage import --batch 750 --color material --view section"
+  ],
+  [
+    "Load overlay with 1.5 kg and peel at 75%",
+    "--load %APP%/qa/m03.stl --stage import --view peel --peel 75 --color stress --load-kg 1.5"
+  ],
+  [
+    "Allocate and optimize at 5,000",
+    "--load %APP%/qa/m03.stl --stage allocate --batch 5000 --color cost --optimize"
+  ],
+  [
+    "Group and smallest part in FDM",
+    "--load %APP%/qa/m03.stl --stage adapt --process fdm --part tiny --scope unit"
+  ],
+  [
+    "Three-axis CNC, selected part",
+    "--load %APP%/qa/m03.stl --stage adapt --process cnc --submode 3axis --scope part --part 02"
+  ],
+  [
+    "Resin layer and phase",
+    "--load %APP%/qa/m03.stl --stage adapt --process sla --submode msla --sla-layer 0.48 --sla-beat 0.81"
+  ],
+  [
+    "Powder bed",
+    "--load %APP%/qa/m03.stl --stage adapt --process sls"
+  ],
+  [
+    "Mold cooling, glass-filled nylon and drilled channels",
+    "--load %APP%/qa/m03.stl --stage adapt --process mold --submode cooling --material pa66_gf30 --cooling straight"
+  ],
+  [
+    "Wall sizing with 20 kg",
+    "--load %APP%/qa/m03.stl --stage adapt --process cnc --subtab wall --load-kg 20"
+  ],
+  [
+    "Pin on the selected datum",
+    "--load %APP%/qa/m03.stl --stage adapt --process sls --subtab datum --pin Bore_22_H7"
+  ],
+  [
+    "Fit correction on overlapping solids",
+    "--load %APP%/qa/overlap.stl --stage adapt --process mold --subtab fit --fix-fit"
+  ],
+  [
+    "Issue a guide for the partial URDF",
+    "--load %APP%/qa/partial.urdf --stage ship --shipview guide --commit-all --export-units"
+  ],
+  [
+    "BOM and virtual queue with no explicit approval",
+    "--load %APP%/qa/rev1/part.stl --stage ship --shipview bom --batch 750 --export-units --dispatch-print"
+  ],
+  [
+    "Dual view with a 320 mm bar",
+    "--load %APP%/qa/long.stl --stage ship --shipview dual --commit-all --export-units --dispatch-print"
+  ]
+]

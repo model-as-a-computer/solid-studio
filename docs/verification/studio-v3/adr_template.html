@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file:">
+<title>逐条核对 ADR · Solid Studio</title>
+<style>
+:root{--bg:#f2f5f2;--paper:#fff;--ink:#142e2b;--quiet:#526863;--green:#006551;--pale:#e3f3eb;--rule:#d5e1db;--mono:ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}
+html{scroll-padding-top:16px}
+body,h1,h2,p,figure,blockquote{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+a{color:var(--green);text-underline-offset:.22em}
+input,select,button{font:inherit;color:inherit;background:var(--paper);border:1px solid #bccbc5;padding:8px 12px;border-radius:8px}
+select,input{min-width:0;width:100%;height:43px}
+button,select,summary{cursor:pointer}
+button:hover:not(:disabled),.jump:hover{background:var(--pale)}
+button:disabled{opacity:.48;cursor:default}
+:focus-visible{outline:3px solid #2682ca;outline-offset:2px}
+[hidden]{display:none!important}
+header{border-bottom:1px solid var(--rule);background:white}
+.wrap{max-width:1460px;margin:auto;padding:0 clamp(16px,4vw,62px)}
+header .wrap,nav,.links,.tools,.meta,figcaption,.page,.picks{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
+header .wrap,.meta,figcaption,.page{justify-content:space-between}
+header .wrap{padding-block:16px;min-height:64px}
+header b{letter-spacing:.09em;font-size:14px}
+nav{font-size:14px}
+nav a,.links a{text-decoration:none;font-weight:600}
+nav a:hover,.links a:hover{text-decoration:underline}
+main.wrap{padding-block:26px 42px}
+h1{font-size:clamp(26px,3vw,36px);letter-spacing:-.02em}
+.hint{color:var(--quiet);font-size:14px;max-width:83ch}
+.tools{margin:22px 0 16px;gap:8px}
+.tools button{padding:8px 13px;border-radius:25px;display:inline-flex;align-items:baseline;gap:8px;font-size:14px}
+.tools b,.page span,.code{font:600 13px/1.45 var(--mono)}
+.tools button[aria-pressed=true],.picks button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:white}
+.split{display:grid;grid-template-columns:minmax(310px,32%) minmax(0,1fr);gap:20px;align-items:start}
+aside,article,.empty{border:1px solid var(--rule);border-radius:15px;background:var(--paper);min-width:0}
+aside{position:sticky;top:16px;overflow:hidden}
+.filters{display:grid;gap:9px;padding:15px}
+.page{font-size:13px;color:var(--quiet)}
+.page button{padding:3px 6px;color:var(--green);border:0}
+#list{border-top:1px solid var(--rule);height:clamp(330px,57vh,780px);overflow:auto;scroll-padding:30px}
+#list button{display:block;width:100%;text-align:left;border:0;border-radius:0;border-bottom:1px solid var(--rule);padding:12px 16px}
+#list button[aria-current=true]{background:var(--pale);box-shadow:inset 4px 0 var(--green)}
+#list button:focus-visible{outline-offset:-3px}
+#list strong{display:block;font-weight:600;margin-top:4px}
+.code{color:var(--quiet)}
+.tag{padding:2px 9px;font-size:12px;font-weight:600;border-radius:5px;color:#355777;background:#e7f1fb;white-space:nowrap}
+.tag[data-i="0"]{color:#8a361c;background:#ffeadf}
+.tag[data-i="1"]{color:#835000;background:#fff2cf}
+.tag[data-i="3"]{color:#5f537f;background:#f0edfa}
+.tag[data-i="4"]{color:var(--green);background:var(--pale)}
+article,.empty{padding:clamp(16px,2vw,28px);overflow-wrap:anywhere}
+article>div.meta{justify-content:start}
+h2{font-size:clamp(21px,2vw,28px);line-height:1.35;margin:11px 0}
+#subject{font-size:14px;color:var(--quiet);margin:8px 0}
+#note{font-size:16px;line-height:1.75;font-weight:500}
+details{margin:14px 0 18px;border-left:3px solid #a9c6bd;background:#f5f8f6;padding:9px 14px}
+summary{font-size:14px;color:#385c54;font-weight:600}
+blockquote{white-space:pre-line;font-size:14px;padding:8px 0}
+#raw{font:13px/1.6 var(--mono)}
+#picks{gap:7px;margin:0 0 10px}
+.picks button{font:600 13px/1.3 var(--mono);padding:7px 12px}
+#screen{background:#2d2e31;border-radius:9px;display:block;overflow:hidden}
+#shot{display:block;width:100%;max-height:64vh;object-fit:contain}
+figcaption,.links{font-size:13px;color:var(--quiet);gap:6px 14px}
+figcaption{padding:9px 0 4px}
+.links{padding:12px 0;border-bottom:1px solid var(--rule)}
+.step{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-top:16px;font-size:14px}
+.step button{min-width:92px}
+.empty{font-size:18px;font-weight:600}
+footer{border-top:1px solid var(--rule);padding-top:16px;margin-top:24px;color:var(--quiet);font-size:13px}
+@media(max-width:850px){
+ .split{grid-template-columns:1fr;gap:14px}aside{position:static}
+ #list{height:185px}.filters{padding:12px}.tools{gap:6px;margin:16px 0}.tools button{font-size:13px;padding:7px 10px}
+ #list button{padding:10px 14px}.picks button{min-height:38px}
+ main.wrap{padding-top:17px}header .wrap{padding-block:12px}
+ header nav{gap:9px 15px;font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><b>SOLID STUDIO　/　设计核对</b>
+<nav aria-label="验收页面"><a href="handoff.html">验收总览</a><a href="walkthrough.html">完整走查</a><a href="layout.html">控件边界</a><a href="clauses.csv" download>下载表格 ↓</a></nav>
+</div></header>
+<main class="wrap">
+<h1>逐条核对设计决策</h1>
+<p class="hint" id="intro"></p>
+<div class="tools" role="group" aria-label="按核对结果筛选" id="tags"></div>
+<div class="split">
+<aside aria-label="选择要求">
+<div class="filters">
+<input id="q" type="search" aria-label="搜索原文、结论、截图、控件、修订号或行号" placeholder="搜索要求、控件或行号">
+<select id="group" aria-label="按设计决策筛选"></select>
+<div class="page"><span id="count" aria-live="polite"></span><button id="reset">清除筛选</button></div>
+</div>
+<div id="list" aria-label="匹配条款"></div>
+</aside>
+<div class="empty" id="empty" hidden>没有匹配的条目<p class="hint">可尝试搜索“切片”“卡扣”或清除筛选。</p></div>
+<article id="item" aria-label="当前核对记录">
+<div class="meta"><span id="badge" class="tag"></span><span id="key" class="code"></span></div>
+<div id="subject"></div>
+<h2 id="title"></h2>
+<p id="note"></p>
+<details id="source" open><summary>设计原文</summary><blockquote id="spec"></blockquote><a id="raw">PRD_AND_ADR.md</a></details>
+<figure>
+<div id="picks" class="picks" role="group" aria-label="选择实机画面"></div>
+<a id="screen" target="_blank" rel="noopener" title="查看原始分辨率"><img id="shot" alt=""></a>
+<figcaption><span id="file" class="code"></span><span>实机操作画面 · 点图看原图</span></figcaption>
+</figure>
+<div class="links">
+<a id="replay">回看这一步 ↗</a>
+<a id="bounds">定位控件 ↗</a>
+<a id="revision" hidden>检查门禁 ↗</a>
+<a id="design">设计与实机对照 ↗</a>
+<a id="tests">完整决策、实现与测试 ↗</a>
+</div>
+<div class="step"><button id="prev">← 上一条</button><span class="code" id="position" aria-live="polite"></span><button id="next">下一条 →</button></div>
+</article>
+</div>
+<footer>“对照通过”指列明的行为通过当前检查。“范围受限”指只验证了部分输入或能力。“实现差异”表示现状与原文有具体出入。“后续修订”标出由后续决策调整的要求。“待补证”需要额外环境或实测。截图用于定位操作，计算、文件及设备状态还需结合回执与测试判断。此表逐条核对原文，不能据条数推算量产通过率。</footer>
+</main>
+<script>
+"use strict"
+const {groups,items,labels}=/*CLAUSES*/
+const $=id=>document.getElementById(id)
+const counts=label=>items.filter(r=>!label||r.assessment===label).length
+const allFrames=new Set(items.flatMap(r=>r.captures.map(c=>c.frame)))
+$("intro").textContent=Object.keys(groups).length+" 项 ADR · "+items.length+" 条原文 · "+allFrames.size+" 张实机截图。按条目查看实际行为、证据和仍需验证的条件。"
+const options=["",...labels]
+let facet="",active=null,matched=[]
+for(const label of options){
+  const b=document.createElement("button"),n=document.createElement("b")
+  b.textContent=label||"全部"
+  n.textContent=counts(label)
+  b.append(n)
+  b.onclick=()=>{facet=label;filter()}
+  $("tags").append(b)
+}
+$("group").add(new Option("所有设计决策",""))
+for(const [id,row] of Object.entries(groups))$("group").add(new Option(id+" · "+row.title,id))
+function badge(node,r){
+  node.className="tag"
+  node.dataset.i=String(labels.indexOf(r.assessment))
+  node.textContent=r.assessment
+}
+function write(index=0){
+  history.replaceState(null,"","#L"+active.line+(index?"/"+(index+1):""))
+}
+function shot(index,remember=true){
+  if(!Number.isInteger(index)||index<0||index>=active.captures.length)index=0
+  const c=active.captures[index]
+  Array.from($("picks").children).forEach((b,i)=>b.setAttribute("aria-pressed",String(index===i)))
+  $("shot").alt=active.subject+" · "+c.scene+" · "+(index+1)
+  $("screen").href=$("shot").src="frames/"+c.frame
+  $("file").textContent=c.frame
+  $("replay").href="walkthrough.html"+c.route
+  $("bounds").href="layout.html#frames/"+c.frame+"/"+encodeURIComponent(c.control)
+  $("bounds").title=c.control
+  $("revision").hidden=!c.revision
+  if(c.revision){
+    $("revision").href="handoff.html#receipt-"+c.revision
+    $("revision").textContent="此版门禁 "+c.passed+"/8 ↗"
+  }else $("revision").removeAttribute("href")
+  if(remember)write(index)
+}
+function display(r,frame=0,remember=true,scroll=false){
+  if(!r)return
+  active=r
+  const pos=matched.indexOf(r)
+  const list=$("list"),btn=list.children[pos]
+  Array.from(list.children).forEach((b,i)=>b.setAttribute("aria-current",String(i===pos)))
+  const box=list.getBoundingClientRect(),row=btn.getBoundingClientRect()
+  if(row.top<box.top||row.bottom>box.bottom)list.scrollTop+=row.top-box.top-box.height/2+row.height/2
+  badge($("badge"),r)
+  $("key").textContent=r.id+"　/　L"+r.line
+  $("subject").textContent=groups[r.id].title
+  $("title").textContent=r.subject
+  $("note").textContent=r.observation
+  $("spec").textContent=r.original.replace(/^\s*(?:\d+\.|[-*])\s+/,"").replaceAll("**","").replaceAll(String.fromCharCode(96),"")
+  $("raw").textContent="PRD_AND_ADR.md · L"+r.line+" ↗"
+  $("raw").href="../../product/PRD_AND_ADR.md#L"+r.line
+  $("design").href="handoff.html#"+groups[r.id].design
+  $("tests").href="walkthrough.html#"+r.id
+  $("prev").disabled=pos===0
+  $("next").disabled=pos===matched.length-1
+  $("position").textContent=(pos+1)+" / "+matched.length
+  $("picks").replaceChildren(...r.captures.map((c,i)=>{
+    const b=document.createElement("button")
+    b.textContent=(i+1)+" · "+c.frame.split("-")[0]
+    b.title=c.frame
+    b.onclick=()=>shot(i)
+    return b
+  }))
+  shot(frame,remember)
+  if(scroll||$("item").getBoundingClientRect().bottom<100)$("item").scrollIntoView({block:"start"})
+}
+function filter(line,frame=0,remember=true){
+  const query=$("q").value.trim().toLowerCase(),group=$("group").value
+  matched=items.filter(r=>(!group||group===r.id)&&(!facet||r.assessment===facet)&&
+    [r.id,"L"+r.line,groups[r.id].title,r.subject,r.observation,r.original,...r.captures.flatMap(c=>[c.frame,c.control,c.revision||""])].join("\n").toLowerCase().includes(query))
+  Array.from($("tags").children).forEach((b,i)=>b.setAttribute("aria-pressed",String(facet===options[i])))
+  $("count").textContent=matched.length+" / "+items.length
+  $("list").replaceChildren(...matched.map(r=>{
+    const b=document.createElement("button"),meta=document.createElement("span"),code=document.createElement("span")
+    meta.className="meta"
+    code.className="code"
+    code.textContent=r.id+" · L"+r.line
+    const name=document.createElement("strong"),mark=document.createElement("span")
+    badge(mark,r)
+    meta.append(code,mark)
+    name.textContent=r.subject
+    b.append(meta,name)
+    b.onclick=()=>display(r,0,true,true)
+    return b
+  }))
+  $("item").hidden=!matched.length
+  $("empty").hidden=!!matched.length
+  if(!matched.length){
+    if(remember)history.replaceState(null,"","#")
+    return
+  }
+  const pick=matched.find(r=>r.line===line)||(matched.includes(active)?active:matched[0])
+  display(pick,frame,remember)
+}
+function reset(){
+  facet=""
+  active=null
+  $("q").value=""
+  $("group").value=""
+}
+function restore(){
+  reset()
+  const [token,value]=location.hash.slice(1).split("/")
+  const line=/^L\d+$/.test(token)?token.slice(1):""
+  if(Object.prototype.hasOwnProperty.call(groups,token))$("group").value=token
+  filter(line,Number(value||1)-1,false)
+  if(token&&matchMedia("(max-width:850px)").matches)$("item").scrollIntoView({block:"start"})
+}
+$("q").oninput=()=>filter()
+$("group").onchange=()=>{active=null;filter()}
+$("reset").onclick=()=>{reset();filter()}
+$("prev").onclick=()=>display(matched[matched.indexOf(active)-1],0,true,true)
+$("next").onclick=()=>display(matched[matched.indexOf(active)+1],0,true,true)
+window.addEventListener("hashchange",restore)
+restore()
+</script>
+</body>
+</html>
+

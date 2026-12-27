@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file:; base-uri 'none'">
+<title>控件边界检查 · Solid Studio</title>
+<style>
+:root{--bg:#f2f5f2;--paper:white;--ink:#122b28;--quiet:#526863;--green:#006551;--pale:#e4f3eb;--rule:#d9e2dd;--mono:ui-monospace,Menlo,monospace;font:15px/1.57 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+*{box-sizing:border-box}body,p,h1,h2,figure{margin:0}body{overflow-wrap:anywhere}a{color:var(--green);text-underline-offset:.19em}a:hover{color:#003e35}header{background:#132d29;color:white}header a{color:#c1f4dc}header a:hover{color:white}
+main,.top{width:min(1480px,95%);margin:auto}.top,.line,.filters,nav,.actions,.browse,.quick,footer{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.top{padding:14px 0;justify-content:space-between}.top b{letter-spacing:.08em}.top span{color:#a6c6bf;font-weight:400}.top nav{gap:20px;font-size:14px}
+h1{font-size:clamp(24px,2.3vw,32px);line-height:1.23;letter-spacing:-.02em}h2{font-size:17px}.intro{margin:22px 0 16px;justify-content:space-between}.intro p,.note,footer{color:var(--quiet);font-size:13px}.intro p{margin-top:6px}.stat{padding:6px 10px;border:1px solid #adcfbe;border-radius:7px;color:var(--green);font-weight:650;font-size:14px;background:var(--pale)}
+button,select,input[type=search]{font:inherit;font-size:14px;color:inherit;background:#fff;border:1px solid #b9cbc4;border-radius:7px;min-width:0;min-height:37px;padding:7px 11px}button,select{cursor:pointer}button:disabled{cursor:default;opacity:.47}button:hover:enabled,select:hover{border-color:var(--green)}:focus-visible{outline:3px solid #2b8ccc;outline-offset:2px}
+#boxmode{accent-color:var(--green)}.filters{gap:8px}.filters #q{flex:1 1 230px}#frame{min-width:0;flex:1;width:100%}.browse{flex:2 1 380px;flex-wrap:nowrap;min-width:0;gap:6px}#position{font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap}
+.quick{padding:11px 0 15px;gap:5px 12px;font-size:13px}.quick button{padding:4px 8px;min-height:29px;font-size:13px;border-color:var(--rule)}.quick button[aria-pressed=true]{color:var(--green);background:var(--pale);border-color:currentColor}
+#stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,348px);gap:16px;align-items:start}.pane{min-width:0;border:1px solid var(--rule);border-radius:13px;background:white;overflow:hidden}
+figcaption{display:flex;gap:6px 15px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:10px 16px;font-size:13px}#file{font:13px/1.5 var(--mono);font-weight:600}
+#surface{position:relative;cursor:crosshair;line-height:0;background:#25262a}#surface img{width:100%;height:auto;display:block}
+#areas,.mark{position:absolute;inset:0;pointer-events:none}
+.mark{border:1px solid #67edce9c;background:#50d3ba12}
+.mark.dim{border-color:#b6bcca8c;background:transparent}
+.mark.selected{border:2px solid #ffce61;background:#ffbf2917;box-shadow:0 0 0 1px #191c1e,0 0 10px #191c1e}
+.under{padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}.under a{font-size:14px;font-weight:620}.under label{display:flex;gap:4px;align-items:center;cursor:pointer;font-size:13px}
+#topic{font-weight:570;line-height:1.35;flex:1 1 270px}#detail{padding:16px}.apart{justify-content:space-between}.apart span{font-size:12px;color:var(--quiet)}
+#picked{font:600 15px/1.5 var(--mono);display:block;margin:11px 0 8px;color:var(--green)}#state{font-size:13px;color:var(--quiet)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0}
+.grid div{background:#f3f6f3;border-radius:8px;padding:7px;text-align:center}.grid span{font-size:12px;color:var(--quiet);display:block}
+.grid b{font:600 14px/1.5 var(--mono)}
+#message{font-size:13px;padding:11px 12px;border-radius:8px;background:#fff5df;line-height:1.65;color:#583708;margin:10px 0;max-height:164px;overflow:auto}
+#picker{width:100%;min-height:202px;max-height:30vh;margin-top:7px;padding:5px;font:13px/1.65 var(--mono)}#picker option{padding:5px 7px;border-radius:5px}
+#filter{font-size:13px;min-height:32px;padding:4px 9px}#listTitle{border-top:1px solid var(--rule);padding-top:13px;margin-top:13px;font-size:14px}
+#empty{padding:44px 20px;text-align:center}#empty p{margin:8px 0 17px;color:var(--quiet)}
+footer{padding:16px 0 26px;justify-content:space-between;align-items:flex-start}footer p{max-width:87ch}footer a{white-space:nowrap}
+[hidden]{display:none!important}
+@media(max-width:980px){#stage{grid-template-columns:minmax(0,1fr)}.browse{flex-basis:100%}#detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}#listTitle{border:none;margin:0;padding:0}#picker{min-height:160px}.top{gap:7px}}
+@media(max-width:590px){.intro{margin:17px 0 12px}.quick{gap:6px}.quick span{display:none}#detail{display:block}#listTitle{margin-top:12px;padding-top:12px;border-top:1px solid var(--rule)}.top nav{gap:14px}header span{display:none}.filters #q{flex-basis:100%}#group{flex:1}#frame{padding-left:5px}.browse{gap:5px}.browse button{padding-inline:9px}.grid div{padding:5px 2px}#position{font-size:12px}.under{padding:10px}#message{max-height:none}}
+</style></head><body>
+<header><div class="top"><b>SOLID STUDIO　<span>/　桌面验收</span></b><nav><a href="handoff.html">验收总览</a><a href="walkthrough.html">操作记录</a><a href="layout.json">边界数据</a></nav></div></header>
+<main>
+<div class="line intro"><div><h1>控件边界检查</h1><p id="intro"></p></div><span class="stat" id="stats"></span></div>
+<div class="filters">
+<select id="group" aria-label="截图分组"></select>
+<input id="q" type="search" placeholder="查找控件 ID、场景或截图文件名" aria-label="查找控件 ID、场景或截图文件名">
+<button id="clear">清除</button>
+<div class="browse"><button id="prev" aria-label="上一张">←</button><select id="frame" aria-label="当前截图"></select><span id="position" aria-live="polite"></span><button id="next" aria-label="下一张">→</button></div>
+</div>
+<div class="quick"><span>重点复查</span></div>
+<div id="stage">
+<figure class="pane">
+<figcaption><span id="file"></span><span id="pixels" class="note"></span></figcaption>
+<div id="surface"><img id="picture" alt=""><div id="areas" aria-hidden="true"></div></div>
+<div class="under"><span id="topic"></span><label><input id="boxmode" type="checkbox">显示全部匹配边界</label><a id="original" target="_blank" rel="noopener">查看原图 ↗</a><a id="route">对应步骤 ↗</a></div>
+</figure>
+<aside class="pane" id="detail">
+<div>
+<div class="line apart"><h2>当前控件</h2><span id="count"></span></div>
+<code id="picked" aria-live="polite"></code>
+<div class="grid">
+<div><span>左侧 X</span><b id="x"></b></div><div><span>顶部 Y</span><b id="y"></b></div>
+<div><span>宽度</span><b id="w"></b></div><div><span>高度</span><b id="h"></b></div>
+</div>
+<p id="state"></p><p id="message" hidden></p>
+<p class="note" style="margin-top:10px">点图或从列表选控件。黄框标出选中项，尺寸单位为逻辑像素。重叠处优先选择面积最小的匹配项。</p>
+</div>
+<div>
+<div class="line apart" id="listTitle"><b>本帧控件</b><select id="filter" aria-label="控件类型"><option value="all">全部类型</option><option value="interactive">可交互</option><option value="disabled">已禁用</option><option value="other">文字与容器</option></select></div>
+<select id="picker" aria-label="选择控件" size="9"></select>
+</div></aside>
+</div>
+<section id="empty" hidden class="pane"><h2>没有匹配的记录</h2><p>可更换关键词、截图分组或控件类型。</p><button id="reset">查看全部</button></section>
+<footer><p>根据 Makepad Remote 记录的可见矩形检查裁切。弹窗后方可能还有控件，框内文字、遮挡和交互结果须结合截图与操作记录复核。判断操作是否生效时，请查看对应步骤。这里只浏览记录，点击画面不会修改工程。</p><a href="coverage.json">操作覆盖记录 ↗</a></footer>
+</main>
+<script id="dataset" type="application/json">/*LAYOUT*/</script>
+<script>
+"use strict"
+const $=k=>document.getElementById(k)
+const model=JSON.parse($("dataset").textContent), frames=model.frames, stats=model.stats
+const labels={frames:"操作走查",startup:"启动复测",dimensions:"尺寸复测",metal:"Metal 高分屏"}
+const shortcuts=[
+ ["长警告","150-enclosure-overload.png","lbl_receipt_1"],["CNC 夹具","84-cnc-check.png","lbl_cnc_tool"],
+ ["查找工程","632-hub-seven.png","hub_project_search"],["比较方案","32-reviewed.png","trade_next"],
+ ["模流查询","387-study-arrival.png","study_query"],["FDM 逐笔","628a-finger-detail.png","btn_mv_1"]
+]
+const home=frames.find(r=>r.file.endsWith("/"+shortcuts[0][1]))
+const fmt=n=>n.toLocaleString("zh-CN")
+$("intro").textContent=fmt(stats.frames)+" 张画面，"+fmt(stats.observations)+" 次控件记录。支持按 ID 跨场景查找。"
+$("stats").textContent=fmt(stats.clipped)+" 处可见矩形被裁切"
+$("group").add(new Option("全部画面 · "+stats.frames,"all"))
+for(const [k,name] of Object.entries(labels))$("group").add(new Option(name+" · "+stats.by_group[k],k))
+let results=[],current=null,visible=[],selected=-1,pos=0
+function go(file,id){
+ $("filter").value=$("group").value="all"
+ $("q").value=""
+ refresh(file,id)
+}
+for(const [title,file,id] of shortcuts){
+ const b=document.createElement("button")
+ b.textContent=title
+ b.dataset.file="frames/"+file
+ b.onclick=()=>go(b.dataset.file,id)
+ document.querySelector(".quick").append(b)
+}
+function matches(row,filter){
+ if(filter==="all")return true
+ if(filter==="disabled")return row.disabled
+ if(filter==="interactive")return row.interactive&&!row.disabled
+ return !row.interactive
+}
+function refresh(file,id){
+ const q=$("q").value.trim().toLowerCase(),kind=$("filter").value,group=$("group").value
+ results=[]
+ for(const r of frames){
+  if(group!=="all"&&r.group!==group)continue
+  const whole=!q||(r.file+" "+r.topic).toLowerCase().includes(q)
+  const hits=r.nodes.filter(n=>matches(n,kind)&&(whole||n.id.toLowerCase().includes(q)))
+  if(hits.length)results.push([r,hits])
+ }
+ const list=$("frame")
+ list.replaceChildren(...results.map(([r])=>new Option(r.file.split("/")[1],r.file)))
+ list.disabled=$("stage").hidden=!results.length
+ $("empty").hidden=!!results.length
+ if(!results.length){
+  $("prev").disabled=$("next").disabled=true
+  $("position").textContent="0 / 0"
+  return
+ }
+ show(Math.max(0,results.findIndex(([r])=>r.file===file)),id)
+}
+function draw(){
+ const frag=document.createDocumentFragment()
+ for(let i=0;i<visible.length;i++){
+  if(!$("boxmode").checked&&i!==selected)continue
+  const n=visible[i],[x,y,w,h]=n.bounds,[W,H]=current.size
+  const box=document.createElement("i")
+  box.className="mark"+(i===selected?" selected":n.interactive&&!n.disabled?"":" dim")
+  box.style.cssText="left:"+100*x/W+"%;top:"+100*y/H+"%;width:"+100*w/W+"%;height:"+100*h/H+"%;right:auto;bottom:auto;z-index:"+(i===selected?2:1)
+  frag.append(box)
+ }
+ $("areas").replaceChildren(frag)
+}
+function choose(index){
+ selected=index
+ const n=visible[index]
+ $("picker").selectedIndex=index
+ $("picked").textContent=n.id
+ const word=n.disabled?"已禁用":n.interactive?"交互控件":"文字或容器"
+ $("state").textContent=word+"　·　"+(n.unclipped?"可见范围有裁切":"矩形完整")
+ const message=$("message")
+ message.hidden=!n.message
+ message.textContent=n.message||""
+ message.scrollTop=0
+ ;["x","y","w","h"].forEach((k,i)=>$(k).textContent=Number(n.bounds[i].toFixed(2)))
+ draw()
+ history.replaceState(null,"","#"+current.file+"/"+encodeURIComponent(n.id))
+}
+function show(index,id){
+ if(index<0||index>=results.length)return
+ pos=index
+ ;[current,visible]=results[pos]
+ $("frame").selectedIndex=pos
+ $("prev").disabled=!pos
+ $("next").disabled=pos===results.length-1
+ $("position").textContent=(pos+1)+" / "+results.length
+ $("file").textContent=current.file
+ $("pixels").textContent=labels[current.group]+"　·　"+current.size.join(" × ")+"　"+(current.group==="metal"?"2×":"1×")
+ $("topic").textContent=current.topic
+ $("route").href=current.route
+ $("route").textContent=current.group==="frames"?"对应步骤 ↗":"对应记录 ↗"
+ $("original").href=current.file
+ $("picture").alt=current.topic
+ $("picture").src=current.file
+ $("picture").width=current.size[0]
+ $("picture").height=current.size[1]
+ $("count").textContent="匹配 "+visible.length+" / "+current.nodes.length
+ $("picker").replaceChildren(...visible.map((n,i)=>new Option(n.id,String(i))))
+ for(const b of document.querySelectorAll(".quick button"))b.setAttribute("aria-pressed",String(b.dataset.file===current.file))
+ let match=id?visible.findIndex(n=>n.id===id):-1
+ if(match<0)match=visible.findIndex(n=>n.interactive&&!n.disabled&&n.bounds[2]<current.size[0]*.7&&n.bounds[3]<current.size[1]*.6)
+ choose(match<0?0:match)
+}
+function restore(){
+ const fields=location.hash.slice(1).split("/")
+ const key=fields.slice(0,2).join("/")
+ let id=""
+ try{id=decodeURIComponent(fields[2]||"")}catch{}
+ if(frames.some(f=>f.file===key))go(key,id)
+ else go(home.file,shortcuts[0][2])
+}
+$("frame").onchange=()=>show($("frame").selectedIndex)
+$("picker").onchange=()=>choose($("picker").selectedIndex)
+$("filter").onchange=$("q").oninput=$("group").onchange=()=>refresh(current?.file,visible[selected]?.id)
+$("prev").onclick=()=>show(pos-1,visible[selected]?.id)
+$("next").onclick=()=>show(pos+1,visible[selected]?.id)
+$("clear").onclick=$("reset").onclick=()=>go(home.file,shortcuts[0][2])
+$("boxmode").onchange=draw
+$("surface").onclick=e=>{
+ const box=$("surface").getBoundingClientRect(),x=(e.clientX-box.x)*current.size[0]/box.width,y=(e.clientY-box.y)*current.size[1]/box.height
+ let hit=-1,area=Infinity
+ visible.forEach(({bounds:[a,b,w,h]},i)=>{
+  if(x>=a&&x<=a+w&&y>=b&&y<=b+h&&w*h<=area){hit=i;area=w*h}
+ })
+ if(hit>=0)choose(hit)
+}
+window.addEventListener("keydown",e=>{
+ if(!results.length||e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|SELECT)$/.test(e.target.tagName))return
+ if(e.key==="ArrowRight")show(pos+1,visible[selected]?.id)
+ if(e.key==="ArrowLeft")show(pos-1,visible[selected]?.id)
+})
+window.addEventListener("hashchange",restore)
+restore()
+</script></body></html>
+

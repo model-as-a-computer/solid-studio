@@ -1,0 +1,2968 @@
+{
+ "scope": "D exercises all declared Studio bootstrap switches and a default launch. E repeats four cases then clicks in the same app once the tool list appears. Each session is a new app process. All printing remained virtual. The other three validation replays are recorded in replays.json.",
+ "D": {
+  "launches": [
+   {
+    "label": "D01",
+    "case": "Default launch",
+    "actions": [
+     {
+      "action": "start D01 ",
+      "duration_ms": 56,
+      "end_unix_ms": 1798246394067
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2571,
+      "end_unix_ms": 1798246396642
+     },
+     {
+      "action": "connect",
+      "duration_ms": 190,
+      "end_unix_ms": 1798246396837
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1167,
+      "end_unix_ms": 1798246398007
+     },
+     {
+      "action": "settled",
+      "duration_ms": 114,
+      "end_unix_ms": 1798246398124
+     },
+     {
+      "action": "?D01 ui json=1",
+      "duration_ms": 19,
+      "end_unix_ms": 1798246398145
+     },
+     {
+      "action": "@D01",
+      "duration_ms": 92,
+      "end_unix_ms": 1798246398240
+     },
+     {
+      "action": "stop",
+      "duration_ms": 20,
+      "end_unix_ms": 1798246398263
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [],
+    "tools_count": 65
+   },
+   {
+    "label": "D02",
+    "case": "Missing file with delivery requested",
+    "actions": [
+     {
+      "action": "start D02 --load %APP%/qa/not-found.stl --stage ship --commit-all --export-units",
+      "duration_ms": 24,
+      "end_unix_ms": 1798246398290
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2569,
+      "end_unix_ms": 1798246400865
+     },
+     {
+      "action": "connect",
+      "duration_ms": 22,
+      "end_unix_ms": 1798246400892
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1171,
+      "end_unix_ms": 1798246402066
+     },
+     {
+      "action": "settled",
+      "duration_ms": 21,
+      "end_unix_ms": 1798246402090
+     },
+     {
+      "action": "?D02 ui json=1",
+      "duration_ms": 21,
+      "end_unix_ms": 1798246402113
+     },
+     {
+      "action": "@D02",
+      "duration_ms": 40,
+      "end_unix_ms": 1798246402156
+     },
+     {
+      "action": "stop",
+      "duration_ms": 71,
+      "end_unix_ms": 1798246402230
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [],
+    "tools_count": 65
+   },
+   {
+    "label": "D03",
+    "case": "Import in section with 750 units",
+    "actions": [
+     {
+      "action": "start D03 --load %APP%/qa/m03.stl --stage import --batch 750 --color material --view section",
+      "duration_ms": 21,
+      "end_unix_ms": 1798246402253
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2574,
+      "end_unix_ms": 1798246404833
+     },
+     {
+      "action": "connect",
+      "duration_ms": 25,
+      "end_unix_ms": 1798246404863
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1172,
+      "end_unix_ms": 1798246406042
+     },
+     {
+      "action": "settled",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246406070
+     },
+     {
+      "action": "?D03 ui json=1",
+      "duration_ms": 26,
+      "end_unix_ms": 1798246406104
+     },
+     {
+      "action": "@D03",
+      "duration_ms": 41,
+      "end_unix_ms": 1798246406151
+     },
+     {
+      "action": "stop",
+      "duration_ms": 66,
+      "end_unix_ms": 1798246406223
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [],
+    "tools_count": 65
+   },
+   {
+    "label": "D04",
+    "case": "Load overlay with 1.5 kg and peel at 75%",
+    "actions": [
+     {
+      "action": "start D04 --load %APP%/qa/m03.stl --stage import --view peel --peel 75 --color stress --load-kg 1.5",
+      "duration_ms": 21,
+      "end_unix_ms": 1798246406248
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2572,
+      "end_unix_ms": 1798246408826
+     },
+     {
+      "action": "connect",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246408854
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1178,
+      "end_unix_ms": 1798246410037
+     },
+     {
+      "action": "settled",
+      "duration_ms": 24,
+      "end_unix_ms": 1798246410067
+     },
+     {
+      "action": "?D04 ui json=1",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246410096
+     },
+     {
+      "action": "@D04",
+      "duration_ms": 41,
+      "end_unix_ms": 1798246410144
+     },
+     {
+      "action": "stop",
+      "duration_ms": 61,
+      "end_unix_ms": 1798246410209
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [],
+    "tools_count": 65
+   },
+   {
+    "label": "D05",
+    "case": "Allocate and optimize at 5,000",
+    "actions": [
+     {
+      "action": "start D05 --load %APP%/qa/m03.stl --stage allocate --batch 5000 --color cost --optimize",
+      "duration_ms": 21,
+      "end_unix_ms": 1798246410234
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2573,
+      "end_unix_ms": 1798246412812
+     },
+     {
+      "action": "connect",
+      "duration_ms": 22,
+      "end_unix_ms": 1798246412837
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1163,
+      "end_unix_ms": 1798246414005
+     },
+     {
+      "action": "settled",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246414032
+     },
+     {
+      "action": "?D05 ui json=1",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246414063
+     },
+     {
+      "action": "@D05",
+      "duration_ms": 58,
+      "end_unix_ms": 1798246414127
+     },
+     {
+      "action": "stop",
+      "duration_ms": 60,
+      "end_unix_ms": 1798246414193
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [],
+    "tools_count": 65
+   },
+   {
+    "label": "D06",
+    "case": "Group and smallest part in FDM",
+    "actions": [
+     {
+      "action": "start D06 --load %APP%/qa/m03.stl --stage adapt --process fdm --part tiny --scope unit",
+      "duration_ms": 25,
+      "end_unix_ms": 1798246414222
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2566,
+      "end_unix_ms": 1798246416793
+     },
+     {
+      "action": "connect",
+      "duration_ms": 22,
+      "end_unix_ms": 1798246416820
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1162,
+      "end_unix_ms": 1798246417988
+     },
+     {
+      "action": "settled",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246418015
+     },
+     {
+      "action": "?D06 ui json=1",
+      "duration_ms": 19,
+      "end_unix_ms": 1798246418038
+     },
+     {
+      "action": "@D06",
+      "duration_ms": 40,
+      "end_unix_ms": 1798246418082
+     },
+     {
+      "action": "stop",
+      "duration_ms": 61,
+      "end_unix_ms": 1798246418146
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [],
+    "tools_count": 65
+   },
+   {
+    "label": "D07",
+    "case": "Three-axis CNC, selected part",
+    "actions": [
+     {
+      "action": "start D07 --load %APP%/qa/m03.stl --stage adapt --process cnc --submode 3axis --scope part --part 02",
+      "duration_ms": 24,
+      "end_unix_ms": 1798246418174
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2559,
+      "end_unix_ms": 1798246420739
+     },
+     {
+      "action": "connect",
+      "duration_ms": 27,
+      "end_unix_ms": 1798246420771
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1171,
+      "end_unix_ms": 1798246421947
+     },
+     {
+      "action": "settled",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246421975
+     },
+     {
+      "action": "?D07 ui json=1",
+      "duration_ms": 21,
+      "end_unix_ms": 1798246422004
+     },
+     {
+      "action": "@D07",
+      "duration_ms": 57,
+      "end_unix_ms": 1798246422066
+     },
+     {
+      "action": "stop",
+      "duration_ms": 61,
+      "end_unix_ms": 1798246422133
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [],
+    "tools_count": 65
+   },
+   {
+    "label": "D08",
+    "case": "Resin layer and phase",
+    "actions": [
+     {
+      "action": "start D08 --load %APP%/qa/m03.stl --stage adapt --process sla --submode msla --sla-layer 0.48 --sla-beat 0.81",
+      "duration_ms": 22,
+      "end_unix_ms": 1798246422158
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2567,
+      "end_unix_ms": 1798246424732
+     },
+     {
+      "action": "connect",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246424761
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1164,
+      "end_unix_ms": 1798246425931
+     },
+     {
+      "action": "settled",
+      "duration_ms": 24,
+      "end_unix_ms": 1798246425960
+     },
+     {
+      "action": "?D08 ui json=1",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246425992
+     },
+     {
+      "action": "@D08",
+      "duration_ms": 79,
+      "end_unix_ms": 1798246426078
+     },
+     {
+      "action": "stop",
+      "duration_ms": 79,
+      "end_unix_ms": 1798246426163
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [],
+    "tools_count": 65
+   },
+   {
+    "label": "D09",
+    "case": "Powder bed",
+    "actions": [
+     {
+      "action": "start D09 --load %APP%/qa/m03.stl --stage adapt --process sls",
+      "duration_ms": 24,
+      "end_unix_ms": 1798246426192
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2567,
+      "end_unix_ms": 1798246428766
+     },
+     {
+      "action": "connect",
+      "duration_ms": 22,
+      "end_unix_ms": 1798246428791
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1161,
+      "end_unix_ms": 1798246429958
+     },
+     {
+      "action": "settled",
+      "duration_ms": 25,
+      "end_unix_ms": 1798246429990
+     },
+     {
+      "action": "?D09 ui json=1",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246430017
+     },
+     {
+      "action": "@D09",
+      "duration_ms": 41,
+      "end_unix_ms": 1798246430063
+     },
+     {
+      "action": "stop",
+      "duration_ms": 63,
+      "end_unix_ms": 1798246430131
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [],
+    "tools_count": 65
+   },
+   {
+    "label": "D10",
+    "case": "Mold cooling, glass-filled nylon and drilled channels",
+    "actions": [
+     {
+      "action": "start D10 --load %APP%/qa/m03.stl --stage adapt --process mold --submode cooling --material pa66_gf30 --cooling straight",
+      "duration_ms": 24,
+      "end_unix_ms": 1798246430160
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2569,
+      "end_unix_ms": 1798246432735
+     },
+     {
+      "action": "connect",
+      "duration_ms": 25,
+      "end_unix_ms": 1798246432767
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1158,
+      "end_unix_ms": 1798246433932
+     },
+     {
+      "action": "settled",
+      "duration_ms": 22,
+      "end_unix_ms": 1798246433960
+     },
+     {
+      "action": "?D10 ui json=1",
+      "duration_ms": 25,
+      "end_unix_ms": 1798246433993
+     },
+     {
+      "action": "@D10",
+      "duration_ms": 79,
+      "end_unix_ms": 1798246434078
+     },
+     {
+      "action": "stop",
+      "duration_ms": 59,
+      "end_unix_ms": 1798246434142
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [],
+    "tools_count": 65
+   },
+   {
+    "label": "D11",
+    "case": "Wall sizing with 20 kg",
+    "actions": [
+     {
+      "action": "start D11 --load %APP%/qa/m03.stl --stage adapt --process cnc --subtab wall --load-kg 20",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246434169
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2574,
+      "end_unix_ms": 1798246436748
+     },
+     {
+      "action": "connect",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246436776
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1162,
+      "end_unix_ms": 1798246437945
+     },
+     {
+      "action": "settled",
+      "duration_ms": 22,
+      "end_unix_ms": 1798246437972
+     },
+     {
+      "action": "?D11 ui json=1",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246438003
+     },
+     {
+      "action": "@D11",
+      "duration_ms": 75,
+      "end_unix_ms": 1798246438085
+     },
+     {
+      "action": "stop",
+      "duration_ms": 77,
+      "end_unix_ms": 1798246438168
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [],
+    "tools_count": 65
+   },
+   {
+    "label": "D12",
+    "case": "Pin on the selected datum",
+    "actions": [
+     {
+      "action": "start D12 --load %APP%/qa/m03.stl --stage adapt --process sls --subtab datum --pin Bore_22_H7",
+      "duration_ms": 24,
+      "end_unix_ms": 1798246438198
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2568,
+      "end_unix_ms": 1798246440772
+     },
+     {
+      "action": "connect",
+      "duration_ms": 22,
+      "end_unix_ms": 1798246440800
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1161,
+      "end_unix_ms": 1798246441967
+     },
+     {
+      "action": "settled",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246441995
+     },
+     {
+      "action": "?D12 ui json=1",
+      "duration_ms": 21,
+      "end_unix_ms": 1798246442023
+     },
+     {
+      "action": "@D12",
+      "duration_ms": 44,
+      "end_unix_ms": 1798246442071
+     },
+     {
+      "action": "stop",
+      "duration_ms": 59,
+      "end_unix_ms": 1798246442134
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [],
+    "tools_count": 65
+   },
+   {
+    "label": "D13",
+    "case": "Fit correction on overlapping solids",
+    "actions": [
+     {
+      "action": "start D13 --load %APP%/qa/overlap.stl --stage adapt --process mold --subtab fit --fix-fit",
+      "duration_ms": 21,
+      "end_unix_ms": 1798246442157
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2571,
+      "end_unix_ms": 1798246444734
+     },
+     {
+      "action": "connect",
+      "duration_ms": 26,
+      "end_unix_ms": 1798246444767
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1171,
+      "end_unix_ms": 1798246445943
+     },
+     {
+      "action": "settled",
+      "duration_ms": 21,
+      "end_unix_ms": 1798246445970
+     },
+     {
+      "action": "?D13 ui json=1",
+      "duration_ms": 25,
+      "end_unix_ms": 1798246446005
+     },
+     {
+      "action": "@D13",
+      "duration_ms": 44,
+      "end_unix_ms": 1798246446053
+     },
+     {
+      "action": "stop",
+      "duration_ms": 59,
+      "end_unix_ms": 1798246446118
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [],
+    "tools_count": 65
+   },
+   {
+    "label": "D14",
+    "case": "Issue a guide for the partial URDF",
+    "actions": [
+     {
+      "action": "start D14 --load %APP%/qa/partial.urdf --stage ship --shipview guide --commit-all --export-units",
+      "duration_ms": 22,
+      "end_unix_ms": 1798246446146
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2566,
+      "end_unix_ms": 1798246448718
+     },
+     {
+      "action": "connect",
+      "duration_ms": 21,
+      "end_unix_ms": 1798246448744
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1176,
+      "end_unix_ms": 1798246449927
+     },
+     {
+      "action": "settled",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246449958
+     },
+     {
+      "action": "?D14 ui json=1",
+      "duration_ms": 26,
+      "end_unix_ms": 1798246449991
+     },
+     {
+      "action": "@D14",
+      "duration_ms": 46,
+      "end_unix_ms": 1798246450042
+     },
+     {
+      "action": "stop",
+      "duration_ms": 63,
+      "end_unix_ms": 1798246450112
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [],
+    "tools_count": 65
+   },
+   {
+    "label": "D15",
+    "case": "BOM and virtual queue with no explicit approval",
+    "actions": [
+     {
+      "action": "start D15 --load %APP%/qa/rev1/part.stl --stage ship --shipview bom --batch 750 --export-units --dispatch-print",
+      "duration_ms": 26,
+      "end_unix_ms": 1798246450143
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2564,
+      "end_unix_ms": 1798246452713
+     },
+     {
+      "action": "connect",
+      "duration_ms": 25,
+      "end_unix_ms": 1798246452745
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1170,
+      "end_unix_ms": 1798246453920
+     },
+     {
+      "action": "settled",
+      "duration_ms": 22,
+      "end_unix_ms": 1798246453947
+     },
+     {
+      "action": "?D15 ui json=1",
+      "duration_ms": 24,
+      "end_unix_ms": 1798246453977
+     },
+     {
+      "action": "@D15",
+      "duration_ms": 44,
+      "end_unix_ms": 1798246454027
+     },
+     {
+      "action": "stop",
+      "duration_ms": 78,
+      "end_unix_ms": 1798246454111
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [],
+    "tools_count": 65
+   },
+   {
+    "label": "D16",
+    "case": "Dual view with a 320 mm bar",
+    "actions": [
+     {
+      "action": "start D16 --load %APP%/qa/long.stl --stage ship --shipview dual --commit-all --export-units --dispatch-print",
+      "duration_ms": 25,
+      "end_unix_ms": 1798246454142
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2559,
+      "end_unix_ms": 1798246456708
+     },
+     {
+      "action": "connect",
+      "duration_ms": 25,
+      "end_unix_ms": 1798246456738
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1167,
+      "end_unix_ms": 1798246457913
+     },
+     {
+      "action": "settled",
+      "duration_ms": 26,
+      "end_unix_ms": 1798246457944
+     },
+     {
+      "action": "?D16 ui json=1",
+      "duration_ms": 26,
+      "end_unix_ms": 1798246457978
+     },
+     {
+      "action": "@D16",
+      "duration_ms": 44,
+      "end_unix_ms": 1798246458028
+     },
+     {
+      "action": "stop",
+      "duration_ms": 77,
+      "end_unix_ms": 1798246458112
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [],
+    "tools_count": 65
+   }
+  ],
+  "frames": {
+   "D01": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 82573,
+    "sha256": "8d9bfb376d3b09920ac869d3ad13c7791d8a82286360378ca9767487018589f8",
+    "ui": {
+     "model_name": "通用硬件项目大厅",
+     "hub_cad_count": "0 个可载入模型",
+     "hub_proj_count": "0 个设计工程"
+    }
+   },
+   "D02": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 188318,
+    "sha256": "a2214b9d72430e7cc1e4d7fc645433395ef69c11161e610238148ab2d0b4946f",
+    "ui": {
+     "model_name": "通用硬件项目大厅",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "8/8 出厂门禁校验",
+     "ship_total_badge": "待生成",
+     "ship_sub": "点击下方任一工厂包即可在右侧实时预览该工艺代表零件的 ISO 2D 公差工程图。",
+     "ship_yield_cost": "批量装配良率 99.6% · 单台终版 ¥0",
+     "ship_cat_0": "· BOM 采购单 (.csv)",
+     "ship_cat_1": "· 注塑无损包 (.step + 报告)",
+     "ship_cat_2": "· CNC 刀路 + ISO 2D 图 (.nc + .pdf)",
+     "ship_cat_3": "· FDM 真切片 (.gcode + .sbd)",
+     "ship_cat_4": "· SLA / SLS 打印与烧结包",
+     "print_status": "待下发",
+     "print_detail": "本地仿真与实体机回执严格区分显示。",
+     "mcp_badge": "MCP 65",
+     "review_pill": "整机汇总",
+     "review_summary": "等待载入模型",
+     "status_left": "● 三区协同工作区 · 左栏设计探索台 · 中央纯净 3D 舞台 · 右栏纯净 Octos 对话",
+     "status_right": "就绪",
+     "canvas_crumb": "整机装配 › 制造单元"
+    }
+   },
+   "D03": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 197037,
+    "sha256": "b64e62afc6c4a1b698eb49af633f8ecc5c10ec7d7c825d914ac7aa0da09af39b",
+    "ui": {
+     "model_name": "m03.stl · 3 件",
+     "wb_title": "设计探索台 · 装配与单元",
+     "imp_prog": "2/3 (67%)",
+     "imp_meta": "1 组制造单元 · 1 组不可分 · 单台 ¥77.0",
+     "parts_page": "1-3/3",
+     "sel_unit_title": "内部支架与功能件 · 不可分整体 🔒",
+     "sel_unit_desc": "3 件组成 · 工艺 FDM 打印 · 单台预估 ¥57.1 · 交付时整组统一输出。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已解析 3 个部件并按 5 色工艺染色",
+     "receipt_1": "✓ 外罩已平滑掀开 45%，内部结构可点选",
+     "review_pill": "整机汇总",
+     "review_summary": "2/3 件已定型 (67%) · 1 组制造单元 · 750 台单台预估 ¥77.0",
+     "status_left": "● 已载入 3 个真实部件",
+     "status_right": "批量 750 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "整机装配 (3 件) · 1 组单元"
+    }
+   },
+   "D04": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 217538,
+    "sha256": "45c0cb4a99783a33ea1c0de9721851ded6a557a123eb26864c2917f615de2db5",
+    "ui": {
+     "model_name": "m03.stl · 3 件",
+     "wb_title": "设计探索台 · 装配与单元",
+     "imp_prog": "2/3 (67%)",
+     "imp_meta": "1 组制造单元 · 1 组不可分 · 单台 ¥145.0",
+     "parts_page": "1-3/3",
+     "fea_fos": "安全 0.18×",
+     "fea_title": "负载受力体检 · 2 件断裂风险 ⚠",
+     "fea_weakest": "最薄弱：内部支架 #02 · 峰值 165.0 MPa",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已解析 3 个部件并按 5 色工艺染色",
+     "receipt_1": "✓ 外罩已平滑掀开 45%，内部结构可点选",
+     "review_pill": "断裂告警",
+     "review_summary": "末端 1.5 kg 负载 · 最低安全系数 0.18× · 峰值 165.0 MPa · 单台 ¥145.0",
+     "status_left": "● 已载入 3 个真实部件",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "整机装配 (3 件) · 1 组单元",
+     "stage_sub_pill": "● 1.5kg · 安全 0.18× · 2高危"
+    }
+   },
+   "D05": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 294656,
+    "sha256": "2e8f1bcddb047199df4d7755b3e84a92813895d93afb4d30a573069d4c54cc08",
+    "ui": {
+     "model_name": "m03.stl · 3 件",
+     "wb_title": "全局成本与工艺分配台",
+     "alloc_batch": "200 → 2000 台",
+     "alloc_budget": "低于预算 ¥4.00 ✓",
+     "alloc_safety": "锁定 0 件 · 零预约束",
+     "adv_score": "综合 88 / 100 ★",
+     "dim_0": "力学强度 82",
+     "dim_1": "细节精度 78",
+     "dim_2": "装配兼容 86",
+     "dim_3": "全期成本 96",
+     "dim_4": "交付速度 98",
+     "dim_5": "防废品率 90",
+     "adv_elim_hdr": "✕ 防踩坑 · 已自动淘汰 3 处高危方案",
+     "adv_elim_0": "· 普通光敏树脂承力件（1 处 · 长期静载蠕变下垂超标）",
+     "adv_elim_1": "· 竖放 FDM 主结构件（2 处 · 层间强度折减 58% 易劈裂）",
+     "alloc_parts_cnt": "3 件 · ¥55.0",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已按 5000 台批量重算整机 TCO：单台 ¥55.0",
+     "receipt_1": "✦ AI 自主寻优完成 · 已生成 3 套定量方案（200 台）",
+     "opt_plans_hdr": "✦ AI 自主寻优 (200 台 · 1.0kg) · 点击应用方案",
+     "kpi_tco_hdr": "5000 台单台 TCO",
+     "kpi_tco_val": "¥55.0",
+     "kpi_tco_sub": "低于目标红线 ¥101.0 ✓",
+     "kpi_tool_hdr": "前期开模总投入",
+     "kpi_tool_val": "¥1.8 万",
+     "kpi_tool_sub": "比全钢模省 ¥21.9 万",
+     "kpi_dfm_val": "再省 ¥12.0/台",
+     "kpi_dfm_desc": "进入「3 Adapt」完成去滑块改模、CNC 扩角 R3.0 与 SLA 抽壳，整机可压至 ¥43.0/台。",
+     "review_pill": "批量已优化",
+     "review_summary": "5000 台 · 单台 ¥55.0 · 模费 ¥1.8 万 · 可再省 ¥12.0/台",
+     "status_left": "● 已载入 3 个真实部件",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "整机工艺分配 (200 台) · 混搭最优 ★",
+     "stage_sub_pill": "● 铝/钢模拐点：2400 台",
+     "alloc_bar_shares": "■ 注塑 0%  ■ CNC 0%  ■ SLS 0%  ■ FDM 100%  ■ SLA 0%  ■ 外购 0%"
+    }
+   },
+   "D06": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 240559,
+    "sha256": "2ccd56a426e5f1b876b68d2427577c18c0c771b47d34b8e232d139419555ed3e",
+    "ui": {
+     "model_name": "m03.stl · 3 件",
+     "wb_title": "3 Adapt · FDM 3D 切片",
+     "adapt_part_name": "内部支架 #03",
+     "adapt_unit_badge": "内部支架与功能件",
+     "adapt_part_spec": "140×18×12 mm · 30.2 cm³ · 批量 200 台",
+     "adapt_unit_idx": "3/3",
+     "fdm_layers": "43 层 · 11.3g",
+     "fdm_params": "PETG-CF · 0.4mm 嘴 · 0.28mm 层 · 20% 螺旋",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 切换不可分整组视角：内部支架与功能件（3 件联动）",
+     "receipt_1": "✓ 已完成 43 层真实切片，定位第 28 层",
+     "review_pill": "FDM 切片",
+     "review_summary": "内部支架 #03 · 3D 挤出丝真切片就绪 · 支持实机路径逐笔回放",
+     "status_left": "● 后台真切片：内部支架 #03…",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "整组 · 内部支架与功能件 (3 件)",
+     "stage_sub_pill": "● FDM · ¥54.3 · 模费 ¥0"
+    }
+   },
+   "D07": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 269568,
+    "sha256": "d6dbe805011bf5466c2a7139347972c464a6548e7e8892833d86c60e4815da50",
+    "ui": {
+     "model_name": "m03.stl · 3 件",
+     "wb_title": "3 Adapt · 五轴 CNC 切削",
+     "adapt_part_name": "内部支架 #02",
+     "adapt_unit_badge": "内部支架与功能件",
+     "adapt_part_spec": "62×54×10 mm · 33.5 cm³ · 批量 200 台",
+     "adapt_unit_idx": "2/3",
+     "cnc_removal": "去料率 41%",
+     "cnc_a_deg": "A 轴 +180.0°",
+     "cnc_c_deg": "C 轴 0.0°",
+     "cnc_tool": "主轴：HSK-63A · φ6 球头铣刀 · 喷砂硬质阳极",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已切换五轴联动 CNC 切削舞台 (A/C 摇篮转台)",
+     "receipt_1": "✓ 切回单件精调：内部支架 #02",
+     "review_pill": "五轴 CNC",
+     "review_summary": "内部支架 #02 · A/C 双轴摇篮五轴联动与三轴扩角降本已比对",
+     "status_left": "● 已载入 3 个真实部件",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "内部支架 #02 · CNC",
+     "stage_sub_pill": "● A+180°/C0° · 去料41%",
+     "sim_pct": "64%"
+    }
+   },
+   "D08": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 428193,
+    "sha256": "4183dcec33fae46e46556227ab1fda78f79bbe71409220ebbd1d4b76e42ed916",
+    "ui": {
+     "model_name": "m03.stl · 3 件",
+     "wb_title": "3 Adapt · 光敏树脂 SLA",
+     "adapt_part_name": "主壳体外罩 #01",
+     "adapt_unit_badge": "内部支架与功能件",
+     "adapt_part_spec": "60×52×24 mm · 65.8 cm³ · 批量 200 台",
+     "adapt_unit_idx": "1/3",
+     "sla_total_layers": "479/990 层",
+     "sla_spec1": "倾角 35° · 0.05mm 层厚 · 2mm 外壳 + 蜂窝格栅",
+     "sla_spec2": "检出孤岛 1 处→树状支撑 ✓ · 吸盘 0 处 ✓",
+     "sla_spec3": "当前层截面 9.6 cm² · 峰值 17.9 cm² · 剥离力 6.3 N",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 外罩已平滑掀开 45%，内部结构可点选",
+     "receipt_1": "✓ 已切换桌面倒挂 MSLA 逐层瓦片舞台 (405nm UV)",
+     "review_pill": "光敏 SLA",
+     "review_summary": "主壳体外罩 #01 · 桌面倒挂 MSLA · 实时 2D 紫外截面 9.6 cm² · 贴面树状支撑就绪",
+     "status_left": "● 已载入 3 个真实部件",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "主壳体外罩 #01 · MSLA",
+     "stage_sub_pill": "● 405nm 8K · 479/990层 · 9.6cm² · 6.3N",
+     "sim_pct": "81%"
+    }
+   },
+   "D09": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 232297,
+    "sha256": "169660b7d922bf12bf24b2b791142030d165b5e7d4ebb2c5669fdc4c2a1b8503",
+    "ui": {
+     "model_name": "m03.stl · 3 件",
+     "wb_title": "3 Adapt · SLS 尼龙烧结",
+     "adapt_part_name": "主壳体外罩 #01",
+     "adapt_unit_badge": "内部支架与功能件",
+     "adapt_part_spec": "60×52×24 mm · 65.8 cm³ · 批量 200 台",
+     "adapt_unit_idx": "1/3",
+     "sls_spec": "未烧结粉末自然承托，无需任何支架拆痕；XYZ 三向强度一致，50~1,000 台结构件性价比最高。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 外罩已平滑掀开 45%，内部结构可点选",
+     "receipt_1": "✓ 已切换 SLS/MJF 尼龙烧结粉床舞台（0 支撑 · 各向同性）",
+     "review_pill": "SLS 尼龙烧结",
+     "review_summary": "主壳体外罩 #01 · PA12-GF 玻纤尼龙 · 0 支撑全粉床烧结 · XYZ 各向同性强度",
+     "status_left": "● 已载入 3 个真实部件",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "主壳体外罩 #01 · SLS 尼龙烧结",
+     "stage_sub_pill": "● PA12-GF 玻纤尼龙 · 0 支撑全粉床 · 58%",
+     "sim_pct": "58%"
+    }
+   },
+   "D10": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 568465,
+    "sha256": "fc70aead63f2247a1f42b8af17caffc98b532b5183cfecc845969c96b7a93979",
+    "ui": {
+     "model_name": "m03.stl · 3 件",
+     "wb_title": "3 Adapt · 冷却与翘曲精算",
+     "adapt_part_name": "主壳体外罩 #01",
+     "adapt_unit_badge": "内部支架与功能件",
+     "adapt_part_spec": "60×52×24 mm · 65.8 cm³ · 批量 200 台",
+     "adapt_unit_idx": "1/3",
+     "mat_idx": "3/50",
+     "mold_mat_name": "PA66+30%GF 玻纤尼龙",
+     "mold_mat_spec": "缩水 0.35% · 模温 90°C · 屈服 78MPa · ¥38.0/kg",
+     "cool_cycle_badge": "直钻基准",
+     "cool_cycle": "周期 41.6s（随形 32.7s / 直钻 41.6s）· 热节 115°C",
+     "cool_warp_badge": "0.75 mm ⚠",
+     "cool_warp": "超 0.50 mm 公差 · 切反变形补偿可压至 0.23 mm",
+     "cool_eject_badge": "安全 ✓",
+     "cool_eject": "倒扣 0 mm² · 包紧 0.90 kN · 顶针 14.1/51 MPa",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 外罩已平滑掀开 45%，内部结构可点选",
+     "receipt_1": "✓ 已切换全周期冷却与 5× 翘曲物理舞台 (水路+顶针应力)",
+     "review_pill": "冷却翘曲",
+     "review_summary": "主壳体外罩 #01 · PA66+GF30 · 周期 41.6s → 32.7s · 翘曲 0.75mm · 单件省 ¥2.5",
+     "status_left": "● 已载入 3 个真实部件",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "主壳体外罩 #01 · 冷翘",
+     "stage_sub_pill": "● PA66+GF30 · 42s · 0.75mm",
+     "sim_pct": "72%"
+    }
+   },
+   "D11": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 448299,
+    "sha256": "4eb25224ede23a47f54b040d29b2b29145ae56ae640fbb2d381119715d856c15",
+    "ui": {
+     "model_name": "m03.stl · 3 件",
+     "wb_title": "3 Adapt · 壁厚刚度反算",
+     "adapt_part_name": "主壳体外罩 #01",
+     "adapt_unit_badge": "内部支架与功能件",
+     "adapt_part_spec": "60×52×24 mm · 65.8 cm³ · 批量 200 台",
+     "adapt_unit_idx": "1/3",
+     "wall_constraints": "负载 20.0 kg · 安全 ≥2.5× · 下垂 ≤1.0 mm",
+     "wall_orig_note": "原 1.6 mm 薄壁下垂 5.13 mm ✕，自动反算 4 工艺达标壁厚：",
+     "wall_opt_sub_0": "重 39g · 安全 3.0× · 下垂 1.00mm ✓ · 各向同性",
+     "wall_opt_sub_1": "重 75g · 安全 5.3× · 下垂 0.14mm ✓ · 贵 ¥119/件",
+     "wall_opt_sub_2": "重 43g · 安全 3.3× · 下垂 1.01mm ✓ · 竖放 1.40×",
+     "wall_opt_sub_3": "长期负重刚度折减至 45% · 下垂 3.57mm > 1.0mm ✕",
+     "wall_aniso": "0° 卧放沿受力方向：100% 满强度（安全 3.3× ✓）\n90° 竖放层间受拉：仅 42% 强度（安全 1.40× ⚠ 易劈裂）",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已切换五轴联动 CNC 切削舞台 (A/C 摇篮转台)",
+     "receipt_1": "✓ 已切换「壁厚反算」舞台 · 主壳体外罩 #01 实算下垂 1.00 mm",
+     "review_pill": "壁厚反算",
+     "review_summary": "主壳体外罩 #01 · SLS 尼龙 PA12-GF · 下垂 1.00 mm / 上限 1.0 mm · 与千分表同源",
+     "status_left": "● 已载入 3 个真实部件",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "主壳体外罩 #01 · 壁厚反算",
+     "stage_sub_pill": "● 实算下垂 1.00 mm / 上限 1.0 mm"
+    }
+   },
+   "D12": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 249172,
+    "sha256": "a7bee73e21c691cb1b8890e7d0a0dd8b17f93ef2e3d9ea269bb048d453de924e",
+    "ui": {
+     "model_name": "m03.stl · 3 件",
+     "wb_title": "3 Adapt · 基准锁死与公差",
+     "adapt_part_name": "主壳体外罩 #01",
+     "adapt_unit_badge": "内部支架与功能件",
+     "adapt_part_spec": "60×52×24 mm · 65.8 cm³ · 批量 200 台",
+     "adapt_unit_idx": "1/3",
+     "datum_0": "D1 · 主配合轴承/轴孔 [已锁死] · 精度 Ø37.00 H7 (+0.021/-0.000) · 改模全程禁加斜度",
+     "datum_1": "D2 · 壳体定位止口基准 [已锁死] · 精度 Ø24.00 ±0.05 mm · 跨工艺同轴配合基准",
+     "datum_2": "D3 · M3 热熔铜螺母柱 ×6 [防滑丝] · 自动替换为标准 Ø4.6 mm 铜螺母预埋孔（禁用塑料直接攻丝）",
+     "clear_0": "CNC 铝 ↔ 注塑壳 → 单边让位 +0.12 mm",
+     "clear_1": "CNC 铝 ↔ SLS 尼龙 → 单边让位 +0.15 mm",
+     "clear_2": "FDM 碳纤所有内孔 → 防缩预扩 +0.20 mm",
+     "clear_3": "SLA/FDM/SLS 紧固孔 → 改热熔铜螺母座 ✓",
+     "datum_pins_list": "#1 [主壳体外罩 #0…] Bore_22_H7",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已切换「基准与公差」舞台 · 自动锁死 3 处关键基准",
+     "receipt_1": "📍 已在「主壳体外罩 #01」落针 #1：Bore_22_H7",
+     "review_pill": "基准公差",
+     "review_summary": "已锁死 3 处纯几何基准 · 双边让位已应用 · 3D 批注针 1 处",
+     "status_left": "● 已载入 3 个真实部件",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "整机基准锁死与 3D 批注",
+     "stage_sub_pill": "● 已锁死 3 处基准 · 批注针 1 处"
+    }
+   },
+   "D13": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 210971,
+    "sha256": "5cc52d8b043f264f4091bcfa731325565de75d49f46b1df1584cbf6d32d95de8",
+    "ui": {
+     "model_name": "overlap.stl · 2 件 ● 未保存",
+     "wb_title": "3 Adapt · 变形后物理试装",
+     "adapt_part_name": "主壳体外罩 #01",
+     "adapt_unit_badge": "内部支架与功能件",
+     "adapt_part_spec": "58×32×12 mm · 22.3 cm³ · 批量 200 台",
+     "adapt_unit_idx": "1/2",
+     "fit_clash_hdr": "1 · ✓ 0 处变形干涉 · 试装全部通过",
+     "fit_clash_detail": "已计入 0.18 mm 注塑翘曲与双边补偿，1,000 次随机装配良率 99.9% (Cpk 1.23 ✓)。",
+     "fit_contact_detail": "卡扣压装力 18.4 N · 全路径拆装净空 1.4 mm · 末端累积漂移 ±0.31 mm",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已切换「物理试装」舞台 · 1,000 次装配良率 89.7%",
+     "receipt_1": "✓ 一键修正变形干涉完成：0 处干涉 · 良率跃升 99.9% (Cpk 1.23 ✓)",
+     "review_pill": "物理试装",
+     "review_summary": "1,000 次随机装配良率 99.9% · 0 处变形干涉 · 拆装净空 1.4 mm",
+     "status_left": "● 已载入 2 个真实部件",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "变形后物理试装与良率仿真",
+     "stage_sub_pill": "● 1,000 次良率 99.9% · 0 处干涉"
+    }
+   },
+   "D14": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 275326,
+    "sha256": "dea53e9ae229f3e7d8bdfb50331519102c7b751d46b1720bd4d7867bd77a94b7",
+    "ui": {
+     "model_name": "partial.urdf · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "✓ 8/8 出厂门禁全部通过",
+     "ship_total_badge": "11 份 · 13.20 MB ✓",
+     "ship_sub": "8/8 门禁全部通过 · 良率 99.9% ✓ · 可直接发往工厂生产",
+     "ship_yield_cost": "批量装配良率 99.9% · 单台终版 ¥100.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.2 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 13.2 MB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 6.2 KB",
+     "ship_export_detail": "已落盘至：D/app/out/deliverables/partial_urdf",
+     "print_status": "队列待命",
+     "print_detail": "已选机型：Bambu X1C (256³ FDM) · 点击下方按钮下发实切 .gcode 或支撑 .stl。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已确认全部 1/1 件定型并解锁 8/8 正式出厂门禁",
+     "receipt_1": "✓ 正式生产交付包落盘验证通过 (11 份 · 13518 KB)",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 正式生产交付包已验证 (11 文件 · 13518 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · A4 装配图册 · first"
+    }
+   },
+   "D15": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 285436,
+    "sha256": "0f50ac1d6a0f0da9aaeead32027a1db8f0e4b543b5bb3aa8bec5994489bb2f47",
+    "ui": {
+     "model_name": "part.stl · 1 件",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "⚠ 待定型签收 · 草稿校验中",
+     "ship_total_badge": "11 份 · 528 KB ✓",
+     "ship_sub": "待全部定型后解锁正式量产发布（已定型 0/1 件，可先导出草稿包）",
+     "ship_yield_cost": "批量装配良率 89.2% · 单台终版 ¥27.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.0 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 518.2 KB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 6.2 KB",
+     "ship_export_detail": "已落盘至：D/app/out/deliverables/part_stl",
+     "print_status": "仿真 18% · #1",
+     "print_detail": "part.gcode · 本地仿真预览（未连实体打印机）\n●●○○○○○○○○ 18% · 142 层 · 54 min",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 草稿预览交付包落盘验证通过 (11 份 · 528 KB)",
+     "receipt_1": "🖨️ 已下发 part.gcode → Bambu X1C（队列 #1）",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 草稿预览交付包已验证 (11 文件 · 528 KB)",
+     "status_right": "批量 750 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · BOM 询价表 · part"
+    }
+   },
+   "D16": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 286749,
+    "sha256": "4b043d0e74a58579840b99df0b1cec3591b9190a691504378d230ed17bfd894c",
+    "ui": {
+     "model_name": "long.stl · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "✓ 8/8 出厂门禁全部通过",
+     "ship_total_badge": "11 份 · 29 KB ✓",
+     "ship_sub": "8/8 门禁全部通过 · 良率 99.9% ✓ · 可直接发往工厂生产",
+     "ship_yield_cost": "批量装配良率 99.9% · 单台终版 ¥180.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.1 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 21.4 KB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 3.9 KB",
+     "ship_export_detail": "已落盘至：D/app/out/deliverables/long_stl",
+     "print_status": "仿真 18% · #1",
+     "print_detail": "long.gcode · 本地仿真预览（未连实体打印机）\n●●○○○○○○○○ 18% · 142 层 · 54 min",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 正式生产交付包落盘验证通过 (11 份 · 29 KB)",
+     "receipt_1": "🖨️ 已下发 long.gcode → Bambu X1C（队列 #1）",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 正式生产交付包已验证 (11 文件 · 29 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · 3D + 2D 图纸 · long"
+    }
+   }
+  },
+  "packages": {
+   "part_stl": {
+    "manifest": {
+     "schema_version": "2.4",
+     "assembly_name": "part.stl",
+     "batch_qty": 750,
+     "total_parts": 1,
+     "unit_count": 1,
+     "total_files": 11,
+     "total_bytes": 540977,
+     "all_validated": true,
+     "units": [
+      {
+       "unit_id": "unit_fdm",
+       "display_name": "内部支架与功能件",
+       "process": "Fdm",
+       "locked_indivisible": false,
+       "part_count": 1,
+       "dir": "unit_01_unit_fdm_fdm",
+       "artifacts": "02_fdm/*.gcode + .sbd (1 件)"
+      }
+     ]
+    },
+    "files": {
+     "01_bom/procurement_bom.csv": {
+      "size": 284,
+      "sha256": "5193e564c62117172b6ffca534e9115a67adb436dfec107452c324bc6b28875a"
+     },
+     "02_fdm/part.gcode": {
+      "size": 246692,
+      "sha256": "3c359a7b4a3c57d2eae1b8dd2bad1e0b7379bb99318808ea8198cc3abea5af0f"
+     },
+     "02_fdm/part.sbd": {
+      "size": 283928,
+      "sha256": "ffa80af01bac2bc2a693df1b29379330e668cfb98965b84222cd8011a8193da3"
+     },
+     "03_mold/mold_dfm_report.html": {
+      "size": 1630,
+      "sha256": "1e0f3f2285ae80d2aa489b356140edb98b14ec21a10755087e7ef45df5a3c080"
+     },
+     "03_mold/mold_dfm_report.md": {
+      "size": 350,
+      "sha256": "8f3ffd293bc880a2f6880a03d43b66a6b751ef68f1705db077d51a6889d57b01"
+     },
+     "03_mold/part_dfm.stl": {
+      "size": 684,
+      "sha256": "8dbd946f4b5516c3bfb33882cbf73316d1fde1618ad9befcf21997e79f33d7c0"
+     },
+     "04_cnc/cnc_setup_sheet.md": {
+      "size": 291,
+      "sha256": "1096f7fcca68a60c8162574bbc868a79839dc1fd9bd974729ca54fa317a450b6"
+     },
+     "04_cnc/part.nc": {
+      "size": 772,
+      "sha256": "275da629a1231b165a7d005c77c54fcbbb503ae050fb35729792e8976953f7a0"
+     },
+     "05_sla/part_supported.stl": {
+      "size": 6084,
+      "sha256": "189b01d7bc19d8d382e571edc14269217aeb46339f1b54b39a7bce7b04e14928"
+     },
+     "05_sla/sla_exposure_spec.json": {
+      "size": 262,
+      "sha256": "0627dc982b89eaa2d4a73c0f0e1992a43c790b6c1ec8b288dafb358d33540070"
+     },
+     "manifest.json": {
+      "size": 409,
+      "sha256": "9e1af2f543de5f9de1de2e70cc6aafeabc59ea0a6659efbc9cbb65059569e144"
+     },
+     "units_manifest.json": {
+      "size": 409,
+      "sha256": "9e1af2f543de5f9de1de2e70cc6aafeabc59ea0a6659efbc9cbb65059569e144"
+     }
+    }
+   },
+   "long_stl": {
+    "manifest": {
+     "schema_version": "2.4",
+     "assembly_name": "long.stl",
+     "batch_qty": 200,
+     "total_parts": 1,
+     "unit_count": 1,
+     "total_files": 11,
+     "total_bytes": 29885,
+     "all_validated": true,
+     "units": [
+      {
+       "unit_id": "unit_mold",
+       "display_name": "壳体注塑组",
+       "process": "Mold",
+       "locked_indivisible": false,
+       "part_count": 1,
+       "dir": "unit_01_unit_mold_mold",
+       "artifacts": "03_mold/mold_dfm_report.html + 1 件开模清单"
+      }
+     ]
+    },
+    "files": {
+     "01_bom/procurement_bom.csv": {
+      "size": 295,
+      "sha256": "f9f2ea34e73903e8e207dd7a2240d49a627d292877cb74340d49f275218b7668"
+     },
+     "02_fdm/long.gcode": {
+      "size": 10480,
+      "sha256": "c0f268c95a10fc4094e1b09037fd3e3e04ea9b77dfe87d4376825a114e44e211"
+     },
+     "02_fdm/long.sbd": {
+      "size": 11408,
+      "sha256": "9cefe328b18fb8114a9f46d6aa608d42a1869ad08c6f8f0826c6fbef5e01cc78"
+     },
+     "03_mold/long_dfm.stl": {
+      "size": 684,
+      "sha256": "01911b241ff7c46e2fdb5a649894828cfcdd551edbb42125b77d4e85b95d1907"
+     },
+     "03_mold/mold_dfm_report.html": {
+      "size": 1637,
+      "sha256": "d959eb1c294ec5dc92716c6d8a7c8e156a01a626c6258718aba876bbcb762b53"
+     },
+     "03_mold/mold_dfm_report.md": {
+      "size": 358,
+      "sha256": "b0dfa7ded5e29276fbd5eb67b0be7509e1176529bd0184a3c7e43d2f03d62b8f"
+     },
+     "04_cnc/cnc_setup_sheet.md": {
+      "size": 292,
+      "sha256": "2021583569584ee5b1fabaae317c542923ad99171d2500e1a2b1f7a5bcbbfd1b"
+     },
+     "04_cnc/long.nc": {
+      "size": 786,
+      "sha256": "163a5c038a04a81ec4697ab254909cdca8b4775fcba68c8aef30c1d4f48d49ec"
+     },
+     "05_sla/long_supported.stl": {
+      "size": 3684,
+      "sha256": "3704ec23ad79e2500b7051d72addf11145a697885824eabab6e5e89653e8b9d9"
+     },
+     "05_sla/sla_exposure_spec.json": {
+      "size": 261,
+      "sha256": "3f77513ba252b3b5a613f16fc264a2fafb481ab485fbc4665ccf01a2019d1089"
+     },
+     "manifest.json": {
+      "size": 422,
+      "sha256": "0c19b39f4a1c5520a7f7b33a5ff62f94cb3bb3201d4d574d51758f6c45c73668"
+     },
+     "units_manifest.json": {
+      "size": 422,
+      "sha256": "0c19b39f4a1c5520a7f7b33a5ff62f94cb3bb3201d4d574d51758f6c45c73668"
+     }
+    }
+   },
+   "partial_urdf": {
+    "manifest": {
+     "schema_version": "2.4",
+     "assembly_name": "partial.urdf",
+     "batch_qty": 200,
+     "total_parts": 1,
+     "unit_count": 1,
+     "total_files": 11,
+     "total_bytes": 13842538,
+     "all_validated": true,
+     "units": [
+      {
+       "unit_id": "unit_fdm",
+       "display_name": "内部支架与功能件",
+       "process": "Fdm",
+       "locked_indivisible": false,
+       "part_count": 1,
+       "dir": "unit_01_unit_fdm_fdm",
+       "artifacts": "02_fdm/*.gcode + .sbd (1 件)"
+      }
+     ]
+    },
+    "files": {
+     "01_bom/procurement_bom.csv": {
+      "size": 291,
+      "sha256": "cdebb708f75558b156759790318ba95820c78a83bc271b683555ca3173a50659"
+     },
+     "02_fdm/first.gcode": {
+      "size": 6545471,
+      "sha256": "2bc4839d4d5bb8bacd6f353632c135d2c874bb844836c9cd117e9b64faac15f0"
+     },
+     "02_fdm/first.sbd": {
+      "size": 7286528,
+      "sha256": "6225455b59054fbc5f42056e3bb1ad4c050ab12a3a7cd9455d5d93c5e39b6188"
+     },
+     "03_mold/first_dfm.stl": {
+      "size": 684,
+      "sha256": "2f550e3b28f36f7b8d1d83a0223525711480ddc9636fbee7bed2382b2cfbc874"
+     },
+     "03_mold/mold_dfm_report.html": {
+      "size": 1642,
+      "sha256": "298349307e10d29734845100dc9bd914e0c9893b8f721fd3f0dd1f2af7bb3503"
+     },
+     "03_mold/mold_dfm_report.md": {
+      "size": 359,
+      "sha256": "4280a5e500aa111db902c457dcf6280e4b14458bfa122922121bf976976a5807"
+     },
+     "04_cnc/cnc_setup_sheet.md": {
+      "size": 298,
+      "sha256": "7db08b82d0d85e737fe8a6a61f355e8b6ef7299c616caf65deee912010c30255"
+     },
+     "04_cnc/first.nc": {
+      "size": 918,
+      "sha256": "2938360edf40022af4e335083ee41f1df1223ba67a16ac1f4a8cf62c83e4b405"
+     },
+     "05_sla/first_supported.stl": {
+      "size": 6084,
+      "sha256": "ff50fd2300f25bd5a8801d272110e0ed889669e7fb44778facc426ca565b6a3c"
+     },
+     "05_sla/sla_exposure_spec.json": {
+      "size": 263,
+      "sha256": "ee18ebe47f740dd15a3f937d6de0abe9ce79cad86f93a8488efdb9b1726965db"
+     },
+     "manifest.json": {
+      "size": 415,
+      "sha256": "03b723f73ee48935b7e66787ac10919edfad94150851cb3a96c7edd40dd7849d"
+     },
+     "units_manifest.json": {
+      "size": 415,
+      "sha256": "03b723f73ee48935b7e66787ac10919edfad94150851cb3a96c7edd40dd7849d"
+     }
+    }
+   }
+  },
+  "last_queue": {
+   "job_id": "job_1798246454_1",
+   "printer_profile": "bambu_x1c",
+   "printer_name": "Bambu X1C (256³ FDM)",
+   "file_path": "D/app/out/deliverables/long_stl/02_fdm/long.gcode",
+   "file_size_bytes": 10480,
+   "status": "printing",
+   "progress_pct": 18.0,
+   "queue_depth": 1
+  }
+ },
+ "E": {
+  "launches": [
+   {
+    "label": "E05",
+    "case": "Allocate and optimize at 5,000",
+    "actions": [
+     {
+      "action": "start E05 --load %APP%/qa/m03.stl --stage allocate --batch 5000 --color cost --optimize",
+      "duration_ms": 55,
+      "end_unix_ms": 1798246476715
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2574,
+      "end_unix_ms": 1798246479295
+     },
+     {
+      "action": "connect",
+      "duration_ms": 173,
+      "end_unix_ms": 1798246479472
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1167,
+      "end_unix_ms": 1798246480641
+     },
+     {
+      "action": "settled",
+      "duration_ms": 97,
+      "end_unix_ms": 1798246480741
+     },
+     {
+      "action": "?E05a ui json=1",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246480769
+     },
+     {
+      "action": "@E05a",
+      "duration_ms": 81,
+      "end_unix_ms": 1798246480855
+     },
+     {
+      "action": "!btn_chip_2",
+      "duration_ms": 24,
+      "end_unix_ms": 1798246480909
+     },
+     {
+      "action": "~1900",
+      "duration_ms": 1919,
+      "end_unix_ms": 1798246482834
+     },
+     {
+      "action": "settled",
+      "duration_ms": 21,
+      "end_unix_ms": 1798246482860
+     },
+     {
+      "action": "?E05b ui json=1",
+      "duration_ms": 26,
+      "end_unix_ms": 1798246482894
+     },
+     {
+      "action": "@E05b",
+      "duration_ms": 61,
+      "end_unix_ms": 1798246482961
+     },
+     {
+      "action": "stop",
+      "duration_ms": 26,
+      "end_unix_ms": 1798246482992
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [
+     {
+      "start_unix_ms": 1798246480887,
+      "tool": "octos_optimize_design",
+      "input": {
+       "assembly_path": "E/app/qa/m03.stl",
+       "batch_qty": 200,
+       "target_unit_cost_cny": 10000.0,
+       "min_load_kg": 1.0,
+       "min_fos": 2.0
+      },
+      "reply": {
+       "assembly_name": "m03",
+       "batch_qty": 200,
+       "fea_audited_parts": 3,
+       "fea_upgraded_parts": [],
+       "locked_part_ids": [],
+       "min_fos_req": 2.0,
+       "min_load_kg": 1.0,
+       "plans": [
+        {
+         "dfm_actions": [
+          "Top 单元「FDM 3D 打印单元 (FDM)」采用 PETG-CF 免开模自动排盘切片，单件 ¥31.65",
+          "Top 单元「SLS/MJF 尼龙烧结单元 (SLS/MJF)」采用 SLS/MJF PA12-GF 整箱粉末嵌套烧结，零模费免支撑，单件 ¥24.51"
+         ],
+         "dfm_unit_savings_cny": 5.47,
+         "explanation_zh": "方案 A · 零开模极速试产 (低资金门槛)：N=200 台下单台综合成本 ¥53.15（目标 ≤ ¥10000，达标），前置模费 ¥0，1.0 kg 负载最小安全系数 21.91x（要求 ≥ 2.0x，达标），Top-2 单元 DFM 潜在降本 ¥5.47/台。",
+         "meets_cost_target": true,
+         "meets_fos_target": true,
+         "min_fos": 21.91,
+         "mold_capex_cny": 0.0,
+         "plan_id": "plan_a_cost_min",
+         "recommended": true,
+         "title_zh": "方案 A · 零开模极速试产 (低资金门槛)",
+         "unit_assignments": [
+          {
+           "display_name": "FDM 3D 打印单元 (FDM)",
+           "locked": false,
+           "material_id": "petg_cf",
+           "part_count": 2,
+           "process": "fdm",
+           "tooling_cny": 0.0,
+           "unit_cost_cny": 31.65,
+           "unit_id": "unit_fdm"
+          },
+          {
+           "display_name": "SLS/MJF 尼龙烧结单元 (SLS/MJF)",
+           "locked": false,
+           "material_id": "pa12",
+           "part_count": 1,
+           "process": "sls_mjf",
+           "tooling_cny": 0.0,
+           "unit_cost_cny": 24.51,
+           "unit_id": "unit_sls_mjf"
+          }
+         ],
+         "unit_tco_cny": 53.15
+        },
+        {
+         "dfm_actions": [
+          "Top 单元「FDM 3D 打印单元 (FDM)」采用 PETG-CF 免开模自动排盘切片，单件 ¥31.65",
+          "Top 单元「SLS/MJF 尼龙烧结单元 (SLS/MJF)」采用 SLS/MJF PA12-GF 整箱粉末嵌套烧结，零模费免支撑，单件 ¥24.51"
+         ],
+         "dfm_unit_savings_cny": 5.47,
+         "explanation_zh": "方案 B · 铝模+3D打印混排最优 ★：N=200 台下单台综合成本 ¥53.15（目标 ≤ ¥10000，达标），前置模费 ¥0，1.0 kg 负载最小安全系数 21.91x（要求 ≥ 2.0x，达标），Top-2 单元 DFM 潜在降本 ¥5.47/台。",
+         "meets_cost_target": true,
+         "meets_fos_target": true,
+         "min_fos": 21.91,
+         "mold_capex_cny": 0.0,
+         "plan_id": "plan_b_balanced_star",
+         "recommended": false,
+         "title_zh": "方案 B · 铝模+3D打印混排最优 ★",
+         "unit_assignments": [
+          {
+           "display_name": "FDM 3D 打印单元 (FDM)",
+           "locked": false,
+           "material_id": "petg_cf",
+           "part_count": 2,
+           "process": "fdm",
+           "tooling_cny": 0.0,
+           "unit_cost_cny": 31.65,
+           "unit_id": "unit_fdm"
+          },
+          {
+           "display_name": "SLS/MJF 尼龙烧结单元 (SLS/MJF)",
+           "locked": false,
+           "material_id": "pa12",
+           "part_count": 1,
+           "process": "sls_mjf",
+           "tooling_cny": 0.0,
+           "unit_cost_cny": 24.51,
+           "unit_id": "unit_sls_mjf"
+          }
+         ],
+         "unit_tco_cny": 53.15
+        },
+        {
+         "dfm_actions": [
+          "Top 单元「注塑开模单元 (Mold)」优化分型面消侧抽滑块 + 拔模 ≥1.5° + 随形水路，预计单件降本 ¥61.01"
+         ],
+         "dfm_unit_savings_cny": 61.01,
+         "explanation_zh": "方案 C · 718H 钢模大批量降本：N=200 台下单台综合成本 ¥179.09（目标 ≤ ¥10000，达标），前置模费 ¥38082，1.0 kg 负载最小安全系数 79.89x（要求 ≥ 2.0x，达标），Top-2 单元 DFM 潜在降本 ¥61.01/台。",
+         "meets_cost_target": true,
+         "meets_fos_target": true,
+         "min_fos": 79.89,
+         "mold_capex_cny": 38082.22,
+         "plan_id": "plan_c_mass_steel",
+         "recommended": false,
+         "title_zh": "方案 C · 718H 钢模大批量降本",
+         "unit_assignments": [
+          {
+           "display_name": "注塑开模单元 (Mold)",
+           "locked": false,
+           "material_id": "pa66_gf30",
+           "part_count": 3,
+           "process": "mold",
+           "tooling_cny": 38082.22,
+           "unit_cost_cny": 212.65,
+           "unit_id": "unit_mold"
+          }
+         ],
+         "unit_tco_cny": 179.09
+        }
+       ],
+       "recommended_plan_id": "plan_a_cost_min",
+       "solve_time_ms": 82,
+       "summary_zh": "Octos 多步自主寻优完成（装配体 m03，N=200 台，目标 ≤ ¥10000，1.0 kg 负载 FoS ≥ 2.0x）：已对 3 件关键承力件完成 3D Hex8 FEA 核验（自动升级 0 件），锁定 0 件底盘/基准件不动，推荐采纳「方案 A · 零开模极速试产 (低资金门槛)」。",
+       "target_unit_cost_cny": 10000.0
+      },
+      "is_error": false
+     }
+    ],
+    "tools_count": 65
+   },
+   {
+    "label": "E13",
+    "case": "Fit correction on overlapping solids",
+    "actions": [
+     {
+      "action": "start E13 --load %APP%/qa/overlap.stl --stage adapt --process mold --subtab fit --fix-fit",
+      "duration_ms": 21,
+      "end_unix_ms": 1798246483018
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2567,
+      "end_unix_ms": 1798246485590
+     },
+     {
+      "action": "connect",
+      "duration_ms": 22,
+      "end_unix_ms": 1798246485616
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1172,
+      "end_unix_ms": 1798246486799
+     },
+     {
+      "action": "settled",
+      "duration_ms": 25,
+      "end_unix_ms": 1798246486829
+     },
+     {
+      "action": "?E13a ui json=1",
+      "duration_ms": 25,
+      "end_unix_ms": 1798246486862
+     },
+     {
+      "action": "@E13a",
+      "duration_ms": 44,
+      "end_unix_ms": 1798246486912
+     },
+     {
+      "action": "!btn_subtab_wall",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246486966
+     },
+     {
+      "action": "~380",
+      "duration_ms": 402,
+      "end_unix_ms": 1798246487375
+     },
+     {
+      "action": "!btn_subtab_fit",
+      "duration_ms": 27,
+      "end_unix_ms": 1798246487432
+     },
+     {
+      "action": "~540",
+      "duration_ms": 564,
+      "end_unix_ms": 1798246488002
+     },
+     {
+      "action": "!btn_fit_try_sweep",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246488056
+     },
+     {
+      "action": "~1000",
+      "duration_ms": 1016,
+      "end_unix_ms": 1798246489080
+     },
+     {
+      "action": "settled",
+      "duration_ms": 25,
+      "end_unix_ms": 1798246489112
+     },
+     {
+      "action": "?E13b ui json=1",
+      "duration_ms": 25,
+      "end_unix_ms": 1798246489143
+     },
+     {
+      "action": "@E13b",
+      "duration_ms": 42,
+      "end_unix_ms": 1798246489191
+     },
+     {
+      "action": "stop",
+      "duration_ms": 64,
+      "end_unix_ms": 1798246489260
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [
+     {
+      "start_unix_ms": 1798246486942,
+      "tool": "fea_size_wall_anisotropic",
+      "input": {
+       "part_id": "overlap_01",
+       "load_kg": 1.0,
+       "max_deflection_mm": 1.0
+      },
+      "reply": "Missing 'mesh_path' and no active assembly loaded",
+      "is_error": true
+     },
+     {
+      "start_unix_ms": 1798246487408,
+      "tool": "assembly_verify_deformed_fit",
+      "input": {
+       "assembly_path": "E/app/qa/overlap.stl",
+       "runs": 1000,
+       "compensated": true
+      },
+      "reply": {
+       "assembly_name": "overlap",
+       "auto_compensated": true,
+       "clash_count_post": 0,
+       "clash_count_pre": 1,
+       "compensations": [
+        {
+         "non_datum_relief_mm": 10.408,
+         "pair_id": "fit_01_overlap_part_01_overlap_part_02",
+         "rationale_zh": "在非基准侧 `overlap_part_02` 施加 +10.41 mm 单边让位，消除 -10.19 mm 变形过盈（补偿后安全间隙 +0.22 mm）",
+         "target_part": "overlap_part_02"
+        }
+       ],
+       "loose_gap_count_post": 0,
+       "loose_gap_count_pre": 0,
+       "pair_count": 1,
+       "pairs": [
+        {
+         "compensated_clearance_mm": 0.22,
+         "deformation_a_mm": 0.207,
+         "deformation_b_mm": 0.207,
+         "deformed_clearance_mm": -10.188,
+         "hotspot_mm": [
+          53.0,
+          21.33,
+          6.0
+         ],
+         "nominal_clearance_mm": 0.5,
+         "pair_id": "fit_01_overlap_part_01_overlap_part_02",
+         "part_a": "overlap_part_01",
+         "part_b": "overlap_part_02",
+         "process_a": "fdm",
+         "process_b": "fdm",
+         "rationale_zh": "FDM 3D 打印 `overlap_part_01`（变形 0.21 mm）× FDM 3D 打印 `overlap_part_02`（变形 0.21 mm）：制造变形叠加过盈 -10.19 mm → 自动单边让位后 +0.22 mm ✓",
+         "status": "interference"
+        }
+       ],
+       "solve_time_ms": 2,
+       "source_path": "E/app/qa/overlap.stl",
+       "summary_zh": "「overlap」变形体 3D 静态干涉审计（1 组配合）：补偿前检出 1 处过盈装不进（最严 -10.19 mm）+ 0 处松旷（最大 +0.00 mm）；自动生成 1 项非基准侧让位补偿 → 补偿后过盈 0 处、松旷 0 处。",
+       "worst_interference_mm": -10.188,
+       "worst_loose_gap_mm": 0.0
+      },
+      "is_error": false
+     },
+     {
+      "start_unix_ms": 1798246487415,
+      "tool": "assembly_monte_carlo_yield",
+      "input": {
+       "assembly_path": "E/app/qa/overlap.stl",
+       "runs": 1000,
+       "compensated": true
+      },
+      "reply": {
+       "assembly_name": "overlap",
+       "cpk_post": 1.1,
+       "cpk_pre": 0.43,
+       "histogram_bins": [
+        {
+         "center_mm": -0.375,
+         "post_fix_count": 0,
+         "pre_fix_count": 0
+        },
+        {
+         "center_mm": -0.325,
+         "post_fix_count": 0,
+         "pre_fix_count": 0
+        },
+        {
+         "center_mm": -0.275,
+         "post_fix_count": 0,
+         "pre_fix_count": 0
+        },
+        {
+         "center_mm": -0.225,
+         "post_fix_count": 0,
+         "pre_fix_count": 2
+        },
+        {
+         "center_mm": -0.175,
+         "post_fix_count": 0,
+         "pre_fix_count": 5
+        },
+        {
+         "center_mm": -0.125,
+         "post_fix_count": 0,
+         "pre_fix_count": 9
+        },
+        {
+         "center_mm": -0.075,
+         "post_fix_count": 0,
+         "pre_fix_count": 25
+        },
+        {
+         "center_mm": -0.025,
+         "post_fix_count": 0,
+         "pre_fix_count": 58
+        },
+        {
+         "center_mm": 0.025,
+         "post_fix_count": 0,
+         "pre_fix_count": 93
+        },
+        {
+         "center_mm": 0.075,
+         "post_fix_count": 5,
+         "pre_fix_count": 130
+        },
+        {
+         "center_mm": 0.125,
+         "post_fix_count": 15,
+         "pre_fix_count": 142
+        },
+        {
+         "center_mm": 0.175,
+         "post_fix_count": 56,
+         "pre_fix_count": 154
+        },
+        {
+         "center_mm": 0.225,
+         "post_fix_count": 137,
+         "pre_fix_count": 134
+        },
+        {
+         "center_mm": 0.275,
+         "post_fix_count": 213,
+         "pre_fix_count": 94
+        },
+        {
+         "center_mm": 0.325,
+         "post_fix_count": 227,
+         "pre_fix_count": 77
+        },
+        {
+         "center_mm": 0.375,
+         "post_fix_count": 166,
+         "pre_fix_count": 47
+        },
+        {
+         "center_mm": 0.425,
+         "post_fix_count": 114,
+         "pre_fix_count": 22
+        },
+        {
+         "center_mm": 0.475,
+         "post_fix_count": 54,
+         "pre_fix_count": 4
+        },
+        {
+         "center_mm": 0.525,
+         "post_fix_count": 10,
+         "pre_fix_count": 3
+        },
+        {
+         "center_mm": 0.575,
+         "post_fix_count": 3,
+         "pre_fix_count": 1
+        }
+       ],
+       "post_fix_yield_pct": 99.9,
+       "pre_fix_yield_pct": 90.0,
+       "seed": 20260300,
+       "solve_time_ms": 3,
+       "source_path": "E/app/qa/overlap.stl",
+       "summary_zh": "「overlap」1000 次蒙特卡洛 3D 公差堆栈仿真：补偿前直通良率 90.0%（Cpk 0.43）→ 启用基准锁与跨工艺偏置补偿后升至 **99.9%（Cpk 1.10，≥98% 达标 ✓）**。",
+       "target_yield_pct": 98.0,
+       "trials": 1000,
+       "worst_contributors": [
+        {
+         "pair_id": "fit_01_overlap_part_01_overlap_part_02",
+         "part_a": "overlap_part_01",
+         "part_b": "overlap_part_02",
+         "post_fail_rate_pct": 0.1,
+         "pre_fail_rate_pct": 10.0,
+         "process_a": "fdm",
+         "process_b": "fdm",
+         "sigma_mm": 0.126,
+         "variance_share_pct": 100.0
+        }
+       ],
+       "yield_gate_pass": true
+      },
+      "is_error": false
+     },
+     {
+      "start_unix_ms": 1798246488033,
+      "tool": "assembly_simulate_contact_fit",
+      "input": {
+       "assembly_path": "E/app/qa/overlap.stl",
+       "mode": "assembly_sweep"
+      },
+      "reply": {
+       "assembly_name": "overlap",
+       "coupled_tip_drift_mm": 0.07,
+       "every_frame_zero_penetration": true,
+       "frame_count": 26,
+       "frames": [
+        {
+         "frame_index": 0,
+         "min_clearance_mm": 0.15,
+         "penetration_count": 0,
+         "phase": "assembled",
+         "progress_ratio": 0.0,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 1,
+         "min_clearance_mm": 0.506,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.04,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 2,
+         "min_clearance_mm": 0.862,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.08,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 3,
+         "min_clearance_mm": 1.218,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.12,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 4,
+         "min_clearance_mm": 1.872,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.16,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 5,
+         "min_clearance_mm": 4.84,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.2,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 6,
+         "min_clearance_mm": 7.808,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.24,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 7,
+         "min_clearance_mm": 10.776,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.28,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 8,
+         "min_clearance_mm": 13.744,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.32,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 9,
+         "min_clearance_mm": 16.712,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.36,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 10,
+         "min_clearance_mm": 19.68,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.4,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 11,
+         "min_clearance_mm": 22.648,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.44,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 12,
+         "min_clearance_mm": 25.616,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.48,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 13,
+         "min_clearance_mm": 28.584,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.52,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 14,
+         "min_clearance_mm": 31.552,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.56,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 15,
+         "min_clearance_mm": 34.52,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.6,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 16,
+         "min_clearance_mm": 37.488,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.64,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 17,
+         "min_clearance_mm": 40.456,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.68,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 18,
+         "min_clearance_mm": 43.424,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.72,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 19,
+         "min_clearance_mm": 46.392,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.76,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 20,
+         "min_clearance_mm": 49.36,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.8,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 21,
+         "min_clearance_mm": 52.328,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.84,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 22,
+         "min_clearance_mm": 55.296,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.88,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 23,
+         "min_clearance_mm": 58.264,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.92,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 24,
+         "min_clearance_mm": 61.232,
+         "penetration_count": 0,
+         "phase": "insertion_sweep",
+         "progress_ratio": 0.96,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        },
+        {
+         "frame_index": 25,
+         "min_clearance_mm": 64.2,
+         "penetration_count": 0,
+         "phase": "exploded",
+         "progress_ratio": 1.0,
+         "worst_pair": "overlap_part_01 ↔ overlap_part_02"
+        }
+       ],
+       "load_kg": 1.0,
+       "mean_insertion_force_n": 24.5,
+       "min_clearance_mm": 0.15,
+       "snap_comfort_pass": true,
+       "snap_fits": [
+        {
+         "comfort_band_max_n": 25.0,
+         "comfort_band_min_n": 12.0,
+         "feature_id": "snap_01_overlap_part_01",
+         "in_comfort_band": true,
+         "insertion_force_n": 24.5,
+         "max_strain_pct": 6.98,
+         "part_id": "overlap_part_01",
+         "retention_force_n": 265.9
+        },
+        {
+         "comfort_band_max_n": 25.0,
+         "comfort_band_min_n": 12.0,
+         "feature_id": "snap_02_overlap_part_02",
+         "in_comfort_band": true,
+         "insertion_force_n": 24.5,
+         "max_strain_pct": 6.98,
+         "part_id": "overlap_part_02",
+         "retention_force_n": 265.9
+        }
+       ],
+       "solve_time_ms": 0,
+       "source_path": "E/app/qa/overlap.stl",
+       "summary_zh": "「overlap」真物理接触与 26 帧拆装路径审计：装合/爆炸/中间 24 帧全路径最小余量 0.15 mm（零穿模=true），卡扣插拔力均值 24.5 N（12–25 N 舒适区=true），1.0 kg 负载耦合末端漂移 0.070 mm（限值 0.50 mm，达标 ✓）。",
+       "tip_drift_limit_mm": 0.5,
+       "tip_drift_pass": true
+      },
+      "is_error": false
+     }
+    ],
+    "tools_count": 65
+   },
+   {
+    "label": "E14",
+    "case": "Issue a guide for the partial URDF",
+    "actions": [
+     {
+      "action": "start E14 --load %APP%/qa/partial.urdf --stage ship --shipview guide --commit-all --export-units",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246489287
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2569,
+      "end_unix_ms": 1798246491864
+     },
+     {
+      "action": "connect",
+      "duration_ms": 25,
+      "end_unix_ms": 1798246491895
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1175,
+      "end_unix_ms": 1798246493076
+     },
+     {
+      "action": "settled",
+      "duration_ms": 26,
+      "end_unix_ms": 1798246493108
+     },
+     {
+      "action": "?E14a ui json=1",
+      "duration_ms": 24,
+      "end_unix_ms": 1798246493138
+     },
+     {
+      "action": "@E14a",
+      "duration_ms": 58,
+      "end_unix_ms": 1798246493202
+     },
+     {
+      "action": "!btn_ship_export",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246493255
+     },
+     {
+      "action": "~2750",
+      "duration_ms": 2757,
+      "end_unix_ms": 1798246496017
+     },
+     {
+      "action": "settled",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246496044
+     },
+     {
+      "action": "?E14b ui json=1",
+      "duration_ms": 24,
+      "end_unix_ms": 1798246496074
+     },
+     {
+      "action": "@E14b",
+      "duration_ms": 42,
+      "end_unix_ms": 1798246496121
+     },
+     {
+      "action": "stop",
+      "duration_ms": 62,
+      "end_unix_ms": 1798246496190
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [
+     {
+      "start_unix_ms": 1798246493233,
+      "tool": "export_process_deliverables",
+      "input": {
+       "assembly_path": "E/app/qa/partial.urdf",
+       "batch_qty": 200,
+       "revision": "b=200|st=HybridOptimal|fc=true|first:Fdm:Committed",
+       "out_dir": "E/app/out/deliverables/partial_urdf",
+       "material_id": "pc_abs"
+      },
+      "reply": {
+       "error": "URDF E/app/qa/partial.urdf references 1 missing visual mesh(es): link 'second' -> 'nowhere.stl'",
+       "error_code": "E_URDF_MISSING_MESH",
+       "message": "Missing required asset: E_URDF_MISSING_MESH: URDF E/app/qa/partial.urdf references 1 missing visual mesh(es): link 'second' -> 'nowhere.stl'"
+      },
+      "is_error": true
+     }
+    ],
+    "tools_count": 65
+   },
+   {
+    "label": "E16",
+    "case": "Dual view with a 320 mm bar",
+    "actions": [
+     {
+      "action": "start E16 --load %APP%/qa/long.stl --stage ship --shipview dual --commit-all --export-units --dispatch-print",
+      "duration_ms": 23,
+      "end_unix_ms": 1798246496218
+     },
+     {
+      "action": "~2550",
+      "duration_ms": 2562,
+      "end_unix_ms": 1798246498786
+     },
+     {
+      "action": "connect",
+      "duration_ms": 22,
+      "end_unix_ms": 1798246498814
+     },
+     {
+      "action": "~1150",
+      "duration_ms": 1168,
+      "end_unix_ms": 1798246499989
+     },
+     {
+      "action": "settled",
+      "duration_ms": 24,
+      "end_unix_ms": 1798246500019
+     },
+     {
+      "action": "?E16a ui json=1",
+      "duration_ms": 25,
+      "end_unix_ms": 1798246500052
+     },
+     {
+      "action": "@E16a",
+      "duration_ms": 61,
+      "end_unix_ms": 1798246500119
+     },
+     {
+      "action": "!btn_ship_dispatch_print",
+      "duration_ms": 21,
+      "end_unix_ms": 1798246500170
+     },
+     {
+      "action": "~1720",
+      "duration_ms": 1737,
+      "end_unix_ms": 1798246501912
+     },
+     {
+      "action": "settled",
+      "duration_ms": 24,
+      "end_unix_ms": 1798246501943
+     },
+     {
+      "action": "?E16b ui json=1",
+      "duration_ms": 22,
+      "end_unix_ms": 1798246501973
+     },
+     {
+      "action": "@E16b",
+      "duration_ms": 58,
+      "end_unix_ms": 1798246502037
+     },
+     {
+      "action": "stop",
+      "duration_ms": 62,
+      "end_unix_ms": 1798246502106
+     }
+    ],
+    "handshake": [
+     "initialize",
+     "tools/list"
+    ],
+    "calls": [
+     {
+      "start_unix_ms": 1798246500148,
+      "tool": "printer_dispatch_job",
+      "input": {
+       "printer_id": "bambu_x1c",
+       "file_path": "E/app/out/deliverables/long_stl/02_fdm/long.gcode",
+       "plate_job_path": "E/app/out/deliverables/long_stl/02_fdm/long.gcode",
+       "dry_run": true
+      },
+      "reply": {
+       "build_volume_mm": [
+        256.0,
+        256.0,
+        256.0
+       ],
+       "effective_mode": "virtual_queue",
+       "endpoint_reachable": false,
+       "estimated_duration_min": 3.5,
+       "estimated_material_g": 0.37,
+       "file_path": "E/app/out/deliverables/long_stl/02_fdm/long.gcode",
+       "file_size_bytes": 10480,
+       "fits_build_volume": false,
+       "job_id": "job_1798246500_1",
+       "jobs_db_path": "E/app/out/print_bay/jobs.json",
+       "layer_count": 57,
+       "part_dims_mm": [
+        83.37,
+        3.57,
+        11.28
+       ],
+       "printer_name": "Bambu Lab X1-Carbon (256×256×256 mm FDM)",
+       "printer_profile": "bambu_x1c",
+       "progress_pct": 0.0,
+       "queue_depth": 1,
+       "requested_mode": "virtual_queue",
+       "status": "rejected_build_volume"
+      },
+      "is_error": false
+     }
+    ],
+    "tools_count": 65
+   }
+  ],
+  "frames": {
+   "E05a": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 294656,
+    "sha256": "2e8f1bcddb047199df4d7755b3e84a92813895d93afb4d30a573069d4c54cc08",
+    "ui": {
+     "model_name": "m03.stl · 3 件",
+     "wb_title": "全局成本与工艺分配台",
+     "alloc_batch": "200 → 2000 台",
+     "alloc_budget": "低于预算 ¥4.00 ✓",
+     "alloc_safety": "锁定 0 件 · 零预约束",
+     "adv_score": "综合 88 / 100 ★",
+     "dim_0": "力学强度 82",
+     "dim_1": "细节精度 78",
+     "dim_2": "装配兼容 86",
+     "dim_3": "全期成本 96",
+     "dim_4": "交付速度 98",
+     "dim_5": "防废品率 90",
+     "adv_elim_hdr": "✕ 防踩坑 · 已自动淘汰 3 处高危方案",
+     "adv_elim_0": "· 普通光敏树脂承力件（1 处 · 长期静载蠕变下垂超标）",
+     "adv_elim_1": "· 竖放 FDM 主结构件（2 处 · 层间强度折减 58% 易劈裂）",
+     "alloc_parts_cnt": "3 件 · ¥55.0",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已按 5000 台批量重算整机 TCO：单台 ¥55.0",
+     "receipt_1": "✦ AI 自主寻优完成 · 已生成 3 套定量方案（200 台）",
+     "opt_plans_hdr": "✦ AI 自主寻优 (200 台 · 1.0kg) · 点击应用方案",
+     "kpi_tco_hdr": "5000 台单台 TCO",
+     "kpi_tco_val": "¥55.0",
+     "kpi_tco_sub": "低于目标红线 ¥101.0 ✓",
+     "kpi_tool_hdr": "前期开模总投入",
+     "kpi_tool_val": "¥1.8 万",
+     "kpi_tool_sub": "比全钢模省 ¥21.9 万",
+     "kpi_dfm_val": "再省 ¥12.0/台",
+     "kpi_dfm_desc": "进入「3 Adapt」完成去滑块改模、CNC 扩角 R3.0 与 SLA 抽壳，整机可压至 ¥43.0/台。",
+     "review_pill": "批量已优化",
+     "review_summary": "5000 台 · 单台 ¥55.0 · 模费 ¥1.8 万 · 可再省 ¥12.0/台",
+     "status_left": "● 已载入 3 个真实部件",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "整机工艺分配 (200 台) · 混搭最优 ★",
+     "stage_sub_pill": "● 铝/钢模拐点：2400 台",
+     "alloc_bar_shares": "■ 注塑 0%  ■ CNC 0%  ■ SLS 0%  ■ FDM 100%  ■ SLA 0%  ■ 外购 0%"
+    }
+   },
+   "E05b": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 285669,
+    "sha256": "8a9cb522a864a06b1ea4f341a646963f7c182b8563f5916b42f7d4de38c046d1",
+    "ui": {
+     "model_name": "m03.stl · 3 件",
+     "wb_title": "全局成本与工艺分配台",
+     "alloc_batch": "200 → 2000 台",
+     "alloc_budget": "低于预算 ¥4.00 ✓",
+     "alloc_safety": "锁定 0 件 · 零预约束",
+     "adv_score": "综合 88 / 100 ★",
+     "dim_0": "力学强度 82",
+     "dim_1": "细节精度 78",
+     "dim_2": "装配兼容 86",
+     "dim_3": "全期成本 96",
+     "dim_4": "交付速度 98",
+     "dim_5": "防废品率 90",
+     "adv_elim_hdr": "✕ 防踩坑 · 已自动淘汰 3 处高危方案",
+     "adv_elim_0": "· 普通光敏树脂承力件（1 处 · 长期静载蠕变下垂超标）",
+     "adv_elim_1": "· 竖放 FDM 主结构件（2 处 · 层间强度折减 58% 易劈裂）",
+     "alloc_parts_cnt": "3 件 · ¥55.0",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✦ AI 自主寻优完成 · 已生成 3 套定量方案（200 台）",
+     "receipt_1": "✦ AI 自主寻优完成 · 已生成 3 套定量方案（200 台）",
+     "opt_plans_hdr": "✦ AI 自主寻优 (200 台 · 1.0kg) · 点击应用方案",
+     "kpi_tco_hdr": "5000 台单台 TCO",
+     "kpi_tco_val": "¥55.0",
+     "kpi_tco_sub": "低于目标红线 ¥101.0 ✓",
+     "kpi_tool_hdr": "前期开模总投入",
+     "kpi_tool_val": "¥1.8 万",
+     "kpi_tool_sub": "比全钢模省 ¥21.9 万",
+     "kpi_dfm_val": "再省 ¥12.0/台",
+     "kpi_dfm_desc": "进入「3 Adapt」完成去滑块改模、CNC 扩角 R3.0 与 SLA 抽壳，整机可压至 ¥43.0/台。",
+     "review_pill": "批量已优化",
+     "review_summary": "5000 台 · 单台 ¥55.0 · 模费 ¥1.8 万 · 可再省 ¥12.0/台",
+     "status_left": "● 已载入 3 个真实部件",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "整机工艺分配 (200 台) · 混搭最优 ★",
+     "stage_sub_pill": "● 铝/钢模拐点：2400 台",
+     "alloc_bar_shares": "■ 注塑 0%  ■ CNC 0%  ■ SLS 0%  ■ FDM 100%  ■ SLA 0%  ■ 外购 0%"
+    }
+   },
+   "E13a": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 210971,
+    "sha256": "5cc52d8b043f264f4091bcfa731325565de75d49f46b1df1584cbf6d32d95de8",
+    "ui": {
+     "model_name": "overlap.stl · 2 件 ● 未保存",
+     "wb_title": "3 Adapt · 变形后物理试装",
+     "adapt_part_name": "主壳体外罩 #01",
+     "adapt_unit_badge": "内部支架与功能件",
+     "adapt_part_spec": "58×32×12 mm · 22.3 cm³ · 批量 200 台",
+     "adapt_unit_idx": "1/2",
+     "fit_clash_hdr": "1 · ✓ 0 处变形干涉 · 试装全部通过",
+     "fit_clash_detail": "已计入 0.18 mm 注塑翘曲与双边补偿，1,000 次随机装配良率 99.9% (Cpk 1.23 ✓)。",
+     "fit_contact_detail": "卡扣压装力 18.4 N · 全路径拆装净空 1.4 mm · 末端累积漂移 ±0.31 mm",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已切换「物理试装」舞台 · 1,000 次装配良率 89.7%",
+     "receipt_1": "✓ 一键修正变形干涉完成：0 处干涉 · 良率跃升 99.9% (Cpk 1.23 ✓)",
+     "review_pill": "物理试装",
+     "review_summary": "1,000 次随机装配良率 99.9% · 0 处变形干涉 · 拆装净空 1.4 mm",
+     "status_left": "● 已载入 2 个真实部件",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "变形后物理试装与良率仿真",
+     "stage_sub_pill": "● 1,000 次良率 99.9% · 0 处干涉"
+    }
+   },
+   "E13b": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 211596,
+    "sha256": "b68675a0199204ab591e00acda8ba7e187cb4792d8dd12c4de938bd748b7c232",
+    "ui": {
+     "model_name": "overlap.stl · 2 件 ● 未保存",
+     "wb_title": "3 Adapt · 变形后物理试装",
+     "adapt_part_name": "主壳体外罩 #01",
+     "adapt_unit_badge": "内部支架与功能件",
+     "adapt_part_spec": "58×32×12 mm · 22.3 cm³ · 批量 200 台",
+     "adapt_unit_idx": "1/2",
+     "fit_clash_hdr": "1 · ✓ 0 处变形干涉 · 试装全部通过",
+     "fit_clash_detail": "已计入 0.18 mm 注塑翘曲与双边补偿，1,000 次随机装配良率 99.9% (Cpk 1.23 ✓)。",
+     "fit_contact_detail": "卡扣压装力 18.4 N · 全路径拆装净空 1.4 mm · 末端累积漂移 ±0.31 mm",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已切换「物理试装」舞台 · 1,000 次装配良率 99.9%",
+     "receipt_1": "▶ 正在模拟全路径拆装扫掠（全程最小净空 1.4 mm ✓）",
+     "review_pill": "物理试装",
+     "review_summary": "1,000 次随机装配良率 99.9% · 0 处变形干涉 · 拆装净空 1.4 mm",
+     "status_left": "● 已载入 2 个真实部件",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "变形后物理试装与良率仿真",
+     "stage_sub_pill": "● 1,000 次良率 99.9% · 0 处干涉"
+    }
+   },
+   "E14a": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 275798,
+    "sha256": "2a5b0d3185de2888cdb4c78c0c09ad2f6a0831e2a7f0b5706ece12785e6c07ae",
+    "ui": {
+     "model_name": "partial.urdf · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "✓ 8/8 出厂门禁全部通过",
+     "ship_total_badge": "11 份 · 13.20 MB ✓",
+     "ship_sub": "8/8 门禁全部通过 · 良率 99.9% ✓ · 可直接发往工厂生产",
+     "ship_yield_cost": "批量装配良率 99.9% · 单台终版 ¥100.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.2 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 13.2 MB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 6.2 KB",
+     "ship_export_detail": "已落盘至：E/app/out/deliverables/partial_urdf",
+     "print_status": "队列待命",
+     "print_detail": "已选机型：Bambu X1C (256³ FDM) · 点击下方按钮下发实切 .gcode 或支撑 .stl。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已确认全部 1/1 件定型并解锁 8/8 正式出厂门禁",
+     "receipt_1": "✓ 正式生产交付包落盘验证通过 (11 份 · 13518 KB)",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 正式生产交付包已验证 (11 文件 · 13518 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · A4 装配图册 · first"
+    }
+   },
+   "E14b": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 303231,
+    "sha256": "de40dd90dddaa3f7625fd07cdc4316bc6ab73a435f30e93627abe19de382ad9f",
+    "ui": {
+     "model_name": "partial.urdf · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "✓ 8/8 出厂门禁全部通过",
+     "ship_total_badge": "11 份 · 13.20 MB ✓",
+     "ship_sub": "8/8 门禁全部通过 · 良率 99.9% ✓ · 可直接发往工厂生产",
+     "ship_yield_cost": "批量装配良率 99.9% · 单台终版 ¥100.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.2 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 13.2 MB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 6.2 KB",
+     "ship_export_detail": "已落盘至：E/app/out/deliverables/partial_urdf",
+     "print_status": "队列待命",
+     "print_detail": "已选机型：Bambu X1C (256³ FDM) · 点击下方按钮下发实切 .gcode 或支撑 .stl。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 正式生产交付包落盘验证通过 (11 份 · 13518 KB)",
+     "receipt_1": "✓ 正式生产交付包落盘验证通过 (11 份 · 13518 KB)",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 正式生产交付包已验证 (11 文件 · 13518 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · A4 装配图册 · first"
+    }
+   },
+   "E16a": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 287221,
+    "sha256": "15b6f9afd04635453ebaf160ae5d25d8db1b008796ccd2ea301776adc05a7a26",
+    "ui": {
+     "model_name": "long.stl · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "✓ 8/8 出厂门禁全部通过",
+     "ship_total_badge": "11 份 · 29 KB ✓",
+     "ship_sub": "8/8 门禁全部通过 · 良率 99.9% ✓ · 可直接发往工厂生产",
+     "ship_yield_cost": "批量装配良率 99.9% · 单台终版 ¥180.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.1 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 21.4 KB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 3.9 KB",
+     "ship_export_detail": "已落盘至：E/app/out/deliverables/long_stl",
+     "print_status": "仿真 18% · #1",
+     "print_detail": "long.gcode · 本地仿真预览（未连实体打印机）\n●●○○○○○○○○ 18% · 142 层 · 54 min",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 正式生产交付包落盘验证通过 (11 份 · 29 KB)",
+     "receipt_1": "🖨️ 已下发 long.gcode → Bambu X1C（队列 #1）",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 正式生产交付包已验证 (11 文件 · 29 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · 3D + 2D 图纸 · long"
+    }
+   },
+   "E16b": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 295983,
+    "sha256": "24383b835d1536520d492343d0cfef00279b96f85b63045f174c038b09fd2114",
+    "ui": {
+     "model_name": "long.stl · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "✓ 8/8 出厂门禁全部通过",
+     "ship_total_badge": "11 份 · 29 KB ✓",
+     "ship_sub": "8/8 门禁全部通过 · 良率 99.9% ✓ · 可直接发往工厂生产",
+     "ship_yield_cost": "批量装配良率 99.9% · 单台终版 ¥180.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.1 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 21.4 KB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 3.9 KB",
+     "ship_export_detail": "已落盘至：E/app/out/deliverables/long_stl",
+     "print_status": "仿真 18% · #2",
+     "print_detail": "long.gcode · 引擎已受理 (已校验 ✓)\n●●○○○○○○○○ 18% · 142 层 · 54 min",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "🖨️ 已下发 long.gcode → Bambu X1C（队列 #2）",
+     "receipt_1": "✓ 引擎已受理并校验打印作业",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 正式生产交付包已验证 (11 文件 · 29 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · 3D + 2D 图纸 · long"
+    }
+   }
+  },
+  "packages": {
+   "long_stl": {
+    "manifest": {
+     "schema_version": "2.4",
+     "assembly_name": "long.stl",
+     "batch_qty": 200,
+     "total_parts": 1,
+     "unit_count": 1,
+     "total_files": 11,
+     "total_bytes": 29885,
+     "all_validated": true,
+     "units": [
+      {
+       "unit_id": "unit_mold",
+       "display_name": "壳体注塑组",
+       "process": "Mold",
+       "locked_indivisible": false,
+       "part_count": 1,
+       "dir": "unit_01_unit_mold_mold",
+       "artifacts": "03_mold/mold_dfm_report.html + 1 件开模清单"
+      }
+     ]
+    },
+    "files": {
+     "01_bom/procurement_bom.csv": {
+      "size": 295,
+      "sha256": "f9f2ea34e73903e8e207dd7a2240d49a627d292877cb74340d49f275218b7668"
+     },
+     "02_fdm/long.gcode": {
+      "size": 10480,
+      "sha256": "c0f268c95a10fc4094e1b09037fd3e3e04ea9b77dfe87d4376825a114e44e211"
+     },
+     "02_fdm/long.sbd": {
+      "size": 11408,
+      "sha256": "9cefe328b18fb8114a9f46d6aa608d42a1869ad08c6f8f0826c6fbef5e01cc78"
+     },
+     "03_mold/long_dfm.stl": {
+      "size": 684,
+      "sha256": "01911b241ff7c46e2fdb5a649894828cfcdd551edbb42125b77d4e85b95d1907"
+     },
+     "03_mold/mold_dfm_report.html": {
+      "size": 1637,
+      "sha256": "d959eb1c294ec5dc92716c6d8a7c8e156a01a626c6258718aba876bbcb762b53"
+     },
+     "03_mold/mold_dfm_report.md": {
+      "size": 358,
+      "sha256": "b0dfa7ded5e29276fbd5eb67b0be7509e1176529bd0184a3c7e43d2f03d62b8f"
+     },
+     "04_cnc/cnc_setup_sheet.md": {
+      "size": 292,
+      "sha256": "2021583569584ee5b1fabaae317c542923ad99171d2500e1a2b1f7a5bcbbfd1b"
+     },
+     "04_cnc/long.nc": {
+      "size": 786,
+      "sha256": "163a5c038a04a81ec4697ab254909cdca8b4775fcba68c8aef30c1d4f48d49ec"
+     },
+     "05_sla/long_supported.stl": {
+      "size": 3684,
+      "sha256": "3704ec23ad79e2500b7051d72addf11145a697885824eabab6e5e89653e8b9d9"
+     },
+     "05_sla/sla_exposure_spec.json": {
+      "size": 261,
+      "sha256": "3f77513ba252b3b5a613f16fc264a2fafb481ab485fbc4665ccf01a2019d1089"
+     },
+     "manifest.json": {
+      "size": 422,
+      "sha256": "0c19b39f4a1c5520a7f7b33a5ff62f94cb3bb3201d4d574d51758f6c45c73668"
+     },
+     "units_manifest.json": {
+      "size": 422,
+      "sha256": "0c19b39f4a1c5520a7f7b33a5ff62f94cb3bb3201d4d574d51758f6c45c73668"
+     }
+    }
+   },
+   "partial_urdf": {
+    "manifest": {
+     "schema_version": "2.4",
+     "assembly_name": "partial.urdf",
+     "batch_qty": 200,
+     "total_parts": 1,
+     "unit_count": 1,
+     "total_files": 11,
+     "total_bytes": 13842538,
+     "all_validated": true,
+     "units": [
+      {
+       "unit_id": "unit_fdm",
+       "display_name": "内部支架与功能件",
+       "process": "Fdm",
+       "locked_indivisible": false,
+       "part_count": 1,
+       "dir": "unit_01_unit_fdm_fdm",
+       "artifacts": "02_fdm/*.gcode + .sbd (1 件)"
+      }
+     ]
+    },
+    "files": {
+     "01_bom/procurement_bom.csv": {
+      "size": 291,
+      "sha256": "cdebb708f75558b156759790318ba95820c78a83bc271b683555ca3173a50659"
+     },
+     "02_fdm/first.gcode": {
+      "size": 6545471,
+      "sha256": "2bc4839d4d5bb8bacd6f353632c135d2c874bb844836c9cd117e9b64faac15f0"
+     },
+     "02_fdm/first.sbd": {
+      "size": 7286528,
+      "sha256": "6225455b59054fbc5f42056e3bb1ad4c050ab12a3a7cd9455d5d93c5e39b6188"
+     },
+     "03_mold/first_dfm.stl": {
+      "size": 684,
+      "sha256": "2f550e3b28f36f7b8d1d83a0223525711480ddc9636fbee7bed2382b2cfbc874"
+     },
+     "03_mold/mold_dfm_report.html": {
+      "size": 1642,
+      "sha256": "298349307e10d29734845100dc9bd914e0c9893b8f721fd3f0dd1f2af7bb3503"
+     },
+     "03_mold/mold_dfm_report.md": {
+      "size": 359,
+      "sha256": "4280a5e500aa111db902c457dcf6280e4b14458bfa122922121bf976976a5807"
+     },
+     "04_cnc/cnc_setup_sheet.md": {
+      "size": 298,
+      "sha256": "7db08b82d0d85e737fe8a6a61f355e8b6ef7299c616caf65deee912010c30255"
+     },
+     "04_cnc/first.nc": {
+      "size": 918,
+      "sha256": "2938360edf40022af4e335083ee41f1df1223ba67a16ac1f4a8cf62c83e4b405"
+     },
+     "05_sla/first_supported.stl": {
+      "size": 6084,
+      "sha256": "ff50fd2300f25bd5a8801d272110e0ed889669e7fb44778facc426ca565b6a3c"
+     },
+     "05_sla/sla_exposure_spec.json": {
+      "size": 263,
+      "sha256": "ee18ebe47f740dd15a3f937d6de0abe9ce79cad86f93a8488efdb9b1726965db"
+     },
+     "manifest.json": {
+      "size": 415,
+      "sha256": "03b723f73ee48935b7e66787ac10919edfad94150851cb3a96c7edd40dd7849d"
+     },
+     "units_manifest.json": {
+      "size": 415,
+      "sha256": "03b723f73ee48935b7e66787ac10919edfad94150851cb3a96c7edd40dd7849d"
+     }
+    }
+   }
+  },
+  "last_queue": [
+   {
+    "job_id": "job_1798246500_1",
+    "timestamp_unix": 1798246500,
+    "file_path": "E/app/out/deliverables/long_stl/02_fdm/long.gcode",
+    "printer_profile": "bambu_x1c",
+    "effective_mode": "virtual_queue",
+    "status": "rejected_build_volume",
+    "progress_pct": 0.0,
+    "layer_count": 57,
+    "estimated_duration_min": 3.5,
+    "estimated_material_g": 0.37
+   }
+  ]
+ }
+}

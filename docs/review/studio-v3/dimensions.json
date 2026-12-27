@@ -1,0 +1,3615 @@
+{
+ "scope": "Headless CLI vs interactive FDM, scaling and cache checks. Min/max are positive extrusion XY endpoints in layer records, excluding the skirt, custom sequences and lift. They measure paths, not fabricated objects. See harness/measure.py. F06/07 are separate observations before and after reusing the directory. G01 starts with a fresh cache. G changes are samples from local and engine writes to the same file.",
+ "F": {
+  "actions": [
+   {
+    "action": "start F01 --load %APP%/qa/bar140.stl --stage ship --commit-all --export-units",
+    "end_unix_ms": 1798246562267
+   },
+   {
+    "action": "~2100",
+    "end_unix_ms": 1798246564392
+   },
+   {
+    "action": "connect",
+    "end_unix_ms": 1798246564561
+   },
+   {
+    "action": "~880",
+    "end_unix_ms": 1798246565462
+   },
+   {
+    "action": "settled",
+    "end_unix_ms": 1798246565562
+   },
+   {
+    "action": "?F01 ui json=1",
+    "end_unix_ms": 1798246565591
+   },
+   {
+    "action": "@F01",
+    "end_unix_ms": 1798246565676
+   },
+   {
+    "action": "stop",
+    "end_unix_ms": 1798246565762
+   },
+   {
+    "action": "start F02 --load %APP%/qa/bar141.stl --stage ship --commit-all --export-units",
+    "end_unix_ms": 1798246565795
+   },
+   {
+    "action": "~2100",
+    "end_unix_ms": 1798246567911
+   },
+   {
+    "action": "connect",
+    "end_unix_ms": 1798246567931
+   },
+   {
+    "action": "~880",
+    "end_unix_ms": 1798246568843
+   },
+   {
+    "action": "settled",
+    "end_unix_ms": 1798246568875
+   },
+   {
+    "action": "?F02 ui json=1",
+    "end_unix_ms": 1798246568906
+   },
+   {
+    "action": "@F02",
+    "end_unix_ms": 1798246568976
+   },
+   {
+    "action": "stop",
+    "end_unix_ms": 1798246569043
+   },
+   {
+    "action": "start F03 --load %APP%/qa/bar200.stl --stage ship --commit-all --export-units",
+    "end_unix_ms": 1798246569069
+   },
+   {
+    "action": "~2100",
+    "end_unix_ms": 1798246571189
+   },
+   {
+    "action": "connect",
+    "end_unix_ms": 1798246571218
+   },
+   {
+    "action": "~880",
+    "end_unix_ms": 1798246572131
+   },
+   {
+    "action": "settled",
+    "end_unix_ms": 1798246572158
+   },
+   {
+    "action": "?F03 ui json=1",
+    "end_unix_ms": 1798246572185
+   },
+   {
+    "action": "@F03",
+    "end_unix_ms": 1798246572230
+   },
+   {
+    "action": "stop",
+    "end_unix_ms": 1798246572313
+   },
+   {
+    "action": "start F04 --load %APP%/qa/bar250.stl --stage ship --commit-all --export-units",
+    "end_unix_ms": 1798246572342
+   },
+   {
+    "action": "~2100",
+    "end_unix_ms": 1798246574453
+   },
+   {
+    "action": "connect",
+    "end_unix_ms": 1798246574477
+   },
+   {
+    "action": "~880",
+    "end_unix_ms": 1798246575381
+   },
+   {
+    "action": "settled",
+    "end_unix_ms": 1798246575412
+   },
+   {
+    "action": "?F04 ui json=1",
+    "end_unix_ms": 1798246575441
+   },
+   {
+    "action": "@F04",
+    "end_unix_ms": 1798246575509
+   },
+   {
+    "action": "stop",
+    "end_unix_ms": 1798246575574
+   },
+   {
+    "action": "start F05 --load %APP%/qa/bar251.stl --stage ship --commit-all --export-units",
+    "end_unix_ms": 1798246575600
+   },
+   {
+    "action": "~2100",
+    "end_unix_ms": 1798246577719
+   },
+   {
+    "action": "connect",
+    "end_unix_ms": 1798246577746
+   },
+   {
+    "action": "~880",
+    "end_unix_ms": 1798246578637
+   },
+   {
+    "action": "settled",
+    "end_unix_ms": 1798246578662
+   },
+   {
+    "action": "?F05 ui json=1",
+    "end_unix_ms": 1798246578688
+   },
+   {
+    "action": "@F05",
+    "end_unix_ms": 1798246578728
+   },
+   {
+    "action": "stop",
+    "end_unix_ms": 1798246578792
+   },
+   {
+    "action": "start F06 --load %APP%/qa/rev1/part.stl --stage ship --commit-all --export-units",
+    "end_unix_ms": 1798246578820
+   },
+   {
+    "action": "~2100",
+    "end_unix_ms": 1798246580940
+   },
+   {
+    "action": "connect",
+    "end_unix_ms": 1798246580972
+   },
+   {
+    "action": "~880",
+    "end_unix_ms": 1798246581883
+   },
+   {
+    "action": "settled",
+    "end_unix_ms": 1798246581909
+   },
+   {
+    "action": "?F06 ui json=1",
+    "end_unix_ms": 1798246581938
+   },
+   {
+    "action": "@F06",
+    "end_unix_ms": 1798246581987
+   },
+   {
+    "action": "stop",
+    "end_unix_ms": 1798246582057
+   },
+   {
+    "action": "start F07 --load %APP%/qa/rev2/part.stl --stage ship --commit-all --export-units",
+    "end_unix_ms": 1798246582094
+   },
+   {
+    "action": "~2100",
+    "end_unix_ms": 1798246584205
+   },
+   {
+    "action": "connect",
+    "end_unix_ms": 1798246584237
+   },
+   {
+    "action": "~880",
+    "end_unix_ms": 1798246585140
+   },
+   {
+    "action": "settled",
+    "end_unix_ms": 1798246585171
+   },
+   {
+    "action": "?F07 ui json=1",
+    "end_unix_ms": 1798246585204
+   },
+   {
+    "action": "@F07",
+    "end_unix_ms": 1798246585251
+   },
+   {
+    "action": "stop",
+    "end_unix_ms": 1798246585320
+   },
+   {
+    "action": "start F08 --stage hub",
+    "end_unix_ms": 1798246585358
+   },
+   {
+    "action": "~2100",
+    "end_unix_ms": 1798246587476
+   },
+   {
+    "action": "connect",
+    "end_unix_ms": 1798246587506
+   },
+   {
+    "action": "~400",
+    "end_unix_ms": 1798246587928
+   },
+   {
+    "action": "!hub_cad_input",
+    "end_unix_ms": 1798246587987
+   },
+   {
+    "action": "text t=%APP%/qa/ui200.stl wait=1",
+    "end_unix_ms": 1798246588037
+   },
+   {
+    "action": "!btn_hub_load",
+    "end_unix_ms": 1798246588115
+   },
+   {
+    "action": "~550",
+    "end_unix_ms": 1798246588696
+   },
+   {
+    "action": "settled",
+    "end_unix_ms": 1798246588724
+   },
+   {
+    "action": "?F08 ui json=1",
+    "end_unix_ms": 1798246588753
+   },
+   {
+    "action": "@F08",
+    "end_unix_ms": 1798246588805
+   },
+   {
+    "action": "!stage_btn_ship",
+    "end_unix_ms": 1798246588859
+   },
+   {
+    "action": "~3200",
+    "end_unix_ms": 1798246592083
+   },
+   {
+    "action": "settled",
+    "end_unix_ms": 1798246592113
+   },
+   {
+    "action": "?F09 ui json=1",
+    "end_unix_ms": 1798246592144
+   },
+   {
+    "action": "@F09",
+    "end_unix_ms": 1798246592194
+   },
+   {
+    "action": "!btn_ship_commit_all",
+    "end_unix_ms": 1798246592266
+   },
+   {
+    "action": "~230",
+    "end_unix_ms": 1798246592514
+   },
+   {
+    "action": "!btn_ship_export",
+    "end_unix_ms": 1798246592573
+   },
+   {
+    "action": "~3300",
+    "end_unix_ms": 1798246595894
+   },
+   {
+    "action": "settled",
+    "end_unix_ms": 1798246595923
+   },
+   {
+    "action": "?F10 ui json=1",
+    "end_unix_ms": 1798246595954
+   },
+   {
+    "action": "@F10",
+    "end_unix_ms": 1798246596007
+   },
+   {
+    "action": "stop",
+    "end_unix_ms": 1798246596074
+   }
+  ],
+  "frames": {
+   "F01": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 280766,
+    "sha256": "2df8adb6cd91ba113b9015d075c3e798f78dc9d994479629449c49b1abc24790",
+    "ui": {
+     "model_name": "bar140.stl · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "✓ 8/8 出厂门禁全部通过",
+     "ship_total_badge": "11 份 · 3.61 MB ✓",
+     "ship_sub": "8/8 门禁全部通过 · 良率 99.9% ✓ · 可直接发往工厂生产",
+     "ship_yield_cost": "批量装配良率 99.9% · 单台终版 ¥113.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.0 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 3.6 MB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 3.9 KB",
+     "ship_export_detail": "已落盘至：F/app/out/deliverables/bar140_stl",
+     "print_status": "队列待命",
+     "print_detail": "已选机型：Bambu X1C (256³ FDM) · 点击下方按钮下发实切 .gcode 或支撑 .stl。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已确认全部 1/1 件定型并解锁 8/8 正式出厂门禁",
+     "receipt_1": "✓ 正式生产交付包落盘验证通过 (11 份 · 3699 KB)",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 正式生产交付包已验证 (11 文件 · 3699 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · 3D + 2D 图纸 · bar140"
+    }
+   },
+   "F02": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 277392,
+    "sha256": "0e927f7f700d315ad05676cf66eed46a2e95243b673eebe5619ab9bc1cfd6c90",
+    "ui": {
+     "model_name": "bar141.stl · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "✓ 8/8 出厂门禁全部通过",
+     "ship_total_badge": "11 份 · 1.62 MB ✓",
+     "ship_sub": "8/8 门禁全部通过 · 良率 99.9% ✓ · 可直接发往工厂生产",
+     "ship_yield_cost": "批量装配良率 99.9% · 单台终版 ¥114.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.0 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 1.6 MB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 3.9 KB",
+     "ship_export_detail": "已落盘至：F/app/out/deliverables/bar141_stl",
+     "print_status": "队列待命",
+     "print_detail": "已选机型：Bambu X1C (256³ FDM) · 点击下方按钮下发实切 .gcode 或支撑 .stl。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已确认全部 1/1 件定型并解锁 8/8 正式出厂门禁",
+     "receipt_1": "✓ 正式生产交付包落盘验证通过 (11 份 · 1654 KB)",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 正式生产交付包已验证 (11 文件 · 1654 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · 3D + 2D 图纸 · bar141"
+    }
+   },
+   "F03": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 279647,
+    "sha256": "2b4877bff4373d0224d863ee9f34dd6e223ceac125fc6a42d476ed0bb8f457ea",
+    "ui": {
+     "model_name": "bar200.stl · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "✓ 8/8 出厂门禁全部通过",
+     "ship_total_badge": "11 份 · 771 KB ✓",
+     "ship_sub": "8/8 门禁全部通过 · 良率 99.9% ✓ · 可直接发往工厂生产",
+     "ship_yield_cost": "批量装配良率 99.9% · 单台终版 ¥136.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.1 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 762.8 KB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 3.9 KB",
+     "ship_export_detail": "已落盘至：F/app/out/deliverables/bar200_stl",
+     "print_status": "队列待命",
+     "print_detail": "已选机型：Bambu X1C (256³ FDM) · 点击下方按钮下发实切 .gcode 或支撑 .stl。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已确认全部 1/1 件定型并解锁 8/8 正式出厂门禁",
+     "receipt_1": "✓ 正式生产交付包落盘验证通过 (11 份 · 771 KB)",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 正式生产交付包已验证 (11 文件 · 771 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · 3D + 2D 图纸 · bar200"
+    }
+   },
+   "F04": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 279762,
+    "sha256": "85505a07917a5acb9a099e49ee460003b6e460197fdaf012ead8568d9f5190aa",
+    "ui": {
+     "model_name": "bar250.stl · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "✓ 8/8 出厂门禁全部通过",
+     "ship_total_badge": "11 份 · 223 KB ✓",
+     "ship_sub": "8/8 门禁全部通过 · 良率 99.9% ✓ · 可直接发往工厂生产",
+     "ship_yield_cost": "批量装配良率 99.9% · 单台终版 ¥154.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.1 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 215.4 KB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 3.9 KB",
+     "ship_export_detail": "已落盘至：F/app/out/deliverables/bar250_stl",
+     "print_status": "队列待命",
+     "print_detail": "已选机型：Bambu X1C (256³ FDM) · 点击下方按钮下发实切 .gcode 或支撑 .stl。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已确认全部 1/1 件定型并解锁 8/8 正式出厂门禁",
+     "receipt_1": "✓ 正式生产交付包落盘验证通过 (11 份 · 223 KB)",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 正式生产交付包已验证 (11 文件 · 223 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · 3D + 2D 图纸 · bar250"
+    }
+   },
+   "F05": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 279134,
+    "sha256": "5c2bb73c4f5f63980a2a2f1c17832609f882f057da1da3aef72486f18125d747",
+    "ui": {
+     "model_name": "bar251.stl · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "✓ 8/8 出厂门禁全部通过",
+     "ship_total_badge": "11 份 · 80 KB ✓",
+     "ship_sub": "8/8 门禁全部通过 · 良率 99.9% ✓ · 可直接发往工厂生产",
+     "ship_yield_cost": "批量装配良率 99.9% · 单台终版 ¥154.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.1 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 72.2 KB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 3.9 KB",
+     "ship_export_detail": "已落盘至：F/app/out/deliverables/bar251_stl",
+     "print_status": "队列待命",
+     "print_detail": "已选机型：Bambu X1C (256³ FDM) · 点击下方按钮下发实切 .gcode 或支撑 .stl。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已确认全部 1/1 件定型并解锁 8/8 正式出厂门禁",
+     "receipt_1": "✓ 正式生产交付包落盘验证通过 (11 份 · 80 KB)",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 正式生产交付包已验证 (11 文件 · 80 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · 3D + 2D 图纸 · bar251"
+    }
+   },
+   "F06": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 278246,
+    "sha256": "fe0a4b14e49508ee09ded523087f815863185c506169acf71c51c28bf584b368",
+    "ui": {
+     "model_name": "part.stl · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "✓ 8/8 出厂门禁全部通过",
+     "ship_total_badge": "11 份 · 528 KB ✓",
+     "ship_sub": "8/8 门禁全部通过 · 良率 99.9% ✓ · 可直接发往工厂生产",
+     "ship_yield_cost": "批量装配良率 99.9% · 单台终版 ¥93.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.0 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 518.2 KB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 6.2 KB",
+     "ship_export_detail": "已落盘至：F/app/out/deliverables/part_stl",
+     "print_status": "队列待命",
+     "print_detail": "已选机型：Bambu X1C (256³ FDM) · 点击下方按钮下发实切 .gcode 或支撑 .stl。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已确认全部 1/1 件定型并解锁 8/8 正式出厂门禁",
+     "receipt_1": "✓ 正式生产交付包落盘验证通过 (11 份 · 528 KB)",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 正式生产交付包已验证 (11 文件 · 528 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · 3D + 2D 图纸 · part"
+    }
+   },
+   "F07": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 283473,
+    "sha256": "e8633261c0a1092a096e8027412115f37def3536ea5a289832e765ed830af847",
+    "ui": {
+     "model_name": "part.stl · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "✓ 8/8 出厂门禁全部通过",
+     "ship_total_badge": "11 份 · 529 KB ✓",
+     "ship_sub": "8/8 门禁全部通过 · 良率 99.9% ✓ · 可直接发往工厂生产",
+     "ship_yield_cost": "批量装配良率 99.9% · 单台终版 ¥96.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.5 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 518.2 KB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 6.2 KB",
+     "ship_export_detail": "已落盘至：F/app/out/deliverables/part_stl",
+     "print_status": "队列待命",
+     "print_detail": "已选机型：Bambu X1C (256³ FDM) · 点击下方按钮下发实切 .gcode 或支撑 .stl。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已确认全部 1/1 件定型并解锁 8/8 正式出厂门禁",
+     "receipt_1": "✓ 正式生产交付包落盘验证通过 (11 份 · 529 KB)",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 正式生产交付包已验证 (11 文件 · 529 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · 3D + 2D 图纸 · part"
+    }
+   },
+   "F08": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 190116,
+    "sha256": "d7927214283a12cc98e80900212653892803a6e54a11fbc839cee71c0e0e13e5",
+    "ui": {
+     "model_name": "ui200.stl · 1 件",
+     "wb_title": "设计探索台 · 装配与单元",
+     "imp_prog": "1/1 (100%)",
+     "imp_meta": "1 组制造单元 · 0 组不可分 · 单台 ¥136.0",
+     "parts_page": "1-1/1",
+     "sel_unit_title": "壳体注塑组 · 可拆分编组",
+     "sel_unit_desc": "1 件组成 · 工艺 注塑开模 · 单台预估 ¥185.9 · 交付时整组统一输出。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已解析 1 个部件并按 5 色工艺染色",
+     "receipt_1": "✓ 外罩已平滑掀开 45%，内部结构可点选",
+     "review_pill": "整机汇总",
+     "review_summary": "1/1 件已定型 (100%) · 1 组制造单元 · 200 台单台预估 ¥136.0",
+     "status_left": "● 已载入 1 个真实部件",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "整机装配 (1 件) · 1 组单元"
+    }
+   },
+   "F09": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 284304,
+    "sha256": "e6c482179cf5c8912dd7a23e63af74866042117ddbbf923a4d3190c96ac58e70",
+    "ui": {
+     "model_name": "ui200.stl · 1 件",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "⚠ 待定型签收 · 草稿校验中",
+     "ship_total_badge": "11 份 · 771 KB ✓",
+     "ship_sub": "存在 1 处未修正变形干涉，请先在「物理试装」一键修正",
+     "ship_yield_cost": "批量装配良率 89.2% · 单台终版 ¥136.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.1 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 762.8 KB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 3.9 KB",
+     "ship_export_detail": "已落盘至：F/app/out/deliverables/ui200_stl",
+     "print_status": "队列待命",
+     "print_detail": "已选机型：Bambu X1C (256³ FDM) · 点击下方按钮下发实切 .gcode 或支撑 .stl。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 外罩已平滑掀开 45%，内部结构可点选",
+     "receipt_1": "✓ 草稿预览交付包落盘验证通过 (11 份 · 771 KB)",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 草稿预览交付包已验证 (11 文件 · 771 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · 3D + 2D 图纸 · ui200"
+    }
+   },
+   "F10": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 306280,
+    "sha256": "15aabc774fe9d7096319552217e386be05e9ca812ea755ab355b3a22b89a265e",
+    "ui": {
+     "model_name": "ui200.stl · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "✓ 8/8 出厂门禁全部通过",
+     "ship_total_badge": "11 份 · 771 KB ✓",
+     "ship_sub": "8/8 门禁全部通过 · 良率 99.9% ✓ · 可直接发往工厂生产",
+     "ship_yield_cost": "批量装配良率 99.9% · 单台终版 ¥136.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.1 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 762.8 KB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 3.9 KB",
+     "ship_export_detail": "已落盘至：F/app/out/deliverables/ui200_stl",
+     "print_status": "队列待命",
+     "print_detail": "已选机型：Bambu X1C (256³ FDM) · 点击下方按钮下发实切 .gcode 或支撑 .stl。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已确认全部 1/1 件定型并解锁 8/8 正式出厂门禁",
+     "receipt_1": "✓ 正式生产交付包落盘验证通过 (11 份 · 771 KB)",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 正式生产交付包已验证 (11 文件 · 771 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · 3D + 2D 图纸 · ui200"
+    }
+   }
+  },
+  "packages": {
+   "F06": {
+    "gcode": {
+     "sha256": "3c359a7b4a3c57d2eae1b8dd2bad1e0b7379bb99318808ea8198cc3abea5af0f",
+     "size": 246692,
+     "local": true,
+     "header": "; Generated by Solid Studio v2.4 (Makepad Fab Toolpath)",
+     "layers": 10,
+     "positive_xy_moves": 6930,
+     "min_xyz_mm": [
+      -14.79,
+      -9.79,
+      0.4
+     ],
+     "max_xyz_mm": [
+      14.79,
+      9.79,
+      2.2
+     ],
+     "span_xy_mm": [
+      29.58,
+      19.58
+     ]
+    },
+    "folder": "F/F06",
+    "manifest": {
+     "schema_version": "2.4",
+     "assembly_name": "part.stl",
+     "batch_qty": 200,
+     "total_parts": 1,
+     "unit_count": 1,
+     "total_files": 11,
+     "total_bytes": 540979,
+     "all_validated": true,
+     "units": [
+      {
+       "unit_id": "unit_fdm",
+       "display_name": "内部支架与功能件",
+       "process": "Fdm",
+       "locked_indivisible": false,
+       "part_count": 1,
+       "dir": "unit_01_unit_fdm_fdm",
+       "artifacts": "02_fdm/*.gcode + .sbd (1 件)"
+      }
+     ]
+    },
+    "inventory": {
+     "01_bom/procurement_bom.csv": {
+      "size": 285,
+      "sha256": "58d1c05081132d05bdc90261c0153125e4a4638b829e90913f251102bddd1943"
+     },
+     "02_fdm/part.gcode": {
+      "size": 246692,
+      "sha256": "3c359a7b4a3c57d2eae1b8dd2bad1e0b7379bb99318808ea8198cc3abea5af0f"
+     },
+     "02_fdm/part.sbd": {
+      "size": 283928,
+      "sha256": "ffa80af01bac2bc2a693df1b29379330e668cfb98965b84222cd8011a8193da3"
+     },
+     "03_mold/mold_dfm_report.html": {
+      "size": 1630,
+      "sha256": "7688411d35fa1d8c59a66f4aac1de797fec08d0379d6852cedd05490bcbe0c63"
+     },
+     "03_mold/mold_dfm_report.md": {
+      "size": 351,
+      "sha256": "dd0da5c76579fbd4c20bd4c100a0b73a88759567b962383015ae1d1cd84798e9"
+     },
+     "03_mold/part_dfm.stl": {
+      "size": 684,
+      "sha256": "8dbd946f4b5516c3bfb33882cbf73316d1fde1618ad9befcf21997e79f33d7c0"
+     },
+     "04_cnc/cnc_setup_sheet.md": {
+      "size": 291,
+      "sha256": "1096f7fcca68a60c8162574bbc868a79839dc1fd9bd974729ca54fa317a450b6"
+     },
+     "04_cnc/part.nc": {
+      "size": 772,
+      "sha256": "275da629a1231b165a7d005c77c54fcbbb503ae050fb35729792e8976953f7a0"
+     },
+     "05_sla/part_supported.stl": {
+      "size": 6084,
+      "sha256": "189b01d7bc19d8d382e571edc14269217aeb46339f1b54b39a7bce7b04e14928"
+     },
+     "05_sla/sla_exposure_spec.json": {
+      "size": 262,
+      "sha256": "0627dc982b89eaa2d4a73c0f0e1992a43c790b6c1ec8b288dafb358d33540070"
+     },
+     "manifest.json": {
+      "size": 409,
+      "sha256": "baf3dfb09ebe7f0eb87f96db3b9a4d478e777159545a522307225e791063c6e0"
+     },
+     "units_manifest.json": {
+      "size": 409,
+      "sha256": "baf3dfb09ebe7f0eb87f96db3b9a4d478e777159545a522307225e791063c6e0"
+     }
+    }
+   },
+   "F07": {
+    "gcode": {
+     "sha256": "3c359a7b4a3c57d2eae1b8dd2bad1e0b7379bb99318808ea8198cc3abea5af0f",
+     "size": 246692,
+     "local": true,
+     "header": "; Generated by Solid Studio v2.4 (Makepad Fab Toolpath)",
+     "layers": 10,
+     "positive_xy_moves": 6930,
+     "min_xyz_mm": [
+      -14.79,
+      -9.79,
+      0.4
+     ],
+     "max_xyz_mm": [
+      14.79,
+      9.79,
+      2.2
+     ],
+     "span_xy_mm": [
+      29.58,
+      19.58
+     ]
+    },
+    "folder": "F/F07",
+    "manifest": {
+     "schema_version": "2.4",
+     "assembly_name": "part.stl",
+     "batch_qty": 200,
+     "total_parts": 1,
+     "unit_count": 1,
+     "total_files": 11,
+     "total_bytes": 541416,
+     "all_validated": true,
+     "units": [
+      {
+       "unit_id": "unit_fdm",
+       "display_name": "内部支架与功能件",
+       "process": "Fdm",
+       "locked_indivisible": false,
+       "part_count": 1,
+       "dir": "unit_01_unit_fdm_fdm",
+       "artifacts": "02_fdm/*.gcode + .sbd (1 件)"
+      }
+     ]
+    },
+    "inventory": {
+     "01_bom/procurement_bom.csv": {
+      "size": 287,
+      "sha256": "b12ef5380fc061872a2b47e7472b8a192c7a469e406d630d142817a54da88d56"
+     },
+     "02_fdm/part.gcode": {
+      "size": 246692,
+      "sha256": "3c359a7b4a3c57d2eae1b8dd2bad1e0b7379bb99318808ea8198cc3abea5af0f"
+     },
+     "02_fdm/part.sbd": {
+      "size": 283928,
+      "sha256": "ffa80af01bac2bc2a693df1b29379330e668cfb98965b84222cd8011a8193da3"
+     },
+     "03_mold/mold_dfm_report.html": {
+      "size": 1632,
+      "sha256": "ea90a45896643a068b69ac152bb73042edf84491e5dabb67a556504644214215"
+     },
+     "03_mold/mold_dfm_report.md": {
+      "size": 353,
+      "sha256": "1416d6eb19beccbc8ed500b807b7cf0a0c12c23f9118f861173347fbf609859b"
+     },
+     "03_mold/part_dfm.stl": {
+      "size": 684,
+      "sha256": "9690f6a09715c4e85daca3195cf005a081a3c0eac9e2c8356cc00b20e07ae778"
+     },
+     "04_cnc/cnc_setup_sheet.md": {
+      "size": 292,
+      "sha256": "07d6d2eedd6a29cc9e5546da788595d3121629415605cb90c8522e4820f9a057"
+     },
+     "04_cnc/part.nc": {
+      "size": 1202,
+      "sha256": "d39d78e0de28f01fb859f1fe493b5512b24d3eae85d76e575945293da60d4489"
+     },
+     "05_sla/part_supported.stl": {
+      "size": 6084,
+      "sha256": "d4a2b34cc8375fb0cd46aca0684c98194fffb995bfbf676cb31d336f4e82142b"
+     },
+     "05_sla/sla_exposure_spec.json": {
+      "size": 262,
+      "sha256": "0627dc982b89eaa2d4a73c0f0e1992a43c790b6c1ec8b288dafb358d33540070"
+     },
+     "manifest.json": {
+      "size": 409,
+      "sha256": "ceb4c39c0c73f701721c2b4d6fc6049f478bd9a91ae7c0c86d2ce204b2a5361c"
+     },
+     "units_manifest.json": {
+      "size": 409,
+      "sha256": "ceb4c39c0c73f701721c2b4d6fc6049f478bd9a91ae7c0c86d2ce204b2a5361c"
+     }
+    }
+   },
+   "bar140_stl": {
+    "gcode": {
+     "sha256": "74eda4761fbfde7eb3de5d98713b507ec223bf4d9cbd1e4130fe4a4cf83cc122",
+     "size": 1773991,
+     "local": true,
+     "header": "; Generated by Solid Studio v2.4 (Makepad Fab Toolpath)",
+     "layers": 14,
+     "positive_xy_moves": 48997,
+     "min_xyz_mm": [
+      -69.79,
+      -7.79,
+      0.48
+     ],
+     "max_xyz_mm": [
+      69.79,
+      7.79,
+      4.12
+     ],
+     "span_xy_mm": [
+      139.58,
+      15.58
+     ]
+    },
+    "folder": "F/app/out/deliverables/bar140_stl",
+    "manifest": {
+     "schema_version": "2.4",
+     "assembly_name": "bar140.stl",
+     "batch_qty": 200,
+     "total_parts": 1,
+     "unit_count": 1,
+     "total_files": 11,
+     "total_bytes": 3788083,
+     "all_validated": true,
+     "units": [
+      {
+       "unit_id": "unit_mold",
+       "display_name": "壳体注塑组",
+       "process": "Mold",
+       "locked_indivisible": false,
+       "part_count": 1,
+       "dir": "unit_01_unit_mold_mold",
+       "artifacts": "03_mold/mold_dfm_report.html + 1 件开模清单"
+      }
+     ]
+    },
+    "inventory": {
+     "01_bom/procurement_bom.csv": {
+      "size": 297,
+      "sha256": "ffaa1624170e9ba82c49f3116d80db6a4868084b5035469732de26d10e4713f4"
+     },
+     "02_fdm/bar140.gcode": {
+      "size": 1773991,
+      "sha256": "74eda4761fbfde7eb3de5d98713b507ec223bf4d9cbd1e4130fe4a4cf83cc122"
+     },
+     "02_fdm/bar140.sbd": {
+      "size": 2006088,
+      "sha256": "433505a3afc0802c26d934ed18ee9627ef6800b44af4d1d507497dea0fa8e4ab"
+     },
+     "03_mold/bar140_dfm.stl": {
+      "size": 684,
+      "sha256": "e74e215ae08260cfa47fa4114f4850e4ec6168390e571e77c2d8bdfdf50f3fce"
+     },
+     "03_mold/mold_dfm_report.html": {
+      "size": 1642,
+      "sha256": "4a3e2e947b3c36db0dcd9d1f0ccb5094b029cc9233a0fd767a0e1ba1d7768949"
+     },
+     "03_mold/mold_dfm_report.md": {
+      "size": 361,
+      "sha256": "7bcbfcc11d57902a1193ce5820ca1cbdccd2fd405ccb5e5c621428f07fb2306e"
+     },
+     "04_cnc/bar140.nc": {
+      "size": 775,
+      "sha256": "b01966c8c65ac6493d9577df54d18ce8b93a2db4542acb61a09e6742313ae67f"
+     },
+     "04_cnc/cnc_setup_sheet.md": {
+      "size": 298,
+      "sha256": "0630bc28f76b30ba8da02177ef744912bde663f55e8a6d1ab4b7b4d98c3be74e"
+     },
+     "05_sla/bar140_supported.stl": {
+      "size": 3684,
+      "sha256": "8c875a8d1bc23d8cd10cf94f14383ef8ec1901f491df66dd11fe41cf23de06d6"
+     },
+     "05_sla/sla_exposure_spec.json": {
+      "size": 263,
+      "sha256": "9601fd44ea1aebaae1aa0bc0d8aeb78e4854376fe3b5c65b326cc9229360669c"
+     },
+     "manifest.json": {
+      "size": 426,
+      "sha256": "c8eadb8872544a51400310b5ba2f225c4d8f6a0e1c6323c4c1561a6329ae1e73"
+     },
+     "units_manifest.json": {
+      "size": 426,
+      "sha256": "c8eadb8872544a51400310b5ba2f225c4d8f6a0e1c6323c4c1561a6329ae1e73"
+     }
+    }
+   },
+   "bar141_stl": {
+    "gcode": {
+     "sha256": "c4255173a9837473ab79e121b74a56c3a2cd7424737d99698eca3d34ad128910",
+     "size": 788876,
+     "local": true,
+     "header": "; Generated by Solid Studio v2.4 (Makepad Fab Toolpath)",
+     "layers": 11,
+     "positive_xy_moves": 22108,
+     "min_xyz_mm": [
+      -54.79,
+      -6.031,
+      0.48
+     ],
+     "max_xyz_mm": [
+      54.79,
+      6.031,
+      3.28
+     ],
+     "span_xy_mm": [
+      109.58,
+      12.062
+     ]
+    },
+    "folder": "F/app/out/deliverables/bar141_stl",
+    "manifest": {
+     "schema_version": "2.4",
+     "assembly_name": "bar141.stl",
+     "batch_qty": 200,
+     "total_parts": 1,
+     "unit_count": 1,
+     "total_files": 11,
+     "total_bytes": 1693728,
+     "all_validated": true,
+     "units": [
+      {
+       "unit_id": "unit_mold",
+       "display_name": "壳体注塑组",
+       "process": "Mold",
+       "locked_indivisible": false,
+       "part_count": 1,
+       "dir": "unit_01_unit_mold_mold",
+       "artifacts": "03_mold/mold_dfm_report.html + 1 件开模清单"
+      }
+     ]
+    },
+    "inventory": {
+     "01_bom/procurement_bom.csv": {
+      "size": 297,
+      "sha256": "4c87547a3271f2603f6d005643136110f14af5a0088b6acce9a18eac108a03c8"
+     },
+     "02_fdm/bar141.gcode": {
+      "size": 788876,
+      "sha256": "c4255173a9837473ab79e121b74a56c3a2cd7424737d99698eca3d34ad128910"
+     },
+     "02_fdm/bar141.sbd": {
+      "size": 896848,
+      "sha256": "58108b9e03c579c5e2c322e9386e6e6f5d85b68e31cbfe18cf38b9990c8faea6"
+     },
+     "03_mold/bar141_dfm.stl": {
+      "size": 684,
+      "sha256": "468676edce7261359ecdf98f832b812ff04176db74b8c091cb9971c7527b09c5"
+     },
+     "03_mold/mold_dfm_report.html": {
+      "size": 1642,
+      "sha256": "6f0d39588baa9ea7233ef7b10a46622e50e710aace85215c17b4e3e126d65706"
+     },
+     "03_mold/mold_dfm_report.md": {
+      "size": 361,
+      "sha256": "e7d042989c4ea40e0c1de7834581b5a0b7d4d7ad369a0b726feec86779e334b7"
+     },
+     "04_cnc/bar141.nc": {
+      "size": 775,
+      "sha256": "a098582d3d86610f2d62f6cdfb30847c88c5c4b0efdb4e7dc515878b3a3402a5"
+     },
+     "04_cnc/cnc_setup_sheet.md": {
+      "size": 298,
+      "sha256": "6d30ca211d65d9e7b2a0d15b08fb387ea55e5af22418c2511602b25585eb4250"
+     },
+     "05_sla/bar141_supported.stl": {
+      "size": 3684,
+      "sha256": "702461986c8d71db774cab5c3af7a4944dee6191031b827991fe85ce96978e69"
+     },
+     "05_sla/sla_exposure_spec.json": {
+      "size": 263,
+      "sha256": "b8bdd514ddc816f34a6e34b598a459fdf02b466d3131fce9b536e4286fa11e56"
+     },
+     "manifest.json": {
+      "size": 426,
+      "sha256": "efa4ff4492725d450d5bdaf563dfc83ca0c8e4ad0842a1c136b16dfb386929f8"
+     },
+     "units_manifest.json": {
+      "size": 426,
+      "sha256": "efa4ff4492725d450d5bdaf563dfc83ca0c8e4ad0842a1c136b16dfb386929f8"
+     }
+    }
+   },
+   "bar200_stl": {
+    "gcode": {
+     "sha256": "28f991adcff2a3669899498668a8a123bb81058b4987a09ae9174b202683d934",
+     "size": 367451,
+     "local": true,
+     "header": "; Generated by Solid Studio v2.4 (Makepad Fab Toolpath)",
+     "layers": 8,
+     "positive_xy_moves": 9877,
+     "min_xyz_mm": [
+      -54.79,
+      -4.19,
+      0.48
+     ],
+     "max_xyz_mm": [
+      54.79,
+      4.19,
+      2.44
+     ],
+     "span_xy_mm": [
+      109.58,
+      8.38
+     ]
+    },
+    "folder": "F/app/out/deliverables/bar200_stl",
+    "manifest": {
+     "schema_version": "2.4",
+     "assembly_name": "bar200.stl",
+     "batch_qty": 200,
+     "total_parts": 1,
+     "unit_count": 1,
+     "total_files": 11,
+     "total_bytes": 789156,
+     "all_validated": true,
+     "units": [
+      {
+       "unit_id": "unit_mold",
+       "display_name": "壳体注塑组",
+       "process": "Mold",
+       "locked_indivisible": false,
+       "part_count": 1,
+       "dir": "unit_01_unit_mold_mold",
+       "artifacts": "03_mold/mold_dfm_report.html + 1 件开模清单"
+      }
+     ]
+    },
+    "inventory": {
+     "01_bom/procurement_bom.csv": {
+      "size": 298,
+      "sha256": "7c529b6a1e577b8798a1c9ad0ea0caa3b7d3d587d0a4c26f7c2f4584833c4ff0"
+     },
+     "02_fdm/bar200.gcode": {
+      "size": 367451,
+      "sha256": "28f991adcff2a3669899498668a8a123bb81058b4987a09ae9174b202683d934"
+     },
+     "02_fdm/bar200.sbd": {
+      "size": 413688,
+      "sha256": "cf7d41052233b2b05298024c11d0df439d235b419c4009da12d5fd0cfaff785f"
+     },
+     "03_mold/bar200_dfm.stl": {
+      "size": 684,
+      "sha256": "4e266cd976a5c13c616b7566aba62ddd90917ddec8622fecf0e5970d308cdd90"
+     },
+     "03_mold/mold_dfm_report.html": {
+      "size": 1643,
+      "sha256": "083bebbc75fc9bd472a3e612a7db1cb150ba4f637ad1bd4bf8ca249e89df8084"
+     },
+     "03_mold/mold_dfm_report.md": {
+      "size": 362,
+      "sha256": "9df6afa1c1f557fd6e749648c6aec4f48af0f59f7e46c920aaddbfa408a09ad1"
+     },
+     "04_cnc/bar200.nc": {
+      "size": 785,
+      "sha256": "41cb8e0b9f4c1c408eebc230c79317b20a832574720b78dc3a24fac2ecf7591e"
+     },
+     "04_cnc/cnc_setup_sheet.md": {
+      "size": 298,
+      "sha256": "c9925247d3bead938e1799e6c40c8cb845c37910b8cafe413004b76f23518593"
+     },
+     "05_sla/bar200_supported.stl": {
+      "size": 3684,
+      "sha256": "9a8c2705b980c0b09b1629fc0a4b9d7581b9ad1c56d3a83787d546eb523ece78"
+     },
+     "05_sla/sla_exposure_spec.json": {
+      "size": 263,
+      "sha256": "f95ece89be8f9243d6ee48b52dbd57a0a00cebb5b38f45382bf2cfa211d879be"
+     },
+     "manifest.json": {
+      "size": 425,
+      "sha256": "af204a494ad314b6f9599928b5138e1815d9309e71f2b6c035ae37d16a330877"
+     },
+     "units_manifest.json": {
+      "size": 425,
+      "sha256": "af204a494ad314b6f9599928b5138e1815d9309e71f2b6c035ae37d16a330877"
+     }
+    }
+   },
+   "bar250_stl": {
+    "gcode": {
+     "sha256": "d37a60b398edc0d327038658713ce1297560158f572751a1af8261a4a1d502ce",
+     "size": 105354,
+     "local": true,
+     "header": "; Generated by Solid Studio v2.4 (Makepad Fab Toolpath)",
+     "layers": 6,
+     "positive_xy_moves": 2563,
+     "min_xyz_mm": [
+      -54.685,
+      -3.205,
+      0.48
+     ],
+     "max_xyz_mm": [
+      54.685,
+      3.205,
+      1.88
+     ],
+     "span_xy_mm": [
+      109.37,
+      6.41
+     ]
+    },
+    "folder": "F/app/out/deliverables/bar250_stl",
+    "manifest": {
+     "schema_version": "2.4",
+     "assembly_name": "bar250.stl",
+     "batch_qty": 200,
+     "total_parts": 1,
+     "unit_count": 1,
+     "total_files": 11,
+     "total_bytes": 228540,
+     "all_validated": true,
+     "units": [
+      {
+       "unit_id": "unit_mold",
+       "display_name": "壳体注塑组",
+       "process": "Mold",
+       "locked_indivisible": false,
+       "part_count": 1,
+       "dir": "unit_01_unit_mold_mold",
+       "artifacts": "03_mold/mold_dfm_report.html + 1 件开模清单"
+      }
+     ]
+    },
+    "inventory": {
+     "01_bom/procurement_bom.csv": {
+      "size": 299,
+      "sha256": "dea5cecef0bade0b67baebdcfed8f26961d3944ecdcfbdadc13b36e0458f8e59"
+     },
+     "02_fdm/bar250.gcode": {
+      "size": 105354,
+      "sha256": "d37a60b398edc0d327038658713ce1297560158f572751a1af8261a4a1d502ce"
+     },
+     "02_fdm/bar250.sbd": {
+      "size": 115168,
+      "sha256": "97ec7519a980029a70546b8154cb21b3ce896135b084def67ef7eb0fa09bce3a"
+     },
+     "03_mold/bar250_dfm.stl": {
+      "size": 684,
+      "sha256": "588459357b87e44bc568a14740138a3fd30f97e2953c3fe2ac63e64cea33c119"
+     },
+     "03_mold/mold_dfm_report.html": {
+      "size": 1643,
+      "sha256": "82cd271f104e794ebf308950cc587077391cd78468419367b883fb390433a094"
+     },
+     "03_mold/mold_dfm_report.md": {
+      "size": 362,
+      "sha256": "5c04e86b0ef97654676a44391d1fb3c803c26e50395da505a70af40ac7557122"
+     },
+     "04_cnc/bar250.nc": {
+      "size": 785,
+      "sha256": "89510366a5fbe70d574797b75d61ca021fd82976dda35cddce1816f68af72771"
+     },
+     "04_cnc/cnc_setup_sheet.md": {
+      "size": 298,
+      "sha256": "78a57cf1dd460ded19a41c892dc6948e417d8ed4b30b211865033e50414a5d09"
+     },
+     "05_sla/bar250_supported.stl": {
+      "size": 3684,
+      "sha256": "8465f8736db861a2cc2da6a856aac7a4df71cace6f9fe4c272b0e2ab2e1b783b"
+     },
+     "05_sla/sla_exposure_spec.json": {
+      "size": 263,
+      "sha256": "90032fc48e4d1a98fa0e2ea16c0d501210031ddc6b00f0a123d043217ae440d1"
+     },
+     "manifest.json": {
+      "size": 425,
+      "sha256": "5b6329e9839276fd40dea55f48a12c99431fe44cbf57ca9fdda6f40c6170d31f"
+     },
+     "units_manifest.json": {
+      "size": 425,
+      "sha256": "5b6329e9839276fd40dea55f48a12c99431fe44cbf57ca9fdda6f40c6170d31f"
+     }
+    }
+   },
+   "bar251_stl": {
+    "gcode": {
+     "sha256": "57196fd5f36b306e28ff5ba65a420c3a8f5a1bc701320c9659711f98155fb084",
+     "size": 35795,
+     "local": true,
+     "header": "; Generated by Solid Studio v2.4 (Makepad Fab Toolpath)",
+     "layers": 4,
+     "positive_xy_moves": 777,
+     "min_xyz_mm": [
+      -41.685,
+      -2.362,
+      0.56
+     ],
+     "max_xyz_mm": [
+      41.685,
+      2.362,
+      1.64
+     ],
+     "span_xy_mm": [
+      83.37,
+      4.724
+     ]
+    },
+    "folder": "F/app/out/deliverables/bar251_stl",
+    "manifest": {
+     "schema_version": "2.4",
+     "assembly_name": "bar251.stl",
+     "batch_qty": 200,
+     "total_parts": 1,
+     "unit_count": 1,
+     "total_files": 11,
+     "total_bytes": 81941,
+     "all_validated": true,
+     "units": [
+      {
+       "unit_id": "unit_mold",
+       "display_name": "壳体注塑组",
+       "process": "Mold",
+       "locked_indivisible": false,
+       "part_count": 1,
+       "dir": "unit_01_unit_mold_mold",
+       "artifacts": "03_mold/mold_dfm_report.html + 1 件开模清单"
+      }
+     ]
+    },
+    "inventory": {
+     "01_bom/procurement_bom.csv": {
+      "size": 299,
+      "sha256": "363e245a4a900bee5ad4fad72001d582e7e72dec443d262deaa0285b35c5806f"
+     },
+     "02_fdm/bar251.gcode": {
+      "size": 35795,
+      "sha256": "57196fd5f36b306e28ff5ba65a420c3a8f5a1bc701320c9659711f98155fb084"
+     },
+     "02_fdm/bar251.sbd": {
+      "size": 38128,
+      "sha256": "9084c91d07539accd5edac19410bc546d0c82af4373231f20a72965d3ad65296"
+     },
+     "03_mold/bar251_dfm.stl": {
+      "size": 684,
+      "sha256": "fd463e8ea69b3be5eeac4ec91e8d65f29d6ab049b39cf26c497b7c0922c2555c"
+     },
+     "03_mold/mold_dfm_report.html": {
+      "size": 1643,
+      "sha256": "50d1a51f9a87300d0f9457652197eff1002b037b8dcc0d12c9820b9be05e2005"
+     },
+     "03_mold/mold_dfm_report.md": {
+      "size": 362,
+      "sha256": "88ce5cd30aec5760b391c15a7ea7a353e99adc6af72b615a5ec6ffeb18fd17f6"
+     },
+     "04_cnc/bar251.nc": {
+      "size": 785,
+      "sha256": "6033d58ea5db6248bfa455d23f5f09588634f8f15f31f3a7560115afc4a80ca9"
+     },
+     "04_cnc/cnc_setup_sheet.md": {
+      "size": 298,
+      "sha256": "91930cfd70ed1b0d1b272d847aa41ce529f16f24dbf68394c788c029c42b044c"
+     },
+     "05_sla/bar251_supported.stl": {
+      "size": 3684,
+      "sha256": "a34647199a8e9f13c209821515b7863b60460f205e43296bceaa0c1d68f19f00"
+     },
+     "05_sla/sla_exposure_spec.json": {
+      "size": 263,
+      "sha256": "0dfce60c3efcff7dc36036daf886f82db773ee0356dd522abf75cb59e1675b09"
+     },
+     "manifest.json": {
+      "size": 424,
+      "sha256": "048a126e9f0cdd397f521b85bbb13af27ec419c029748024016107dc9dc0dab1"
+     },
+     "units_manifest.json": {
+      "size": 424,
+      "sha256": "048a126e9f0cdd397f521b85bbb13af27ec419c029748024016107dc9dc0dab1"
+     }
+    }
+   },
+   "part_stl": {
+    "gcode": {
+     "sha256": "3c359a7b4a3c57d2eae1b8dd2bad1e0b7379bb99318808ea8198cc3abea5af0f",
+     "size": 246692,
+     "local": true,
+     "header": "; Generated by Solid Studio v2.4 (Makepad Fab Toolpath)",
+     "layers": 10,
+     "positive_xy_moves": 6930,
+     "min_xyz_mm": [
+      -14.79,
+      -9.79,
+      0.4
+     ],
+     "max_xyz_mm": [
+      14.79,
+      9.79,
+      2.2
+     ],
+     "span_xy_mm": [
+      29.58,
+      19.58
+     ]
+    },
+    "folder": "F/app/out/deliverables/part_stl",
+    "manifest": {
+     "schema_version": "2.4",
+     "assembly_name": "part.stl",
+     "batch_qty": 200,
+     "total_parts": 1,
+     "unit_count": 1,
+     "total_files": 11,
+     "total_bytes": 541416,
+     "all_validated": true,
+     "units": [
+      {
+       "unit_id": "unit_fdm",
+       "display_name": "内部支架与功能件",
+       "process": "Fdm",
+       "locked_indivisible": false,
+       "part_count": 1,
+       "dir": "unit_01_unit_fdm_fdm",
+       "artifacts": "02_fdm/*.gcode + .sbd (1 件)"
+      }
+     ]
+    },
+    "inventory": {
+     "01_bom/procurement_bom.csv": {
+      "size": 287,
+      "sha256": "b12ef5380fc061872a2b47e7472b8a192c7a469e406d630d142817a54da88d56"
+     },
+     "02_fdm/part.gcode": {
+      "size": 246692,
+      "sha256": "3c359a7b4a3c57d2eae1b8dd2bad1e0b7379bb99318808ea8198cc3abea5af0f"
+     },
+     "02_fdm/part.sbd": {
+      "size": 283928,
+      "sha256": "ffa80af01bac2bc2a693df1b29379330e668cfb98965b84222cd8011a8193da3"
+     },
+     "03_mold/mold_dfm_report.html": {
+      "size": 1632,
+      "sha256": "ea90a45896643a068b69ac152bb73042edf84491e5dabb67a556504644214215"
+     },
+     "03_mold/mold_dfm_report.md": {
+      "size": 353,
+      "sha256": "1416d6eb19beccbc8ed500b807b7cf0a0c12c23f9118f861173347fbf609859b"
+     },
+     "03_mold/part_dfm.stl": {
+      "size": 684,
+      "sha256": "9690f6a09715c4e85daca3195cf005a081a3c0eac9e2c8356cc00b20e07ae778"
+     },
+     "04_cnc/cnc_setup_sheet.md": {
+      "size": 292,
+      "sha256": "07d6d2eedd6a29cc9e5546da788595d3121629415605cb90c8522e4820f9a057"
+     },
+     "04_cnc/part.nc": {
+      "size": 1202,
+      "sha256": "d39d78e0de28f01fb859f1fe493b5512b24d3eae85d76e575945293da60d4489"
+     },
+     "05_sla/part_supported.stl": {
+      "size": 6084,
+      "sha256": "d4a2b34cc8375fb0cd46aca0684c98194fffb995bfbf676cb31d336f4e82142b"
+     },
+     "05_sla/sla_exposure_spec.json": {
+      "size": 262,
+      "sha256": "0627dc982b89eaa2d4a73c0f0e1992a43c790b6c1ec8b288dafb358d33540070"
+     },
+     "manifest.json": {
+      "size": 409,
+      "sha256": "ceb4c39c0c73f701721c2b4d6fc6049f478bd9a91ae7c0c86d2ce204b2a5361c"
+     },
+     "units_manifest.json": {
+      "size": 409,
+      "sha256": "ceb4c39c0c73f701721c2b4d6fc6049f478bd9a91ae7c0c86d2ce204b2a5361c"
+     }
+    }
+   },
+   "ui200_stl": {
+    "gcode": {
+     "sha256": "4bc5555379e2dd9f660ec811026a2d2bb9fe032b930d3055415af2894f3a0f86",
+     "size": 2317779,
+     "local": false,
+     "header": "; sw-engine v0.6.0 (makepad-fab)",
+     "layers": 20,
+     "positive_xy_moves": 80050,
+     "min_xyz_mm": [
+      28.21,
+      120.21,
+      0.2
+     ],
+     "max_xyz_mm": [
+      227.79,
+      135.79,
+      4.0
+     ],
+     "span_xy_mm": [
+      199.58,
+      15.58
+     ],
+     "embedded_plate_sha256": "4bc5555379e2dd9f660ec811026a2d2bb9fe032b930d3055415af2894f3a0f86"
+    },
+    "folder": "F/app/out/deliverables/ui200_stl",
+    "manifest": {
+     "all_validated": true,
+     "assembly_name": "ui200",
+     "batch_assembly_yield_pct": 99.9,
+     "batch_qty": 200,
+     "engine_version": "3.0.0",
+     "files": [
+      {
+       "category": "bom",
+       "format": "CSV",
+       "relative_path": "01_bom/procurement_bom.csv",
+       "sha256": "8afb62a9e3b0aca46966415624bdd70eb0342d04a5435c73874412e3c7a7efc7",
+       "size_bytes": 218,
+       "validated": true,
+       "validation_note": "UTF-8 BOM CSV with 1 unit rows (N=50/200/1000/5000)"
+      },
+      {
+       "category": "fdm",
+       "format": "GCODE",
+       "relative_path": "02_fdm/ui200.gcode",
+       "sha256": "4bc5555379e2dd9f660ec811026a2d2bb9fe032b930d3055415af2894f3a0f86",
+       "size_bytes": 2317779,
+       "validated": true,
+       "validation_note": "20 layers, 80613 moves, 8.4g, 18.7 min (Makepad Fab)"
+      },
+      {
+       "category": "fdm",
+       "format": "SBD1",
+       "relative_path": "02_fdm/ui200.sbd",
+       "sha256": "db682afd941f86d6dc39a8f8a149dbb77fc396f92a66935fd22d129ea44e225c",
+       "size_bytes": 3224568,
+       "validated": true,
+       "validation_note": "SBD1 binary 3D extruded beads (80613 segments)"
+      },
+      {
+       "category": "fdm",
+       "format": "BEADS",
+       "relative_path": "02_fdm/ui200.beads",
+       "sha256": "db682afd941f86d6dc39a8f8a149dbb77fc396f92a66935fd22d129ea44e225c",
+       "size_bytes": 3224568,
+       "validated": true,
+       "validation_note": "Primary Makepad Fab SBD1 beads stream"
+      },
+      {
+       "category": "fdm",
+       "format": "GCODE_3MF",
+       "relative_path": "02_fdm/ui200.gcode.3mf",
+       "sha256": "151892e328fbdcbd029bd225cd60412599dd60ea569dee90616c2ac15cc13859",
+       "size_bytes": 429490,
+       "validated": true,
+       "validation_note": "Machine-ready Bambu/Klipper .gcode.3mf package"
+      },
+      {
+       "category": "assembly",
+       "format": "PDF",
+       "relative_path": "07_assembly/assembly_guide_a4.pdf",
+       "sha256": "000f22f45dbfa2cc9f02ae7fbdafbf0cd578ac68453da9bb391273aac9558513",
+       "size_bytes": 8190,
+       "validated": true,
+       "validation_note": "A4 Illustrated Step-by-Step Assembly & 4x Junction Guide PDF (8190 bytes)"
+      }
+     ],
+     "pending_parts": 1,
+     "release_gates": [
+      {
+       "id": "G1",
+       "name": "bom_closed_sum",
+       "passed": true
+      },
+      {
+       "id": "G2",
+       "name": "parts_committed",
+       "passed": true,
+       "pending_parts": 1
+      },
+      {
+       "id": "G3",
+       "name": "datum_locks_verified",
+       "passed": true
+      },
+      {
+       "id": "G4",
+       "name": "monte_carlo_yield_98pct",
+       "passed": true,
+       "yield_pct": 99.9
+      },
+      {
+       "id": "G5",
+       "name": "factory_direct_no_fake_nc",
+       "passed": true
+      },
+      {
+       "id": "G6",
+       "name": "assembly_guide_pdf_valid",
+       "passed": true
+      },
+      {
+       "id": "G7",
+       "name": "all_deliverables_validated",
+       "passed": true
+      },
+      {
+       "id": "G8",
+       "name": "manifest_100pct_indexed",
+       "passed": true
+      }
+     ],
+     "release_gates_passed": 8,
+     "release_gates_total": 8,
+     "schema_version": "3.0",
+     "total_files": 6
+    },
+    "inventory": {
+     "01_bom/procurement_bom.csv": {
+      "size": 218,
+      "sha256": "8afb62a9e3b0aca46966415624bdd70eb0342d04a5435c73874412e3c7a7efc7"
+     },
+     "02_fdm/ui200.beads": {
+      "size": 3224568,
+      "sha256": "db682afd941f86d6dc39a8f8a149dbb77fc396f92a66935fd22d129ea44e225c"
+     },
+     "02_fdm/ui200.gcode": {
+      "size": 2317779,
+      "sha256": "4bc5555379e2dd9f660ec811026a2d2bb9fe032b930d3055415af2894f3a0f86"
+     },
+     "02_fdm/ui200.gcode.3mf": {
+      "size": 429490,
+      "sha256": "151892e328fbdcbd029bd225cd60412599dd60ea569dee90616c2ac15cc13859"
+     },
+     "02_fdm/ui200.sbd": {
+      "size": 3224568,
+      "sha256": "db682afd941f86d6dc39a8f8a149dbb77fc396f92a66935fd22d129ea44e225c"
+     },
+     "03_mold/mold_dfm_report.html": {
+      "size": 1640,
+      "sha256": "71bfb6204e55d60ff5667ec744556f8baecbeec07920833658a85ee3f52681d4"
+     },
+     "03_mold/mold_dfm_report.md": {
+      "size": 360,
+      "sha256": "215866101ff8210dc5de31c4942b07951ff68e3c9b7cc1ad4b1801fb5b5a157f"
+     },
+     "03_mold/ui200_dfm.stl": {
+      "size": 684,
+      "sha256": "4e266cd976a5c13c616b7566aba62ddd90917ddec8622fecf0e5970d308cdd90"
+     },
+     "04_cnc/cnc_setup_sheet.md": {
+      "size": 295,
+      "sha256": "46d0e7badcd2b2595af08863c24cdf105023afc4e7ee5c84ba7bba9876b47017"
+     },
+     "04_cnc/ui200.nc": {
+      "size": 784,
+      "sha256": "2cf877d0927fb223b5d1c3cd2119b9dbc7f37397a5f20b5c9dfd2f123517cc43"
+     },
+     "05_sla/sla_exposure_spec.json": {
+      "size": 262,
+      "sha256": "6c517913a259cc63404cda69a28a5a0afef9c742c20119d1b46d584746b41145"
+     },
+     "05_sla/ui200_supported.stl": {
+      "size": 3684,
+      "sha256": "9a8c2705b980c0b09b1629fc0a4b9d7581b9ad1c56d3a83787d546eb523ece78"
+     },
+     "07_assembly/assembly_guide_a4.pdf": {
+      "size": 8190,
+      "sha256": "000f22f45dbfa2cc9f02ae7fbdafbf0cd578ac68453da9bb391273aac9558513"
+     },
+     "manifest.json": {
+      "size": 3059,
+      "sha256": "710bf66ba698061319201c8aa375944c0d2b8341440603abdec4ee0bc91753e7"
+     },
+     "units_manifest.json": {
+      "size": 424,
+      "sha256": "56f2868d18ecb503f9fa1d0f2aaa340ec62108939a90d3b577c45a86b8311326"
+     }
+    }
+   }
+  },
+  "calls": [
+   {
+    "tool": "cad_load_assembly",
+    "args": {
+     "path": "F/app/qa/ui200.stl",
+     "batch_qty": 200
+    },
+    "reply": {
+     "assembly": {
+      "assembly_name": "ui200",
+      "batch_qty": 200,
+      "bbox_max_mm": [
+       200.0,
+       16.0,
+       4.0
+      ],
+      "bbox_min_mm": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "color_mode": "process",
+      "parts": [
+       {
+        "assigned_process": "fdm",
+        "decision_state": "pending",
+        "display_name": "ui200",
+        "meshbin_path": "F/app/out/assembly_v2/meshes/ui200.meshbin",
+        "metrics": {
+         "bbox_max_mm": [
+          200.0,
+          16.0,
+          4.0
+         ],
+         "bbox_min_mm": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "bbox_size_mm": [
+          200.0,
+          16.0,
+          4.0
+         ],
+         "boundary_edges": 0,
+         "centroid_mm": [
+          100.0,
+          8.0,
+          2.0
+         ],
+         "geometry_sha256": "f1e17dcb713c725a3f64ae22ab37a3957b54b3012901aaac932d21e998618516",
+         "is_outer_cover": true,
+         "is_thin_shell": true,
+         "is_tiny_hardware": false,
+         "is_watertight": true,
+         "overhang_ratio": 0.0,
+         "surface_area_cm2": 81.28,
+         "tri_count": 12,
+         "volume_cm3": 12.8
+        },
+        "options": [
+         {
+          "label": "注塑开模 (7075 铝模/镶件)",
+          "lead_time_label": "12–16 天",
+          "mass_g": 14.85,
+          "print_time_min": null,
+          "process": "mold",
+          "rationale": "件费 ¥5.7 + 模摊 ¥105.2（首批 200 台），适合大壳/大批量",
+          "recommended": false,
+          "tooling_cost_cny": 21041.12,
+          "unit_cost_cny": 110.93
+         },
+         {
+          "label": "CNC 金属机加 (6061-T6)",
+          "lead_time_label": "5–7 天",
+          "mass_g": 34.56,
+          "print_time_min": null,
+          "process": "cnc",
+          "rationale": "零开模费，毛坯包络 12.8 cm³，适合承力结构与高精度孔位",
+          "recommended": false,
+          "tooling_cost_cny": 0.0,
+          "unit_cost_cny": 53.22
+         },
+         {
+          "label": "SLS/MJF 尼龙烧结 (PA12-GF)",
+          "lead_time_label": "3–5 天",
+          "mass_g": 14.34,
+          "print_time_min": null,
+          "process": "sls_mjf",
+          "rationale": "零开模费免支撑，各向同性强度 ~92%，±0.15 mm 精度，适合 50–500 台小批量耐疲劳结构件（单重 14.3 g）",
+          "recommended": false,
+          "tooling_cost_cny": 0.0,
+          "unit_cost_cny": 13.83
+         },
+         {
+          "label": "FDM 3D 打印 (PETG / Gyroid)",
+          "lead_time_label": "当日直打",
+          "mass_g": 10.77,
+          "print_time_min": 26.5,
+          "process": "fdm",
+          "rationale": "零模费，单件耗材 10.8 g / 26 min，支持 Makepad Fab 直连切片",
+          "recommended": true,
+          "tooling_cost_cny": 0.0,
+          "unit_cost_cny": 7.1
+         },
+         {
+          "label": "SLA 光敏树脂打印",
+          "lead_time_label": "1–2 天",
+          "mass_g": 15.1,
+          "print_time_min": 10.0,
+          "process": "sla",
+          "rationale": "表面光洁度高，适合精细曲面与 0% 悬垂特征",
+          "recommended": false,
+          "tooling_cost_cny": 0.0,
+          "unit_cost_cny": 26.16
+         },
+         {
+          "label": "外购标准件 / 紧固件",
+          "lead_time_label": "现货 1–2 天",
+          "mass_g": 100.48,
+          "print_time_min": null,
+          "process": "standard_hardware",
+          "rationale": "非标定制件，仅作外购件/沿用成本参考",
+          "recommended": false,
+          "tooling_cost_cny": 0.0,
+          "unit_cost_cny": 19.92
+         }
+        ],
+        "parent_id": null,
+        "part_id": "ui200",
+        "peel_vector_mm": [
+         0.0,
+         0.0,
+         64.22000122070312
+        ],
+        "peeled": false,
+        "recommended_process": "fdm",
+        "rgba_material": [
+         0.7599999904632568,
+         0.7900000214576721,
+         0.8399999737739563,
+         1.0
+        ],
+        "rgba_process": [
+         0.921999990940094,
+         0.5410000085830688,
+         0.20399999618530273,
+         1.0
+        ],
+        "rgba_progress": [
+         0.3919999897480011,
+         0.45500001311302185,
+         0.5450000166893005,
+         1.0
+        ],
+        "source_mesh_path": "F/app/qa/ui200.stl",
+        "unit_id": "unit_fdm"
+       }
+      ],
+      "peel_factor": 0.0,
+      "rollup": {
+       "committed_parts": 0,
+       "exploring_parts": 0,
+       "locked_atomic_count": 0,
+       "pending_parts": 1,
+       "progress_pct": 0,
+       "remaining_by_process": {
+        "fdm": 1
+       },
+       "total_parts": 1,
+       "total_tooling_cny": 0.0,
+       "total_unit_cost_cny": 7.1,
+       "unit_count": 1
+      },
+      "schema_version": "2.0",
+      "source_format": "stl",
+      "source_path": "F/app/qa/ui200.stl",
+      "units": [
+       {
+        "committed_count": 0,
+        "deliverable_label": "Makepad Fab 真实 .beads + .gcode.3mf",
+        "deliverable_ready": false,
+        "display_name": "FDM 3D 打印单元 (FDM)",
+        "locked_indivisible": false,
+        "part_ids": [
+         "ui200"
+        ],
+        "process": "fdm",
+        "tooling_cost_cny": 0.0,
+        "total_count": 1,
+        "unit_cost_cny": 7.1,
+        "unit_id": "unit_fdm"
+       }
+      ],
+      "view_mode": "full"
+     },
+     "assembly_json_path": "F/app/out/assembly_v2/assembly_graph.json",
+     "meshes_dir": "F/app/out/assembly_v2/meshes",
+     "project_status": {
+      "active_stage": null,
+      "batch_volume": null,
+      "counts": {
+       "brief": 0,
+       "explore": 0,
+       "ship": 0,
+       "total": 0,
+       "tune": 0
+      },
+      "delivery_stale": false,
+      "dirty": false,
+      "fullscreen": false,
+      "integrity": {
+       "all_verified": true,
+       "missing": 0,
+       "modified": 0,
+       "verified": 0
+      },
+      "name": null,
+      "open": false,
+      "project_id": null,
+      "project_path": null,
+      "recent_snapshots": [],
+      "schema_version": "1.2",
+      "unit_tco_cny": null,
+      "unsaved_summary": [],
+      "zoom_level": null
+     }
+    },
+    "is_error": false,
+    "start_unix_ms": 1798246588076
+   },
+   {
+    "tool": "export_process_deliverables",
+    "args": {
+     "assembly_path": "F/app/qa/ui200.stl",
+     "batch_qty": 200,
+     "revision": "b=200|st=HybridOptimal|fc=false|ui200:Mold:Committed",
+     "out_dir": "F/app/out/deliverables/ui200_stl",
+     "material_id": "pc_abs"
+    },
+    "reply": {
+     "all_validated": true,
+     "assembly_guide_pdf_path": "F/app/out/deliverables/ui200_stl/07_assembly/assembly_guide_a4.pdf",
+     "assembly_name": "ui200",
+     "batch_qty": 200,
+     "bom_csv_path": "F/app/out/deliverables/ui200_stl/01_bom/procurement_bom.csv",
+     "cnc_drawing_pdf_count": 0,
+     "cnc_nc_count": 0,
+     "cnc_setup_sheet_path": "",
+     "fdm_gcode_count": 1,
+     "files": [
+      {
+       "category": "bom",
+       "format": "CSV",
+       "relative_path": "01_bom/procurement_bom.csv",
+       "sha256": "8afb62a9e3b0aca46966415624bdd70eb0342d04a5435c73874412e3c7a7efc7",
+       "size_bytes": 218,
+       "validated": true,
+       "validation_note": "UTF-8 BOM CSV with 1 unit rows (N=50/200/1000/5000)"
+      },
+      {
+       "category": "fdm",
+       "format": "GCODE",
+       "relative_path": "02_fdm/ui200.gcode",
+       "sha256": "4bc5555379e2dd9f660ec811026a2d2bb9fe032b930d3055415af2894f3a0f86",
+       "size_bytes": 2317779,
+       "validated": true,
+       "validation_note": "20 layers, 80613 moves, 8.4g, 18.7 min (Makepad Fab)"
+      },
+      {
+       "category": "fdm",
+       "format": "SBD1",
+       "relative_path": "02_fdm/ui200.sbd",
+       "sha256": "db682afd941f86d6dc39a8f8a149dbb77fc396f92a66935fd22d129ea44e225c",
+       "size_bytes": 3224568,
+       "validated": true,
+       "validation_note": "SBD1 binary 3D extruded beads (80613 segments)"
+      },
+      {
+       "category": "fdm",
+       "format": "BEADS",
+       "relative_path": "02_fdm/ui200.beads",
+       "sha256": "db682afd941f86d6dc39a8f8a149dbb77fc396f92a66935fd22d129ea44e225c",
+       "size_bytes": 3224568,
+       "validated": true,
+       "validation_note": "Primary Makepad Fab SBD1 beads stream"
+      },
+      {
+       "category": "fdm",
+       "format": "GCODE_3MF",
+       "relative_path": "02_fdm/ui200.gcode.3mf",
+       "sha256": "151892e328fbdcbd029bd225cd60412599dd60ea569dee90616c2ac15cc13859",
+       "size_bytes": 429490,
+       "validated": true,
+       "validation_note": "Machine-ready Bambu/Klipper .gcode.3mf package"
+      },
+      {
+       "category": "assembly",
+       "format": "PDF",
+       "relative_path": "07_assembly/assembly_guide_a4.pdf",
+       "sha256": "000f22f45dbfa2cc9f02ae7fbdafbf0cd578ac68453da9bb391273aac9558513",
+       "size_bytes": 8190,
+       "validated": true,
+       "validation_note": "A4 Illustrated Step-by-Step Assembly & 4x Junction Guide PDF (8190 bytes)"
+      }
+     ],
+     "manifest_path": "F/app/out/deliverables/ui200_stl/manifest.json",
+     "manifest_sha256": "710bf66ba698061319201c8aa375944c0d2b8341440603abdec4ee0bc91753e7",
+     "mold_asset_count": 0,
+     "mold_report_html_path": "",
+     "mold_report_md_path": "",
+     "out_dir": "F/app/out/deliverables/ui200_stl",
+     "release_gates_passed": 8,
+     "release_gates_total": 8,
+     "sla_ctb_count": 0,
+     "sla_exposure_spec_path": "",
+     "sla_supported_stl_count": 0,
+     "sls_3mf_count": 0,
+     "solve_time_ms": 193,
+     "total_files": 6
+    },
+    "is_error": false,
+    "start_unix_ms": 1798246588837
+   },
+   {
+    "tool": "export_process_deliverables",
+    "args": {
+     "assembly_path": "F/app/qa/ui200.stl",
+     "batch_qty": 200,
+     "revision": "b=200|st=HybridOptimal|fc=true|ui200:Mold:Committed",
+     "out_dir": "F/app/out/deliverables/ui200_stl",
+     "material_id": "pc_abs"
+    },
+    "reply": {
+     "all_validated": true,
+     "assembly_guide_pdf_path": "F/app/out/deliverables/ui200_stl/07_assembly/assembly_guide_a4.pdf",
+     "assembly_name": "ui200",
+     "batch_qty": 200,
+     "bom_csv_path": "F/app/out/deliverables/ui200_stl/01_bom/procurement_bom.csv",
+     "cnc_drawing_pdf_count": 0,
+     "cnc_nc_count": 0,
+     "cnc_setup_sheet_path": "",
+     "fdm_gcode_count": 1,
+     "files": [
+      {
+       "category": "bom",
+       "format": "CSV",
+       "relative_path": "01_bom/procurement_bom.csv",
+       "sha256": "8afb62a9e3b0aca46966415624bdd70eb0342d04a5435c73874412e3c7a7efc7",
+       "size_bytes": 218,
+       "validated": true,
+       "validation_note": "UTF-8 BOM CSV with 1 unit rows (N=50/200/1000/5000)"
+      },
+      {
+       "category": "fdm",
+       "format": "GCODE",
+       "relative_path": "02_fdm/ui200.gcode",
+       "sha256": "4bc5555379e2dd9f660ec811026a2d2bb9fe032b930d3055415af2894f3a0f86",
+       "size_bytes": 2317779,
+       "validated": true,
+       "validation_note": "20 layers, 80613 moves, 8.4g, 18.7 min (Makepad Fab)"
+      },
+      {
+       "category": "fdm",
+       "format": "SBD1",
+       "relative_path": "02_fdm/ui200.sbd",
+       "sha256": "db682afd941f86d6dc39a8f8a149dbb77fc396f92a66935fd22d129ea44e225c",
+       "size_bytes": 3224568,
+       "validated": true,
+       "validation_note": "SBD1 binary 3D extruded beads (80613 segments)"
+      },
+      {
+       "category": "fdm",
+       "format": "BEADS",
+       "relative_path": "02_fdm/ui200.beads",
+       "sha256": "db682afd941f86d6dc39a8f8a149dbb77fc396f92a66935fd22d129ea44e225c",
+       "size_bytes": 3224568,
+       "validated": true,
+       "validation_note": "Primary Makepad Fab SBD1 beads stream"
+      },
+      {
+       "category": "fdm",
+       "format": "GCODE_3MF",
+       "relative_path": "02_fdm/ui200.gcode.3mf",
+       "sha256": "151892e328fbdcbd029bd225cd60412599dd60ea569dee90616c2ac15cc13859",
+       "size_bytes": 429490,
+       "validated": true,
+       "validation_note": "Machine-ready Bambu/Klipper .gcode.3mf package"
+      },
+      {
+       "category": "assembly",
+       "format": "PDF",
+       "relative_path": "07_assembly/assembly_guide_a4.pdf",
+       "sha256": "000f22f45dbfa2cc9f02ae7fbdafbf0cd578ac68453da9bb391273aac9558513",
+       "size_bytes": 8190,
+       "validated": true,
+       "validation_note": "A4 Illustrated Step-by-Step Assembly & 4x Junction Guide PDF (8190 bytes)"
+      }
+     ],
+     "manifest_path": "F/app/out/deliverables/ui200_stl/manifest.json",
+     "manifest_sha256": "710bf66ba698061319201c8aa375944c0d2b8341440603abdec4ee0bc91753e7",
+     "mold_asset_count": 0,
+     "mold_report_html_path": "",
+     "mold_report_md_path": "",
+     "out_dir": "F/app/out/deliverables/ui200_stl",
+     "release_gates_passed": 8,
+     "release_gates_total": 8,
+     "sla_ctb_count": 0,
+     "sla_exposure_spec_path": "",
+     "sla_supported_stl_count": 0,
+     "sls_3mf_count": 0,
+     "solve_time_ms": 179,
+     "total_files": 6
+    },
+    "is_error": false,
+    "start_unix_ms": 1798246592549
+   }
+  ],
+  "handshakes": 8,
+  "inputs": {
+   "air.stl": {
+    "size": 1284,
+    "sha256": "fd19e6435dd3dd8a152f53a352b31939d8797e40523132468376a6b18a0acd8b"
+   },
+   "bar140.stl": {
+    "size": 684,
+    "sha256": "fbbce96643278e1ebbf6a1190024000d2f71cf6f34ba9eef09995154a6a61a9a"
+   },
+   "bar141.stl": {
+    "size": 684,
+    "sha256": "eb70fea54ecf417046317c62b36863c03ee8fb5064ace5e177f34d2b463af7f6"
+   },
+   "bar200.stl": {
+    "size": 684,
+    "sha256": "bdbdec7dcd5ce81ce2989df4b1fc35eb40286a474d908a1326d8dee72b0a1e59"
+   },
+   "bar250.stl": {
+    "size": 684,
+    "sha256": "91036b55f657f662bf3f90f656af930000eab4c5941cabfb5a06cf3448487fa3"
+   },
+   "bar251.stl": {
+    "size": 684,
+    "sha256": "bbb3f0f2596d60e51cf3d4ba8c7d6f4ace01e13b1585dc3a7f7315e3d39e3ac6"
+   },
+   "forty.stl": {
+    "size": 24084,
+    "sha256": "6305eff8933dd77f1b954b2917813411f73da677cae66ae098c3537b5ec68112"
+   },
+   "invalid.stl": {
+    "size": 11,
+    "sha256": "88443f617cd9fb8aa2b26531a6307018cadc08ddf04724663be0ea369548b21d"
+   },
+   "long.stl": {
+    "size": 684,
+    "sha256": "0776c6c9cd85028c52541aa6b8de24acabaa7d83c3a10f39298eb400aef2eb2e"
+   },
+   "m03.stl": {
+    "size": 26884,
+    "sha256": "5f7f0aa92ced88ed184afcee9ded9a5b648f97745269a133235d574e682b5865"
+   },
+   "overlap.stl": {
+    "size": 1284,
+    "sha256": "dd7eb96ab3bf3ed52af57ed28b480107abe0ee07d8c00ec677763c3d4cc6911c"
+   },
+   "plain.stl": {
+    "size": 684,
+    "sha256": "714af06917b5f632f29721137d73025832aed302481b31447ad71c542f230420"
+   },
+   "rev1/part.stl": {
+    "size": 684,
+    "sha256": "3cff8201eda4a1bb3882d39e3dc2524004c283667df78b4316dc73b4174df5a0"
+   },
+   "rev2/part.stl": {
+    "size": 684,
+    "sha256": "555764f0f4eedb97ff66e92a451aa4c5bbc8da8a54a6676ae27f0014728b8310"
+   },
+   "small.stl": {
+    "size": 684,
+    "sha256": "2c3b73ab1b1f1c233e9790393a9d61289e43e1de23c9d3d2f17f1a47df43c805"
+   },
+   "ui200.stl": {
+    "size": 684,
+    "sha256": "bdbdec7dcd5ce81ce2989df4b1fc35eb40286a474d908a1326d8dee72b0a1e59"
+   }
+  },
+  "changes": []
+ },
+ "G": {
+  "actions": [
+   {
+    "action": "start G01 --load %APP%/qa/rev2/part.stl --stage ship --commit-all --export-units",
+    "end_unix_ms": 1798246597182
+   },
+   {
+    "action": "~2350",
+    "end_unix_ms": 1798246599556
+   },
+   {
+    "action": "connect",
+    "end_unix_ms": 1798246599724
+   },
+   {
+    "action": "~830",
+    "end_unix_ms": 1798246600576
+   },
+   {
+    "action": "settled",
+    "end_unix_ms": 1798246600678
+   },
+   {
+    "action": "?G01 ui json=1",
+    "end_unix_ms": 1798246600706
+   },
+   {
+    "action": "@G01",
+    "end_unix_ms": 1798246600804
+   },
+   {
+    "action": "stop",
+    "end_unix_ms": 1798246600895
+   },
+   {
+    "action": "start G02 --stage hub",
+    "end_unix_ms": 1798246600924
+   },
+   {
+    "action": "~2100",
+    "end_unix_ms": 1798246603039
+   },
+   {
+    "action": "connect",
+    "end_unix_ms": 1798246603068
+   },
+   {
+    "action": "~400",
+    "end_unix_ms": 1798246603497
+   },
+   {
+    "action": "!hub_cad_input",
+    "end_unix_ms": 1798246603548
+   },
+   {
+    "action": "text t=%APP%/qa/ui200.stl wait=1",
+    "end_unix_ms": 1798246603597
+   },
+   {
+    "action": "!btn_hub_new_proj",
+    "end_unix_ms": 1798246603662
+   },
+   {
+    "action": "~770",
+    "end_unix_ms": 1798246604439
+   },
+   {
+    "action": "settled",
+    "end_unix_ms": 1798246604460
+   },
+   {
+    "action": "?G02 ui json=1",
+    "end_unix_ms": 1798246604480
+   },
+   {
+    "action": "@G02",
+    "end_unix_ms": 1798246604519
+   },
+   {
+    "action": "!stage_btn_adapt",
+    "end_unix_ms": 1798246604564
+   },
+   {
+    "action": "~420",
+    "end_unix_ms": 1798246604996
+   },
+   {
+    "action": "!btn_proc_fdm",
+    "end_unix_ms": 1798246605052
+   },
+   {
+    "action": "~1150",
+    "end_unix_ms": 1798246606225
+   },
+   {
+    "action": "settled",
+    "end_unix_ms": 1798246606253
+   },
+   {
+    "action": "?G03 ui json=1",
+    "end_unix_ms": 1798246606281
+   },
+   {
+    "action": "@G03",
+    "end_unix_ms": 1798246606365
+   },
+   {
+    "action": "!btn_review_cta",
+    "end_unix_ms": 1798246606422
+   },
+   {
+    "action": "~650",
+    "end_unix_ms": 1798246607095
+   },
+   {
+    "action": "settled",
+    "end_unix_ms": 1798246607122
+   },
+   {
+    "action": "?G04 ui json=1",
+    "end_unix_ms": 1798246607148
+   },
+   {
+    "action": "@G04",
+    "end_unix_ms": 1798246607244
+   },
+   {
+    "action": "!stage_btn_ship",
+    "end_unix_ms": 1798246607294
+   },
+   {
+    "action": "~3500",
+    "end_unix_ms": 1798246610808
+   },
+   {
+    "action": "settled",
+    "end_unix_ms": 1798246610837
+   },
+   {
+    "action": "?G05 ui json=1",
+    "end_unix_ms": 1798246610870
+   },
+   {
+    "action": "@G05",
+    "end_unix_ms": 1798246610933
+   },
+   {
+    "action": "!btn_ship_commit_all",
+    "end_unix_ms": 1798246610990
+   },
+   {
+    "action": "~310",
+    "end_unix_ms": 1798246611331
+   },
+   {
+    "action": "!btn_ship_export",
+    "end_unix_ms": 1798246611383
+   },
+   {
+    "action": "~4250",
+    "end_unix_ms": 1798246615648
+   },
+   {
+    "action": "settled",
+    "end_unix_ms": 1798246615679
+   },
+   {
+    "action": "?G06 ui json=1",
+    "end_unix_ms": 1798246615710
+   },
+   {
+    "action": "@G06",
+    "end_unix_ms": 1798246615774
+   },
+   {
+    "action": "!btn_ship_view_bom",
+    "end_unix_ms": 1798246615820
+   },
+   {
+    "action": "~300",
+    "end_unix_ms": 1798246616138
+   },
+   {
+    "action": "settled",
+    "end_unix_ms": 1798246616163
+   },
+   {
+    "action": "?G07 ui json=1",
+    "end_unix_ms": 1798246616193
+   },
+   {
+    "action": "@G07",
+    "end_unix_ms": 1798246616261
+   },
+   {
+    "action": "stop",
+    "end_unix_ms": 1798246616347
+   }
+  ],
+  "frames": {
+   "G01": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 283464,
+    "sha256": "2c077ebc75b8fa96b320bfb6e3d0c84e57a59c6bbd8b0a3d6df8b5b145cc2dfd",
+    "ui": {
+     "model_name": "part.stl · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "✓ 8/8 出厂门禁全部通过",
+     "ship_total_badge": "11 份 · 8.09 MB ✓",
+     "ship_sub": "8/8 门禁全部通过 · 良率 99.9% ✓ · 可直接发往工厂生产",
+     "ship_yield_cost": "批量装配良率 99.9% · 单台终版 ¥96.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.5 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 8.1 MB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 6.2 KB",
+     "ship_export_detail": "已落盘至：G/app/out/deliverables/part_stl",
+     "print_status": "队列待命",
+     "print_detail": "已选机型：Bambu X1C (256³ FDM) · 点击下方按钮下发实切 .gcode 或支撑 .stl。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已确认全部 1/1 件定型并解锁 8/8 正式出厂门禁",
+     "receipt_1": "✓ 正式生产交付包落盘验证通过 (11 份 · 8280 KB)",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 正式生产交付包已验证 (11 文件 · 8280 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · 3D + 2D 图纸 · part"
+    }
+   },
+   "G02": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 190898,
+    "sha256": "79a2255c0eeb4c6de23fa8e5fa77f761f0f45a71185ef3941f570baba3250246",
+    "ui": {
+     "model_name": "ui200.stl · 1 件",
+     "wb_title": "设计探索台 · 装配与单元",
+     "imp_prog": "1/1 (100%)",
+     "imp_meta": "1 组制造单元 · 0 组不可分 · 单台 ¥136.0",
+     "parts_page": "1-1/1",
+     "sel_unit_title": "壳体注塑组 · 可拆分编组",
+     "sel_unit_desc": "1 件组成 · 工艺 注塑开模 · 单台预估 ¥185.9 · 交付时整组统一输出。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 外罩已平滑掀开 45%，内部结构可点选",
+     "receipt_1": "✓ 已新建设计工程：ui200_Studio_46603",
+     "review_pill": "整机汇总",
+     "review_summary": "1/1 件已定型 (100%) · 1 组制造单元 · 200 台单台预估 ¥136.0",
+     "status_left": "● 已新建工程 ui200_Studio_46603.solidproj",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "整机装配 (1 件) · 1 组单元"
+    }
+   },
+   "G03": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 666156,
+    "sha256": "e6107a810f036e9c79d3cf731b8305f8975c710ada7af7717f448178ed34c3ed",
+    "ui": {
+     "model_name": "ui200.stl · 1 件",
+     "wb_title": "3 Adapt · FDM 3D 切片",
+     "adapt_part_name": "ui200",
+     "adapt_unit_badge": "壳体注塑组",
+     "adapt_part_spec": "200×16×4 mm · 12.8 cm³ · 批量 200 台",
+     "adapt_unit_idx": "1/1",
+     "fdm_layers": "8 层 · 8.0g",
+     "fdm_params": "PETG-CF · 0.4mm 嘴 · 0.28mm 层 · 20% 螺旋",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已完成 8 层真实切片，定位第 5 层",
+     "receipt_1": "✓ 已完成 8 层真实切片，定位第 5 层",
+     "review_pill": "FDM 切片",
+     "review_summary": "ui200 · 3D 挤出丝真切片就绪 · 支持实机路径逐笔回放",
+     "status_left": "● 后台真切片：ui200…",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "ui200 · FDM",
+     "stage_sub_pill": "● 0.28mm · 20% · 5/8层",
+     "move_counter": "单层逐笔 1103/1414",
+     "move_pct": "78%",
+     "nozzle_tag": "0.4 mm 喷嘴"
+    }
+   },
+   "G04": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 673020,
+    "sha256": "8f03c5a88d57eb42c54ce948d6e3a8214091dcf2238a44d822210c86ec351280",
+    "ui": {
+     "model_name": "ui200.stl · 1 件 ● 未保存",
+     "wb_title": "3 Adapt · FDM 3D 切片",
+     "adapt_part_name": "ui200",
+     "adapt_unit_badge": "壳体注塑组",
+     "adapt_part_spec": "200×16×4 mm · 12.8 cm³ · 批量 200 台",
+     "adapt_unit_idx": "1/1",
+     "fdm_layers": "8 层 · 8.0g",
+     "fdm_params": "PETG-CF · 0.4mm 嘴 · 0.28mm 层 · 20% 螺旋",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已完成 8 层真实切片，定位第 5 层",
+     "receipt_1": "✓ 已定型「ui200」(FDM 打印) 并回写整机",
+     "review_pill": "FDM 切片",
+     "review_summary": "ui200 · 3D 挤出丝真切片就绪 · 支持实机路径逐笔回放",
+     "status_left": "● 后台真切片：ui200…",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "ui200 · FDM",
+     "stage_sub_pill": "● 0.28mm · 20% · 5/8层",
+     "move_counter": "单层逐笔 1103/1414",
+     "move_pct": "78%",
+     "nozzle_tag": "0.4 mm 喷嘴"
+    }
+   },
+   "G05": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 303810,
+    "sha256": "320084d26f469699e7431e1102da745267fa5088b39235c981ffb476a4d563fe",
+    "ui": {
+     "model_name": "ui200.stl · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "⚠ 待定型签收 · 草稿校验中",
+     "ship_total_badge": "11 份 · 771 KB ✓",
+     "ship_sub": "存在 1 处未修正变形干涉，请先在「物理试装」一键修正",
+     "ship_yield_cost": "批量装配良率 89.2% · 单台终版 ¥95.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.1 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 762.8 KB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 3.9 KB",
+     "ship_export_detail": "已落盘至：G/app/projects/ui200_Studio_46603.solidproj/04_ship",
+     "print_status": "队列待命",
+     "print_detail": "已选机型：Bambu X1C (256³ FDM) · 点击下方按钮下发实切 .gcode 或支撑 .stl。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已定型「ui200」(FDM 打印) 并回写整机",
+     "receipt_1": "✓ 草稿预览交付包落盘验证通过 (11 份 · 771 KB)",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 草稿预览交付包已验证 (11 文件 · 771 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · 3D + 2D 图纸 · ui200"
+    }
+   },
+   "G06": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 311044,
+    "sha256": "a6955dd7d6124d681383ed38435b490a01d07913499926ff97afa1b8bb7464af",
+    "ui": {
+     "model_name": "ui200.stl · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "✓ 8/8 出厂门禁全部通过",
+     "ship_total_badge": "11 份 · 771 KB ✓",
+     "ship_sub": "8/8 门禁全部通过 · 良率 99.9% ✓ · 可直接发往工厂生产",
+     "ship_yield_cost": "批量装配良率 99.9% · 单台终版 ¥95.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.1 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 762.8 KB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 3.9 KB",
+     "ship_export_detail": "已落盘至：G/app/projects/ui200_Studio_46603.solidproj/04_ship",
+     "print_status": "队列待命",
+     "print_detail": "已选机型：Bambu X1C (256³ FDM) · 点击下方按钮下发实切 .gcode 或支撑 .stl。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 已确认全部 1/1 件定型并解锁 8/8 正式出厂门禁",
+     "receipt_1": "✓ 正式生产交付包落盘验证通过 (11 份 · 771 KB)",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 正式生产交付包已验证 (11 文件 · 771 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · 3D + 2D 图纸 · ui200"
+    }
+   },
+   "G07": {
+    "px": [
+     1440,
+     900
+    ],
+    "size": 300962,
+    "sha256": "08d2055039a26b159f61a975ca630dcfccc84fe90c36499756905a824c3c8ed5",
+    "ui": {
+     "model_name": "ui200.stl · 1 件 ● 未保存",
+     "wb_title": "4 Ship · 制造单元交付",
+     "ship_hdr": "✓ 8/8 出厂门禁全部通过",
+     "ship_total_badge": "11 份 · 771 KB ✓",
+     "ship_sub": "8/8 门禁全部通过 · 良率 99.9% ✓ · 可直接发往工厂生产",
+     "ship_yield_cost": "批量装配良率 99.9% · 单台终版 ¥95.0",
+     "ship_cat_0": "✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB",
+     "ship_cat_1": "✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB",
+     "ship_cat_2": "✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.1 KB",
+     "ship_cat_3": "✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 762.8 KB",
+     "ship_cat_4": "✓ SLA 支撑合体 (_supported.stl) · 2 份 · 3.9 KB",
+     "ship_export_detail": "已落盘至：G/app/projects/ui200_Studio_46603.solidproj/04_ship",
+     "print_status": "队列待命",
+     "print_detail": "已选机型：Bambu X1C (256³ FDM) · 点击下方按钮下发实切 .gcode 或支撑 .stl。",
+     "mcp_badge": "MCP 65",
+     "receipt_0": "✓ 正式生产交付包落盘验证通过 (11 份 · 771 KB)",
+     "receipt_1": "✓ 交付审验视图切换：BOM 询价表",
+     "review_pill": "按单元交付",
+     "review_summary": "已导出 1 组制造单元 · 11 份交付文件 ✓",
+     "status_left": "● 正式生产交付包已验证 (11 文件 · 771 KB)",
+     "status_right": "批量 200 台 · 混搭最优 ★ · MCP 65",
+     "canvas_crumb": "4 Ship · BOM 询价表 · ui200"
+    }
+   }
+  },
+  "packages": {
+   "part_stl": {
+    "gcode": {
+     "sha256": "036dcbf83cd26a639f6bfcc8c7e3fc4c11766a7d5b15d3a08ebb319fdc1b2459",
+     "size": 3972053,
+     "local": true,
+     "header": "; Generated by Solid Studio v2.4 (Makepad Fab Toolpath)",
+     "layers": 90,
+     "positive_xy_moves": 110412,
+     "min_xyz_mm": [
+      -8.79,
+      -21.79,
+      0.4
+     ],
+     "max_xyz_mm": [
+      8.79,
+      21.79,
+      18.2
+     ],
+     "span_xy_mm": [
+      17.58,
+      43.58
+     ]
+    },
+    "folder": "G/app/out/deliverables/part_stl",
+    "manifest": {
+     "schema_version": "2.4",
+     "assembly_name": "part.stl",
+     "batch_qty": 200,
+     "total_parts": 1,
+     "unit_count": 1,
+     "total_files": 11,
+     "total_bytes": 8478657,
+     "all_validated": true,
+     "units": [
+      {
+       "unit_id": "unit_fdm",
+       "display_name": "内部支架与功能件",
+       "process": "Fdm",
+       "locked_indivisible": false,
+       "part_count": 1,
+       "dir": "unit_01_unit_fdm_fdm",
+       "artifacts": "02_fdm/*.gcode + .sbd (1 件)"
+      }
+     ]
+    },
+    "inventory": {
+     "01_bom/procurement_bom.csv": {
+      "size": 287,
+      "sha256": "b12ef5380fc061872a2b47e7472b8a192c7a469e406d630d142817a54da88d56"
+     },
+     "02_fdm/part.gcode": {
+      "size": 3972053,
+      "sha256": "036dcbf83cd26a639f6bfcc8c7e3fc4c11766a7d5b15d3a08ebb319fdc1b2459"
+     },
+     "02_fdm/part.sbd": {
+      "size": 4495808,
+      "sha256": "fcfdea538efc009ff68b86943a50a706d567e0741ed62d3309bf2d66bf6593dd"
+     },
+     "03_mold/mold_dfm_report.html": {
+      "size": 1632,
+      "sha256": "ea90a45896643a068b69ac152bb73042edf84491e5dabb67a556504644214215"
+     },
+     "03_mold/mold_dfm_report.md": {
+      "size": 353,
+      "sha256": "1416d6eb19beccbc8ed500b807b7cf0a0c12c23f9118f861173347fbf609859b"
+     },
+     "03_mold/part_dfm.stl": {
+      "size": 684,
+      "sha256": "9690f6a09715c4e85daca3195cf005a081a3c0eac9e2c8356cc00b20e07ae778"
+     },
+     "04_cnc/cnc_setup_sheet.md": {
+      "size": 292,
+      "sha256": "07d6d2eedd6a29cc9e5546da788595d3121629415605cb90c8522e4820f9a057"
+     },
+     "04_cnc/part.nc": {
+      "size": 1202,
+      "sha256": "d39d78e0de28f01fb859f1fe493b5512b24d3eae85d76e575945293da60d4489"
+     },
+     "05_sla/part_supported.stl": {
+      "size": 6084,
+      "sha256": "d4a2b34cc8375fb0cd46aca0684c98194fffb995bfbf676cb31d336f4e82142b"
+     },
+     "05_sla/sla_exposure_spec.json": {
+      "size": 262,
+      "sha256": "0627dc982b89eaa2d4a73c0f0e1992a43c790b6c1ec8b288dafb358d33540070"
+     },
+     "manifest.json": {
+      "size": 410,
+      "sha256": "d3f464dda86aed97af016b2db02ac6d695978f620a8088123f4d1308f501c29e"
+     },
+     "units_manifest.json": {
+      "size": 410,
+      "sha256": "d3f464dda86aed97af016b2db02ac6d695978f620a8088123f4d1308f501c29e"
+     }
+    }
+   },
+   "ui200_Studio_46603.solidproj": {
+    "gcode": {
+     "sha256": "4bc5555379e2dd9f660ec811026a2d2bb9fe032b930d3055415af2894f3a0f86",
+     "size": 2317779,
+     "local": false,
+     "header": "; sw-engine v0.6.0 (makepad-fab)",
+     "layers": 20,
+     "positive_xy_moves": 80050,
+     "min_xyz_mm": [
+      28.21,
+      120.21,
+      0.2
+     ],
+     "max_xyz_mm": [
+      227.79,
+      135.79,
+      4.0
+     ],
+     "span_xy_mm": [
+      199.58,
+      15.58
+     ],
+     "embedded_plate_sha256": "4bc5555379e2dd9f660ec811026a2d2bb9fe032b930d3055415af2894f3a0f86"
+    },
+    "folder": "G/app/projects/ui200_Studio_46603.solidproj/04_ship",
+    "manifest": {
+     "all_validated": true,
+     "assembly_name": "ui200",
+     "batch_assembly_yield_pct": 99.9,
+     "batch_qty": 200,
+     "engine_version": "3.0.0",
+     "files": [
+      {
+       "category": "bom",
+       "format": "CSV",
+       "relative_path": "01_bom/procurement_bom.csv",
+       "sha256": "8afb62a9e3b0aca46966415624bdd70eb0342d04a5435c73874412e3c7a7efc7",
+       "size_bytes": 218,
+       "validated": true,
+       "validation_note": "UTF-8 BOM CSV with 1 unit rows (N=50/200/1000/5000)"
+      },
+      {
+       "category": "fdm",
+       "format": "GCODE",
+       "relative_path": "02_fdm/ui200.gcode",
+       "sha256": "4bc5555379e2dd9f660ec811026a2d2bb9fe032b930d3055415af2894f3a0f86",
+       "size_bytes": 2317779,
+       "validated": true,
+       "validation_note": "20 layers, 80613 moves, 8.4g, 18.7 min (Makepad Fab)"
+      },
+      {
+       "category": "fdm",
+       "format": "SBD1",
+       "relative_path": "02_fdm/ui200.sbd",
+       "sha256": "db682afd941f86d6dc39a8f8a149dbb77fc396f92a66935fd22d129ea44e225c",
+       "size_bytes": 3224568,
+       "validated": true,
+       "validation_note": "SBD1 binary 3D extruded beads (80613 segments)"
+      },
+      {
+       "category": "fdm",
+       "format": "BEADS",
+       "relative_path": "02_fdm/ui200.beads",
+       "sha256": "db682afd941f86d6dc39a8f8a149dbb77fc396f92a66935fd22d129ea44e225c",
+       "size_bytes": 3224568,
+       "validated": true,
+       "validation_note": "Primary Makepad Fab SBD1 beads stream"
+      },
+      {
+       "category": "fdm",
+       "format": "GCODE_3MF",
+       "relative_path": "02_fdm/ui200.gcode.3mf",
+       "sha256": "151892e328fbdcbd029bd225cd60412599dd60ea569dee90616c2ac15cc13859",
+       "size_bytes": 429490,
+       "validated": true,
+       "validation_note": "Machine-ready Bambu/Klipper .gcode.3mf package"
+      },
+      {
+       "category": "assembly",
+       "format": "PDF",
+       "relative_path": "07_assembly/assembly_guide_a4.pdf",
+       "sha256": "000f22f45dbfa2cc9f02ae7fbdafbf0cd578ac68453da9bb391273aac9558513",
+       "size_bytes": 8190,
+       "validated": true,
+       "validation_note": "A4 Illustrated Step-by-Step Assembly & 4x Junction Guide PDF (8190 bytes)"
+      }
+     ],
+     "pending_parts": 1,
+     "release_gates": [
+      {
+       "id": "G1",
+       "name": "bom_closed_sum",
+       "passed": true
+      },
+      {
+       "id": "G2",
+       "name": "parts_committed",
+       "passed": true,
+       "pending_parts": 1
+      },
+      {
+       "id": "G3",
+       "name": "datum_locks_verified",
+       "passed": true
+      },
+      {
+       "id": "G4",
+       "name": "monte_carlo_yield_98pct",
+       "passed": true,
+       "yield_pct": 99.9
+      },
+      {
+       "id": "G5",
+       "name": "factory_direct_no_fake_nc",
+       "passed": true
+      },
+      {
+       "id": "G6",
+       "name": "assembly_guide_pdf_valid",
+       "passed": true
+      },
+      {
+       "id": "G7",
+       "name": "all_deliverables_validated",
+       "passed": true
+      },
+      {
+       "id": "G8",
+       "name": "manifest_100pct_indexed",
+       "passed": true
+      }
+     ],
+     "release_gates_passed": 8,
+     "release_gates_total": 8,
+     "schema_version": "3.0",
+     "total_files": 6
+    },
+    "inventory": {
+     "01_bom/procurement_bom.csv": {
+      "size": 218,
+      "sha256": "8afb62a9e3b0aca46966415624bdd70eb0342d04a5435c73874412e3c7a7efc7"
+     },
+     "02_fdm/ui200.beads": {
+      "size": 3224568,
+      "sha256": "db682afd941f86d6dc39a8f8a149dbb77fc396f92a66935fd22d129ea44e225c"
+     },
+     "02_fdm/ui200.gcode": {
+      "size": 2317779,
+      "sha256": "4bc5555379e2dd9f660ec811026a2d2bb9fe032b930d3055415af2894f3a0f86"
+     },
+     "02_fdm/ui200.gcode.3mf": {
+      "size": 429490,
+      "sha256": "151892e328fbdcbd029bd225cd60412599dd60ea569dee90616c2ac15cc13859"
+     },
+     "02_fdm/ui200.sbd": {
+      "size": 3224568,
+      "sha256": "db682afd941f86d6dc39a8f8a149dbb77fc396f92a66935fd22d129ea44e225c"
+     },
+     "03_mold/mold_dfm_report.html": {
+      "size": 1635,
+      "sha256": "591bf7f0e76bb51545463e16b81d8bce2518e03f6fc334b922e743c420403cdd"
+     },
+     "03_mold/mold_dfm_report.md": {
+      "size": 355,
+      "sha256": "0dd2e55ec78f9dac139e33aca9c346238d12038b8461f76ef7b665e0d0e4a3c7"
+     },
+     "03_mold/ui200_dfm.stl": {
+      "size": 684,
+      "sha256": "4e266cd976a5c13c616b7566aba62ddd90917ddec8622fecf0e5970d308cdd90"
+     },
+     "04_cnc/cnc_setup_sheet.md": {
+      "size": 295,
+      "sha256": "46d0e7badcd2b2595af08863c24cdf105023afc4e7ee5c84ba7bba9876b47017"
+     },
+     "04_cnc/ui200.nc": {
+      "size": 784,
+      "sha256": "2cf877d0927fb223b5d1c3cd2119b9dbc7f37397a5f20b5c9dfd2f123517cc43"
+     },
+     "05_sla/sla_exposure_spec.json": {
+      "size": 262,
+      "sha256": "6c517913a259cc63404cda69a28a5a0afef9c742c20119d1b46d584746b41145"
+     },
+     "05_sla/ui200_supported.stl": {
+      "size": 3684,
+      "sha256": "9a8c2705b980c0b09b1629fc0a4b9d7581b9ad1c56d3a83787d546eb523ece78"
+     },
+     "07_assembly/assembly_guide_a4.pdf": {
+      "size": 8190,
+      "sha256": "000f22f45dbfa2cc9f02ae7fbdafbf0cd578ac68453da9bb391273aac9558513"
+     },
+     "manifest.json": {
+      "size": 3059,
+      "sha256": "710bf66ba698061319201c8aa375944c0d2b8341440603abdec4ee0bc91753e7"
+     },
+     "units_manifest.json": {
+      "size": 424,
+      "sha256": "168855b41d3f079e5816301d51318ba5f36e62ec9654ff5b9f0b3e96533c3803"
+     }
+    }
+   }
+  },
+  "calls": [
+   {
+    "tool": "project_lifecycle_op",
+    "args": {
+     "action": "create",
+     "project_name": "ui200_Studio_46603",
+     "source_path": "G/app/qa/ui200.stl",
+     "project_dir": "G/app/projects/ui200_Studio_46603.solidproj"
+    },
+    "reply": "Project directory already exists (refusing to overwrite): G/app/projects/ui200_Studio_46603.solidproj",
+    "is_error": true,
+    "start_unix_ms": 1798246603627
+   },
+   {
+    "tool": "project_lifecycle_op",
+    "args": {
+     "action": "append_chat",
+     "project_dir": "G/app/projects/ui200_Studio_46603.solidproj",
+     "role": "assistant",
+     "content": "已载入 ui200.stl（1 个部件 · 1 组制造单元 · 0 组不可分锁定）。当前整机定型 1/1 (100%)，按 200 台预估单台 ¥136.0。左侧工作台可管理编组，顶栏可进入「2 Allocate」做批量与工艺分配。"
+    },
+    "reply": {
+     "action": "append_chat",
+     "chat_history_path": "G/app/projects/ui200_Studio_46603.solidproj/chat_history.json",
+     "chat_turn_count": 1,
+     "chat_turns": [
+      {
+       "content": "已载入 ui200.stl（1 个部件 · 1 组制造单元 · 0 组不可分锁定）。当前整机定型 1/1 (100%)，按 200 台预估单台 ¥136.0。左侧工作台可管理编组，顶栏可进入「2 Allocate」做批量与工艺分配。",
+       "role": "assistant",
+       "timestamp_unix": 1798246603,
+       "turn_id": 1
+      }
+     ],
+     "project_dir": "G/app/projects/ui200_Studio_46603.solidproj",
+     "project_json_touched": false,
+     "project_name": "ui200_Studio_46603",
+     "projects": []
+    },
+    "is_error": false,
+    "start_unix_ms": 1798246603630
+   },
+   {
+    "tool": "cad_load_assembly",
+    "args": {
+     "path": "G/app/qa/ui200.stl",
+     "batch_qty": 200
+    },
+    "reply": {
+     "assembly": {
+      "assembly_name": "ui200",
+      "batch_qty": 200,
+      "bbox_max_mm": [
+       200.0,
+       16.0,
+       4.0
+      ],
+      "bbox_min_mm": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "color_mode": "process",
+      "parts": [
+       {
+        "assigned_process": "fdm",
+        "decision_state": "pending",
+        "display_name": "ui200",
+        "meshbin_path": "G/app/out/assembly_v2/meshes/ui200.meshbin",
+        "metrics": {
+         "bbox_max_mm": [
+          200.0,
+          16.0,
+          4.0
+         ],
+         "bbox_min_mm": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "bbox_size_mm": [
+          200.0,
+          16.0,
+          4.0
+         ],
+         "boundary_edges": 0,
+         "centroid_mm": [
+          100.0,
+          8.0,
+          2.0
+         ],
+         "geometry_sha256": "f1e17dcb713c725a3f64ae22ab37a3957b54b3012901aaac932d21e998618516",
+         "is_outer_cover": true,
+         "is_thin_shell": true,
+         "is_tiny_hardware": false,
+         "is_watertight": true,
+         "overhang_ratio": 0.0,
+         "surface_area_cm2": 81.28,
+         "tri_count": 12,
+         "volume_cm3": 12.8
+        },
+        "options": [
+         {
+          "label": "注塑开模 (7075 铝模/镶件)",
+          "lead_time_label": "12–16 天",
+          "mass_g": 14.85,
+          "print_time_min": null,
+          "process": "mold",
+          "rationale": "件费 ¥5.7 + 模摊 ¥105.2（首批 200 台），适合大壳/大批量",
+          "recommended": false,
+          "tooling_cost_cny": 21041.12,
+          "unit_cost_cny": 110.93
+         },
+         {
+          "label": "CNC 金属机加 (6061-T6)",
+          "lead_time_label": "5–7 天",
+          "mass_g": 34.56,
+          "print_time_min": null,
+          "process": "cnc",
+          "rationale": "零开模费，毛坯包络 12.8 cm³，适合承力结构与高精度孔位",
+          "recommended": false,
+          "tooling_cost_cny": 0.0,
+          "unit_cost_cny": 53.22
+         },
+         {
+          "label": "SLS/MJF 尼龙烧结 (PA12-GF)",
+          "lead_time_label": "3–5 天",
+          "mass_g": 14.34,
+          "print_time_min": null,
+          "process": "sls_mjf",
+          "rationale": "零开模费免支撑，各向同性强度 ~92%，±0.15 mm 精度，适合 50–500 台小批量耐疲劳结构件（单重 14.3 g）",
+          "recommended": false,
+          "tooling_cost_cny": 0.0,
+          "unit_cost_cny": 13.83
+         },
+         {
+          "label": "FDM 3D 打印 (PETG / Gyroid)",
+          "lead_time_label": "当日直打",
+          "mass_g": 10.77,
+          "print_time_min": 26.5,
+          "process": "fdm",
+          "rationale": "零模费，单件耗材 10.8 g / 26 min，支持 Makepad Fab 直连切片",
+          "recommended": true,
+          "tooling_cost_cny": 0.0,
+          "unit_cost_cny": 7.1
+         },
+         {
+          "label": "SLA 光敏树脂打印",
+          "lead_time_label": "1–2 天",
+          "mass_g": 15.1,
+          "print_time_min": 10.0,
+          "process": "sla",
+          "rationale": "表面光洁度高，适合精细曲面与 0% 悬垂特征",
+          "recommended": false,
+          "tooling_cost_cny": 0.0,
+          "unit_cost_cny": 26.16
+         },
+         {
+          "label": "外购标准件 / 紧固件",
+          "lead_time_label": "现货 1–2 天",
+          "mass_g": 100.48,
+          "print_time_min": null,
+          "process": "standard_hardware",
+          "rationale": "非标定制件，仅作外购件/沿用成本参考",
+          "recommended": false,
+          "tooling_cost_cny": 0.0,
+          "unit_cost_cny": 19.92
+         }
+        ],
+        "parent_id": null,
+        "part_id": "ui200",
+        "peel_vector_mm": [
+         0.0,
+         0.0,
+         64.22000122070312
+        ],
+        "peeled": false,
+        "recommended_process": "fdm",
+        "rgba_material": [
+         0.7599999904632568,
+         0.7900000214576721,
+         0.8399999737739563,
+         1.0
+        ],
+        "rgba_process": [
+         0.921999990940094,
+         0.5410000085830688,
+         0.20399999618530273,
+         1.0
+        ],
+        "rgba_progress": [
+         0.3919999897480011,
+         0.45500001311302185,
+         0.5450000166893005,
+         1.0
+        ],
+        "source_mesh_path": "G/app/qa/ui200.stl",
+        "unit_id": "unit_fdm"
+       }
+      ],
+      "peel_factor": 0.0,
+      "rollup": {
+       "committed_parts": 0,
+       "exploring_parts": 0,
+       "locked_atomic_count": 0,
+       "pending_parts": 1,
+       "progress_pct": 0,
+       "remaining_by_process": {
+        "fdm": 1
+       },
+       "total_parts": 1,
+       "total_tooling_cny": 0.0,
+       "total_unit_cost_cny": 7.1,
+       "unit_count": 1
+      },
+      "schema_version": "2.0",
+      "source_format": "stl",
+      "source_path": "G/app/qa/ui200.stl",
+      "units": [
+       {
+        "committed_count": 0,
+        "deliverable_label": "Makepad Fab 真实 .beads + .gcode.3mf",
+        "deliverable_ready": false,
+        "display_name": "FDM 3D 打印单元 (FDM)",
+        "locked_indivisible": false,
+        "part_ids": [
+         "ui200"
+        ],
+        "process": "fdm",
+        "tooling_cost_cny": 0.0,
+        "total_count": 1,
+        "unit_cost_cny": 7.1,
+        "unit_id": "unit_fdm"
+       }
+      ],
+      "view_mode": "full"
+     },
+     "assembly_json_path": "G/app/out/assembly_v2/assembly_graph.json",
+     "meshes_dir": "G/app/out/assembly_v2/meshes",
+     "project_status": {
+      "active_stage": null,
+      "batch_volume": null,
+      "counts": {
+       "brief": 0,
+       "explore": 0,
+       "ship": 0,
+       "total": 0,
+       "tune": 0
+      },
+      "delivery_stale": false,
+      "dirty": false,
+      "fullscreen": false,
+      "integrity": {
+       "all_verified": true,
+       "missing": 0,
+       "modified": 0,
+       "verified": 0
+      },
+      "name": null,
+      "open": false,
+      "project_id": null,
+      "project_path": null,
+      "recent_snapshots": [],
+      "schema_version": "1.2",
+      "unit_tco_cny": null,
+      "unsaved_summary": [],
+      "zoom_level": null
+     }
+    },
+    "is_error": false,
+    "start_unix_ms": 1798246603638
+   },
+   {
+    "tool": "fab_slice_beads",
+    "args": {
+     "part_id": "ui200",
+     "layer_height_mm": 0.2,
+     "nozzle_mm": 0.4,
+     "infill_pct": 20,
+     "infill_pattern": "gyroid",
+     "support_enabled": true
+    },
+    "reply": {
+     "bbox_max_mm": [
+      230.18899536132812,
+      138.18899536132812,
+      4.0
+     ],
+     "bbox_min_mm": [
+      25.81100082397461,
+      117.81099700927734,
+      0.20000000298023224
+     ],
+     "beads_path": "G/app/out/assembly_v2/fab_beads/ui200.beads",
+     "beads_sha256": "db682afd941f86d6dc39a8f8a149dbb77fc396f92a66935fd22d129ea44e225c",
+     "beads_size_bytes": 3224568,
+     "filament_g": 8.43,
+     "gcode_3mf_path": "G/app/out/assembly_v2/fab_beads/ui200.gcode.3mf",
+     "gcode_3mf_sha256": "151892e328fbdcbd029bd225cd60412599dd60ea569dee90616c2ac15cc13859",
+     "gcode_path": "G/app/out/assembly_v2/fab_beads/ui200.gcode",
+     "has_overhang_supports": false,
+     "infill_pattern": "gyroid",
+     "layer_count": 20,
+     "layer_height_mm": 0.20000000298023224,
+     "layer_move_counts": [
+      828,
+      810,
+      808,
+      5971,
+      5115,
+      5017,
+      5107,
+      5986,
+      5501,
+      5753,
+      5389,
+      5102,
+      5143,
+      5840,
+      5038,
+      5951,
+      4954,
+      679,
+      808,
+      813
+     ],
+     "material_cost_cny": 1.26,
+     "nozzle_mm": 0.4000000059604645,
+     "part_id": "ui200",
+     "print_time_min": 18.7,
+     "role_counts": {
+      "infill": 75641,
+      "inner_wall": 88,
+      "outer_wall": 80,
+      "skirt_brim": 16,
+      "support": 0,
+      "top_bottom": 4240,
+      "travel": 548
+     },
+     "slicer_engine": "makepad-fab-slicer+toolpath+gcode",
+     "total_moves": 80613
+    },
+    "is_error": false,
+    "start_unix_ms": 1798246604543
+   },
+   {
+    "tool": "project_lifecycle_op",
+    "args": {
+     "action": "append_chat",
+     "project_dir": "G/app/projects/ui200_Studio_46603.solidproj",
+     "role": "assistant",
+     "content": "「ui200」已完成 0.28 mm 层高 · 20% gyroid 真切片（8 层 · 耗材 8.0 g · 约 33 min）。左侧可切至注塑、五轴 CNC 或光敏 SLA 独立演练。"
+    },
+    "reply": {
+     "action": "append_chat",
+     "chat_history_path": "G/app/projects/ui200_Studio_46603.solidproj/chat_history.json",
+     "chat_turn_count": 1,
+     "chat_turns": [
+      {
+       "content": "「ui200」已完成 0.28 mm 层高 · 20% gyroid 真切片（8 层 · 耗材 8.0 g · 约 33 min）。左侧可切至注塑、五轴 CNC 或光敏 SLA 独立演练。",
+       "role": "assistant",
+       "timestamp_unix": 1798246604,
+       "turn_id": 1
+      }
+     ],
+     "project_dir": "G/app/projects/ui200_Studio_46603.solidproj",
+     "project_json_touched": false,
+     "project_name": "ui200_Studio_46603",
+     "projects": []
+    },
+    "is_error": false,
+    "start_unix_ms": 1798246604673
+   },
+   {
+    "tool": "project_lifecycle_op",
+    "args": {
+     "action": "append_chat",
+     "project_dir": "G/app/projects/ui200_Studio_46603.solidproj",
+     "role": "assistant",
+     "content": "✓ 已定型「ui200」(FDM 打印) 并回写整机，整机单台最新预估 ¥95.0。"
+    },
+    "reply": {
+     "action": "append_chat",
+     "chat_history_path": "G/app/projects/ui200_Studio_46603.solidproj/chat_history.json",
+     "chat_turn_count": 1,
+     "chat_turns": [
+      {
+       "content": "✓ 已定型「ui200」(FDM 打印) 并回写整机，整机单台最新预估 ¥95.0。",
+       "role": "assistant",
+       "timestamp_unix": 1798246606,
+       "turn_id": 1
+      }
+     ],
+     "project_dir": "G/app/projects/ui200_Studio_46603.solidproj",
+     "project_json_touched": false,
+     "project_name": "ui200_Studio_46603",
+     "projects": []
+    },
+    "is_error": false,
+    "start_unix_ms": 1798246606398
+   },
+   {
+    "tool": "export_process_deliverables",
+    "args": {
+     "assembly_path": "G/app/qa/ui200.stl",
+     "batch_qty": 200,
+     "revision": "b=200|st=HybridOptimal|fc=false|ui200:Fdm:Committed",
+     "out_dir": "G/app/projects/ui200_Studio_46603.solidproj/04_ship",
+     "material_id": "pc_abs"
+    },
+    "reply": {
+     "all_validated": true,
+     "assembly_guide_pdf_path": "G/app/projects/ui200_Studio_46603.solidproj/04_ship/07_assembly/assembly_guide_a4.pdf",
+     "assembly_name": "ui200",
+     "batch_qty": 200,
+     "bom_csv_path": "G/app/projects/ui200_Studio_46603.solidproj/04_ship/01_bom/procurement_bom.csv",
+     "cnc_drawing_pdf_count": 0,
+     "cnc_nc_count": 0,
+     "cnc_setup_sheet_path": "",
+     "fdm_gcode_count": 1,
+     "files": [
+      {
+       "category": "bom",
+       "format": "CSV",
+       "relative_path": "01_bom/procurement_bom.csv",
+       "sha256": "8afb62a9e3b0aca46966415624bdd70eb0342d04a5435c73874412e3c7a7efc7",
+       "size_bytes": 218,
+       "validated": true,
+       "validation_note": "UTF-8 BOM CSV with 1 unit rows (N=50/200/1000/5000)"
+      },
+      {
+       "category": "fdm",
+       "format": "GCODE",
+       "relative_path": "02_fdm/ui200.gcode",
+       "sha256": "4bc5555379e2dd9f660ec811026a2d2bb9fe032b930d3055415af2894f3a0f86",
+       "size_bytes": 2317779,
+       "validated": true,
+       "validation_note": "20 layers, 80613 moves, 8.4g, 18.7 min (Makepad Fab)"
+      },
+      {
+       "category": "fdm",
+       "format": "SBD1",
+       "relative_path": "02_fdm/ui200.sbd",
+       "sha256": "db682afd941f86d6dc39a8f8a149dbb77fc396f92a66935fd22d129ea44e225c",
+       "size_bytes": 3224568,
+       "validated": true,
+       "validation_note": "SBD1 binary 3D extruded beads (80613 segments)"
+      },
+      {
+       "category": "fdm",
+       "format": "BEADS",
+       "relative_path": "02_fdm/ui200.beads",
+       "sha256": "db682afd941f86d6dc39a8f8a149dbb77fc396f92a66935fd22d129ea44e225c",
+       "size_bytes": 3224568,
+       "validated": true,
+       "validation_note": "Primary Makepad Fab SBD1 beads stream"
+      },
+      {
+       "category": "fdm",
+       "format": "GCODE_3MF",
+       "relative_path": "02_fdm/ui200.gcode.3mf",
+       "sha256": "151892e328fbdcbd029bd225cd60412599dd60ea569dee90616c2ac15cc13859",
+       "size_bytes": 429490,
+       "validated": true,
+       "validation_note": "Machine-ready Bambu/Klipper .gcode.3mf package"
+      },
+      {
+       "category": "assembly",
+       "format": "PDF",
+       "relative_path": "07_assembly/assembly_guide_a4.pdf",
+       "sha256": "000f22f45dbfa2cc9f02ae7fbdafbf0cd578ac68453da9bb391273aac9558513",
+       "size_bytes": 8190,
+       "validated": true,
+       "validation_note": "A4 Illustrated Step-by-Step Assembly & 4x Junction Guide PDF (8190 bytes)"
+      }
+     ],
+     "manifest_path": "G/app/projects/ui200_Studio_46603.solidproj/04_ship/manifest.json",
+     "manifest_sha256": "710bf66ba698061319201c8aa375944c0d2b8341440603abdec4ee0bc91753e7",
+     "mold_asset_count": 0,
+     "mold_report_html_path": "",
+     "mold_report_md_path": "",
+     "out_dir": "G/app/projects/ui200_Studio_46603.solidproj/04_ship",
+     "release_gates_passed": 8,
+     "release_gates_total": 8,
+     "sla_ctb_count": 0,
+     "sla_exposure_spec_path": "",
+     "sla_supported_stl_count": 0,
+     "sls_3mf_count": 0,
+     "solve_time_ms": 170,
+     "total_files": 6
+    },
+    "is_error": false,
+    "start_unix_ms": 1798246607275
+   },
+   {
+    "tool": "project_lifecycle_op",
+    "args": {
+     "action": "append_chat",
+     "project_dir": "G/app/projects/ui200_Studio_46603.solidproj",
+     "role": "assistant",
+     "content": "✓ 草稿预览交付包已落盘验证（11 份文件 · 770.6 KB · 200 台 · G/app/projects/ui200_Studio_46603.solidproj/04_ship）：\n✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB\n✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB\n✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.1 KB\n✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 762.8 KB\n✓ SLA 支撑合体 (_supported.stl) · 2 份 · 3.9 KB"
+    },
+    "reply": {
+     "action": "append_chat",
+     "chat_history_path": "G/app/projects/ui200_Studio_46603.solidproj/chat_history.json",
+     "chat_turn_count": 1,
+     "chat_turns": [
+      {
+       "content": "✓ 草稿预览交付包已落盘验证（11 份文件 · 770.6 KB · 200 台 · G/app/projects/ui200_Studio_46603.solidproj/04_ship）：\n✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB\n✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB\n✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.1 KB\n✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 762.8 KB\n✓ SLA 支撑合体 (_supported.stl) · 2 份 · 3.9 KB",
+       "role": "assistant",
+       "timestamp_unix": 1798246607,
+       "turn_id": 1
+      }
+     ],
+     "project_dir": "G/app/projects/ui200_Studio_46603.solidproj",
+     "project_json_touched": false,
+     "project_name": "ui200_Studio_46603",
+     "projects": []
+    },
+    "is_error": false,
+    "start_unix_ms": 1798246607446
+   },
+   {
+    "tool": "export_process_deliverables",
+    "args": {
+     "assembly_path": "G/app/qa/ui200.stl",
+     "batch_qty": 200,
+     "revision": "b=200|st=HybridOptimal|fc=true|ui200:Fdm:Committed",
+     "out_dir": "G/app/projects/ui200_Studio_46603.solidproj/04_ship",
+     "material_id": "pc_abs"
+    },
+    "reply": {
+     "all_validated": true,
+     "assembly_guide_pdf_path": "G/app/projects/ui200_Studio_46603.solidproj/04_ship/07_assembly/assembly_guide_a4.pdf",
+     "assembly_name": "ui200",
+     "batch_qty": 200,
+     "bom_csv_path": "G/app/projects/ui200_Studio_46603.solidproj/04_ship/01_bom/procurement_bom.csv",
+     "cnc_drawing_pdf_count": 0,
+     "cnc_nc_count": 0,
+     "cnc_setup_sheet_path": "",
+     "fdm_gcode_count": 1,
+     "files": [
+      {
+       "category": "bom",
+       "format": "CSV",
+       "relative_path": "01_bom/procurement_bom.csv",
+       "sha256": "8afb62a9e3b0aca46966415624bdd70eb0342d04a5435c73874412e3c7a7efc7",
+       "size_bytes": 218,
+       "validated": true,
+       "validation_note": "UTF-8 BOM CSV with 1 unit rows (N=50/200/1000/5000)"
+      },
+      {
+       "category": "fdm",
+       "format": "GCODE",
+       "relative_path": "02_fdm/ui200.gcode",
+       "sha256": "4bc5555379e2dd9f660ec811026a2d2bb9fe032b930d3055415af2894f3a0f86",
+       "size_bytes": 2317779,
+       "validated": true,
+       "validation_note": "20 layers, 80613 moves, 8.4g, 18.7 min (Makepad Fab)"
+      },
+      {
+       "category": "fdm",
+       "format": "SBD1",
+       "relative_path": "02_fdm/ui200.sbd",
+       "sha256": "db682afd941f86d6dc39a8f8a149dbb77fc396f92a66935fd22d129ea44e225c",
+       "size_bytes": 3224568,
+       "validated": true,
+       "validation_note": "SBD1 binary 3D extruded beads (80613 segments)"
+      },
+      {
+       "category": "fdm",
+       "format": "BEADS",
+       "relative_path": "02_fdm/ui200.beads",
+       "sha256": "db682afd941f86d6dc39a8f8a149dbb77fc396f92a66935fd22d129ea44e225c",
+       "size_bytes": 3224568,
+       "validated": true,
+       "validation_note": "Primary Makepad Fab SBD1 beads stream"
+      },
+      {
+       "category": "fdm",
+       "format": "GCODE_3MF",
+       "relative_path": "02_fdm/ui200.gcode.3mf",
+       "sha256": "151892e328fbdcbd029bd225cd60412599dd60ea569dee90616c2ac15cc13859",
+       "size_bytes": 429490,
+       "validated": true,
+       "validation_note": "Machine-ready Bambu/Klipper .gcode.3mf package"
+      },
+      {
+       "category": "assembly",
+       "format": "PDF",
+       "relative_path": "07_assembly/assembly_guide_a4.pdf",
+       "sha256": "000f22f45dbfa2cc9f02ae7fbdafbf0cd578ac68453da9bb391273aac9558513",
+       "size_bytes": 8190,
+       "validated": true,
+       "validation_note": "A4 Illustrated Step-by-Step Assembly & 4x Junction Guide PDF (8190 bytes)"
+      }
+     ],
+     "manifest_path": "G/app/projects/ui200_Studio_46603.solidproj/04_ship/manifest.json",
+     "manifest_sha256": "710bf66ba698061319201c8aa375944c0d2b8341440603abdec4ee0bc91753e7",
+     "mold_asset_count": 0,
+     "mold_report_html_path": "",
+     "mold_report_md_path": "",
+     "out_dir": "G/app/projects/ui200_Studio_46603.solidproj/04_ship",
+     "release_gates_passed": 8,
+     "release_gates_total": 8,
+     "sla_ctb_count": 0,
+     "sla_exposure_spec_path": "",
+     "sla_supported_stl_count": 0,
+     "sls_3mf_count": 0,
+     "solve_time_ms": 162,
+     "total_files": 6
+    },
+    "is_error": false,
+    "start_unix_ms": 1798246611361
+   },
+   {
+    "tool": "project_lifecycle_op",
+    "args": {
+     "action": "append_chat",
+     "project_dir": "G/app/projects/ui200_Studio_46603.solidproj",
+     "role": "assistant",
+     "content": "✓ 正式生产交付包已落盘验证（11 份文件 · 770.6 KB · 200 台 · G/app/projects/ui200_Studio_46603.solidproj/04_ship）：\n✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB\n✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB\n✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.1 KB\n✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 762.8 KB\n✓ SLA 支撑合体 (_supported.stl) · 2 份 · 3.9 KB"
+    },
+    "reply": {
+     "action": "append_chat",
+     "chat_history_path": "G/app/projects/ui200_Studio_46603.solidproj/chat_history.json",
+     "chat_turn_count": 1,
+     "chat_turns": [
+      {
+       "content": "✓ 正式生产交付包已落盘验证（11 份文件 · 770.6 KB · 200 台 · G/app/projects/ui200_Studio_46603.solidproj/04_ship）：\n✓ BOM 采购单 (.csv) · 1 份 · 0.3 KB\n✓ 注塑 DFM 报告 (.html + .step) · 3 份 · 2.6 KB\n✓ CNC 刀路工艺 (.nc + 工艺卡) · 2 份 · 1.1 KB\n✓ FDM 真切片包 (.gcode + .sbd) · 2 份 · 762.8 KB\n✓ SLA 支撑合体 (_supported.stl) · 2 份 · 3.9 KB",
+       "role": "assistant",
+       "timestamp_unix": 1798246611,
+       "turn_id": 1
+      }
+     ],
+     "project_dir": "G/app/projects/ui200_Studio_46603.solidproj",
+     "project_json_touched": false,
+     "project_name": "ui200_Studio_46603",
+     "projects": []
+    },
+    "is_error": false,
+    "start_unix_ms": 1798246611523
+   }
+  ],
+  "handshakes": 2,
+  "inputs": {
+   "air.stl": {
+    "size": 1284,
+    "sha256": "fd19e6435dd3dd8a152f53a352b31939d8797e40523132468376a6b18a0acd8b"
+   },
+   "bar140.stl": {
+    "size": 684,
+    "sha256": "fbbce96643278e1ebbf6a1190024000d2f71cf6f34ba9eef09995154a6a61a9a"
+   },
+   "bar141.stl": {
+    "size": 684,
+    "sha256": "eb70fea54ecf417046317c62b36863c03ee8fb5064ace5e177f34d2b463af7f6"
+   },
+   "bar200.stl": {
+    "size": 684,
+    "sha256": "bdbdec7dcd5ce81ce2989df4b1fc35eb40286a474d908a1326d8dee72b0a1e59"
+   },
+   "bar250.stl": {
+    "size": 684,
+    "sha256": "91036b55f657f662bf3f90f656af930000eab4c5941cabfb5a06cf3448487fa3"
+   },
+   "bar251.stl": {
+    "size": 684,
+    "sha256": "bbb3f0f2596d60e51cf3d4ba8c7d6f4ace01e13b1585dc3a7f7315e3d39e3ac6"
+   },
+   "forty.stl": {
+    "size": 24084,
+    "sha256": "6305eff8933dd77f1b954b2917813411f73da677cae66ae098c3537b5ec68112"
+   },
+   "invalid.stl": {
+    "size": 11,
+    "sha256": "88443f617cd9fb8aa2b26531a6307018cadc08ddf04724663be0ea369548b21d"
+   },
+   "long.stl": {
+    "size": 684,
+    "sha256": "0776c6c9cd85028c52541aa6b8de24acabaa7d83c3a10f39298eb400aef2eb2e"
+   },
+   "m03.stl": {
+    "size": 26884,
+    "sha256": "5f7f0aa92ced88ed184afcee9ded9a5b648f97745269a133235d574e682b5865"
+   },
+   "overlap.stl": {
+    "size": 1284,
+    "sha256": "dd7eb96ab3bf3ed52af57ed28b480107abe0ee07d8c00ec677763c3d4cc6911c"
+   },
+   "plain.stl": {
+    "size": 684,
+    "sha256": "714af06917b5f632f29721137d73025832aed302481b31447ad71c542f230420"
+   },
+   "rev1/part.stl": {
+    "size": 684,
+    "sha256": "3cff8201eda4a1bb3882d39e3dc2524004c283667df78b4316dc73b4174df5a0"
+   },
+   "rev2/part.stl": {
+    "size": 684,
+    "sha256": "555764f0f4eedb97ff66e92a451aa4c5bbc8da8a54a6676ae27f0014728b8310"
+   },
+   "small.stl": {
+    "size": 684,
+    "sha256": "2c3b73ab1b1f1c233e9790393a9d61289e43e1de23c9d3d2f17f1a47df43c805"
+   },
+   "ui200.stl": {
+    "size": 684,
+    "sha256": "bdbdec7dcd5ce81ce2989df4b1fc35eb40286a474d908a1326d8dee72b0a1e59"
+   }
+  },
+  "changes": [
+   {
+    "mtime_ns": 1798246607280745965,
+    "sha256": "aac3ab18602cf6854a6c892e3a0a6fc842f8b82746615a4bd3a8b9c7f309fae1",
+    "size": 367449,
+    "local": true,
+    "header": "; Generated by Solid Studio v2.4 (Makepad Fab Toolpath)",
+    "layers": 8,
+    "positive_xy_moves": 9877,
+    "min_xyz_mm": [
+     -54.79,
+     -4.19,
+     0.48
+    ],
+    "max_xyz_mm": [
+     54.79,
+     4.19,
+     2.44
+    ],
+    "span_xy_mm": [
+     109.58,
+     8.38
+    ]
+   },
+   {
+    "mtime_ns": 1798246607347752576,
+    "sha256": "4bc5555379e2dd9f660ec811026a2d2bb9fe032b930d3055415af2894f3a0f86",
+    "size": 2317779,
+    "local": false,
+    "header": "; sw-engine v0.6.0 (makepad-fab)",
+    "layers": 20,
+    "positive_xy_moves": 80050,
+    "min_xyz_mm": [
+     28.21,
+     120.21,
+     0.2
+    ],
+    "max_xyz_mm": [
+     227.79,
+     135.79,
+     4.0
+    ],
+    "span_xy_mm": [
+     199.58,
+     15.58
+    ]
+   },
+   {
+    "mtime_ns": 1798246611366258283,
+    "sha256": "aac3ab18602cf6854a6c892e3a0a6fc842f8b82746615a4bd3a8b9c7f309fae1",
+    "size": 367449,
+    "local": true,
+    "header": "; Generated by Solid Studio v2.4 (Makepad Fab Toolpath)",
+    "layers": 8,
+    "positive_xy_moves": 9877,
+    "min_xyz_mm": [
+     -54.79,
+     -4.19,
+     0.48
+    ],
+    "max_xyz_mm": [
+     54.79,
+     4.19,
+     2.44
+    ],
+    "span_xy_mm": [
+     109.58,
+     8.38
+    ]
+   },
+   {
+    "mtime_ns": 1798246611427817492,
+    "sha256": "4bc5555379e2dd9f660ec811026a2d2bb9fe032b930d3055415af2894f3a0f86",
+    "size": 2317779,
+    "local": false,
+    "header": "; sw-engine v0.6.0 (makepad-fab)",
+    "layers": 20,
+    "positive_xy_moves": 80050,
+    "min_xyz_mm": [
+     28.21,
+     120.21,
+     0.2
+    ],
+    "max_xyz_mm": [
+     227.79,
+     135.79,
+     4.0
+    ],
+    "span_xy_mm": [
+     199.58,
+     15.58
+    ]
+   }
+  ]
+ }
+}

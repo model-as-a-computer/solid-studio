@@ -1,0 +1,485 @@
+{
+ "scope": "Controller IDs and shutdown reports for the 40 walkthrough sessions, excluding the three recipe rechecks. The GPU query and the initial logical window record come from runs B and A. Terms count visible positive-area semantic labels, including failure states and repeated captures. A logical surface is needed to capture pixels.",
+ "sessions": [
+  {
+   "run": "A",
+   "command": "start hub --stage hub",
+   "pid": 72557,
+   "remote": "[makepad-remote] pid=72557 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "A",
+   "command": "start traced --stage hub",
+   "pid": 74362,
+   "remote": "[makepad-remote] pid=74362 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "A",
+   "command": "start branch --stage hub",
+   "pid": 74536,
+   "remote": "[makepad-remote] pid=74536 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "A",
+   "command": "start fresh --stage hub",
+   "pid": 74555,
+   "remote": "[makepad-remote] pid=74555 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "A",
+   "command": "start armfixture --stage hub",
+   "pid": 79555,
+   "remote": "[makepad-remote] pid=79555 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "A",
+   "command": "start picker_unavailable --stage hub",
+   "pid": 80272,
+   "remote": "[makepad-remote] pid=80272 app=solid-studio-real",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "B",
+   "command": "start other --stage hub",
+   "pid": 76425,
+   "remote": "[makepad-remote] pid=76425 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "B",
+   "command": "start mechreturn --stage hub",
+   "pid": 77106,
+   "remote": "[makepad-remote] pid=77106 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "C",
+   "command": "start stock --stage hub",
+   "pid": 81012,
+   "remote": "[makepad-remote] pid=81012 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "C",
+   "command": "start no_source --stage hub",
+   "pid": 81075,
+   "remote": "[makepad-remote] pid=81075 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "D",
+   "command": "start D01 ",
+   "pid": 82103,
+   "remote": "[makepad-remote] pid=82103 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "D",
+   "command": "start D02 --load %APP%/qa/not-found.stl --stage ship --commit-all --export-units",
+   "pid": 82108,
+   "remote": "[makepad-remote] pid=82108 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "D",
+   "command": "start D03 --load %APP%/qa/m03.stl --stage import --batch 750 --color material --view section",
+   "pid": 82148,
+   "remote": "[makepad-remote] pid=82148 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "D",
+   "command": "start D04 --load %APP%/qa/m03.stl --stage import --view peel --peel 75 --color stress --load-kg 1.5",
+   "pid": 82158,
+   "remote": "[makepad-remote] pid=82158 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "D",
+   "command": "start D05 --load %APP%/qa/m03.stl --stage allocate --batch 5000 --color cost --optimize",
+   "pid": 82162,
+   "remote": "[makepad-remote] pid=82162 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "D",
+   "command": "start D06 --load %APP%/qa/m03.stl --stage adapt --process fdm --part tiny --scope unit",
+   "pid": 82173,
+   "remote": "[makepad-remote] pid=82173 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "D",
+   "command": "start D07 --load %APP%/qa/m03.stl --stage adapt --process cnc --submode 3axis --scope part --part 02",
+   "pid": 82176,
+   "remote": "[makepad-remote] pid=82176 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "D",
+   "command": "start D08 --load %APP%/qa/m03.stl --stage adapt --process sla --submode msla --sla-layer 0.48 --sla-beat 0.81",
+   "pid": 82182,
+   "remote": "[makepad-remote] pid=82182 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "D",
+   "command": "start D09 --load %APP%/qa/m03.stl --stage adapt --process sls",
+   "pid": 82187,
+   "remote": "[makepad-remote] pid=82187 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "D",
+   "command": "start D10 --load %APP%/qa/m03.stl --stage adapt --process mold --submode cooling --material pa66_gf30 --cooling straight",
+   "pid": 82192,
+   "remote": "[makepad-remote] pid=82192 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "D",
+   "command": "start D11 --load %APP%/qa/m03.stl --stage adapt --process cnc --subtab wall --load-kg 20",
+   "pid": 82195,
+   "remote": "[makepad-remote] pid=82195 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "D",
+   "command": "start D12 --load %APP%/qa/m03.stl --stage adapt --process sls --subtab datum --pin Bore_22_H7",
+   "pid": 82207,
+   "remote": "[makepad-remote] pid=82207 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "D",
+   "command": "start D13 --load %APP%/qa/overlap.stl --stage adapt --process mold --subtab fit --fix-fit",
+   "pid": 82253,
+   "remote": "[makepad-remote] pid=82253 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "D",
+   "command": "start D14 --load %APP%/qa/partial.urdf --stage ship --shipview guide --commit-all --export-units",
+   "pid": 82257,
+   "remote": "[makepad-remote] pid=82257 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "D",
+   "command": "start D15 --load %APP%/qa/rev1/part.stl --stage ship --shipview bom --batch 750 --export-units --dispatch-print",
+   "pid": 82271,
+   "remote": "[makepad-remote] pid=82271 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "D",
+   "command": "start D16 --load %APP%/qa/long.stl --stage ship --shipview dual --commit-all --export-units --dispatch-print",
+   "pid": 82275,
+   "remote": "[makepad-remote] pid=82275 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "E",
+   "command": "start E05 --load %APP%/qa/m03.stl --stage allocate --batch 5000 --color cost --optimize",
+   "pid": 82301,
+   "remote": "[makepad-remote] pid=82301 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "E",
+   "command": "start E13 --load %APP%/qa/overlap.stl --stage adapt --process mold --subtab fit --fix-fit",
+   "pid": 82316,
+   "remote": "[makepad-remote] pid=82316 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "E",
+   "command": "start E14 --load %APP%/qa/partial.urdf --stage ship --shipview guide --commit-all --export-units",
+   "pid": 82365,
+   "remote": "[makepad-remote] pid=82365 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "E",
+   "command": "start E16 --load %APP%/qa/long.stl --stage ship --shipview dual --commit-all --export-units --dispatch-print",
+   "pid": 82380,
+   "remote": "[makepad-remote] pid=82380 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "F",
+   "command": "start F01 --load %APP%/qa/bar140.stl --stage ship --commit-all --export-units",
+   "pid": 82558,
+   "remote": "[makepad-remote] pid=82558 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "F",
+   "command": "start F02 --load %APP%/qa/bar141.stl --stage ship --commit-all --export-units",
+   "pid": 82562,
+   "remote": "[makepad-remote] pid=82562 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "F",
+   "command": "start F03 --load %APP%/qa/bar200.stl --stage ship --commit-all --export-units",
+   "pid": 82603,
+   "remote": "[makepad-remote] pid=82603 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "F",
+   "command": "start F04 --load %APP%/qa/bar250.stl --stage ship --commit-all --export-units",
+   "pid": 82621,
+   "remote": "[makepad-remote] pid=82621 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "F",
+   "command": "start F05 --load %APP%/qa/bar251.stl --stage ship --commit-all --export-units",
+   "pid": 82626,
+   "remote": "[makepad-remote] pid=82626 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "F",
+   "command": "start F06 --load %APP%/qa/rev1/part.stl --stage ship --commit-all --export-units",
+   "pid": 82632,
+   "remote": "[makepad-remote] pid=82632 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "F",
+   "command": "start F07 --load %APP%/qa/rev2/part.stl --stage ship --commit-all --export-units",
+   "pid": 82636,
+   "remote": "[makepad-remote] pid=82636 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "F",
+   "command": "start F08 --stage hub",
+   "pid": 82639,
+   "remote": "[makepad-remote] pid=82639 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "G",
+   "command": "start G01 --load %APP%/qa/rev2/part.stl --stage ship --commit-all --export-units",
+   "pid": 82657,
+   "remote": "[makepad-remote] pid=82657 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  },
+  {
+   "run": "G",
+   "command": "start G02 --stage hub",
+   "pid": 82661,
+   "remote": "[makepad-remote] pid=82661 app=solid-studio",
+   "shutdown": "STOPPED Ok(ExitStatus(unix_wait_status(0)))"
+  }
+ ],
+ "device": {
+  "backend": "metal",
+  "device": "Apple M5 Max",
+  "software": false
+ },
+ "window": {
+  "app": "solid-studio",
+  "pid": 72557,
+  "w": [
+   {
+    "i": 0,
+    "t": "Solid Studio v3.0 — 通用硬件生成式设计工作台 [remote]",
+    "title": "Solid Studio v3.0 — 通用硬件生成式设计工作台",
+    "visible": true,
+    "sz": [
+     1440,
+     900
+    ],
+    "px": [
+     1440,
+     900
+    ],
+    "dpi": 1,
+    "pass_dpi": 1,
+    "pos": [
+     0,
+     0
+    ],
+    "key": false
+   }
+  ],
+  "activity": {
+   "user_active": false,
+   "user_seq": 0,
+   "idle_ms": null,
+   "quiet_ms": 2000,
+   "held": false,
+   "last_input": null,
+   "window": null
+  }
+ },
+ "input_library_sha256": {
+  "adora_nano.urdf": "03df21286b1dd493be2c7efd55ce604824d82d79beefbca39ed4e5d69bd89f10",
+  "meshes/collision/base_link_c1.stl": "035399bae7706e9a5cd0545bb623ce5b8cb427e8b96c09a0abce113ff01a15d5",
+  "meshes/collision/base_link_c2.stl": "a1801d70f7913381bc221638e62573dce4d3c5361630a26d56c76b3419bf5a69",
+  "meshes/collision/base_link_c3.stl": "c29314ceefc0b9da64fb9404147110c8d010147d90b3cdf699e0aca14e0c7ee3",
+  "meshes/collision/base_link_c4.stl": "6c627ffe18243c4a744ece9a9bf1d1a4cccdcd71499be46df8a4c1f490c25012",
+  "meshes/collision/base_link_c5.stl": "df8377042b153101aa9954fb8ba73614dd56c3a247fa1ee0cfa4ebc601ca74d4",
+  "meshes/collision/base_link_c6.stl": "8220e8cde03cf0323aab3a116fc965bbe4206c4965ebd3e8dfa2b40987a4d35c",
+  "meshes/collision/base_link_c7.stl": "0705930cc0761c699b5a72b7f063a372eb75b7e093dbeb921e91429b470dba61",
+  "meshes/collision/base_link_c8.stl": "ad465d63e4df26d7f6a3c4b5475902b38ddd447cd0d222946fea1dfdc08d3b3e",
+  "meshes/collision/head_mount_c1.stl": "7ca0731b9e4b0bb740e2d0aa5e4d34ccb30dfc744677e5c66f72a7faf514e434",
+  "meshes/collision/head_mount_c2.stl": "857c5e4c85aab4192a2582470f1b185bcc0018e7f22ec4bd1dfb23cf5233f10e",
+  "meshes/collision/head_mount_c3.stl": "f2c5d5748e64f49defc4c243e89850ec11d2d0c7f460ab816c94814408b2bce4",
+  "meshes/collision/head_mount_c4.stl": "695efdb07247285d4fab1a5a1778d8345e64e5c9f97c7dc93ddb8dec80ae3693",
+  "meshes/collision/head_pan_c1.stl": "1997ddddba0417aad92d6439a0c4f2cacbbb9e08e766d4e4997ac78d03c69c83",
+  "meshes/collision/head_pan_c2.stl": "3242c466acb26c321dd74d48eea51ea1e81ceb86267254c241239799d9a9ddc8",
+  "meshes/collision/head_pan_c3.stl": "25f0af0ea259cb22394cff55ad03e096f9189cee57e6fef55de34cd026110ec5",
+  "meshes/collision/head_tilt_c1.stl": "dda447947606db8030a907e981194cd8f4aee6a98bcc53e23263f24c24a4ee18",
+  "meshes/collision/head_tilt_c2.stl": "a0ebfbc13ea2100f382c73c94a3ef7ef84d3920a696659c8ba2af88f4daaf105",
+  "meshes/collision/head_tilt_c3.stl": "76922c89b4d7463773cce21cb549dff7f39bf24c07286ef2a327ff8ffab8a905",
+  "meshes/collision/left_finger_a_c1.stl": "d51e326972b41cdbe14ff131695821a127a146aecb09ffbedf58a58cf5d7b1d8",
+  "meshes/collision/left_finger_b_c1.stl": "effdd102068270c4ecbda9142e789766bf577bb24287492875d59a3b6d2e0a3f",
+  "meshes/collision/left_forearm_c1.stl": "47cc440cd2480c8760bb612e0f9c60b771d6d31aa8ecd2fa7fad08dd46511834",
+  "meshes/collision/left_forearm_c2.stl": "001085a4042e3ac0bb672e651f6022227fd3e7ecb9cfc85d14ad6bb5d9b057cc",
+  "meshes/collision/left_forearm_c3.stl": "bf9af600a889173720882ab550569c374fb318e50a18c609a75b1733e95192f3",
+  "meshes/collision/left_forearm_c4.stl": "bd3b9c98966bc8063ed51ca0d72c64560f46170556d05ceb37eccfa5ac9370e2",
+  "meshes/collision/left_shoulder_cad_update_c1.stl": "86916b5e7458c0d0c67fee1153fa8f7ba91649522122781eeac2283d5f8333bb",
+  "meshes/collision/left_shoulder_cad_update_c2.stl": "66ec4711a12a52137755f5b85cf6e412fb02cb16cbb40b4f7a0bc19d2855ee71",
+  "meshes/collision/left_shoulder_cad_update_c3.stl": "439668cc10325cdf171ac6111de630ee5fda2f555e20f03f479ba700059dee61",
+  "meshes/collision/left_shoulder_cad_update_c4.stl": "2770fbffd753f048cd348a945ef716ea35716c53528b07b569deec39c42423d3",
+  "meshes/collision/left_shoulder_cad_update_c5.stl": "4e7b2993c1452e8dca02189aa56c77ac0b5fe43dd45ce7895ef73507af4d5ffe",
+  "meshes/collision/left_shoulder_cad_update_c6.stl": "26cd812023598def7a1d7acd12251012f7d65dc3bf9cb3c1390d8ba153cecdf5",
+  "meshes/collision/left_shoulder_cad_update_c7.stl": "935f330b5fe05e41650cd78d4bb1aad71b570765ca937fb9dfc99e5e48eb5fa1",
+  "meshes/collision/left_shoulder_cad_update_c8.stl": "eae2a8c3b78c2deb8cec52808bd0eafee1d4237fad40d1171acf847943bd1124",
+  "meshes/collision/left_upper_arm_cad_update_c1.stl": "d019c5822669b67017571b096575dfbd2fb584e192c0c29574a0367cfee82e2f",
+  "meshes/collision/left_upper_arm_cad_update_c2.stl": "8b4ff581d5e38776b6df91b0fc8aa18e171b51a463275c97e4ea25a326e37712",
+  "meshes/collision/left_upper_arm_cad_update_c3.stl": "c722fce641ed754d60d3f43263923e77b6ba6f5278ae906b268b3eff54dad362",
+  "meshes/collision/left_upper_arm_cad_update_c4.stl": "932ce688191ddd9efe02d4701f2df978854194f361cd6bc33d36f455b1cc5536",
+  "meshes/collision/left_upper_arm_cad_update_c5.stl": "a19d7619cdf32de66b3d5d35495d7bba3cc5d5a1870dc8f114cac9d49f29b6bc",
+  "meshes/collision/left_upper_arm_cad_update_c6.stl": "4fa840f9a98148f772213dfab5c6c8a8be3af7904b502c42215cda26e4bab38d",
+  "meshes/collision/left_upper_arm_cad_update_c7.stl": "b72dce2e5f2f7c0e7696d643da6572271f17ead613b64e42841c33c861a12a03",
+  "meshes/collision/left_upper_arm_cad_update_c8.stl": "2a5d1cba60f0d5d8b95416f6ed7297ac6741e7d23dc3e48e98f7d3f7192e531a",
+  "meshes/collision/left_wrist_cam_c1.stl": "84f8f03f4c53eb4effc8dc4e6736eaff507a665dbc6afc544d0197e3a87a2435",
+  "meshes/collision/left_wrist_cam_c2.stl": "bc0a8ada230ccab64a119f6deeb2ac8acc98741e710cfd7e408f32723510b2f3",
+  "meshes/collision/left_wrist_housing_cad_update_c1.stl": "68adeab5f2497a5259a2c872b951171e9fbd7f377e716897b4421327f6ebf5db",
+  "meshes/collision/left_wrist_housing_cad_update_c2.stl": "89dd72c0644d02b1568a51b8d495085613a12906eed327f1c7c16f1789add971",
+  "meshes/collision/left_wrist_housing_cad_update_c3.stl": "b8910318df5fd55893d36995ec2262bcaafc36f26a8245fef9d2791d20799779",
+  "meshes/collision/left_wrist_housing_cad_update_c4.stl": "c990073cc799cfae7d239e72c045bc69ab936cbf41cedbfa10528428e2fe944f",
+  "meshes/collision/left_wrist_housing_cad_update_c5.stl": "caa0cb8ff0821615b5ec381721b265d19e22c746facdc7ad2c6fc238dfa37a18",
+  "meshes/collision/left_wrist_housing_cad_update_c6.stl": "df3eec0710f845b6a116e8f7786b676499170c667091e5002a3517f84812eb52",
+  "meshes/collision/left_wrist_housing_cad_update_c7.stl": "dfbea319eca887ae0627829265f389e0f15d0ea1eb72c54c7c0943504e6c5333",
+  "meshes/collision/left_wrist_housing_cad_update_c8.stl": "36298359ccc0cb49b1d25f41af51a229afac7411581db9eb1d6c58461439776c",
+  "meshes/collision/left_wrist_pitch_c1.stl": "fe613b6b6ecffac1931fa6b5e879d094bd8d46c1d99ca4b5b988547c8bd53b4e",
+  "meshes/collision/left_wrist_pitch_c2.stl": "17fb5a65573dc1ec6d0b6a058187dc6cf876fd95e23c276b6a0f5064aefba839",
+  "meshes/collision/left_wrist_pitch_c3.stl": "2cf0d64cf113bb5ca7c034c1e9b5300af35571166c4d6377d805b9e408927630",
+  "meshes/collision/left_wrist_pitch_c4.stl": "7dcadcf34f66a437df848cda7aa7608b096fe641bab3a8c59943fea959badfb1",
+  "meshes/collision/left_wrist_roll_cad_update_c1.stl": "397a96665c63cf2f7ce5a745acd42c8f183fdb3a5d9e18c308823a47ca288ac2",
+  "meshes/collision/left_wrist_roll_cad_update_c2.stl": "96aa2582003965228afaa8b196d251e101a28d7233ed48ba977a75becee86fb7",
+  "meshes/collision/left_wrist_roll_cad_update_c3.stl": "e3c9b71db4a0510adcfc8b1f88d46c9eb80b895eefc8176e25c2acc705e31fa7",
+  "meshes/collision/left_wrist_roll_cad_update_c4.stl": "80f420445ed839ee79a5dd0c6f9bd65b7466a5ce85cde109295df448ab0065e7",
+  "meshes/collision/left_wrist_roll_cad_update_c5.stl": "5694aab87cbb606ade167aca0fdb13b84e63ad2ad78b679809891c977f31b542",
+  "meshes/collision/left_wrist_roll_cad_update_c6.stl": "9c065fff59834a13b9d95db08a854024dd224684aa8cf9e3460a6f500189f017",
+  "meshes/collision/left_wrist_roll_cad_update_c7.stl": "57ec79d4b3e0fd6b51f78ee57b4e3621858d28605d55f1b62f15f9979676c2ab",
+  "meshes/collision/left_wrist_roll_cad_update_c8.stl": "c137c228c6e20a3f49a12c73b69f0bac0f91d2003736e55d12bd3537b9cd549e",
+  "meshes/collision/right_finger_a_c1.stl": "196e0dc9acedd0901bdfe7419c992f1f6bbe390ef0fad32e5634be6e9790a1e2",
+  "meshes/collision/right_finger_b_c1.stl": "519dcca243890e14365c636b7001817438c6a53fe3570e269bb5d0ba8c923095",
+  "meshes/collision/right_forearm_c1.stl": "4d429357ac683f6b89bea4c838116987759b02e6348a88feb46a2cd5e04e2fc3",
+  "meshes/collision/right_forearm_c2.stl": "fcef6b33cdc6de70c2b019d81c9eba9e2423fbed8f07b7cb4417fe6e67761c13",
+  "meshes/collision/right_forearm_c3.stl": "344c29e9b0e4ad661d0e183f757338663b1aa03d601609dc1952603ee433470c",
+  "meshes/collision/right_forearm_c4.stl": "0abef13ab9d89a1890143c18d134354aaf07069912f5b93ca393fafb299c91a9",
+  "meshes/collision/right_shoulder_cad_update_c1.stl": "2a89859e4a6c8536faa33e67c736ae5aecda12d7315ff559f94ead6c70173ff2",
+  "meshes/collision/right_shoulder_cad_update_c2.stl": "3ac51978646751bf41105410d0dd0533968911e8d765d9a7271f77e29460bdb0",
+  "meshes/collision/right_shoulder_cad_update_c3.stl": "ddc00b92749bb45bf22dbf0b90f1977c0b58fc79da3d7aa5b367b502a59696d1",
+  "meshes/collision/right_shoulder_cad_update_c4.stl": "04b5d4db14a41958bc48c25fef70af6b3a74522c093b1d7895eb24948e280115",
+  "meshes/collision/right_shoulder_cad_update_c5.stl": "ae5d067e6a04e6396b3eabfa1029c6e9a314f45273b4723f4b07237d7e2471c2",
+  "meshes/collision/right_shoulder_cad_update_c6.stl": "d17533d1628b8a38f37bcd189ec830e2b34c6eb5bc7e81c59e273be97be56b4e",
+  "meshes/collision/right_shoulder_cad_update_c7.stl": "9932f73232c5bc130f0d3ada55b450394cd6ba12c55860aad9dda90cef7794bc",
+  "meshes/collision/right_shoulder_cad_update_c8.stl": "ba0f83dc5b9c757eff1e1a9969eec862f0f6f34afeafbe6931a78666df0d78d4",
+  "meshes/collision/right_upper_arm_cad_update_c1.stl": "507f9a9f6b99122b220c30faf6326e48ecbf6e3b42c440820820ec1274a6077e",
+  "meshes/collision/right_upper_arm_cad_update_c2.stl": "a6026188f34858b40fcfc409d7bec3b81b9000d9de07ff5794523ef094b5f453",
+  "meshes/collision/right_upper_arm_cad_update_c3.stl": "a3104928f38a10903b6e36162fafa9ace8c50328e48f64f21241a01faf0117d3",
+  "meshes/collision/right_upper_arm_cad_update_c4.stl": "2ccfa4b1be0b16aad6af437d6c2852f852c88d7d2de63b0aadb037832ee34a78",
+  "meshes/collision/right_upper_arm_cad_update_c5.stl": "2b25d64600f47df458f3243a22bb4feff7dd2c1ab3d8ec46081d1c4f0100e656",
+  "meshes/collision/right_upper_arm_cad_update_c6.stl": "a831e3947c9043e8bdff30cf55ac0dfd6a957e5c39c259d833e1bed1cbc2e879",
+  "meshes/collision/right_upper_arm_cad_update_c7.stl": "d54337a5c0ca2820d76713325a7529f4e790c283992ecea2b3f46f3eb9a96736",
+  "meshes/collision/right_upper_arm_cad_update_c8.stl": "c1bd68237f73440345d18fe550ac442e9c0e2c25ea262d299e3220db2259422d",
+  "meshes/collision/right_wrist_cam_c1.stl": "81adaddd843e60de9cc8976007d98b0809da842080d6a1eda537b55c35494ff5",
+  "meshes/collision/right_wrist_cam_c2.stl": "652e0fcb2cd14df26d23004b5ae00fe6990e0ea85d1cbd81347ec99fbf5a72c9",
+  "meshes/collision/right_wrist_housing_cad_update_c1.stl": "7896a728313d3a1beec40412393db85bef94965030c37f6676bc266a8da811c0",
+  "meshes/collision/right_wrist_housing_cad_update_c2.stl": "e0a377f50432b70ec59318ae0db6c91862b44b750eaf7a88393d1d52c72e67d0",
+  "meshes/collision/right_wrist_housing_cad_update_c3.stl": "80342cb76b58eab54287aa4ad0c0e0e1ce4dab0d28089e5973780390708bc0ab",
+  "meshes/collision/right_wrist_housing_cad_update_c4.stl": "f35339c3d98cf19ce03b022201eca2f52d5d96f99392902e4123f3221c56a370",
+  "meshes/collision/right_wrist_housing_cad_update_c5.stl": "353fc3326bbfe5b01f2da51215dd9ad46903b726148ef1931c387d61357551e7",
+  "meshes/collision/right_wrist_housing_cad_update_c6.stl": "09e4ffbd63f03b17d325ec5f6836fda13c511f84954ca33f6afb1339bde99390",
+  "meshes/collision/right_wrist_housing_cad_update_c7.stl": "2340e19633ee0d8f3035ad195f9090a7a258c130043f49f19e56f067429a0f09",
+  "meshes/collision/right_wrist_housing_cad_update_c8.stl": "a0ec2f491c9cafc8fc9e385ffce275619568e8a61257397bbba45d92bd4ef6be",
+  "meshes/collision/right_wrist_pitch_c1.stl": "6f5d29f22c36f990ec724a21b3a5ab12a816770bde97ae498c2c73f23496c14b",
+  "meshes/collision/right_wrist_pitch_c2.stl": "97b420d372e9193f545e651276d3c76a3a9190307a04ef48bb6990033c5d22c6",
+  "meshes/collision/right_wrist_pitch_c3.stl": "5e0551cd8d00f343465cba1d2e07d74fbb7ba5836882a32bc48549587dd66377",
+  "meshes/collision/right_wrist_pitch_c4.stl": "e68eeac1bd95870fd523ca1c0df6c494adcf455bdea00fe6a7f7b12b0ce8ac7b",
+  "meshes/collision/right_wrist_roll_cad_update_c1.stl": "8e8eeacf23c4a8b4a7360ff882f0b948c151c1f070b9d72945a70c20a0ce3300",
+  "meshes/collision/right_wrist_roll_cad_update_c2.stl": "c744d65821c549ff33c2e82d5a625422182971d7ab850d3543f90ac0307ab9fa",
+  "meshes/collision/right_wrist_roll_cad_update_c3.stl": "1b2ab964df0dde460dd1d1023b1847df414da209c99a87fe6c0d6323f74927b4",
+  "meshes/collision/right_wrist_roll_cad_update_c4.stl": "d80cd2f39b69322405a556e9d5479a6692f721787d565a42ba00b9e0639ea0ca",
+  "meshes/collision/right_wrist_roll_cad_update_c5.stl": "e3ea88b74de9b36c64053f768ec76f7a74a7284bfe5c8320b290fb4c1c1af752",
+  "meshes/collision/right_wrist_roll_cad_update_c6.stl": "083f679138a1e37686bf9618901b522a2a254498716aa904458326410b581592",
+  "meshes/collision/right_wrist_roll_cad_update_c7.stl": "f341e2b45e99e19fcb3967d36cd20bec0d9c1184eb874e4cc1112f5e027def1a",
+  "meshes/collision/right_wrist_roll_cad_update_c8.stl": "a06df851c584cf7729f958cef66a4a84007af41b02325b453e39df3b878863f7",
+  "meshes/collision/wheel_1_c1.stl": "cbd2da4a76eb4372732166797bffecebdf5eb67ffee3bcd59d204ef261a60b4e",
+  "meshes/collision/wheel_2_c1.stl": "246a04b185b302bdab24e57717bc44ed84616ff9df96a0bf50df0f8b06e6a9ed",
+  "meshes/collision/wheel_3_c1.stl": "8b41f7087bf7471a3aef39aafaa0145100f1c16412f39d2aad7e21770248ee64",
+  "meshes/visual/base_body.stl": "41c54054a2c582ee7b03659a87ec8cf7b6d20cae08a685aa410bd056405a4384",
+  "meshes/visual/base_cover.stl": "073caa76f2fb4ce1b7267b9a0e7102d5e288a8345d9fb5e607fa62f777171861",
+  "meshes/visual/head_mount.stl": "cd41e270739c07b22102dbb288ab5cee5b60e763c46cd19466a3b40af1a43fa3",
+  "meshes/visual/head_pan.stl": "6eac0f73936358c4c751e67dc91ac29702e3e982afebd868411cff0022eaf33b",
+  "meshes/visual/head_tilt.stl": "0afa78941b6944e2849dbc8390c349327dbf5e0dbca45a3fefdc538b4718b982",
+  "meshes/visual/left_finger_a.stl": "5187cbac02a4efd41db226c931b56c12278d06d08493d98baef612fa5b2be7e1",
+  "meshes/visual/left_finger_b.stl": "7735ef2836a5697c8ad102c4dd829d7c5ff55fffeb3702c9740a51c0ad2051ce",
+  "meshes/visual/left_forearm.stl": "7402e6fafcda4fc5d5226d0aa450000c667b297194826066384e45ebb518aff4",
+  "meshes/visual/left_shoulder.stl": "1404719317a784ac43449dab5c592340ccdd37b52695b2ac604d2a50c9861958",
+  "meshes/visual/left_upper_arm.stl": "64b2bde98063191f395b95b77a86ddec620603fdfa401ffaf5475450cb5db91b",
+  "meshes/visual/left_wrist_cam.stl": "6d6eb1af247c968b36e7173f6b3365eb5443ed65bb1b53f80e4447bd25aab084",
+  "meshes/visual/left_wrist_housing.stl": "084357d85cb9e4f1d8afd3aa02b1b5d6beb1afdc9be72ba9a4a06763d6657e95",
+  "meshes/visual/left_wrist_pitch.stl": "a28e3db51e509c3e9f4d59012d17615bf0f3fc105d747b3a9eb5429558ab5532",
+  "meshes/visual/left_wrist_roll.stl": "f93882a077fb95523e906c499bb22a79ccbddca0bfc02f2d9fdd127a654f46eb",
+  "meshes/visual/right_finger_a.stl": "f9cf478934f3d21f663d44b1b8145a717dc33e616edb5503ba25cfd3126df85c",
+  "meshes/visual/right_finger_b.stl": "f932e8b1a7f29092c026036637d17f48278aa7db8fa885f9bd779164f12875c9",
+  "meshes/visual/right_forearm.stl": "7b066f07f281b9a947aaf0f93dc7e272d3133975253b9a29768a34aae62f6634",
+  "meshes/visual/right_shoulder.stl": "a99b04db967e2dc3455ca3c850dcc96d213e65799d13db395a67752c2ae26ca2",
+  "meshes/visual/right_upper_arm.stl": "693e394bfe25ba32f7ab7917ea2d9ba029c2e83fce28dcce8e1c5f570afcd849",
+  "meshes/visual/right_wrist_cam.stl": "8b3a3e4d817f063a3b28395466e51054900a30aa6fa42d21eb6b740adce55622",
+  "meshes/visual/right_wrist_housing.stl": "886985d51497ceafe0f90da48880d6c4f97921c4cc4adf32f3e167538a46f4a1",
+  "meshes/visual/right_wrist_pitch.stl": "8b03937e33a78a6eb13116e1165575c5f790961dcf0f8aa7b713e3da32562857",
+  "meshes/visual/right_wrist_roll.stl": "5b0af07a034f592dd5ba02f3b40858938cda483b7f47291367786b1fea56bbc4",
+  "meshes/visual/screen_frame.stl": "96819a5acca40f1427b02e42dd09c1e8732986bfc9c76f9e0dd95847cbac4b78",
+  "meshes/visual/screen_surface.stl": "69990a36570e8fad4250325af52c7e6beccdb8ddd177b5cac4fda4197655def3",
+  "meshes/visual/wheel_1.stl": "ca56d730af627b1aefe4804c42267a515e77f127484f9c4f1999d11c69502d01",
+  "meshes/visual/wheel_2.stl": "608c0e619da269a89df5ccf994579efe02cc8245e03e4847dcb27562b0b27cda",
+  "meshes/visual/wheel_3.stl": "62631d06a19e1d3692ff28a707600bca8187c908fb65d3a702d6417d50e9ef58"
+ },
+ "matched_label_samples": {
+  "OCCT": [
+   {
+    "frame": "002-step",
+    "control": "lbl_hub_status",
+    "sample": "STEP 解析失败：OCCT 解析 STEP 失败：dyld[72829]: Library not loaded: /opt/homebrew/opt/opencascade/lib/libTKDESTEP.8.0.dylib\n  Referenced from: "
+   },
+   {
+    "frame": "530-e04",
+    "control": "lbl_hub_status",
+    "sample": "STEP 解析失败：OCCT 解析 STEP 失败：dyld[78828]: Library not loaded: /opt/homebrew/opt/opencascade/lib/libTKDESTEP.8.0.dylib\n  Referenced from: "
+   },
+   {
+    "frame": "531-electronics-no-deps",
+    "control": "lbl_hub_status",
+    "sample": "STEP 解析失败：OCCT 解析 STEP 失败：dyld[78828]: Library not loaded: /opt/homebrew/opt/opencascade/lib/libTKDESTEP.8.0.dylib\n  Referenced from: "
+   }
+  ]
+ }
+}

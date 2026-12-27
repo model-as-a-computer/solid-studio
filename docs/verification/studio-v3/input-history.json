@@ -1,0 +1,3461 @@
+{
+  "previous_sha256": "a5e38baf3daa6e5daea3240e6b4bbc75345c4ce21958718a82b6d46e6d0e4a39",
+  "previous": {
+    "engine/Cargo.lock": "0c8e92acfcfd2f6a5b741f0db54550a0ed7501fadeeab8f2c7c41a05b185ef38",
+    "engine/Cargo.toml": "9fca69366fe6d5acaeeb00130d011abfe1430eee00de060ebbc5bc1775848111",
+    "engine/crates/solid-cli/Cargo.toml": "e512f2a4610e8b95f287fb6763def61415bb9033d14c6d91485e2bd1a4cbf933",
+    "engine/crates/solid-cli/src/bin/solid-gen.rs": "071eb1956d881376cea6b2ed3af3605abfc5c7f687d0738db16079e11515f44f",
+    "engine/crates/solid-cli/src/bin/solid-mcp.rs": "c2bc59f5b51f7463e73c27b928065559be3ede6053a17a10fbaffead38217822",
+    "engine/crates/solid-cli/src/lib.rs": "964b7031a82886c0d7f74ecd031cf91c552782b4f80579ed4e0af09d03d5a790",
+    "engine/crates/solid-cli/src/mcp/load.rs": "eaf13d3ec1a373f3737c4547618ecc3006136fb46d08df143cb36e03d3e3225e",
+    "engine/crates/solid-cli/src/mcp/study.rs": "ea1f27d365f35241f5ca6ed9581ee43dd69fb0c293bb4a030e49e5b30c6b92cb",
+    "engine/crates/solid-cli/src/mcp.rs": "ac9ddd48ede89ee4bcb130763256dbfae3acfe6e1c2b52c130fab49951928e63",
+    "engine/crates/solid-cli/src/seed.rs": "df7767584a95f6df5f627ec13284f130bd4f0669d125e685d98e153085480a31",
+    "engine/crates/solid-cli/src/study_files.rs": "802850730dee3e50f0950830815a25e54917edaa896454b2ad7d95738952ceef",
+    "engine/crates/solid-cli/tests/common/mod.rs": "eaf9c0be11049b727181705d4afc860af6eb43985a8e8ddc6e15c8f3d8fa9628",
+    "engine/crates/solid-cli/tests/integration.rs": "c4c3c18926dd07215086ad97dc8b2d1699a09721ab2490ec424983bba3d699c7",
+    "engine/crates/solid-cli/tests/v30_multidomain.rs": "f8ed2434e0a587d5f6ee45f89f3b922d5d4e0241b4b8536cbbdf21a289796370",
+    "engine/crates/solid-deliver/Cargo.toml": "167b91a3c0f4567f7fad7ab0b22af60c47d8721c7bae0ae024b0df3d20e88166",
+    "engine/crates/solid-deliver/src/assembly_pages.rs": "3c6f5c9b8aa567b6d971a5ef4317d4ad83020d31ef852ac5634063ef5706aa47",
+    "engine/crates/solid-deliver/src/ctb.rs": "9a62936d3cda6908820c692a53ae51f09ff4bd6e41ee21203b4a7548bceba5c5",
+    "engine/crates/solid-deliver/src/datum_audit.rs": "798495a119cf9308963d5f38be9fd30a2a68313b687c15a6880bae747643da99",
+    "engine/crates/solid-deliver/src/fab_beads.rs": "1e391b607ee3d3dad7f012f44319917c057b0fa0fdc4e52a42df25c058839195",
+    "engine/crates/solid-deliver/src/frontier.rs": "a4cdf7f0d4d6a8df78f47344d43abf2547a47e7f10e31bd081ec7f99e696ad5e",
+    "engine/crates/solid-deliver/src/iso_drawing_pdf.rs": "6901375dd63d7ce49b99c55d2b05ac9fad97f5b6be7f48f273145b754dbe72b0",
+    "engine/crates/solid-deliver/src/lib.rs": "32d3ba4d4a95514886bff02cc5ca005907334ee2b649bea1aff526a30705a37b",
+    "engine/crates/solid-deliver/src/mdo_advisor.rs": "f0911f62ccb6977a1192ca5ac231bc0749d49ba5e249ecc6c7d1074e9d4a9521",
+    "engine/crates/solid-deliver/src/mold_report.rs": "a695359801803f7c371a4292ba5bf9a1090312c0a0bf70b3e5641bfe136e6292",
+    "engine/crates/solid-deliver/src/octos_optimizer.rs": "a48b4e9af913b49ec6b08c136989851b2e79078285f44868d77d9b7c4a439314",
+    "engine/crates/solid-deliver/src/print_bay.rs": "725410b276314518ae5f9a3b1bb8df1b85ab9cfe3134334add873603c3d9ac47",
+    "engine/crates/solid-deliver/src/printer_dispatch.rs": "0bdcd3e63a309f7fbe7a4094e5f3b72ab16c58815842d3dd606edfb2c4051e75",
+    "engine/crates/solid-deliver/src/process_deliverables.rs": "55d3f8e0077a6e2cec80274532a4f7f845445b64762d72f1955f1e3ceef599f7",
+    "engine/crates/solid-deliver/src/projection_form.rs": "a6d72cb01bf781dcff27f904bf2c9a40b46bce8725d203c991b1c48a45aafdda",
+    "engine/crates/solid-deliver/src/publication.rs": "265cef15c6c6dd7af5661f11e453be7a47f3ac449d53b13c65c34dbc1142ad97",
+    "engine/crates/solid-deliver/src/release.rs": "aa67f3e146927f15febcbc540f18d502c4ba56060dc3287b2842f240a76692fe",
+    "engine/crates/solid-deliver/src/review_plate.rs": "681e784a81e81045098d17b9de7cc62d4678dd79cee42e07434d30b868c54d94",
+    "engine/crates/solid-deliver/src/robot_package.rs": "627df3ff9fae45bd5c006e7ec7ae4ed3e98fe1e390e269fd7e42dd61024973c8",
+    "engine/crates/solid-deliver/src/step.rs": "ce665cc288b13363dcff2607f4e0496e33f0ad911693685b92c2c11ed311de20",
+    "engine/crates/solid-deliver/src/structural.rs": "5ae01516d5936a09750be942343de7ca24930934dad350df9e9a66721992c169",
+    "engine/crates/solid-deliver/src/threemf.rs": "ea59cbffa521daba8f834c0a229229a414c37d3f892dafd9798f73397f6951bd",
+    "engine/crates/solid-deliver/src/trace.rs": "138d4ffc2372e5797649524112e1e2563602f8ec32c65f5d345f7e01b9c2cdec",
+    "engine/crates/solid-deliver/src/unit_delivery.rs": "a31b06a5637b92971b85e94c91950d1268bfa04d298ceeb5aaa1ca86351d68d9",
+    "engine/crates/solid-deliver/src/urdf.rs": "203d6e5efeca634114068067a79917b7db799c95a99abc0ecdbc4165ccea5061",
+    "engine/crates/solid-deliver/src/xlsx.rs": "84bdab2917fccb0e041889340e17271cd45df3f08f801e84d546a41c042b72fb",
+    "engine/crates/solid-dfm-tco/Cargo.toml": "d221f0050266303fb9b852ea68148c513f9c1af4d758735e5a69e66653571e41",
+    "engine/crates/solid-dfm-tco/src/allocation.rs": "d3bda6863b6f351adc6b6ddbf4c819c8f6bdfef997e1a731b6fd63369fcd2e62",
+    "engine/crates/solid-dfm-tco/src/ledger.rs": "c219ccfd35a2beef8ba5cfacb9785978954ccc6773be9c5c0fb5d51f8bc6ae00",
+    "engine/crates/solid-dfm-tco/src/lib.rs": "9079cb5d3369d18e3b7d1b1398e047294f793bd9610404600dbecc574fa0b5e2",
+    "engine/crates/solid-dfm-tco/src/morph.rs": "79ca7ee7bc0cfc0ab97eae13a971a79a3a63b0cb86909c552b6f5360538393f3",
+    "engine/crates/solid-dfm-tco/src/process_stages.rs": "a7b76c69f94ded762670e94ba9d777e6bbad891ab7776a315d463b34b75770ad",
+    "engine/crates/solid-dfm-tco/src/zoom.rs": "5a2a92ba4cdc3e9bb2beacff7d9e4752b646c954d4b52104b0d85e077a917bae",
+    "engine/crates/solid-domain/Cargo.toml": "3f9797d332486695c7c1427954df3e6f073998405dd3bb391738f17e292cea0e",
+    "engine/crates/solid-domain/src/cooling_evidence.rs": "6bec7e00499bbcd0d4ad14a5bc164acc7c050f07c25259615e47095e582e6962",
+    "engine/crates/solid-domain/src/drawing.rs": "67206bb457526cacce06fd61b10e4c2e625686b40b6c2d3ea5a2ad4d30bffc46",
+    "engine/crates/solid-domain/src/fit_evidence.rs": "5df29774de7fb2042cc3d515a6f9acf00ca0bb5207eae2ec4beb4739e8641d3e",
+    "engine/crates/solid-domain/src/fit_field.rs": "55b176642037cf77d2534438a5fa0b51ea7d9e4c2824873e2728d840032dd34b",
+    "engine/crates/solid-domain/src/layer_strength.rs": "25782c59070d2002c39c8bb1f3f021a026ce7e2e8043912e00d8e3b243ff01a9",
+    "engine/crates/solid-domain/src/lib.rs": "acc9c23a1aa01131c9f89fec1fd1d132586cd1771824c87d003bc3b9af47d900",
+    "engine/crates/solid-domain/src/mold_inputs.rs": "d110590c7ebe5eacba192f49fa364fd18f7b4c9cdc60f987d4fd62c45807b28b",
+    "engine/crates/solid-domain/src/resins.rs": "4a46007e9056288fdeef518bd0ee26d635544ef6d60d4b8d7a0df32424e14418",
+    "engine/crates/solid-ingest/Cargo.toml": "3194c2c373f3e62c8a09e866bd64cd6f6aeed614aad306d1fb328152740c8386",
+    "engine/crates/solid-ingest/src/assembly.rs": "4cb8313e3c166bacf67c067f4594d39718b6cc719bcfa07bb8545a96a7d1fb99",
+    "engine/crates/solid-ingest/src/criteria.rs": "b1ffdcd99804280aceaf26b13077bd4ed346b914a92adff46639f79e770e607c",
+    "engine/crates/solid-ingest/src/guide.rs": "c84ce87dfe88a225e2a44a942c0b092e92c7fab2c6e92d65e701d9be3c010263",
+    "engine/crates/solid-ingest/src/indexed_mesh.rs": "c8578927343cb2fb1145ac9a255a0e017bc5d142d6e6fa630540078b4f84e43d",
+    "engine/crates/solid-ingest/src/joints.rs": "fdbcc72a4c70cb8dd0eefc82116a6b34b59a077e0567c1d77f8c06fb1b0dd497",
+    "engine/crates/solid-ingest/src/lib.rs": "1be918247542fd9dd7c6433dcfebf8058c5216b7a3f2eda8662768302aa0df5c",
+    "engine/crates/solid-ingest/src/linked_step.rs": "e38a9086d434d9927991819c650d3a36a7c747e396bb29deb40999e5ed933680",
+    "engine/crates/solid-ingest/src/references/mod.rs": "1cbf3455a9db726caad0b0416c27aa539e87c45e121d2b4fa3223e2a3b62e879",
+    "engine/crates/solid-ingest/src/references/storage.rs": "a63fab2c289820b122e7f2346403c847c81b68252c5685a068de5a73953ea13c",
+    "engine/crates/solid-ingest/src/references/workbook.rs": "80d59155a816c544e7494468023aedf3aac42ea98a4c9391491485e3d22905e5",
+    "engine/crates/solid-ingest/src/three_mf.rs": "6eee7c66eae73161c359cf60d59191a049ef31064ac632c4de498bd5e5e14afd",
+    "engine/crates/solid-ingest/src/urdf_package.rs": "3d60b8ffc5665529d7eb29f6b7517e6b2fbfa463189053c0bf6a67e2a0892733",
+    "engine/crates/solid-ingest/src/winding.rs": "8fd233ebcef7871292e9334f8ecd73d0f9a51d474ffd1a71fc7a3f3898f7139f",
+    "engine/crates/solid-moldflow/Cargo.toml": "5fc2cd24b622136954b0bde7feef5686f86373157e864e18fcd5c94be301ec99",
+    "engine/crates/solid-moldflow/src/assembly_fit.rs": "dc8e37ed06cd079097032da81a941252c03bc3a5c01cf591f77b1c4ffbbb75b9",
+    "engine/crates/solid-moldflow/src/bvh_undercut.rs": "095014b27f2c0d0c60a804d42bb4459683c9bf4553043847a029c6c42b90ddad",
+    "engine/crates/solid-moldflow/src/calculix.rs": "01cc047a503b18be4ae600ffbf62e76cd2545fdd1af3f8631ffcd430dee96094",
+    "engine/crates/solid-moldflow/src/charging.rs": "d4b6900d8f4449441520d4c4775465971d36972d3f38153d0544d90f4d4d6982",
+    "engine/crates/solid-moldflow/src/contact_geometry.rs": "45f0765ea62e83e220dfda77a318f8177935f396a4ab602218c9353289a6c320",
+    "engine/crates/solid-moldflow/src/ctb.rs": "6593b433ff68335466970643e77d7dcaaafcac83b1e8212c6dd49a3741b9c96e",
+    "engine/crates/solid-moldflow/src/datum_lock.rs": "6030bc7b54a2e8f46191bd73711955a4ba2180ae48f54863cf48f3cbbd54d5e6",
+    "engine/crates/solid-moldflow/src/drift.rs": "112d86f746513ddbd4bd3f795075be6e0cdeaf3b6eabd82b700ee313b61839f0",
+    "engine/crates/solid-moldflow/src/ejector.rs": "3c23bfb2e2b21cb7c7407854fce446ad457d62e85f07b37e1d14418002596458",
+    "engine/crates/solid-moldflow/src/fast_flow.rs": "ea8906fbe4a3d3ae0f1cf8f3b0324972f98ab7c569322a6495f075222d35c004",
+    "engine/crates/solid-moldflow/src/field_io.rs": "6d642b09edbc58c4910a130a14f999e193b669c8ec34ccb4147c6f90a6c7b92e",
+    "engine/crates/solid-moldflow/src/fit_proposal.rs": "38a533701b3381b9c71f75633b08e3d8b78623f9169181a8603617490b645f94",
+    "engine/crates/solid-moldflow/src/foam_reference.rs": "e991d21b14ff428466fa547b9be3fa91ca03141046ba208cf36694ecd8597ba6",
+    "engine/crates/solid-moldflow/src/foam_runtime.rs": "37471667d552ccdb2441c3a3d2a3887209d454f19443d8057ece983527a859ff",
+    "engine/crates/solid-moldflow/src/hex_grid.rs": "9bb6041209227307794c464631feaa79519b4c4d3000dc9a567e14ad2110a287",
+    "engine/crates/solid-moldflow/src/joint_sweep.rs": "6d06049903ea81553697db4e7b71614b27d20ac1e9c90bef1fb7043049151289",
+    "engine/crates/solid-moldflow/src/layered_brick.rs": "c151c0bb26f7642bcc0d881f57ebe143e406753c14f23f6ec359fbd2c3bca5f5",
+    "engine/crates/solid-moldflow/src/lib.rs": "1e6b3132f2bfd5c8e7c4c60042c88db1f7a8c324c32520e6bbd89d01b186479b",
+    "engine/crates/solid-moldflow/src/manufactured.rs": "d29f3361a99c2783b1799284ee40a4de147615b69614c1d77fdc012424146d1a",
+    "engine/crates/solid-moldflow/src/materials.rs": "764f7c9388d6ee673874e99cc4b37f6e2a61ac67d1d56ad40cd64a61d22a05b1",
+    "engine/crates/solid-moldflow/src/materials_db.rs": "8968d060bb5e4c2c302735881ed66a086badc9c4a7820c4cd3ad4565c45c0b71",
+    "engine/crates/solid-moldflow/src/mating.rs": "b9b02c25196dd7a800224634b5c3644cf955196de8bd782e8c569ece9661669b",
+    "engine/crates/solid-moldflow/src/mechanics.rs": "74dabd545d53ebddc6781b78a69f22dbddb03435e313586a7d15030779692a27",
+    "engine/crates/solid-moldflow/src/member.rs": "0ecfec791f089ff0c193f0f2f0e1fcdb11d485e259c07927da07eb0738708770",
+    "engine/crates/solid-moldflow/src/openfoam.rs": "a1bbbadfccdb3432240d183ee40f58ea86c0f19de05e3d0e0e77de7f8a212faf",
+    "engine/crates/solid-moldflow/src/packing_cooling.rs": "7d4aab4c92c57fa128f43fd30f9c62151d28a6d2320c9e46b2cef1d12b3aa5d5",
+    "engine/crates/solid-moldflow/src/physical_sizing.rs": "d9539c664764eb89549e365eaf15fc9f4f247bd7554f3a1a10cf0528869685ba",
+    "engine/crates/solid-moldflow/src/powder.rs": "9d4cdae7108ce7b80a977bd5568ba580093d3a33d789f148a32d666b36d66af2",
+    "engine/crates/solid-moldflow/src/pptx/legend.rs": "48d0117ff12265282d03f9fa560d9811f4b8dbbac53ae35a087f0ecedfff64d4",
+    "engine/crates/solid-moldflow/src/pptx.rs": "75fe6cf4c36b2e7e631c9e9b0da1d5fb313b2b425aeb3bb3ac0ac2227f5c0b5f",
+    "engine/crates/solid-moldflow/src/recording/comparison.rs": "b63292f2f791875bd441956cd975a016e0629fd7e3fcabcc7e648b4d81adf6fb",
+    "engine/crates/solid-moldflow/src/recording.rs": "808c34442c7126e9b67dce518a8f7277ca90106113184bd8ef9670c999771524",
+    "engine/crates/solid-moldflow/src/reference_load.rs": "0900a24cb42ffc0db4b85183b47857467ee6ccd252385df0bddebb6f0268c89c",
+    "engine/crates/solid-moldflow/src/sla_raster.rs": "14d423e911161d343bd9cfe8edfce1f267a1933a1ad6e3d30226bc12ca3fac5a",
+    "engine/crates/solid-moldflow/src/sla_slicer.rs": "4b6c652a3588b8df660196071c408c30b46081e5ba68a9aaca81c1e2f65e521d",
+    "engine/crates/solid-moldflow/src/snap.rs": "d55a2573bc0785674126ea1c5f4484c84957a647d2475e4c05db7bdb8e8e481a",
+    "engine/crates/solid-moldflow/src/snap_contact.rs": "ee3acbe85e14d2561f846bf44e62f4c244decc8994ba5606cd7e8ccf2a39588e",
+    "engine/crates/solid-moldflow/src/snap_windows.rs": "f4877b42eea3041bfb1d5465b9b106542ac5d8a5c2ce29a89b7b9ddddf6cedf4",
+    "engine/crates/solid-moldflow/src/structural_fea.rs": "f8cc8c36e8d07649ec4ef03a9ab8278508c520d06a4fd27d89d7f55f0246ddaf",
+    "engine/crates/solid-moldflow/src/surface_distance.rs": "264459c8ff0723396f620e98debaf12a4a68e9b9e3f80af7c075851fc73a04f4",
+    "engine/crates/solid-moldflow/src/surface_fill/front_review.rs": "331c1fa5b9e3b575f3ecfa6ab10dd9d9877e67c1671061bb68ed085500349034",
+    "engine/crates/solid-moldflow/src/surface_fill/marching.rs": "bd222cf15eea4b62707a3a0e9e0d7e9f0d5eadfbc0470dc52ee8f7dcb13b794a",
+    "engine/crates/solid-moldflow/src/surface_fill.rs": "a082f6767a448d261fcc956c169055fa37ed791f0f24142c5f99394a999da88b",
+    "engine/crates/solid-moldflow/src/tolerance.rs": "c21263ac10ca43af2327cb356ed63385e344eb9d2cd11250001ca2095df0a288",
+    "engine/crates/solid-moldflow/src/volume_cooling.rs": "700000dd9a7bf1913c49656482c80e6414038d0a5a40c2be5a0c910f0e37d835",
+    "engine/crates/solid-moldflow/src/warpage_fea.rs": "da89e0b533d50cf1b969a953d745dc15d4ac6defbd006b3de41270ab5f8f1571",
+    "engine/crates/solid-occt/Cargo.toml": "e73b8e1c770a8ae2a6c37a7d3df3306c1409ed63c7387d64caba62008ac4e4b7",
+    "engine/crates/solid-occt/src/dfm_mesh.rs": "e803733c82f559af7daad6864a7b1480ec8b2e8c58052adefc6b47734d9154d9",
+    "engine/crates/solid-occt/src/lib.rs": "d0a2746552d54c7a5ddae7264f6670c0ed4f5c496a4f069e48cddb5c6746702f",
+    "engine/crates/solid-occt/src/selection.rs": "c19b3bfc3e9c4216a178a67cd9c4f695513c9538dcfccd9131abfe3c9bcb8258",
+    "engine/crates/solid-occt/src/staging.rs": "a26c99e5bfbd27e1c75eb276e56631d11f6a8e4d52a58cc0801e0229df896eb5",
+    "engine/crates/solid-physics/Cargo.toml": "c7a0cfd4be708216be05c56d99e5b84bf6bd7553052f79448369c17e4af601d6",
+    "engine/crates/solid-physics/src/lib.rs": "2600acdfc74a2e1d72733bf6b4166dd05f3911df2290ea1f6c78983ae4a7ce06",
+    "engine/crates/solid-project/Cargo.toml": "aea4a5791c5b2d73682c01d2adeb58a37bbdc0933ddd51c7473c1e59553233b2",
+    "engine/crates/solid-project/src/lib.rs": "a57f58f989d2fe87f57f1e64e22b6ed039d5bcda6ca6bd3eabd59be429475a7f",
+    "engine/crates/solid-project/src/lifecycle_op.rs": "e634e1e22ec76c774abd5b6e67edcc69b4f14bb0b1f198a2b6da1e4e8a0b189a",
+    "engine/crates/solid-project/src/sandbox.rs": "a8a0253899b78c926eb444759f89f85f1de95710be5faa2d3de41838d087f2bc",
+    "engine/crates/solid-project/src/workspace.rs": "5d99315f0fa3aa7ca47aef68b055c92315a8364fb028184f204ff70804c9462f",
+    "engine/native/openfoam_crosswlf_tait/Make/files": "c814824cf53c27fcc0e8e351055535e186d381ca788b9d09311834e6d536b26b",
+    "engine/native/openfoam_crosswlf_tait/Make/options": "1a7dfc880056cb46b159058aeee0e456df9bc72be1d5c988ce87746dfdccb9f6",
+    "engine/native/openfoam_crosswlf_tait/run_m02_3d_batch.py": "e58e0de91af1892f9b2db1d5a050395da67f65411aead98c1b514d40ce869fec",
+    "engine/native/openfoam_crosswlf_tait/solidCrossWLFTait.C": "5ebe4c1634d5535c3a68ee25242b536c2c42c7d6f2a914d9aca88e8768bcc657",
+    "engine/native/openfoam_crosswlf_tait/solidCrossWLFTait.H": "a853e18bcc429c6dbb12dc932cf27f3e52d9c3979f5241e6e4f93011c8fb8dae",
+    "engine/native/openfoam_crosswlf_tait/test_reference.py": "e2418670507f03329298ef8e12876bafca14457ea9b81487e9dab8b6e69eb2b9",
+    "engine/tools/solid-occt-cli/CMakeLists.txt": "a4d82a07ddd08e7bec051f31e206249cae309d0bf8831a9ae11cd97c5f03dbec",
+    "engine/tools/solid-occt-cli/build.sh": "675295fa5031a7b58029d0eafc62e60ebf6911c6626c6f248a32dbe7ae5a0608",
+    "engine/tools/solid-occt-cli/main.cpp": "49d46664ea763f372c468dc768a4bdf9e991d0619b4139137a165e8eefee0605",
+    "shared/solid-fab/Cargo.toml": "29e095c7c1d69c755c652c54c0b7ce16b2ab4557c36363025e534f501b41ff60",
+    "shared/solid-fab/src/lib.rs": "919b06f368b87b13ec2f16cbb760d9fda669673f17a93b6ffe2269d4bd8b839b",
+    "shared/solid-geometry/Cargo.toml": "20abb9e31ffa221bf14f9fbbd29d6f2e66c955be9f18e5fd0bbb79c37b5e3d17",
+    "shared/solid-geometry/src/allowance.rs": "75dca0cec9686291e03b969a5cd0a6673a7c8cf92798b3dffc8f5b8fec01435d",
+    "shared/solid-geometry/src/cavity.rs": "2564bc259bd2785ae547f6608a673ab8b8e5d884f4023a9e58db9cbc34bf68a5",
+    "shared/solid-geometry/src/detail.rs": "4c50a97b01a87d537efe92c68fc513650df5cd0204fe26ee4a892286de05714c",
+    "shared/solid-geometry/src/dfm.rs": "28039fe80bae7fa714fe638327f27eefcfc816f4d3e354dd824269e324bcd32c",
+    "shared/solid-geometry/src/draw.rs": "5f62f222831440a8b5cb2412da17b81e55ce1357657dcb4b7deb51c61d3a6b32",
+    "shared/solid-geometry/src/lib.rs": "ad89695559f40aed8f47c8dcff8a438316cec873654fcf14a0674ccacc650446",
+    "shared/solid-geometry/src/machining.rs": "9d13e745adc35585b8d4e9b496910180af0624d1067c92a0378355487ca876f3",
+    "shared/solid-geometry/src/mill_access/features.rs": "dcd9c9fb6bef083f6b5fffb1ea00435abc7630c210e400c5b1030887cc7f9d1e",
+    "shared/solid-geometry/src/mill_access.rs": "cabee70a49ccb6d05b32fdb9a2e1593af8165d66f499b88677e80e76c2e2bd4a",
+    "shared/solid-geometry/src/panel.rs": "e06bd5307b393d744d3c8ae25ed26591f83512206a0169964a7e2584c7d8e470",
+    "shared/solid-geometry/src/printing.rs": "aa56e17bca797b893040b8fa9bfd475e0f43b4c279d4efff293d0e6fdfb215f6",
+    "shared/solid-geometry/src/regions.rs": "3b896282d13f054de93ae7289c8e4e0fb956d502349e3677d8a3ed04356ce18d",
+    "shared/solid-geometry/src/registration.rs": "a7f9ca163f43d072f510343bdbb2dd7e8dcc37f8f5f4c5caa29fe0a72cb59d71",
+    "shared/solid-geometry/src/step.rs": "b5cdaab3916599d0a1aac3dba60412648be9708856b1677f3544be6d1bea2bba",
+    "shared/solid-geometry/src/timestamp.rs": "a7b13af686b4ae023a8e056a1023a809c7da5aeb37600f9f7e1ca2e349ea802e",
+    "shared/solid-geometry/src/wall.rs": "e121b24fb91db9acf85ff032826fb3eac365e1b80448a5d24df0a72623020df9",
+    "shared/solid-geometry/tests/data/instances.step": "10a14f0b1098eca486610f0dade5b1484be5711a4f75564050d441b13dc301f3",
+    "studio/Cargo.toml": "b6bffe708925ece7a0198b93f5619e8e05d5786b083aa572c12f4cdfbe9228df",
+    "studio/src/adaptation.rs": "2e288f78d29c89da3c80e0eabf1d66371d82bd1eb25f5e209842e6a7b5447298",
+    "studio/src/allocation.rs": "29c3d54b0dd5a27ac2938dd93c3f5c00f289bfd5030599f82c1d59dcd2cf9d1b",
+    "studio/src/app.rs": "4c99dc1b9a39b1a230240b498c529ace9901007378ddd13b5a3b139b0c3dda79",
+    "studio/src/attached.rs": "6029d0e5588ff0e7dc006c991647bc229916572b638f6a63966ba41c75a63ba0",
+    "studio/src/brief.rs": "02e563fdf3b8976ea079bbcc6cacbf09727e9d0ae3231cd5522a3e2489489a94",
+    "studio/src/brief_view.rs": "20b2dc889e88ca5bf745e9470ca41e7ed672361d758aeb1425fc632c4b225797",
+    "studio/src/cad_loader.rs": "7cd48a94212da671ec5690a98be7e12788752c0667b6e115fd6f93c1d46050c1",
+    "studio/src/commands.rs": "5c31316a43688efc0beda0e1553d47963330232d36b05a3b91898e1e079cfe26",
+    "studio/src/control_snapshot.rs": "56b8e7b39436dda07b2fc2988da2fe6914578ac80436c0edb4c9153ba86ab962",
+    "studio/src/cooling.rs": "019676a27ffb1aeb2cb66526ccbc08a5c54ba21b991f28e7bf889eb785763f36",
+    "studio/src/cooling_view.rs": "b3efd5eaba5016592c8d2be118fc5dcf30ac6d78de140661bb52b68d1f4b568a",
+    "studio/src/datum_report.rs": "5b24cf7f2be41958c1f8d324e9d18c93e2283a147a888d2a401063fe663b4b60",
+    "studio/src/delivery.rs": "faeeabbc5d1888b91b91d00876889cda4d25d50c069466dee1f319480951d0f8",
+    "studio/src/dial_gauge.rs": "20f3c7ee50760e302447af3a650262d7a22127d3025c8041718dfefd7800dc14",
+    "studio/src/document_files.rs": "2f87031c8ebe0971140b4c7f752e2a79a2afdf24a23cfac2df84669f21f91070",
+    "studio/src/drawing_view.rs": "9f0ce71144556069d679ff88f327f88f9b8e02c8f08ce65d10a60af6bbfc1961",
+    "studio/src/drawings.rs": "64fff63db0a95efdf5115064f1d97f659910c0db625fae0123a2b2d944f9d197",
+    "studio/src/engineering.rs": "dd9fe4399372c53f12cda8eeb0e0f9b2056640bdaad78674641c1e3366fe0744",
+    "studio/src/fab_beads.rs": "7d1a74e529fa2108c528f5ca43f5ccb9907c6b78031400dc7311be0daccc3394",
+    "studio/src/fdm_compare.rs": "5ca2ae61b0311e904aba28ce23992a02a1d6d4efd15daca0ac6c401ad418af6d",
+    "studio/src/file_menu.rs": "ec778190999126bf1577db710ab307d001899f43a7c2435b5872df7957b9367c",
+    "studio/src/fill.rs": "261bb3244388b5ce1a91ddb941a72be1c5748dcb404a0cb467a27ee69142bba1",
+    "studio/src/fill_view.rs": "6614bb8a69a052668226da681463a04f0d303975557df0e0eebe8d5d20845b86",
+    "studio/src/fit_edit.rs": "59df113edf24a3fa8bf1b838b9976f581bf585f4386e61298d5b3e80963b743f",
+    "studio/src/fit_view.rs": "dbed4948064ace7f2518c9d2362720a5a13c28583bffb4ee83817bf04dd23171",
+    "studio/src/groups.rs": "fef0c18caee82c495a3c1a11883f06b6cf3edfdb3287bba415e95054910aea6d",
+    "studio/src/guide_view.rs": "8e9195cfc90762ef048657ff1993d37af85491dac51faceace308cfd10afc208",
+    "studio/src/intake.rs": "fae207a7ed1d3958b3f554803c6a0d52ac24ede5a0be28657a48383e2c7031c3",
+    "studio/src/issued.rs": "94de130d5ec34d5213fbc650fe52976f005c04ec12c266c5e24e422fd8e91cc3",
+    "studio/src/issued_tests.rs": "c20c40bed9015415c6c81b589cda84bb1457dc4b9e3903cd0a1165e24035de91",
+    "studio/src/launch.rs": "8530b060d7fc721f5fda6c912157655474ea0711d8add2b2a4c754d3a88ea792",
+    "studio/src/lib.rs": "690dc53508a27ca9e3f8db887fcebef6d95e8ee3604c1bbe762b5a4b39d66e66",
+    "studio/src/main.rs": "284d5a78b38222635e2c168a58987ef0cfa91a22a7fa948cf02c689f7782ec94",
+    "studio/src/mcp_transport.rs": "092c2b1f0018f2eb6eecacec38a85c4b8ca1df3a1d40f18038f9815a40730698",
+    "studio/src/mechanical.rs": "266295d7f9be6e2036c55682b64e06d9aabb11de70f119456204de3e9010018f",
+    "studio/src/migration.rs": "56b34e14c94cc3464e3199f95a047918bf0f09a44fda7e544f212d7c38646b24",
+    "studio/src/model.rs": "005e7e01d7f90f56bc66c9575702c2dcd35969134a5f22493432e7b288f9b114",
+    "studio/src/monte_carlo_chart.rs": "25fa98fe24ba3b385730290cd53a07af5ab8dbb2b56780af013899d674948427",
+    "studio/src/motion_view.rs": "f1362dcc7df8fda82c59771efb4437c233a53685891864acce46469031f531db",
+    "studio/src/octos_bridge.rs": "569fad3a560e5a968c3b16918ce1c3235617d39a4898c4364f32503deb8f6eb3",
+    "studio/src/optimizer.rs": "32d5bfe6f75c0e3f451202b7c3b2622ff7ba2055fdf9fe4a78a09bd0b7d73a12",
+    "studio/src/pack.rs": "a19d1271f6524f4cb2cc8a9906d54682eb7f4b8884405745f4c74436046ae181",
+    "studio/src/paths.rs": "edbaff6efde3f5ab9b39b10e350d717fefce93c2fffd7d679cc3f6827ca08c99",
+    "studio/src/powder.rs": "5eb674fd6100a05beed9b301708273c976299d5fa06186a834e2ffadabf6ba2b",
+    "studio/src/print_review.rs": "f8c1b5bd97411450f8c7ab08e1578701c0be80bf30167c2a55e7df256bf2b856",
+    "studio/src/regression.rs": "4633a6d876a395a2d06448de512c812c65ee7f6dcbf564c751b2a58cc50babee",
+    "studio/src/responsive.rs": "04088a54a1644e3dd908ff77da75a4b78385c8d76a21b28ee984afce8fe73afa",
+    "studio/src/section_track.rs": "0335246d7c857ba279c77822b89ecfb6e8ab3b6fc9199915d10250e718c56cb9",
+    "studio/src/section_view.rs": "fbf58abd72631bc1009ad223bbc91af502aa9f92347e6ca2b91a60aa20cb387d",
+    "studio/src/simulation.rs": "62445a24e6e0bd8ab0a095a0c73893db849c78bf9c042f316d434efac0327690",
+    "studio/src/sla_slicer.rs": "61ad6ef993547e6327f8d05916d3a65b02b86af2cdb3702c877eca4e8b122a5a",
+    "studio/src/snap_view.rs": "1f1893461e4d7c30d1d4af1c074fa367bd9cd4fac521e173260f0f6d29e25c2a",
+    "studio/src/source_link.rs": "ac8e53f37ba8e116db428ba4d5bcf0139f704b9ff268034450399de2990fd678",
+    "studio/src/spatial.rs": "1b8ef637b662a62c25c22e251e52fc8b3cfa8e6f0092b8156bc06cc5b58ceed2",
+    "studio/src/state.rs": "8afbf25d4c1c6fc2992048685a9242f4405d424ee36cb9d95efd3b890755507d",
+    "studio/src/study.rs": "bb3a79561655be75c4423029612be8f55f3458b776f839fc64d3d901085dcbd3",
+    "studio/src/study_prompt.rs": "10af60d0b2b5e7887d0eba6b5b3a8d2e4822af0a942379f4b976ef893d2ada78",
+    "studio/src/study_review.rs": "5bf560b99f83e8864bee27d0204bb24106ea7122066731c45809681cfd9b503a",
+    "studio/src/surface_prompt.rs": "1da6c31f1455bc4cc703cd956522138e1e9049093cbfed00f56f56556c578703",
+    "studio/src/tco_chart.rs": "9326ceb23123b1c4392c1fb42b7db6dfd29cc7e55d995a9cba62e2db11db5ec5",
+    "studio/src/trace_view.rs": "fc0851b4eed80b15a8c34ba5bda3c76d2357528eb6375763ab1c6af5b57af63b",
+    "studio/src/trade_plot.rs": "cd8d58f9e99156b045d3d39019d53251e1882fca75fc0099a8367f136b4e9bcf",
+    "studio/src/tradeoff.rs": "8c7b90199eb680c8d8afac5ac1e04a9cf6b6565a7a3877231fe83e0b1bbddb1f",
+    "studio/src/ui_dsl.rs": "9e2f46b7cf6e0d8d7650361345fbac9ff82fc424534491740313fc9a3a6f6e67",
+    "studio/src/v3_engine.rs": "433fd9f5c420085e12f52a30047e4f705ec7592aac78f247b1dca91bb0a09c62",
+    "studio/src/view_cube.rs": "c0099781ee91b4a5d4ee74dd39c571ce9f0ff957a43d2d7e2c6a23052a420597",
+    "studio/src/viewport3d.rs": "d9fbac783f7be88caa68153478b75b2328db69e3725a1fd7f9f00fcbe853787e",
+    "studio/src/virtual_print.rs": "a194e66f0d2823c9d1fa3b7fbf8b2a1f93305d1af746e755f1539170ae81c48c",
+    "studio/src/wall.rs": "f689f248a45ce655d1f980c6e2cd567551986e13097503e49bf3103d2c24ee63",
+    "studio/src/wall_view.rs": "b260342a6c3d95924c17d3276427ab1d114dfc9f2ae9f85d9af090ce9eeb2a25",
+    "studio/src/workspace.rs": "ec20573ccffc60128d67233ee215962d1a0d7dc816f764aba299197a47000835",
+    "studio/src/zoom_view.rs": "833bdb98399ecf08f54e2e5b04b9c8fc8e489211994039d96cda2502898e7aff",
+    "docs/review/studio-v3/electronics.py": "21eb3c98d7f280967b7026b24cc0753262e1306dfba6c6de5826bfe082f2284a",
+    "docs/review/studio-v3/fixtures.py": "c2ebd6f9c1fe4d0ba9e59f57646637e056ce9c20d9d29511e0ca07be4e26101a",
+    "engine/profiles/f33f1c2908d40f06377b1de23ac08a485fee9d7ea5a46e5dde95b1c503feae3e.json": "732150bb3f96a014771fda2c491fc9491aacd22b2f04015b0fb4c4ac4544db3a",
+    "tools/fixtures/baseline.xls": "069c28b06a83ba2b9d8417dcf48e9efd526afa9c22ef302f3bd280033df60051",
+    "tools/fixtures/guide.urdf": "254abc596a50c70479ad1a93613de1b829996227f8a43ed344778c594e925e97",
+    "tools/headless.rs": "2d1da9a636f5a097e9ff04534e9ffbfd3f922babbcd50e8a4a7e7db5c06b680f",
+    "tools/jit_deps.py": "b997780d5ef2bd88df079ac91d23d2f1e20e4aa8eb51ce1f59e8e52c4313845d",
+    "tools/occt-draw.tcl": "1aa9c4d5bce5b1a6a26de90e16660f24cd9d32cd7450325d728bc210df5b3549",
+    "tools/occt-macos-arm64.json": "adfd56494576cfea6109f634e9c5faf521d2e23e3ecf74cc657a7bc653cb0d47",
+    "tools/solid-jit.py": "4fd3808878fef68c940c3d61476c19e5b497c1f88fd900fc9ef765c60e408149",
+    "tools/verify_controls.py": "5e232016ede49dbdf9df6d977b497422438f3ba8b5f4b43d00b177c0fa02c76b",
+    "tools/verify_domains.py": "ca05abae2becc9f8ed7999711e066a93118d9d850f45ba82ac9084efc38af6be",
+    "tools/verify_guide.py": "0951aef4038462c4c3241dffa0e0241151b591dc1a17b691fdf5830b9cfc8c00",
+    "tools/verify_migration.py": "0bd54d94cb3cad13c0da8e3c37bfb04f2026366142a613ef5c3c26d1246c0369",
+    "tools/verify_milling.py": "46ed27465a73c9c88e4c1d1cb36e0b21b7bbcb3f49a27bd94fabedbcb7ce3ea1",
+    "tools/verify_mold.py": "926a7694f8632face45adf338d83c0eadb953b7db146cad05d8227622c15efe8",
+    "tools/verify_references.py": "0dc070eaa6272af77aad6915ae74c1020a8a2be6fe8008cc81d74c4c8fae7e93",
+    "tools/verify_robot.py": "45c0b6c1a3377cdc6875d747e1794bf5ca4793e80985a760e9bc4ceaed83da98",
+    "tools/verify_sla.py": "f0c6abe4ccb1cd8309ae8d04f35fe6468d252e5b9ab0e37fc57bc9cc6c03fd2b",
+    "tools/verify_study.py": "8a095ead255303ee4443809f1dba635e61647973fc8136aa6a8959cca46e61f1",
+    "tools/verify_workspace.py": "bc2e089e1ade0f3c701b3c98899165e8496301e598742098b4c6cc4b7c8eb679",
+    "tools/walk/annotation.txt": "92b452725e811d3e9392a9e05a21a8cfcf8aaf00e0be340971edda5a03e2c1a2",
+    "tools/walk/association.txt": "7af4a31f3ef00874a11f56460cb2334975b9dda659a1f623ebadd3086262fb2e",
+    "tools/walk/camera.txt": "7af8102bcfa1bba82e38bfaaae95fa271ad6215a4e9bd111ae487556ec6abfdd",
+    "tools/walk/camera_reopen.txt": "c662e975ad33a21547a2bf923fff421cf463d7a6d509dff117355ba44eb16e2c",
+    "tools/walk/compact.txt": "53cda244ece6cb7a9e5dba68181de3f95a57b1831976e670654e1c212286c656",
+    "tools/walk/discard.txt": "25f6282a59f5806373b09510c46a34ca69fbdff8f26f94ff145c09dc15727aae",
+    "tools/walk/document.txt": "ea57c81c0075e29416b4d7cae89a5c0b9f67da19f7ed4bed9b90a5658a8ba66d",
+    "tools/walk/electronics.txt": "581767c120412861ca8f51b76ddfecf27e22fa57f966171277fb0be6554a8bd7",
+    "tools/walk/electronics_offsets.txt": "8811d866234e62495b8dff8f72fbcf8fa43213e2a3e7c38495db1f4b468f3fcf",
+    "tools/walk/explore.txt": "35b912c6d8f3c2eafb430695206900a1e9aa685af3fc04796c8a6e840c735d8f",
+    "tools/walk/fdm.txt": "4b2706188bc5d98be947fc266b9945548295376af750774f4e100563210ddc27",
+    "tools/walk/files.txt": "8ff379292c892cb8a5fa14fa75c8d38caa19b32b4bef29c1e7ad01af838b4171",
+    "tools/walk/fit.txt": "cf4420ffd27e87164fd8bf9e1b2167bf057ad66ce4867a030bc50a06ac920ec0",
+    "tools/walk/folder.txt": "3b83cd2abde80c8b2781b61bbfb93aadb5cb5dfb96c235abbda9d4b04d148a09",
+    "tools/walk/folder_reopen.txt": "5ff125034f88cbc609521729164742a7c94607cfaee383e748505131613bcc33",
+    "tools/walk/gate_chat.txt": "2632811b93418932f5686d35223b4b4524991e810069418d5180be720f48fdf0",
+    "tools/walk/goals.txt": "fc82a8736eada431d2347afa1c4472a81d3c66c31e88954a86cc2e31d6802e94",
+    "tools/walk/goals_relink.txt": "3e8a922d8fbabcdac051d548c74808ba8ee4fa5ce717a85f8e1a962602a17ac0",
+    "tools/walk/group.txt": "7a4137c2bfe8b169766a0132318a69af2fbfba3224507b167f44f7e80abf7b13",
+    "tools/walk/guide.txt": "20f06cc911b6a45d00717eab277184d80942bac036f011f8ffabb13928f672cc",
+    "tools/walk/hub.txt": "6b341ede026c42a8ecfa27f00354042d35edfdacb9d7bf659fe4afad94023056",
+    "tools/walk/inspection.txt": "a34466ed29254ed7073dc301506953ac541a3741aef9a2034c8663ba82c74f3a",
+    "tools/walk/intake.txt": "1f928bd4af90a4b365ec86fec432bfd2cb75acafbdf09d46414553da382a6495",
+    "tools/walk/load.txt": "231afecf1182cc6251f246293e7c1c5ffbd8f6388416200dca5e13bdf5346c59",
+    "tools/walk/mechanical.txt": "f5d5c53b1e67e9f43c58104315fdca8ca9dfcf981c4a59625ae480d92f695a90",
+    "tools/walk/mechanical_offsets.txt": "693293e5db81c4ca0b7a100afb773a5f691b973288f54cbc3affacdf98f9b4a3",
+    "tools/walk/migrate_missing.txt": "4d66365ecdbc1e811a0bf319904b0c884b9aea2db50bcc2cc2850c5752213a1b",
+    "tools/walk/migrate_relink.txt": "508a8d7d56b456db06143327af61fdfb77d3888215b734de877f511fb4c04c87",
+    "tools/walk/migrate_reopen.txt": "e517b1fb1ecbe06e9fabc492db69edd444c2a4e2a3ade2f79a43dc5d6a265511",
+    "tools/walk/migrate_shoulder.txt": "9509eadea4214c8e3744409edee4e6a9e471ed2699a747c54760e28ace6ff9ac",
+    "tools/walk/migrate_signed.txt": "da59b0cbb6bd41938b4c85ee25e090f7a4e988560eb70a37e4639cad03f731b9",
+    "tools/walk/milling.txt": "f4831954953ddcf82c5f014f398218cfa95acb9b2f0a631c094a4306ac61b41d",
+    "tools/walk/milling_bores.txt": "4d0a44581c00677a6f13cad723c384445612df1a20f2a701e78fa7bcc8afe6ce",
+    "tools/walk/milling_holder.txt": "d34e17047732626f3b6e8147027864f01a358345b9f8a8e1f67a9047d22a66b4",
+    "tools/walk/mixed.txt": "0421f2d58a8fc979ba665027d4b3848a1300abe1f3aca5ae4d8269a7fb0da173",
+    "tools/walk/mold.txt": "7acb079a40038506615ca92bcd0ad9760d78d40ca5371a72991f4139c938818a",
+    "tools/walk/morph.txt": "c333644c003414512f5a14ac14dbc08167169472bc7fe82432df2fab9763f678",
+    "tools/walk/motion_clip.txt": "b8f1f4fdbf87fdbfa64447f6c1d3a64d66a3f8f9f748d59da228eb4bad6ec31b",
+    "tools/walk/motion_joint.txt": "2968cf9b7cb9f67c479bd0f699ba06634420878518c77be6964434630d026294",
+    "tools/walk/overlap.txt": "18c4fd4a32b3ae86e3acb17500e759fe420d6029aba8e9b5fc4e2ffdb6beb679",
+    "tools/walk/oversize.txt": "cd7d69a93c1bbbc25897c83f466f0483f6f1709fe2f0bfd972e3c6db800c7c47",
+    "tools/walk/powder.txt": "03215449f0a3afa20eac7af2ee463ca8c8f484d88e57a3f8e4e2d54ffb12f55a",
+    "tools/walk/presets.txt": "3f3d6cd294364b3e89c2424df6c967ddaf601787ab4e82a78e371dda35590962",
+    "tools/walk/prompts.txt": "e14cbe360e905858027a78c4795e6a3f2305a83ad507f183a24a38732ffe53e0",
+    "tools/walk/quit.txt": "84af1b8908cd073d914eba1265907faea3866c02ca01627199e4f0c243dc24a3",
+    "tools/walk/reconnect.txt": "5b9d17317cc3ea8914381b8a55207315ed854a51c67333446c6e39b52912ae8c",
+    "tools/walk/references.txt": "d1692bcb4bfac7986822bd12112b53e471f7146a0c79a50b75f58ac42e10de8f",
+    "tools/walk/references_reopen.txt": "52831ab61eeaf7e3aa140e954ed221e5e33e6fbe7ccd20206f2c5b53940bdfec",
+    "tools/walk/relocate.txt": "0de94343fb6a7b1a64e4ef600a56c3e2a877653a53038be47134c8cd77346ef7",
+    "tools/walk/resin.txt": "b4dc0ec8d6f0e8240afb7149472ff59cbc6c9f6a6092469cee1cd9a428802659",
+    "tools/walk/robot.txt": "d0caa5dbf52768339d900b19c6c4784b330f2a8bb88f595861d1182ed31ea189",
+    "tools/walk/rows.txt": "5f9362a17aec6ad163db5b5b7d45cb53537e856ac0cf6c75a7c6f50eacc12f00",
+    "tools/walk/sealed.txt": "3f54642a28544325bda2c6f37aee5475e3f1a23c363556d201fc8b8d6ab52007",
+    "tools/walk/section.txt": "6a95347661317b0b5faffefaba54492db78e9bf8ca51df9cb87692383e22b460",
+    "tools/walk/section_reopen.txt": "aafcdb6475dd0d93a19ac370b19a2dcdee3dd5d64c92e6cb80849980ef5e54f5",
+    "tools/walk/stages.txt": "f5f0acc1ea0402defaf1ad3f83c609282cd1d0f5010ffaff16c3a2469660eb47",
+    "tools/walk/study.txt": "9e663f55894966cde55f22c23130d62403f9436d3a0d508500fcc591185dd673",
+    "tools/walk/surface.txt": "5bae7472855fbf92abcb46425b55bc339ff852e46e5c228affea0a561d99bf41",
+    "tools/walk/tabs.txt": "a8726f81bbc938b1f670d2ffff7437cbf2d8d2bac2a8376ef1d7e8a31538424f",
+    "tools/walk/trade.txt": "725a67e7f41a215999233a4073f3943c9b46f4d7705e9b5920dc2b167347dfc9",
+    "tools/walkthrough.py": "68443900397cb35fba476f96fef5ccf640ee737b2a568a4dd6fc0f33a043423a",
+    "README.md": "8e7f78bd144119bb8318061abd1daadfc96e56fe22e64ec26943334f5a8b8f13",
+    "docs/verification/studio-v3/README.md": "ad3b8a80b8cca27c0981395fc5123924cfdfac682eb4238b3c328c2ffd1a1eea",
+    "docs/verification/studio-v3/material_audit.py": "72b3b3cfc4118fcea10a23fc9f77a0962df169cdf82788f360f7aedec5b47bc0",
+    "docs/verification/studio-v3/check_viewer.cjs": "9b12a1cb99cf07443a4909493ac111e86b9bcb575c97d7124e8165372a0f0806",
+    "docs/verification/studio-v3/startup_audit.py": "f77c6286d092e082599574bee9586b0de4bc9ef6d4602216457c9b0aff3ba77e",
+    "docs/review/studio-v3/startup.json": "4014100ef77171ab00b499e6f8f69eba1c44e8c020c269e92f576f162989cca2",
+    "docs/review/studio-v3/dimensions.json": "7f60dfea9ecc0ec3fdfff38fab58b37907e8f9ee8472267e39900d7b21fb7d35",
+    "docs/verification/studio-v3/dimension_audit.py": "fc390f9d3b2c93c97844f02e25a8948dc444d4196902c5e4aad55d81a730bf6e",
+    "docs/review/studio-v3/artifacts.json": "6aefae51f35148ff63a5e5ac5574ae4fab782708ed8d4a65fadef65ee1fa4e53",
+    "docs/review/studio-v3/checksums.json": "aaa551b1aaba421e6aa23f5f439a6d69d6ba98386f6d50bc61373f27d7ac49e8",
+    "docs/verification/studio-v3/mesh_audit.py": "6361e19318076dbfc0dbe0ba214d70836e4561a5555d1585a1e65253dd6404ad",
+    "docs/verification/studio-v3/decisions.csv": "168029bbf91cd7379f76f25a5e317f918bae48aa2b8cdf4a56319566045ab936",
+    "docs/verification/studio-v3/trace.csv": "5398eee3d1e8c26bc85fb9363a3fa388ff7ed7f3164b1cefe3743730e5f79a6e",
+    "tools/review_template.html": "da2646283fe1d4b95699f2cb69d4546f4afbccdd791da98583659784488d82eb",
+    "tools/review_evidence.py": "e80820392c7927e00e4241bb48cf8e7c89021b94770b6923b1d637ead6b0eba1",
+    "docs/product/PRD_AND_ADR.md": "ba3b16407b6629abcedc6e6d4314961bcfe58d7b485271d4ab1716c06274e80c",
+    "docs/review/studio-v3/findings.csv": "f2e96a595cc68cbbe85056f6afff1dc4cdaf02423da161baf74f99d044175f51",
+    "docs/review/studio-v3/README.md": "69cf24bad5472b7fdf3f03e7d01d1f064de317c8e53beaf79f408fca5cd98182",
+    "docs/review/studio-v3/actions.json": "daf12f648ca9beba8a3bbcbd9c88dc00038b2872d66ed15431e5175b447bf86f"
+  },
+  "backup": "solidworks-before-fdm-drawing-20261226T175350Z.zip",
+  "archive_sha256": "bf1542c652668d81f7145f742c543d0eb6080e36998674999bac368c268f29e2",
+  "observed": {
+    "README.md": "e42d2119fedf660dfc7f7316455eeae40de28be105d05b608f745f958a8a3db0",
+    "docs/verification/studio-v3/README.md": "3d8bf02fcacbadef95eb7f5dd19b29f22b9f8a5b85ad68ec817dc8dc7f2a5735",
+    "docs/verification/studio-v3/check_viewer.cjs": "d54f4184a9a4c258cf436512a426b3ce95b61aca79dfd57e45e4e46b4dc3cf88",
+    "docs/verification/studio-v3/decisions.csv": "efb25b616ead60e8b09daae51da84f20a55cdb6092eb48bc3aa296d3bb90474e",
+    "docs/verification/studio-v3/dimension_audit.py": "fc390f9d3b2c93c97844f02e25a8948dc444d4196902c5e4aad55d81a730bf6e",
+    "docs/verification/studio-v3/material_audit.py": "72b3b3cfc4118fcea10a23fc9f77a0962df169cdf82788f360f7aedec5b47bc0",
+    "docs/verification/studio-v3/mesh_audit.py": "6361e19318076dbfc0dbe0ba214d70836e4561a5555d1585a1e65253dd6404ad",
+    "docs/verification/studio-v3/startup_audit.py": "f77c6286d092e082599574bee9586b0de4bc9ef6d4602216457c9b0aff3ba77e",
+    "docs/verification/studio-v3/trace.csv": "5398eee3d1e8c26bc85fb9363a3fa388ff7ed7f3164b1cefe3743730e5f79a6e",
+    "shared/solid-fab/Cargo.toml": "29e095c7c1d69c755c652c54c0b7ce16b2ab4557c36363025e534f501b41ff60",
+    "shared/solid-fab/src/lib.rs": "e72955b14ac3ccba83e43b455eac2bb11ef00e13fe60abbca91c5525835f25a4",
+    "shared/solid-geometry/Cargo.toml": "20abb9e31ffa221bf14f9fbbd29d6f2e66c955be9f18e5fd0bbb79c37b5e3d17",
+    "shared/solid-geometry/src/allowance.rs": "75dca0cec9686291e03b969a5cd0a6673a7c8cf92798b3dffc8f5b8fec01435d",
+    "shared/solid-geometry/src/cavity.rs": "2564bc259bd2785ae547f6608a673ab8b8e5d884f4023a9e58db9cbc34bf68a5",
+    "shared/solid-geometry/src/detail.rs": "4c50a97b01a87d537efe92c68fc513650df5cd0204fe26ee4a892286de05714c",
+    "shared/solid-geometry/src/dfm.rs": "28039fe80bae7fa714fe638327f27eefcfc816f4d3e354dd824269e324bcd32c",
+    "shared/solid-geometry/src/draw.rs": "5f62f222831440a8b5cb2412da17b81e55ce1357657dcb4b7deb51c61d3a6b32",
+    "shared/solid-geometry/src/lib.rs": "ad89695559f40aed8f47c8dcff8a438316cec873654fcf14a0674ccacc650446",
+    "shared/solid-geometry/src/machining.rs": "9d13e745adc35585b8d4e9b496910180af0624d1067c92a0378355487ca876f3",
+    "shared/solid-geometry/src/mill_access.rs": "cabee70a49ccb6d05b32fdb9a2e1593af8165d66f499b88677e80e76c2e2bd4a",
+    "shared/solid-geometry/src/mill_access/features.rs": "dcd9c9fb6bef083f6b5fffb1ea00435abc7630c210e400c5b1030887cc7f9d1e",
+    "shared/solid-geometry/src/panel.rs": "e06bd5307b393d744d3c8ae25ed26591f83512206a0169964a7e2584c7d8e470",
+    "shared/solid-geometry/src/printing.rs": "aa56e17bca797b893040b8fa9bfd475e0f43b4c279d4efff293d0e6fdfb215f6",
+    "shared/solid-geometry/src/regions.rs": "3b896282d13f054de93ae7289c8e4e0fb956d502349e3677d8a3ed04356ce18d",
+    "shared/solid-geometry/src/registration.rs": "a7f9ca163f43d072f510343bdbb2dd7e8dcc37f8f5f4c5caa29fe0a72cb59d71",
+    "shared/solid-geometry/src/step.rs": "b5cdaab3916599d0a1aac3dba60412648be9708856b1677f3544be6d1bea2bba",
+    "shared/solid-geometry/src/timestamp.rs": "a7b13af686b4ae023a8e056a1023a809c7da5aeb37600f9f7e1ca2e349ea802e",
+    "shared/solid-geometry/src/wall.rs": "e121b24fb91db9acf85ff032826fb3eac365e1b80448a5d24df0a72623020df9",
+    "studio/Cargo.toml": "b6bffe708925ece7a0198b93f5619e8e05d5786b083aa572c12f4cdfbe9228df",
+    "studio/src/adaptation.rs": "92db619f583c6ae42ab7a3226568c54e85cff414a756fb0a3c10f129bb729e0a",
+    "studio/src/allocation.rs": "29c3d54b0dd5a27ac2938dd93c3f5c00f289bfd5030599f82c1d59dcd2cf9d1b",
+    "studio/src/app.rs": "9f94fb2ed27419b0eaeb055a163b3d6385212b84780f5c4c02291460510b622f",
+    "studio/src/attached.rs": "6029d0e5588ff0e7dc006c991647bc229916572b638f6a63966ba41c75a63ba0",
+    "studio/src/brief.rs": "b41973653d967cf2d028a96e151fb9c27bedaa6bf1ff54117771cad954ddf128",
+    "studio/src/brief_view.rs": "20b2dc889e88ca5bf745e9470ca41e7ed672361d758aeb1425fc632c4b225797",
+    "studio/src/cad_loader.rs": "0402182e29a07f9f10923b9d8a2739f3ecac71139900ee097a8a86dda265dca4",
+    "studio/src/commands.rs": "5c31316a43688efc0beda0e1553d47963330232d36b05a3b91898e1e079cfe26",
+    "studio/src/control_snapshot.rs": "56b8e7b39436dda07b2fc2988da2fe6914578ac80436c0edb4c9153ba86ab962",
+    "studio/src/cooling.rs": "019676a27ffb1aeb2cb66526ccbc08a5c54ba21b991f28e7bf889eb785763f36",
+    "studio/src/cooling_view.rs": "b3efd5eaba5016592c8d2be118fc5dcf30ac6d78de140661bb52b68d1f4b568a",
+    "studio/src/datum_report.rs": "5b24cf7f2be41958c1f8d324e9d18c93e2283a147a888d2a401063fe663b4b60",
+    "studio/src/delivery.rs": "e3db0b2c5b84a76c43fbc8356555e9e9b84529e9d4e91161e8812d83d367e10a",
+    "studio/src/dial_gauge.rs": "20f3c7ee50760e302447af3a650262d7a22127d3025c8041718dfefd7800dc14",
+    "studio/src/document_files.rs": "2f87031c8ebe0971140b4c7f752e2a79a2afdf24a23cfac2df84669f21f91070",
+    "studio/src/drawing_view.rs": "9f0ce71144556069d679ff88f327f88f9b8e02c8f08ce65d10a60af6bbfc1961",
+    "studio/src/drawings.rs": "64fff63db0a95efdf5115064f1d97f659910c0db625fae0123a2b2d944f9d197",
+    "studio/src/engineering.rs": "dd9fe4399372c53f12cda8eeb0e0f9b2056640bdaad78674641c1e3366fe0744",
+    "studio/src/fab_beads.rs": "213dcca8bbd38080ffd9967e60961b94c75bb1ef40271d28696b7953b21a6616",
+    "studio/src/fdm_compare.rs": "64258dcdac89592561fe9712ac8b8cf8d3aefc6b7e7c8b826de40decb4bf6e06",
+    "studio/src/fdm_preview.rs": "3999e571f3719e0eee9b70e6a019b089b9d8f773c77dd9b1867efdba7d2daeb1",
+    "studio/src/file_menu.rs": "ec778190999126bf1577db710ab307d001899f43a7c2435b5872df7957b9367c",
+    "studio/src/fill.rs": "261bb3244388b5ce1a91ddb941a72be1c5748dcb404a0cb467a27ee69142bba1",
+    "studio/src/fill_view.rs": "6614bb8a69a052668226da681463a04f0d303975557df0e0eebe8d5d20845b86",
+    "studio/src/fit_edit.rs": "59df113edf24a3fa8bf1b838b9976f581bf585f4386e61298d5b3e80963b743f",
+    "studio/src/fit_view.rs": "dbed4948064ace7f2518c9d2362720a5a13c28583bffb4ee83817bf04dd23171",
+    "studio/src/groups.rs": "fef0c18caee82c495a3c1a11883f06b6cf3edfdb3287bba415e95054910aea6d",
+    "studio/src/guide_view.rs": "8e9195cfc90762ef048657ff1993d37af85491dac51faceace308cfd10afc208",
+    "studio/src/intake.rs": "fae207a7ed1d3958b3f554803c6a0d52ac24ede5a0be28657a48383e2c7031c3",
+    "studio/src/issued.rs": "94de130d5ec34d5213fbc650fe52976f005c04ec12c266c5e24e422fd8e91cc3",
+    "studio/src/issued_tests.rs": "c20c40bed9015415c6c81b589cda84bb1457dc4b9e3903cd0a1165e24035de91",
+    "studio/src/launch.rs": "97ac088f835b9dd45067e93121499117b100fdb1d494c2c8e98f88d2b86871b6",
+    "studio/src/lib.rs": "690dc53508a27ca9e3f8db887fcebef6d95e8ee3604c1bbe762b5a4b39d66e66",
+    "studio/src/main.rs": "284d5a78b38222635e2c168a58987ef0cfa91a22a7fa948cf02c689f7782ec94",
+    "studio/src/mcp_transport.rs": "092c2b1f0018f2eb6eecacec38a85c4b8ca1df3a1d40f18038f9815a40730698",
+    "studio/src/mechanical.rs": "266295d7f9be6e2036c55682b64e06d9aabb11de70f119456204de3e9010018f",
+    "studio/src/migration.rs": "56b34e14c94cc3464e3199f95a047918bf0f09a44fda7e544f212d7c38646b24",
+    "studio/src/model.rs": "9f187d821aaaa4996188ea1bbaddf452698ab9cf5a8e48d5c75150de28fe6de2",
+    "studio/src/monte_carlo_chart.rs": "25fa98fe24ba3b385730290cd53a07af5ab8dbb2b56780af013899d674948427",
+    "studio/src/motion_view.rs": "f1362dcc7df8fda82c59771efb4437c233a53685891864acce46469031f531db",
+    "studio/src/octos_bridge.rs": "569fad3a560e5a968c3b16918ce1c3235617d39a4898c4364f32503deb8f6eb3",
+    "studio/src/optimizer.rs": "32d5bfe6f75c0e3f451202b7c3b2622ff7ba2055fdf9fe4a78a09bd0b7d73a12",
+    "studio/src/pack.rs": "a19d1271f6524f4cb2cc8a9906d54682eb7f4b8884405745f4c74436046ae181",
+    "studio/src/paths.rs": "edbaff6efde3f5ab9b39b10e350d717fefce93c2fffd7d679cc3f6827ca08c99",
+    "studio/src/powder.rs": "5eb674fd6100a05beed9b301708273c976299d5fa06186a834e2ffadabf6ba2b",
+    "studio/src/print_review.rs": "c63d59a565b8a1ad6ef53e8feeb043e8bc9c06943288f55b351e65c71282ccd2",
+    "studio/src/regression.rs": "643379a4880be061239f10ef34f95c9654c44e080a48f2ab8613f6c289502964",
+    "studio/src/responsive.rs": "04088a54a1644e3dd908ff77da75a4b78385c8d76a21b28ee984afce8fe73afa",
+    "studio/src/section_track.rs": "0335246d7c857ba279c77822b89ecfb6e8ab3b6fc9199915d10250e718c56cb9",
+    "studio/src/section_view.rs": "fbf58abd72631bc1009ad223bbc91af502aa9f92347e6ca2b91a60aa20cb387d",
+    "studio/src/simulation.rs": "62445a24e6e0bd8ab0a095a0c73893db849c78bf9c042f316d434efac0327690",
+    "studio/src/sla_slicer.rs": "61ad6ef993547e6327f8d05916d3a65b02b86af2cdb3702c877eca4e8b122a5a",
+    "studio/src/snap_view.rs": "1f1893461e4d7c30d1d4af1c074fa367bd9cd4fac521e173260f0f6d29e25c2a",
+    "studio/src/source_link.rs": "ac8e53f37ba8e116db428ba4d5bcf0139f704b9ff268034450399de2990fd678",
+    "studio/src/spatial.rs": "1b8ef637b662a62c25c22e251e52fc8b3cfa8e6f0092b8156bc06cc5b58ceed2",
+    "studio/src/state.rs": "9c0f97cba81c316bcb552e2f247defe0e04b51e6d99fcdf1d04d0ba862e36aa4",
+    "studio/src/study.rs": "bb3a79561655be75c4423029612be8f55f3458b776f839fc64d3d901085dcbd3",
+    "studio/src/study_prompt.rs": "10af60d0b2b5e7887d0eba6b5b3a8d2e4822af0a942379f4b976ef893d2ada78",
+    "studio/src/study_review.rs": "5bf560b99f83e8864bee27d0204bb24106ea7122066731c45809681cfd9b503a",
+    "studio/src/surface_prompt.rs": "1da6c31f1455bc4cc703cd956522138e1e9049093cbfed00f56f56556c578703",
+    "studio/src/tco_chart.rs": "9326ceb23123b1c4392c1fb42b7db6dfd29cc7e55d995a9cba62e2db11db5ec5",
+    "studio/src/trace_view.rs": "fc0851b4eed80b15a8c34ba5bda3c76d2357528eb6375763ab1c6af5b57af63b",
+    "studio/src/trade_plot.rs": "cd8d58f9e99156b045d3d39019d53251e1882fca75fc0099a8367f136b4e9bcf",
+    "studio/src/tradeoff.rs": "8c7b90199eb680c8d8afac5ac1e04a9cf6b6565a7a3877231fe83e0b1bbddb1f",
+    "studio/src/ui_dsl.rs": "d7103caa29814ffa6ee4f7b9484fe089ac4ba84d4aba5effe8fbf0f2bf81c213",
+    "studio/src/v3_engine.rs": "433fd9f5c420085e12f52a30047e4f705ec7592aac78f247b1dca91bb0a09c62",
+    "studio/src/view_cube.rs": "c0099781ee91b4a5d4ee74dd39c571ce9f0ff957a43d2d7e2c6a23052a420597",
+    "studio/src/viewport3d.rs": "8562381c91a1d942af7d02d38ed41f753f7e5b62319926bcd72c0b822f16c53a",
+    "studio/src/virtual_print.rs": "a194e66f0d2823c9d1fa3b7fbf8b2a1f93305d1af746e755f1539170ae81c48c",
+    "studio/src/wall.rs": "f689f248a45ce655d1f980c6e2cd567551986e13097503e49bf3103d2c24ee63",
+    "studio/src/wall_view.rs": "b260342a6c3d95924c17d3276427ab1d114dfc9f2ae9f85d9af090ce9eeb2a25",
+    "studio/src/workspace.rs": "1f464ad216d93cf5624c5c7446b8819b20c144c3b2c7af76380b660607505fa0",
+    "studio/src/zoom_view.rs": "833bdb98399ecf08f54e2e5b04b9c8fc8e489211994039d96cda2502898e7aff",
+    "tools/headless.rs": "2d1da9a636f5a097e9ff04534e9ffbfd3f922babbcd50e8a4a7e7db5c06b680f",
+    "tools/jit_deps.py": "b997780d5ef2bd88df079ac91d23d2f1e20e4aa8eb51ce1f59e8e52c4313845d",
+    "tools/review_evidence.py": "1ee70681be93148dbabf8cecc3aa955249e55e8034b285f88fa72cf61b32f41d",
+    "tools/solid-jit.py": "4fd3808878fef68c940c3d61476c19e5b497c1f88fd900fc9ef765c60e408149",
+    "tools/verify_controls.py": "e724263b59b4b1f206970252eaff41b6ac9206735f7b42a114524c1d605196b8",
+    "tools/verify_domains.py": "ca05abae2becc9f8ed7999711e066a93118d9d850f45ba82ac9084efc38af6be",
+    "tools/verify_guide.py": "0951aef4038462c4c3241dffa0e0241151b591dc1a17b691fdf5830b9cfc8c00",
+    "tools/verify_migration.py": "0bd54d94cb3cad13c0da8e3c37bfb04f2026366142a613ef5c3c26d1246c0369",
+    "tools/verify_milling.py": "46ed27465a73c9c88e4c1d1cb36e0b21b7bbcb3f49a27bd94fabedbcb7ce3ea1",
+    "tools/verify_mold.py": "926a7694f8632face45adf338d83c0eadb953b7db146cad05d8227622c15efe8",
+    "tools/verify_references.py": "0dc070eaa6272af77aad6915ae74c1020a8a2be6fe8008cc81d74c4c8fae7e93",
+    "tools/verify_robot.py": "45c0b6c1a3377cdc6875d747e1794bf5ca4793e80985a760e9bc4ceaed83da98",
+    "tools/verify_sla.py": "f0c6abe4ccb1cd8309ae8d04f35fe6468d252e5b9ab0e37fc57bc9cc6c03fd2b",
+    "tools/verify_study.py": "8a095ead255303ee4443809f1dba635e61647973fc8136aa6a8959cca46e61f1",
+    "tools/verify_workspace.py": "bc2e089e1ade0f3c701b3c98899165e8496301e598742098b4c6cc4b7c8eb679",
+    "tools/walk/annotation.txt": "92b452725e811d3e9392a9e05a21a8cfcf8aaf00e0be340971edda5a03e2c1a2",
+    "tools/walk/association.txt": "7af4a31f3ef00874a11f56460cb2334975b9dda659a1f623ebadd3086262fb2e",
+    "tools/walk/camera.txt": "7af8102bcfa1bba82e38bfaaae95fa271ad6215a4e9bd111ae487556ec6abfdd",
+    "tools/walk/camera_reopen.txt": "c662e975ad33a21547a2bf923fff421cf463d7a6d509dff117355ba44eb16e2c",
+    "tools/walk/compact.txt": "53cda244ece6cb7a9e5dba68181de3f95a57b1831976e670654e1c212286c656",
+    "tools/walk/discard.txt": "25f6282a59f5806373b09510c46a34ca69fbdff8f26f94ff145c09dc15727aae",
+    "tools/walk/document.txt": "ea57c81c0075e29416b4d7cae89a5c0b9f67da19f7ed4bed9b90a5658a8ba66d",
+    "tools/walk/electronics.txt": "581767c120412861ca8f51b76ddfecf27e22fa57f966171277fb0be6554a8bd7",
+    "tools/walk/electronics_offsets.txt": "8811d866234e62495b8dff8f72fbcf8fa43213e2a3e7c38495db1f4b468f3fcf",
+    "tools/walk/explore.txt": "35b912c6d8f3c2eafb430695206900a1e9aa685af3fc04796c8a6e840c735d8f",
+    "tools/walk/fdm.txt": "4b2706188bc5d98be947fc266b9945548295376af750774f4e100563210ddc27",
+    "tools/walk/files.txt": "8ff379292c892cb8a5fa14fa75c8d38caa19b32b4bef29c1e7ad01af838b4171",
+    "tools/walk/fit.txt": "cf4420ffd27e87164fd8bf9e1b2167bf057ad66ce4867a030bc50a06ac920ec0",
+    "tools/walk/folder.txt": "3b83cd2abde80c8b2781b61bbfb93aadb5cb5dfb96c235abbda9d4b04d148a09",
+    "tools/walk/folder_reopen.txt": "5ff125034f88cbc609521729164742a7c94607cfaee383e748505131613bcc33",
+    "tools/walk/gate_chat.txt": "2632811b93418932f5686d35223b4b4524991e810069418d5180be720f48fdf0",
+    "tools/walk/goals.txt": "fc82a8736eada431d2347afa1c4472a81d3c66c31e88954a86cc2e31d6802e94",
+    "tools/walk/goals_relink.txt": "3e8a922d8fbabcdac051d548c74808ba8ee4fa5ce717a85f8e1a962602a17ac0",
+    "tools/walk/group.txt": "7a4137c2bfe8b169766a0132318a69af2fbfba3224507b167f44f7e80abf7b13",
+    "tools/walk/guide.txt": "20f06cc911b6a45d00717eab277184d80942bac036f011f8ffabb13928f672cc",
+    "tools/walk/hub.txt": "6b341ede026c42a8ecfa27f00354042d35edfdacb9d7bf659fe4afad94023056",
+    "tools/walk/inspection.txt": "a34466ed29254ed7073dc301506953ac541a3741aef9a2034c8663ba82c74f3a",
+    "tools/walk/intake.txt": "1f928bd4af90a4b365ec86fec432bfd2cb75acafbdf09d46414553da382a6495",
+    "tools/walk/load.txt": "231afecf1182cc6251f246293e7c1c5ffbd8f6388416200dca5e13bdf5346c59",
+    "tools/walk/mechanical.txt": "f5d5c53b1e67e9f43c58104315fdca8ca9dfcf981c4a59625ae480d92f695a90",
+    "tools/walk/mechanical_offsets.txt": "693293e5db81c4ca0b7a100afb773a5f691b973288f54cbc3affacdf98f9b4a3",
+    "tools/walk/migrate_missing.txt": "4d66365ecdbc1e811a0bf319904b0c884b9aea2db50bcc2cc2850c5752213a1b",
+    "tools/walk/migrate_relink.txt": "508a8d7d56b456db06143327af61fdfb77d3888215b734de877f511fb4c04c87",
+    "tools/walk/migrate_reopen.txt": "e517b1fb1ecbe06e9fabc492db69edd444c2a4e2a3ade2f79a43dc5d6a265511",
+    "tools/walk/migrate_shoulder.txt": "9509eadea4214c8e3744409edee4e6a9e471ed2699a747c54760e28ace6ff9ac",
+    "tools/walk/migrate_signed.txt": "da59b0cbb6bd41938b4c85ee25e090f7a4e988560eb70a37e4639cad03f731b9",
+    "tools/walk/milling.txt": "f4831954953ddcf82c5f014f398218cfa95acb9b2f0a631c094a4306ac61b41d",
+    "tools/walk/milling_bores.txt": "4d0a44581c00677a6f13cad723c384445612df1a20f2a701e78fa7bcc8afe6ce",
+    "tools/walk/milling_holder.txt": "d34e17047732626f3b6e8147027864f01a358345b9f8a8e1f67a9047d22a66b4",
+    "tools/walk/mixed.txt": "0421f2d58a8fc979ba665027d4b3848a1300abe1f3aca5ae4d8269a7fb0da173",
+    "tools/walk/mold.txt": "7acb079a40038506615ca92bcd0ad9760d78d40ca5371a72991f4139c938818a",
+    "tools/walk/morph.txt": "c333644c003414512f5a14ac14dbc08167169472bc7fe82432df2fab9763f678",
+    "tools/walk/motion_clip.txt": "b8f1f4fdbf87fdbfa64447f6c1d3a64d66a3f8f9f748d59da228eb4bad6ec31b",
+    "tools/walk/motion_joint.txt": "2968cf9b7cb9f67c479bd0f699ba06634420878518c77be6964434630d026294",
+    "tools/walk/overlap.txt": "18c4fd4a32b3ae86e3acb17500e759fe420d6029aba8e9b5fc4e2ffdb6beb679",
+    "tools/walk/oversize.txt": "cd7d69a93c1bbbc25897c83f466f0483f6f1709fe2f0bfd972e3c6db800c7c47",
+    "tools/walk/oversized.txt": "1895e1cca476a21fe89aff9fae52c1d7ff9135de526fcc5cfe5006560992016d",
+    "tools/walk/powder.txt": "03215449f0a3afa20eac7af2ee463ca8c8f484d88e57a3f8e4e2d54ffb12f55a",
+    "tools/walk/presets.txt": "3f3d6cd294364b3e89c2424df6c967ddaf601787ab4e82a78e371dda35590962",
+    "tools/walk/prompts.txt": "e14cbe360e905858027a78c4795e6a3f2305a83ad507f183a24a38732ffe53e0",
+    "tools/walk/quit.txt": "84af1b8908cd073d914eba1265907faea3866c02ca01627199e4f0c243dc24a3",
+    "tools/walk/reconnect.txt": "5b9d17317cc3ea8914381b8a55207315ed854a51c67333446c6e39b52912ae8c",
+    "tools/walk/references.txt": "d1692bcb4bfac7986822bd12112b53e471f7146a0c79a50b75f58ac42e10de8f",
+    "tools/walk/references_reopen.txt": "52831ab61eeaf7e3aa140e954ed221e5e33e6fbe7ccd20206f2c5b53940bdfec",
+    "tools/walk/relocate.txt": "0de94343fb6a7b1a64e4ef600a56c3e2a877653a53038be47134c8cd77346ef7",
+    "tools/walk/resin.txt": "b4dc0ec8d6f0e8240afb7149472ff59cbc6c9f6a6092469cee1cd9a428802659",
+    "tools/walk/robot.txt": "d0caa5dbf52768339d900b19c6c4784b330f2a8bb88f595861d1182ed31ea189",
+    "tools/walk/rows.txt": "5f9362a17aec6ad163db5b5b7d45cb53537e856ac0cf6c75a7c6f50eacc12f00",
+    "tools/walk/sealed.txt": "3f54642a28544325bda2c6f37aee5475e3f1a23c363556d201fc8b8d6ab52007",
+    "tools/walk/section.txt": "6a95347661317b0b5faffefaba54492db78e9bf8ca51df9cb87692383e22b460",
+    "tools/walk/section_reopen.txt": "aafcdb6475dd0d93a19ac370b19a2dcdee3dd5d64c92e6cb80849980ef5e54f5",
+    "tools/walk/stages.txt": "f5f0acc1ea0402defaf1ad3f83c609282cd1d0f5010ffaff16c3a2469660eb47",
+    "tools/walk/study.txt": "9e663f55894966cde55f22c23130d62403f9436d3a0d508500fcc591185dd673",
+    "tools/walk/surface.txt": "5bae7472855fbf92abcb46425b55bc339ff852e46e5c228affea0a561d99bf41",
+    "tools/walk/tabs.txt": "a8726f81bbc938b1f670d2ffff7437cbf2d8d2bac2a8376ef1d7e8a31538424f",
+    "tools/walk/trade.txt": "725a67e7f41a215999233a4073f3943c9b46f4d7705e9b5920dc2b167347dfc9",
+    "tools/walk/wrist.txt": "aafaa65947de0b3402d29207b67eeed7e4c910d2c1efdfd82eb68a6540fa1d1d",
+    "tools/walkthrough.py": "7b642278365c15020475bb0336bfdf11b27b1d8d879f0ee02b7b0bfdfed92227"
+  },
+  "modified_times_local": {
+    "README.md": "2026-12-26T09:24:06",
+    "docs/verification/studio-v3/README.md": "2026-12-26T09:27:28",
+    "docs/verification/studio-v3/check_viewer.cjs": "2026-12-26T09:27:28",
+    "docs/verification/studio-v3/decisions.csv": "2026-12-26T09:27:28",
+    "shared/solid-fab/src/lib.rs": "2026-12-26T09:13:28",
+    "studio/src/adaptation.rs": "2026-12-26T09:11:08",
+    "studio/src/app.rs": "2026-12-26T09:21:38",
+    "studio/src/brief.rs": "2026-12-26T09:15:24",
+    "studio/src/cad_loader.rs": "2026-12-26T09:09:34",
+    "studio/src/delivery.rs": "2026-12-26T09:11:08",
+    "studio/src/fab_beads.rs": "2026-12-26T09:22:22",
+    "studio/src/fdm_compare.rs": "2026-12-26T09:20:54",
+    "studio/src/fdm_preview.rs": "2026-12-26T09:21:38",
+    "studio/src/launch.rs": "2026-12-26T09:11:08",
+    "studio/src/model.rs": "2026-12-26T09:09:34",
+    "studio/src/print_review.rs": "2026-12-26T09:09:34",
+    "studio/src/regression.rs": "2026-12-26T09:21:38",
+    "studio/src/state.rs": "2026-12-26T09:21:38",
+    "studio/src/ui_dsl.rs": "2026-12-26T09:21:38",
+    "studio/src/viewport3d.rs": "2026-12-26T09:20:54",
+    "studio/src/workspace.rs": "2026-12-26T09:11:08",
+    "tools/review_evidence.py": "2026-12-26T09:24:06",
+    "tools/verify_controls.py": "2026-12-26T09:23:00",
+    "tools/walk/oversized.txt": "2026-12-26T09:21:50",
+    "tools/walk/wrist.txt": "2026-12-26T09:21:50",
+    "tools/walkthrough.py": "2026-12-26T09:23:00"
+  },
+  "last_summary": {
+    "stats": {
+      "scenarios": 51,
+      "captures": 678,
+      "step_checks": 12,
+      "reports": 4,
+      "packages": 20,
+      "actions": 1246,
+      "buttons": 420,
+      "buttons_clicked": 420,
+      "counts": {
+        "camera": 12,
+        "change": 89,
+        "click": 976,
+        "clip": 9,
+        "fdm": 6,
+        "focus": 106,
+        "frontier": 1,
+        "gate": 1,
+        "joint": 13,
+        "load": 2,
+        "open": 1,
+        "pick": 9,
+        "pin": 5,
+        "projection": 1,
+        "quantity": 1,
+        "reset": 1,
+        "resin": 6,
+        "section": 5,
+        "viewcube": 2
+      },
+      "extra_widgets": [
+        "section_offset",
+        "study_view",
+        "tco_chart",
+        "viewport_3d"
+      ],
+      "gestures_not_seen": [],
+      "missing_original": [],
+      "original_controls": 256,
+      "original_exercised": 256,
+      "scripts": 64,
+      "text_fields": 23,
+      "text_fields_changed": 23,
+      "unexercised": [],
+      "relax_tests": 269,
+      "python_tests": 5,
+      "checked_files": 403,
+      "validated_packages": 5,
+      "draft_packages": 15
+    },
+    "supplementary": {
+      "dimension_launches": 18,
+      "dimension_screens": 33,
+      "dimension_jobs": 14,
+      "dimension_layers": 540,
+      "launches": 34,
+      "launch_screens": 40,
+      "launch_tool_calls": 68,
+      "metal_screens": 6
+    },
+    "cases": [
+      {
+        "name": "Adora Nano",
+        "status": "draft",
+        "files": 145,
+        "passed": 3,
+        "failed": [
+          "G2",
+          "G3",
+          "G4",
+          "G5",
+          "G7"
+        ],
+        "cost": "2738.73",
+        "screen": "#run-robot/9",
+        "receipt": "receipts/8202dfd90990adb70ab7c3ca570e012b3f4ff5d073b5cbb76f1d458a08bb73ef.json"
+      },
+      {
+        "name": "Electronics STEP",
+        "status": "draft",
+        "files": 23,
+        "passed": 7,
+        "failed": [
+          "G4"
+        ],
+        "cost": "36.52",
+        "screen": "#run-electronics/20",
+        "receipt": "receipts/2f72e49ef5fea30cdea39b740738b75e4ed14cc29968042561e697edf4975b98.json",
+        "prior_receipt": "receipts/19c9a39ccbeed67adc346dfd5ec7f7b71636d0d40c59761a2d379ac63127e514.json",
+        "drift": 1.42,
+        "limit": 0.5,
+        "risk_members": [],
+        "contact": [
+          "part_001",
+          "part_003"
+        ],
+        "before": "#run-electronics/13",
+        "previous": 6,
+        "samples": [
+          0,
+          0
+        ]
+      },
+      {
+        "name": "Mechanical bracket",
+        "status": "draft",
+        "files": 7,
+        "passed": 6,
+        "failed": [
+          "G4",
+          "G5"
+        ],
+        "cost": "107.16",
+        "screen": "#run-mechanical/21",
+        "receipt": "receipts/be089ee6e227ceb0b2c8927f5a05cbe84d3963f5a86daedb9f0aa6dba60c05bb.json",
+        "prior_receipt": "receipts/b7267ee44020983da57273d96c019434aa6c487cd5b351b0bd997a46a00ae1d0.json",
+        "drift": 1.39,
+        "limit": 0.5,
+        "risk_members": [
+          "bearing_part_03"
+        ],
+        "contact": [],
+        "before": "#run-mechanical/10",
+        "previous": 5,
+        "samples": [
+          956,
+          994
+        ]
+      },
+      {
+        "name": "Five processes and a purchase",
+        "status": "draft",
+        "files": 29,
+        "passed": 6,
+        "failed": [
+          "G4",
+          "G5"
+        ],
+        "cost": "238.02",
+        "screen": "#run-mixed/9",
+        "receipt": "receipts/92e1ed53c920a7ec6cc93f68ece872b44691b834baf4f33df88fed6dd436e2a4.json"
+      },
+      {
+        "name": "Revised beam",
+        "status": "validated",
+        "files": 9,
+        "passed": 8,
+        "failed": [],
+        "cost": "10.31",
+        "screen": "#run-load/10",
+        "receipt": "receipts/c71d86f7ffdf0197c252e7f5756dbb75514973a3361678bc5ddefe3147714bb6.json"
+      },
+      {
+        "name": "Compensated bore",
+        "status": "validated",
+        "files": 10,
+        "passed": 8,
+        "failed": [],
+        "cost": "",
+        "screen": "#run-fdm/6",
+        "receipt": "receipts/0946dbc193f38577e7338ecbf504667cf1b751ac346a8ffdc7c7f8ce4619df73.json"
+      }
+    ],
+    "findings": {
+      "Verified": 56,
+      "Contained": 1,
+      "Partial": 1
+    },
+    "decisions": {
+      "Scoped": 14,
+      "Verified": 6,
+      "Partial": 4
+    }
+  },
+  "last_captures": {
+    "236-home.png": {
+      "scenario": "hub",
+      "sha256": "ea25bad9a217984939eda3092d46dc1f550f6e0c7e03b29db56f8dea4658aa7a"
+    },
+    "237-browse.png": {
+      "scenario": "hub",
+      "sha256": "cef78a8b49df462a22aff553acf50837e07e2c07781f75d46422a3aa659e3faa"
+    },
+    "238-browse-projects.png": {
+      "scenario": "hub",
+      "sha256": "fbc01d2aee7f2a81eecae250116522678da8f22e4958225e7a4660dd49f4d9ae"
+    },
+    "239-hub-missing.png": {
+      "scenario": "hub",
+      "sha256": "cc04d36a475792d1424e5f49e5e99334d2a14c34bc7f19a8a5f00a85daf49117"
+    },
+    "240-hub-units.png": {
+      "scenario": "hub",
+      "sha256": "7e4eb15a543cc6c439fe5377d0585fc69bfc21c19ac9017a08fd7acc56a51b74"
+    },
+    "241-hub-created.png": {
+      "scenario": "hub",
+      "sha256": "8029afcb12a9cb7e73d08e39c522e2bf8a3d87d3a74377b5c2c1d7f38beda56f"
+    },
+    "242-hub-saved.png": {
+      "scenario": "hub",
+      "sha256": "00bf826eab4e6b29e1fba1d3ee74f90cce75225c3ff6556a51f05c2d9f653d7c"
+    },
+    "243-hub-question.png": {
+      "scenario": "hub",
+      "sha256": "b40d0f26517c5cc1b75a0de6249cc223a3307fba2d24b61777fcd83d800a5417"
+    },
+    "244-hub-discarded.png": {
+      "scenario": "hub",
+      "sha256": "38e60bc9e5694476a2500ea6ee6bfd895c5762a8157894e7c0b8f3f2e4537580"
+    },
+    "245-hub-reopened.png": {
+      "scenario": "hub",
+      "sha256": "6da9dd6759e0e41205affbabfd5937dd7fbebc58d81ea6f3a355ee012a8a276c"
+    },
+    "246-hub-saved-close.png": {
+      "scenario": "hub",
+      "sha256": "338135f483173312d17fbc488bf80491f7849d6bd82833cc9f9a9f3c7cfe5e5b"
+    },
+    "247-hub-updated.png": {
+      "scenario": "hub",
+      "sha256": "6d1c54d15b113454ac59459724bc724ba0ea9bc6aeea391ca57d1521ebcc576c"
+    },
+    "248-1-copy.png": {
+      "scenario": "hub",
+      "sha256": "15312488b3eb4449f3120b0e1ca85518fa4d3eec2195b869c9ee764a433ccafe"
+    },
+    "248-2-copy.png": {
+      "scenario": "hub",
+      "sha256": "120505102c8dbdfd7c743408230bfcf526b34114c3ab2667cdf43dc39daed919"
+    },
+    "248-3-copy.png": {
+      "scenario": "hub",
+      "sha256": "572389fd16acdd47d505ce39b6c64ed34bf3cad8bed0a023b503e824520d7d0c"
+    },
+    "248-4-copy.png": {
+      "scenario": "hub",
+      "sha256": "900cc1ca2f971bfc90b16aa3cac699a9ab186b52d77096f6ffa36cda49d0cbcb"
+    },
+    "248-5-copy.png": {
+      "scenario": "hub",
+      "sha256": "2ce50ce7d6d2ea5507e7de230a4dd7c250856c5dc71ba14e6cc26e0bd7f143f0"
+    },
+    "249-hub-projects.png": {
+      "scenario": "hub",
+      "sha256": "fce102ee7e9ca3446a284a6dcf45be155cb32853ddbf61cc39c41231e44220fe"
+    },
+    "250-project-0.png": {
+      "scenario": "hub",
+      "sha256": "d960d53f412bf41d70853bc47d5a07a204e6a0a189e6bffbf4b7a12984f7a26d"
+    },
+    "250-project-1.png": {
+      "scenario": "hub",
+      "sha256": "f8ad6b84689f31b4752d4a19d7651c6982751c7a8cc2aed903648a8f05464dfe"
+    },
+    "250-project-2.png": {
+      "scenario": "hub",
+      "sha256": "1275f02d8a54812521385a51aedc43111689bac5e7d6a51d14a8f08c8c1bd23e"
+    },
+    "250-project-3.png": {
+      "scenario": "hub",
+      "sha256": "a062c0e8c187f153fa633f28d74eb60fefa0fa0b641bc38d7055fef2b407dd4f"
+    },
+    "250-project-4.png": {
+      "scenario": "hub",
+      "sha256": "92abd8f9f4ddea4637f1df2c829bc890ee3fb7acf6ba359b284499caf0591974"
+    },
+    "250-project-5.png": {
+      "scenario": "hub",
+      "sha256": "aea456461faaa648522e27ff0eb2f4093e4996056d53e73f7751b37021691cf3"
+    },
+    "251-hub-models.png": {
+      "scenario": "hub",
+      "sha256": "17fd88d2c27a0d0ad43275482913415cba83cbed6ac9887fb11a90a212de4bd5"
+    },
+    "252-cad-0.png": {
+      "scenario": "hub",
+      "sha256": "9f0558af81b2a06d73844cdbe18aeb5def07b546d68ce740929e72eb3528a40f"
+    },
+    "252-cad-1.png": {
+      "scenario": "hub",
+      "sha256": "e62c000bf4bb263aca97d90d4d27d3f7c1078ff5222496c056bf4589221c261c"
+    },
+    "252-cad-2.png": {
+      "scenario": "hub",
+      "sha256": "96d88da89731c77f01415519e641d436a27d0ec5fbb8a79837cde7d0d7f9a8ef"
+    },
+    "252-cad-3.png": {
+      "scenario": "hub",
+      "sha256": "4e5aa125cc8e67f749cfeb20df16fedc89fa36129c89590954f92836fbe672dc"
+    },
+    "252-cad-4.png": {
+      "scenario": "hub",
+      "sha256": "731dda8a8a708e022df59cc4b397a2613d5f7af95496e80049d52bb247688b3d"
+    },
+    "252-cad-5.png": {
+      "scenario": "hub",
+      "sha256": "9f4899033b37eaaf9278563fcaa4925704158ba26664849819b63b2c3da69a3f"
+    },
+    "252-cad-6.png": {
+      "scenario": "hub",
+      "sha256": "15926acae6c82e7cac765982c3d8c29f9f48dd728b88a3b4c8a058ce44dceb28"
+    },
+    "252-cad-7.png": {
+      "scenario": "hub",
+      "sha256": "9a20327e0156388db43f2a2083c5700bb81db88693507e408ab853321d339512"
+    },
+    "253-hub-new-sample.png": {
+      "scenario": "hub",
+      "sha256": "06b833aca3756b7891546059c6e01fdad8169f1039fa1198d78bb19deef157f6"
+    },
+    "400-evidence.png": {
+      "scenario": "references",
+      "sha256": "d7c190c534404953be9995adcb3d291a7527a819d0f07a43d3dc8468720b935d"
+    },
+    "401-invalid-xls.png": {
+      "scenario": "references",
+      "sha256": "2cb9c178124b42487a73f44950b0768ecfea63b23518c59fcb9c362854da1285"
+    },
+    "402-legacy-bom.png": {
+      "scenario": "references",
+      "sha256": "2b741d9dc3f1290db90ae897d4daab274bde0ae31049ad52ed3220014588daf0"
+    },
+    "403-duplicate.png": {
+      "scenario": "references",
+      "sha256": "22e086eb68773487cccab5aa9ef72cd087bc7dcd117703eaf21f97bbdb59ad2f"
+    },
+    "404-sheet.png": {
+      "scenario": "references",
+      "sha256": "342b75279e1bd78c0be5cd3da3cb93485a2a051715aa4dca5c047c60bf2e4fcc"
+    },
+    "405-reference-step.png": {
+      "scenario": "references",
+      "sha256": "694868813c677745d11f904a07d2e6faf57a62aea2fffe24c67eff40a6364457"
+    },
+    "406-reference-arm.png": {
+      "scenario": "references",
+      "sha256": "bf96604448a5688ab4a2c20a5704cbea18c70d2a91d045d87afb1897db8f1461"
+    },
+    "407-detach.png": {
+      "scenario": "references",
+      "sha256": "f93eb064d07e0c92c98368b7bf04c88633f2d1093972d1679de79ff1c27eea39"
+    },
+    "408-cancel.png": {
+      "scenario": "references",
+      "sha256": "e8a2906c82d9f8ec4b72fe0b97aac177ceac4a241e5ad1a43032d97f11d781eb"
+    },
+    "409-target.png": {
+      "scenario": "references",
+      "sha256": "eb47b85778334489dfce908a31bcd31eb8923a0839290ffe155043efc125b8d1"
+    },
+    "410-applied.png": {
+      "scenario": "references",
+      "sha256": "c9facb43943829a6c1c75bd828a47b2a6da3ebc1b93f63d92a53ec42db3a0d79"
+    },
+    "411-reverted.png": {
+      "scenario": "references",
+      "sha256": "7da1f63b7b41adb6c7a6a5b0a89ac1ffc633e2aa2df91522979940b5feb44fbb"
+    },
+    "412-restored.png": {
+      "scenario": "references",
+      "sha256": "0217573207ed7f421860ee85c8dfab2fc160a3256e94be3fad84ac72edcb30ec"
+    },
+    "413-refs-saved.png": {
+      "scenario": "references",
+      "sha256": "64c928638b7045fcf15d5dfd806891b4f573116099205257e207fc3ecf8dea9a"
+    },
+    "414-relocated.png": {
+      "scenario": "references",
+      "sha256": "a1d308cdb3dfb1c3714db93e7a14ba65abc7b3cc6cb563f3189358410441b62c"
+    },
+    "415-reopened-sheet.png": {
+      "scenario": "references",
+      "sha256": "67fcf938def5aa6483ec33e9365dfcb358c9f8852964857b397d96cf044f5c1f"
+    },
+    "416-reopened-datum.png": {
+      "scenario": "references",
+      "sha256": "b5ca3f5239dca95a4eabbc40b4a22c1500d6fd982b6ebc79f3c7c7ae581e8c1b"
+    },
+    "417-reopened-step.png": {
+      "scenario": "references",
+      "sha256": "1d24d021fe89afdbcfbecbe7b934a88213191316d3aac2d8f6b4c8f1495b8b90"
+    },
+    "418-reopened-xlsx.png": {
+      "scenario": "references",
+      "sha256": "928c020ce9e7081badd0e112974d78f1ba92855b3efea4b539a8eae6407b2520"
+    },
+    "419-shortened.png": {
+      "scenario": "references",
+      "sha256": "26ff3cccd386ece5a61dccc7efcc78eaa4a566add984ee31ef1b9765a772a034"
+    },
+    "420-evidence-branch.png": {
+      "scenario": "references",
+      "sha256": "c3d78df08a41e364b6341dbef6e3fb96ed1534a897d1962a086c2c10794e7e91"
+    },
+    "442-kept-for-snapshot.png": {
+      "scenario": "references",
+      "sha256": "e091140ae2930071f6793ae2d872db1b844a6461403850c9c83611b6ab24160a"
+    },
+    "386-before-study.png": {
+      "scenario": "study",
+      "sha256": "79874014157a1a0b1b058553462c72064a9f8f8903bd17e8b3943f31718179f2"
+    },
+    "387-study-arrival.png": {
+      "scenario": "study",
+      "sha256": "37efa54c3c5662783870b606f6f8bf1752f6917375e138049e31d921a2af70b0"
+    },
+    "388-study-heat.png": {
+      "scenario": "study",
+      "sha256": "90bc5493854e60e324fc1ea52121da5e72aef6d2dc24d68eb709d9a542f58c74"
+    },
+    "389-study-pressure.png": {
+      "scenario": "study",
+      "sha256": "40a4fe619d07fcb3bf85b68215cc4d46ae68c8dd550d6554085ae8d86251d3a4"
+    },
+    "390-study-pause.png": {
+      "scenario": "study",
+      "sha256": "f54698a622070b48c647b76c142cbc84d83dd7c3906db5eccfbb15fa3e77d4c6"
+    },
+    "391-study-previous.png": {
+      "scenario": "study",
+      "sha256": "0d8e11cae39b300f66203cdb0842495cf2d4258656fabc39028dd6caa2f203f0"
+    },
+    "392-study-next.png": {
+      "scenario": "study",
+      "sha256": "ac19f82cf10b1850fecf495cbf6b33f1e704d80b7d1ec76c09d1180605f0385b"
+    },
+    "393-study-rotated.png": {
+      "scenario": "study",
+      "sha256": "47755403652020aace31a5f86606cd56474bf1ab245170270d37436dc8bad34f"
+    },
+    "394-study-small.png": {
+      "scenario": "study",
+      "sha256": "3da35a3ea9cdc9ec7f58b1c832ebe30eac26c0a60d1ee352ed791527b1f85b40"
+    },
+    "395-study-key.png": {
+      "scenario": "study",
+      "sha256": "f8f4d67dddec2ec0753897c7b67ad53c0e0b8a20914a73502d44a424c3712b9f"
+    },
+    "396-study-space.png": {
+      "scenario": "study",
+      "sha256": "43c49ac0475ef51a806313ad0fe7281caabd7cac44af3f25206b15f76043b709"
+    },
+    "543-study-request.png": {
+      "scenario": "study",
+      "sha256": "61af5d46aa3d7656cf56d39bd8ad02dc16fd14b741a5fa5db0bfcd8b29373471"
+    },
+    "544-study-ambiguous.png": {
+      "scenario": "study",
+      "sha256": "1fa2144b8f137b95c02340b1fa29e80cbb5f0ed04c289429edbbab6b01c9edbb"
+    },
+    "545-study-topology.png": {
+      "scenario": "study",
+      "sha256": "a0d76932a30d1d67ad55c90836e9f400fc277f5ee5abfe767bc840f5673d57e3"
+    },
+    "546-study-attach.png": {
+      "scenario": "study",
+      "sha256": "0df5fb2d08f74e1caca85912ca26e96807e45150bccb2097ec2b7f19980b2a2f"
+    },
+    "547-study-swapped.png": {
+      "scenario": "study",
+      "sha256": "e18d1546a6e787bbe3d1e8a7f4632ffd3128a4adfc608d79206a29331ebd4ae1"
+    },
+    "548-study-actual-report.png": {
+      "scenario": "study",
+      "sha256": "98e17705b9877701e58f27de30d172bb9836f67d62ced91d57c88c5e589a222b"
+    },
+    "549-study-no-settings.png": {
+      "scenario": "study",
+      "sha256": "64ba27ced4a2fbd4e99ddacbcfb1bb712374e19c0b2d72c66a4cd18c6edb6256"
+    },
+    "550-study-wrong-part.png": {
+      "scenario": "study",
+      "sha256": "e4ee1bf914ef2fe6015728018e84828fa7ef570cd8eada8e541f1cd963427cd1"
+    },
+    "551-study-tool.png": {
+      "scenario": "study",
+      "sha256": "47b7622f63ca12657982bc8c847083e118b40a6337f99708eda4554b4f48c38a"
+    },
+    "552-study-g0.png": {
+      "scenario": "study",
+      "sha256": "d16a10aff91cae1d202251a3ad10af7e016da75febf8db294f9b561e6811b717"
+    },
+    "553-study-g1.png": {
+      "scenario": "study",
+      "sha256": "85b067bc96d97a976481723d5e8124fe160091ae40b75b2eb147791227ca09d2"
+    },
+    "554-study-g2.png": {
+      "scenario": "study",
+      "sha256": "ae13beaf90cae5c6748d9e3889f831c40012d2a0d30c2bc588c39ddebcdf8479"
+    },
+    "555-study-g3.png": {
+      "scenario": "study",
+      "sha256": "237aa5a2603798e1a81ab762af044fcd02466384732532f652079d558b2c0e22"
+    },
+    "556-study-compare.png": {
+      "scenario": "study",
+      "sha256": "f091f813dd1243cb4b3464da568faa6224b7ceac2c9b12afa30c4b7c9fd83049"
+    },
+    "557-study-step-play.png": {
+      "scenario": "study",
+      "sha256": "6dcaf8368bdaab0b8cc43d2a8895f421aee6f8f550fc20d2d582124cf148debb"
+    },
+    "558-study-step-mesh.png": {
+      "scenario": "study",
+      "sha256": "f6a22b6ea99ef7545212b82c68c8bbdc0392364dc20b5366dd43d3bbccdbdf67"
+    },
+    "559-study-archive.png": {
+      "scenario": "study",
+      "sha256": "25607da5ed59ad0b548a8ce3e0857a2566656ef2f3f3112bdd918bb146bab244"
+    },
+    "560-study-origin.png": {
+      "scenario": "study",
+      "sha256": "961b6c619db1d30bc75cf543bdb27109341d9745b60fbfd09ec515f4b8636423"
+    },
+    "561-study-back.png": {
+      "scenario": "study",
+      "sha256": "1de2bf213d62df71af48344d36b80f43b746aafaea56a53d7e2b5092c4ed46d5"
+    },
+    "562-study-compact.png": {
+      "scenario": "study",
+      "sha256": "4afbfd976279f5d5bd595a1c181b7227de475ca8f37130516b4ffb4c73bd9b8d"
+    },
+    "563-study-warmer.png": {
+      "scenario": "study",
+      "sha256": "c91afa21ab5d81da4fb574611dc6601b94c2c8d886721d060b7626f3de5ad468"
+    },
+    "564-study-grade.png": {
+      "scenario": "study",
+      "sha256": "f7d5cea51e2bed028ad41d5194ce7eac59ae068c57faee51f40720b358981e4d"
+    },
+    "565-study-warm-hash.png": {
+      "scenario": "study",
+      "sha256": "d24cc76e162a2d9d47f252a09f69da3c4c5a32848e859e97282a3b9ea0269797"
+    },
+    "566-study-narrow.png": {
+      "scenario": "study",
+      "sha256": "f3d3b5fab8261de9a129eb58642b15bb30e7d6eee338ac46404756745ecc130d"
+    },
+    "567-study-cold-restored.png": {
+      "scenario": "study",
+      "sha256": "e8edd2d1ec538b34a3fcf7f7b865f7babe3de2d6e5262b7ddf1dc59c90158e74"
+    },
+    "397-after-study.png": {
+      "scenario": "study",
+      "sha256": "79874014157a1a0b1b058553462c72064a9f8f8903bd17e8b3943f31718179f2"
+    },
+    "398-study-rejected.png": {
+      "scenario": "study",
+      "sha256": "312c16503204a3de9a0af43ebabd235fb5171f8e34779ebcfad5ea27f73dd1d0"
+    },
+    "399-after-error.png": {
+      "scenario": "study",
+      "sha256": "79874014157a1a0b1b058553462c72064a9f8f8903bd17e8b3943f31718179f2"
+    },
+    "484-base.png": {
+      "scenario": "inspection",
+      "sha256": "19531a043d17aa1f16a11d4020bad4dbf44b8c0bd3b126b63d9c41275c45eb24"
+    },
+    "485-section.png": {
+      "scenario": "inspection",
+      "sha256": "382256b1c850e7e6544afed95ea52508f4983f9f5a388401a0535a0afeb4c1ff"
+    },
+    "486-focused.png": {
+      "scenario": "inspection",
+      "sha256": "a5fa25fe0825f49861d0c196033ac2949fd53430d9e7ff6b04310d7ac3b166bb"
+    },
+    "487-returned.png": {
+      "scenario": "inspection",
+      "sha256": "0d6a43aa7673864c9056b1983a28e8cb46b00b00598f3fb08f53c61b7ce02868"
+    },
+    "488-upper.png": {
+      "scenario": "inspection",
+      "sha256": "5f03b2a42caf2194870d13727362aa79241b52b3dd4fe6dc4b15402e8737de01"
+    },
+    "489-escape-back.png": {
+      "scenario": "inspection",
+      "sha256": "08fa5a85603d96d9100a840608e80444fc5a0a333b204d6adebaa878dfda5bdb"
+    },
+    "490-review-follow.png": {
+      "scenario": "inspection",
+      "sha256": "3fd0b5f8422bae5ece0c87f1cfe7625ff6863c313c4b3f11e3c85ce736512b4d"
+    },
+    "491-allowed.png": {
+      "scenario": "inspection",
+      "sha256": "d478155d725134de169824636587ea20dffe672bdaef816185bf406ed4738f96"
+    },
+    "492-after-review.png": {
+      "scenario": "inspection",
+      "sha256": "6714e4074ff4cb0f36c715e2c5ff5b45577ff4be859d816bac01981c73b16e48"
+    },
+    "493-section-model.png": {
+      "scenario": "section",
+      "sha256": "e0b2cdc2407a1214d3c224471aa5b0edf6401130252acfb7598935c0ab3a37ff"
+    },
+    "494-section-x.png": {
+      "scenario": "section",
+      "sha256": "e5d5f013b7f7b8c33413b63631e949c87d898560c8d9202aa22a163bd5a14aba"
+    },
+    "495-section-y.png": {
+      "scenario": "section",
+      "sha256": "25455022b266b0a11d9925d136557aca1b6b13986c65882e8c132e65457bf7d3"
+    },
+    "496-section-z.png": {
+      "scenario": "section",
+      "sha256": "c91d9f1bcd684aab4ac6f66e1bf04a619d092408dc9a5eeca626d7e365806e9f"
+    },
+    "497-section-75.png": {
+      "scenario": "section",
+      "sha256": "38c483d53780ffa6567d03497777097d1f3227800426b3889dbffd08b2e29273"
+    },
+    "498-section-reverse.png": {
+      "scenario": "section",
+      "sha256": "36529adbf3df812f96d3f174916a836e8dcb277e75dae0151e9cf35d0bacc28c"
+    },
+    "499-section-narrow.png": {
+      "scenario": "section",
+      "sha256": "319bf0e6bffa44b6fffac0debccbf034a357aac7dd99af8534a70a7e75291340"
+    },
+    "500-section-closed.png": {
+      "scenario": "section",
+      "sha256": "f7fc02f2a71d7cb5ad207296720e15f7d680767823ba499eb00ab50881074d84"
+    },
+    "501-section-chat.png": {
+      "scenario": "section",
+      "sha256": "429511859443f14e0a441c2429bc0c6d12f31d0616f160c84bdf4668eb80e37f"
+    },
+    "502-section-held.png": {
+      "scenario": "section",
+      "sha256": "c99bafd719d386c2cb8ea97dcb15b8438cea8211c26115c04d6bc4c2f7b77aa3"
+    },
+    "503-section-offer.png": {
+      "scenario": "section",
+      "sha256": "36d0fff6652945ca495a5057b268f8f3a0cbcd53b3453d269a20ac72ff935bb0"
+    },
+    "504-section-accepted.png": {
+      "scenario": "section",
+      "sha256": "b56aebe9cd44e509da45c0144437664006a236c550f5d47fd9d1e9ca719d1f45"
+    },
+    "505-section-saved.png": {
+      "scenario": "section",
+      "sha256": "cfc761532aa9f97c3fa87b5fc88cd5cf1c723a11a46072a07e5603359ca565ec"
+    },
+    "506-section-restored.png": {
+      "scenario": "section",
+      "sha256": "27fb75bf050bc71ef1ab90fe0e645bc29273d2d14e06d09da169ca323ea70f3e"
+    },
+    "507-cube.png": {
+      "scenario": "camera",
+      "sha256": "eeed1481ceb447375183226f9031cc93c27dbb3bcb2657cd7fc0a8c7664d233c"
+    },
+    "508-cube-top.png": {
+      "scenario": "camera",
+      "sha256": "fb4c6c2e2c49662370a6c9d98befac47fca968e8c9b061c1246ad877b2f7b43d"
+    },
+    "509-cube-ortho.png": {
+      "scenario": "camera",
+      "sha256": "55e657f864d82d2f4e0caa167a08d665599041a843f0364b0e4aafbf483712ee"
+    },
+    "510-cube-through.png": {
+      "scenario": "camera",
+      "sha256": "55e657f864d82d2f4e0caa167a08d665599041a843f0364b0e4aafbf483712ee"
+    },
+    "511-cube-pick.png": {
+      "scenario": "camera",
+      "sha256": "6bcaad6d3ed195a637fc846704b40712954a191b375f440e5f0a9577e2395205"
+    },
+    "512-cube-bottom.png": {
+      "scenario": "camera",
+      "sha256": "7a835208bcdea02d1aa8a019a08451a0195b0b3f32c70ee4378d6373c4a5d77a"
+    },
+    "513-cube-reset.png": {
+      "scenario": "camera",
+      "sha256": "eeed1481ceb447375183226f9031cc93c27dbb3bcb2657cd7fc0a8c7664d233c"
+    },
+    "514-cube-side.png": {
+      "scenario": "camera",
+      "sha256": "0a92e4ab0ce48cce84742e1681ada6f86f55987284b528e8e3706a5ac08f9961"
+    },
+    "515-cube-saved.png": {
+      "scenario": "camera",
+      "sha256": "4e20b5da575f343afacec38f880863390d73581f8059973460e9ecbae00e3d8e"
+    },
+    "516-cube-restored.png": {
+      "scenario": "camera",
+      "sha256": "11540ced018be7abd71fe791832ce528d8c4908e8038c45b134f5f2ba9fee123"
+    },
+    "01-import.png": {
+      "scenario": "document",
+      "sha256": "19531a043d17aa1f16a11d4020bad4dbf44b8c0bd3b126b63d9c41275c45eb24"
+    },
+    "334-acceptance.png": {
+      "scenario": "document",
+      "sha256": "fc8d58ab1c2dd77dfaa5be2c782721bc010926cdb68f67f6050639c99d9fe94e"
+    },
+    "02-interface.png": {
+      "scenario": "document",
+      "sha256": "24270ca29084133df2c604de2e42e20be0439fa8814b1aea1ca11e46bd3cedb7"
+    },
+    "03-protected-face.png": {
+      "scenario": "document",
+      "sha256": "271f688e99c2470c04c1e967338da08837dbe730f26e88c1660207fd94cea07a"
+    },
+    "04-regions.png": {
+      "scenario": "document",
+      "sha256": "1feb1f0b36879891d1ba4ebf3ce375aaa81a2c7ead02f93bb9e2c9c8a67cae7c"
+    },
+    "05-saved.png": {
+      "scenario": "document",
+      "sha256": "c019acc09ea204ede5fbe34470e3f9f8e17220d812f99ba5e86acc813ecbf1fa"
+    },
+    "06-reopened.png": {
+      "scenario": "document",
+      "sha256": "60f791f59b0b0847135147876eb7b1b4388b51f3d87cb3c7131ee5bd7db62839"
+    },
+    "07-pool.png": {
+      "scenario": "document",
+      "sha256": "0cc2fa800bd80e1f7e2b5c97cf2115b38df065c4c72143b132cd468565fc4e59"
+    },
+    "07b-generated.png": {
+      "scenario": "document",
+      "sha256": "ede84497d5b7de83c03b0fa0af138c741cc2d278b96f69b6c02e4476b35beef1"
+    },
+    "08-allocated.png": {
+      "scenario": "document",
+      "sha256": "205daa8625e19e3e058da4add44814dea9e1460f227af0e27f03edc26348c0d1"
+    },
+    "09-branch.png": {
+      "scenario": "document",
+      "sha256": "3f5e68be3a4a2fb2a884cb91bd5a6e278f81c51033e055b7df79ad337bca5423"
+    },
+    "09b-protected-datums.png": {
+      "scenario": "document",
+      "sha256": "0f7d9f6fdbb19aa6af47ec6a32cad4d88ae42702b5693cba48afd6188bce0915"
+    },
+    "603-branch-assembly-1.png": {
+      "scenario": "document",
+      "sha256": "9a323004e320c664fb40f6058bfe0d1c12d8ecbc0eae03f5b770d0a5ad208a30"
+    },
+    "604-branch-assembly-2.png": {
+      "scenario": "document",
+      "sha256": "e53b384d0c6b42502c73e5fca3557691d1d1bc2071850b6070de0b67f082c196"
+    },
+    "605-branch-assembly-3.png": {
+      "scenario": "document",
+      "sha256": "cc01464a9c368a7bc5e9a2d9a07912c55557b16829f7c97c4dad39b3bc0b04f9"
+    },
+    "606-branch-assembly-4.png": {
+      "scenario": "document",
+      "sha256": "bb7353b7b1f9992ef3b28f8e2d9e0a21cdef98eeb861aaeb45f11162c299a713"
+    },
+    "607-branch-component.png": {
+      "scenario": "document",
+      "sha256": "4e2063fbb6449bfc0f0d91723a73b383e03b83a581c482d415edd884ea8ff109"
+    },
+    "10-filament.png": {
+      "scenario": "fdm",
+      "sha256": "842dccc9ec41fe1a84b0f3923cf6496b726502a752fdcbcba537c02062ca1f8c"
+    },
+    "11-bore.png": {
+      "scenario": "fdm",
+      "sha256": "7eb38fc7d56160e0c50506366d744ca5716145a4624e3b1119ac90df35149ad5"
+    },
+    "12-ship.png": {
+      "scenario": "fdm",
+      "sha256": "7684c8efcd2f43331b4c176e241a4c8d9bfc9e8c3bc992f1e7663cc320d55dd6"
+    },
+    "12a-drawing.png": {
+      "scenario": "fdm",
+      "sha256": "a8d8bb5fbc16bf6b0f801f7479d4bf326eca65e34db521a7d2f67891cb086b56"
+    },
+    "12b-guide.png": {
+      "scenario": "fdm",
+      "sha256": "0e8f40002a89cdf2c3a373f24a23f56ce2e82aca7ac9b99dd687563c6b4b31e9"
+    },
+    "13-verified.png": {
+      "scenario": "fdm",
+      "sha256": "af9721d791d1f64566b5861137c01f2e6c60a0eddc7f3b4a2eb8e10d4938c2c9"
+    },
+    "14-queued.png": {
+      "scenario": "fdm",
+      "sha256": "5479226e36f9b7924b5a31f7de99a570e19a0d0b979394a81c8641c5c1a5bd39"
+    },
+    "529-virtual-print.png": {
+      "scenario": "fdm",
+      "sha256": "aed38edc56aa21def445b7ff44b21cc3c18cb708bf396ecf422e08fa66c06bd1"
+    },
+    "530-virtual-paused.png": {
+      "scenario": "fdm",
+      "sha256": "f7a6f0719bdd65f05d8836bccc10f579f10c0975bd815eb0a43fd567291e2a98"
+    },
+    "531-virtual-held.png": {
+      "scenario": "fdm",
+      "sha256": "f7a6f0719bdd65f05d8836bccc10f579f10c0975bd815eb0a43fd567291e2a98"
+    },
+    "539-paused-guide.png": {
+      "scenario": "fdm",
+      "sha256": "d56632269caab5dd98f58ce212bb94425fb95bf37829b1ef3f9cf62a6b7e8ef0"
+    },
+    "540-paused-layer.png": {
+      "scenario": "fdm",
+      "sha256": "b40c230706a867ab4410cdccbb3a519b62b8a631f77674e9db9f7d045b0f1750"
+    },
+    "532-virtual-resume.png": {
+      "scenario": "fdm",
+      "sha256": "00613f0e81f5dc24f61b395058ebd1bdc216a7dfb8302578202937ef80d13550"
+    },
+    "533-virtual-stop.png": {
+      "scenario": "fdm",
+      "sha256": "3a400f689973b2b3473854625e20f230609ba558c3aaf7626b7c625390dd9398"
+    },
+    "534-virtual-no.png": {
+      "scenario": "fdm",
+      "sha256": "2ee63a71dbff143192ac6d98b3cf53c5b3fca9a24a9cc983413ac62e98d2834d"
+    },
+    "535-virtual-review.png": {
+      "scenario": "fdm",
+      "sha256": "076178e12b15144ee53b9b4afe04d459e3056383e0a503f6dc9777739ec91cf2"
+    },
+    "536-virtual-chat-pause.png": {
+      "scenario": "fdm",
+      "sha256": "22d29c430da56f2b4e7263bee56f23818978d002f60fc0bf97ee4adb0df25d39"
+    },
+    "537-virtual-chat-progress.png": {
+      "scenario": "fdm",
+      "sha256": "5bba032ad8b75118a15798bc36feda21d6c9e32484b1aae2b73d2c84b0d1894a"
+    },
+    "538-virtual-finished.png": {
+      "scenario": "fdm",
+      "sha256": "d7d0dcc3fd8a7385ea98f119c4ed7d7bda56f911d2125d090214254cafdba6ab"
+    },
+    "541-virtual-sheet.png": {
+      "scenario": "fdm",
+      "sha256": "0b34f5f0602f0882e092b808dce286ce2980d86ca4395bf2524e0b59873962ec"
+    },
+    "542-virtual-return.png": {
+      "scenario": "fdm",
+      "sha256": "1f22fbfce32d8362567fe20a7bc74887c3a11da91861b28ba6436ae59c10504c"
+    },
+    "443-default.png": {
+      "scenario": "compact",
+      "sha256": "624535f1a453f289356b8b390269d3fe077c23000351b6d09568d736733f617b"
+    },
+    "15-allocate.png": {
+      "scenario": "compact",
+      "sha256": "46a4c1dc41499480b0dcbdb58c273be280704dfc8f3cd610bbec3194412c9dcc"
+    },
+    "444-two-panes.png": {
+      "scenario": "compact",
+      "sha256": "55df4ca8101de445f335fa6efeedab55d0b28955d08c140ccada09347542bf03"
+    },
+    "445-one-pane.png": {
+      "scenario": "compact",
+      "sha256": "c344db892c1884147f62e1983526df9e2b5943f0b2eb0fbbb765393503facaf1"
+    },
+    "449-previous-wide.png": {
+      "scenario": "compact",
+      "sha256": "a5234e5891a9668ea4876d2382c03166d4803378c8ce81e5e402801d1e116ddf"
+    },
+    "450-previous-standard.png": {
+      "scenario": "compact",
+      "sha256": "b2043309dc95d5eec2b71c70b1808f45db4bb160bf6e4d6d76edc4241fc45af5"
+    },
+    "446-above-threshold.png": {
+      "scenario": "compact",
+      "sha256": "cd2f587175322686fcff3bda5974ab96ea2cf8067499a62a1a0ff059286f69b9"
+    },
+    "447-former-crash.png": {
+      "scenario": "compact",
+      "sha256": "1bfbeaccb8affeb60860591bbe91c5f9efc0f585fd8f9d57e1cb4600fa4156af"
+    },
+    "448-compact-files.png": {
+      "scenario": "compact",
+      "sha256": "c73bddc87f8ce3542215cd78894b5fd80c7e13b94cb6527f2f7ece0e9c2b601e"
+    },
+    "451-previous-narrow.png": {
+      "scenario": "compact",
+      "sha256": "33bc355e189b4020e8c588fd0d7fd40b3f29dfbaeeab56dba897a5b9d2201d87"
+    },
+    "16-compact.png": {
+      "scenario": "compact",
+      "sha256": "823f6ac7420a6e499ac04923ef25636bb7bb7a6baab1e62d452ad0ce078c8474"
+    },
+    "17-octos.png": {
+      "scenario": "compact",
+      "sha256": "edaea32ac90b0a8d881ab74f85b20f863075c92d91a73e13596d8262cad7fab1"
+    },
+    "18-controls.png": {
+      "scenario": "compact",
+      "sha256": "3c631813322a5a44d3a3caaf53cb8039caf5fef2971c25b4b3ccd4f1eda40614"
+    },
+    "19-compact-adapt.png": {
+      "scenario": "compact",
+      "sha256": "2b24637f776b94ff381015553b196c7378a974b2e7808f5122b86413ffcc81fd"
+    },
+    "452-compact-wall.png": {
+      "scenario": "compact",
+      "sha256": "eef8e6c34839b7c589ad3c15e866628954aaa032a41d8c1a3bf3714bd1ede096"
+    },
+    "453-compact-datums.png": {
+      "scenario": "compact",
+      "sha256": "56c9b53b08a6b26392b3ffc1f7c25ba885a349261f3395c1ac5487e9900f5952"
+    },
+    "454-compact-fit.png": {
+      "scenario": "compact",
+      "sha256": "7d3f9c8276b25bb522e2abe49caa2d8612441b40b0042b7051e2d48b0603eae7"
+    },
+    "455-compact-import.png": {
+      "scenario": "compact",
+      "sha256": "fbb7238de4f29f80210993444ccd727e1ef2a97fdf1fbc9222d6b83ec915ff28"
+    },
+    "20-compact-bom.png": {
+      "scenario": "compact",
+      "sha256": "53feb6ab4d95b857d361c4d6283b3732c09ec2ad54d55375c39387ccb56e9095"
+    },
+    "21-compact-guide.png": {
+      "scenario": "compact",
+      "sha256": "2bede082de1de09652a4ffd856e670d1332d1252365f37194687fbdade739c21"
+    },
+    "456-compact-split.png": {
+      "scenario": "compact",
+      "sha256": "8bad6cd74bef1d74900c9747e38a475d80c3b2230930b519fa4275983d46eed0"
+    },
+    "457-small-split.png": {
+      "scenario": "compact",
+      "sha256": "4e164cb713784fe03c6953ad167bd79fd7bbaee3b17ea299bddd4aa16527473e"
+    },
+    "458-small-bom.png": {
+      "scenario": "compact",
+      "sha256": "fada16d66b34693b3fb95f3f0da62214ec7549416bd0b5be328d8e83a5b7facc"
+    },
+    "459-small-guide.png": {
+      "scenario": "compact",
+      "sha256": "a2767e3006bfd7ebd1d80a313a8856db012a9082aa210ee861300b1ed3017c64"
+    },
+    "460-small-chart.png": {
+      "scenario": "compact",
+      "sha256": "a6460e084be0c1295226212c007138da2866b6caedebf45007c6d3a977492ce8"
+    },
+    "461-small-chat.png": {
+      "scenario": "compact",
+      "sha256": "5454adc7b8dee763991d88972301ba8d891f7da8322473636423ce19656c7fb4"
+    },
+    "22-large.png": {
+      "scenario": "compact",
+      "sha256": "05cc6831307cc33f0bfa9b334e3b178c16c3afa21b3258f4b3949c1cffdbd397"
+    },
+    "23-overlap.png": {
+      "scenario": "overlap",
+      "sha256": "7be0d035aa9d716b7c50c11fe7ace8ea417baa0092727e177f1f3418210ca302"
+    },
+    "24-no-approval.png": {
+      "scenario": "overlap",
+      "sha256": "afe42798302421fe876796750422abc510b3db422b7ed9453037654d1115e7ae"
+    },
+    "25-gate-failure.png": {
+      "scenario": "overlap",
+      "sha256": "5baaba40c30c0405ee2c567608af910dc8bcd17b9cb42112f1a3194ca4dc927a"
+    },
+    "26-score.png": {
+      "scenario": "trade",
+      "sha256": "91a31b4e7495458324a81cadf64b165cc669dc0dc21ad919a994f132b3ddfc9d"
+    },
+    "310-cost-next.png": {
+      "scenario": "trade",
+      "sha256": "a7491701745c165655212cd7ec3eb84333c976b8a203049242d1b97b8e0c4fbe"
+    },
+    "311-score-again.png": {
+      "scenario": "trade",
+      "sha256": "b17aa3df59e160acb958d5a4583724d24f2892f9d1972175382ef86640415cea"
+    },
+    "27-low-cost.png": {
+      "scenario": "trade",
+      "sha256": "1fad076bb141488c0388d3ff72718365abb3650f3a14e90537c923b2e5d3ebed"
+    },
+    "28-stiffness.png": {
+      "scenario": "trade",
+      "sha256": "9fabcfa626d206254298e68300b941bd6f8d127c8a50a67715b0e7b89163f740"
+    },
+    "29-physical-scale.png": {
+      "scenario": "trade",
+      "sha256": "5d1c64289bbe8cf11d94d5cc587cdf1958eef8e7265e11c13c63a617a4e07278"
+    },
+    "30-proposal-load.png": {
+      "scenario": "trade",
+      "sha256": "0fd2f7ba9c0ada0bee0e30d268288fe204255082a3b9563d0ef8b46687bf592a"
+    },
+    "31-trade-compact.png": {
+      "scenario": "trade",
+      "sha256": "8909bd3640a70ea6b92d6c6b5f330e3993f639ae703747e0c7518e08267fc9df"
+    },
+    "32-reviewed.png": {
+      "scenario": "trade",
+      "sha256": "16b3c9f4b67617d8031df1801e37baf0680d5bcf42b9d8ae5ee6a6c2202eef7f"
+    },
+    "33-applied.png": {
+      "scenario": "trade",
+      "sha256": "d763fe2082dc463b575111d93a760936808a5a8f92c6eb8a8269b3e9ccfd20d8"
+    },
+    "34-saved.png": {
+      "scenario": "trade",
+      "sha256": "3fbf4b9742637aa0a65881d317514c9942dda109fcafb989e81e2bee4ddbedeb"
+    },
+    "35-plan.png": {
+      "scenario": "fit",
+      "sha256": "7196ce641d3efd6a62ce4eeaa36c5fe2ff2246d5bba3956607649a27ea9f7a43"
+    },
+    "36-overlay.png": {
+      "scenario": "fit",
+      "sha256": "364a45545361b3ea20e00667fbd115469d53ec03d0db4ed269f7d57058fd8519"
+    },
+    "37-manufactured.png": {
+      "scenario": "fit",
+      "sha256": "d8ed70388cd8126338412a69edeb357a1dbadc724675046247f41d3d3cae8936"
+    },
+    "38-nominal.png": {
+      "scenario": "fit",
+      "sha256": "35c67c2f4f231182297edb20bd1d63a44734524a4b7c7b1f2fffeeafdfdd3c38"
+    },
+    "39-applied.png": {
+      "scenario": "fit",
+      "sha256": "74804bcf4f741410d924304e88e1b26007df91ece585089fb8d742efd6ade433"
+    },
+    "40-undo.png": {
+      "scenario": "fit",
+      "sha256": "d159a90f4b01fc4d6df0fcb6f17d3d2e45da0bf60d8da51a5250b835a835f141"
+    },
+    "41-redo.png": {
+      "scenario": "fit",
+      "sha256": "2813bb3c458e88f36cd9b32170dda4ab867147002bfd7e0f8a15a3656851ed32"
+    },
+    "42-saved.png": {
+      "scenario": "fit",
+      "sha256": "7ddf5d300ddb866df6e881440dd9be52439b1525fd29b8eb240efc9e01263709"
+    },
+    "517-gate-before.png": {
+      "scenario": "gate_chat",
+      "sha256": "e6522b60f5c29ec3afc5641b5efee1172259e53d67a8367c966e538496120386"
+    },
+    "518-gate-invalid.png": {
+      "scenario": "gate_chat",
+      "sha256": "f609fb0c748cbc97bf7fc199bf6a0264f95d62a7cd8110ecdf0bc7413fd47232"
+    },
+    "519-gate-negated.png": {
+      "scenario": "gate_chat",
+      "sha256": "b75a1529ad2239d3c36a3d905a04578951764f78ebcbcfbb6c819e7d35322290"
+    },
+    "520-gate-proposal.png": {
+      "scenario": "gate_chat",
+      "sha256": "208c730ad6f8e7048db1d406e0ee31dafe3164184b013c0131921fbb7b7ed1d3"
+    },
+    "521-gate-rejected.png": {
+      "scenario": "gate_chat",
+      "sha256": "403d53e696852c95fc5d0ffe2a875c8f1e241ceb8c69c91cd844a523ed752c02"
+    },
+    "522-gate-cn.png": {
+      "scenario": "gate_chat",
+      "sha256": "58ea2561f9e99992fa5875d744426fa3cda432041792342d2ee2a43c1d7c8020"
+    },
+    "523-gate-moved.png": {
+      "scenario": "gate_chat",
+      "sha256": "5f5627086aa0795940427a2036c40dd04288576bf971704656339592b2d01223"
+    },
+    "524-gate-undone.png": {
+      "scenario": "gate_chat",
+      "sha256": "d0dabbfe14eb58c78606f5f12ed1f9326eb2b470ba46a91daec4ec6a1a788ba2"
+    },
+    "525-gate-redone.png": {
+      "scenario": "gate_chat",
+      "sha256": "81eb5d8d8b0c94f663b3589fd41099afdcb8f4410a28885054c74a923b572e02"
+    },
+    "526-gate-weld.png": {
+      "scenario": "gate_chat",
+      "sha256": "d493e1c7f18b4bea894942308885bf982fa6b5c6958b26ddde84772730324415"
+    },
+    "527-gate-vents.png": {
+      "scenario": "gate_chat",
+      "sha256": "f6b16d263d7d8baba632a2a82dd6bde55078639e80e319659df399166bbb15c9"
+    },
+    "528-gate-saved.png": {
+      "scenario": "gate_chat",
+      "sha256": "604b7e0ddca797b482658963d00f57b82ddc1dcfc26fdd8c1ca3da8dd39fc6ba"
+    },
+    "43-gate-layouts.png": {
+      "scenario": "mold",
+      "sha256": "f58a204373f21193ad46d92b922be79d03053dee1bbfe986d036362dbed55299"
+    },
+    "44-moved-gate.png": {
+      "scenario": "mold",
+      "sha256": "b9b550e08416c45bc541dcfd2d1e4cefb6e875abfc76532dca9085255d7047d0"
+    },
+    "45-temperature.png": {
+      "scenario": "mold",
+      "sha256": "e155c78fcf1c070215e5d0e4d4886465fc0416dc179be27038519d3bde48efec"
+    },
+    "46-pressure.png": {
+      "scenario": "mold",
+      "sha256": "00f0cb880e2404db14bbbc0eb6694d0ae7e02b4680f73dc4792e519e1ceca1b8"
+    },
+    "46a-fronts.png": {
+      "scenario": "mold",
+      "sha256": "8b02b8830fb011a01e35f3edaa8b1366ecf074be61e958ab3d18109735f20a24"
+    },
+    "46b-late.png": {
+      "scenario": "mold",
+      "sha256": "e330674270a2057e6bf01c5837535119d1952f40f61bd99de1112c8e6a608cf5"
+    },
+    "47-conformal.png": {
+      "scenario": "mold",
+      "sha256": "2726adba23ad84336f435f286867527355757e3f500e0b93f9c6f2cf5618705a"
+    },
+    "48-straight.png": {
+      "scenario": "mold",
+      "sha256": "f80060795c346a2c484ce524fcce5d7746f95421e13020d8eed7f255b6ca3e5f"
+    },
+    "49-repriced.png": {
+      "scenario": "mold",
+      "sha256": "d062be22c03e337746f958bdf05639e773de66639c7374278592a2fe10a72e28"
+    },
+    "50-sink-blocked.png": {
+      "scenario": "mold",
+      "sha256": "dcabc15494fd88495302d7a519ad0cc91dba867ac1b4b1dce8385bf3567013ea"
+    },
+    "51-powder-unit.png": {
+      "scenario": "powder",
+      "sha256": "1269e9b9932250b8a6c6c1df4277a52702048979994f6460c008863f9257f122"
+    },
+    "52-powder-pa12.png": {
+      "scenario": "powder",
+      "sha256": "5faa986ad3d59babe28e46d44bffeea2656e9b82776330190e415b006aac039d"
+    },
+    "53-powder-unlocked.png": {
+      "scenario": "powder",
+      "sha256": "17e7b5b0c131ab3f858093365f98d510f477995b6b67d87494509dab389cd0e5"
+    },
+    "54-powder-glass.png": {
+      "scenario": "powder",
+      "sha256": "c579cebafeb5c9d6cc170fe9ccdfe1f58f7ff79e050d88044f62d099eb264056"
+    },
+    "55-mixed-lock-refused.png": {
+      "scenario": "powder",
+      "sha256": "7ddf49a2826ce983444daa8624ee676c9dccd53caa7828e4e88bd4dfc10b1625"
+    },
+    "56-powder-original.png": {
+      "scenario": "powder",
+      "sha256": "f7d81ec3313c73e815b54d214bda0275766cd95acfc83b6532207f84238c4d3a"
+    },
+    "57-powder-ship.png": {
+      "scenario": "powder",
+      "sha256": "591c7bff44d3dd05d6f6c2cb1c4d84d48f34858a12758307e238733198eb6d85"
+    },
+    "58-powder-issued.png": {
+      "scenario": "powder",
+      "sha256": "b77b6a71b11ba6b6c5552721c159b951e5261e7ee8ca0f9584943c087c938599"
+    },
+    "59-powder-sealed.png": {
+      "scenario": "sealed",
+      "sha256": "c110152e59fafaa61c5c939646136a2ba6b68415d55bbaad74bc60bd97b2b8e3"
+    },
+    "60-powder-refused.png": {
+      "scenario": "sealed",
+      "sha256": "bc58d6cdb9b1d0b511a35781422759eb8ea5ea0ac5e9d046055a2f7ad14951c0"
+    },
+    "61-powder-saved.png": {
+      "scenario": "sealed",
+      "sha256": "b59e886a4c5dc3356e5e865d4135e48b68c67bfd046a58db863132f8220b6f13"
+    },
+    "62-presets.png": {
+      "scenario": "presets",
+      "sha256": "6bdaa77d52c3c005fff6693a4c5065fd0c052e6ad3b52acd91db8ec5f06182e4"
+    },
+    "380-last-layer.png": {
+      "scenario": "presets",
+      "sha256": "ce725aa76850a02e96e8c32a63fe90696f1971fb1281f5451015f5f9ffe1296b"
+    },
+    "381-first-layer.png": {
+      "scenario": "presets",
+      "sha256": "95f2347891e13af0800ab78eaab5fe7735c07eb7a8ba1615740093bd3dfd61c7"
+    },
+    "382-second-layer.png": {
+      "scenario": "presets",
+      "sha256": "f8ac8ee37c1683d5aeac3a5b2d0e1ff4a44e869940f8da0f9a8b356be82f816b"
+    },
+    "63-quick.png": {
+      "scenario": "presets",
+      "sha256": "7cb53f47a54ec6b8feffb9a3a4632dd0d609f30935919ce46e9e59f91b6fbda7"
+    },
+    "64-nozzle.png": {
+      "scenario": "presets",
+      "sha256": "df52a6a661eddfe818bd3218c11e36daf0928c00551b5aa459915df6be5d2777"
+    },
+    "65-fine.png": {
+      "scenario": "presets",
+      "sha256": "b778f6557b653fbf73e03a61357e0a1e2be226ebd743fa10d7dcd9d9bd3b0521"
+    },
+    "66-fine-confirmed.png": {
+      "scenario": "presets",
+      "sha256": "b3d9c7c1cc23b53f71a5f16a92dc31af6847d6d583998473a7ebd42f0d5a4ba3"
+    },
+    "67-fine-ship.png": {
+      "scenario": "presets",
+      "sha256": "6a14cb354ad2bab31a8c4b2ca4138e2a21c86c7b442a4bb55483a8e9141bfcfd"
+    },
+    "68-fine-archive.png": {
+      "scenario": "presets",
+      "sha256": "0e66aaf43aff8777e6c2f3d87843e58c06e2b3327773e1990f65ac7878cbf2d0"
+    },
+    "69-lock-fdm.png": {
+      "scenario": "oversize",
+      "sha256": "118ab6d70a7ce1e49f5695ee4bd58285ab642bb4fd0c5cc7e17cccb733b73b17"
+    },
+    "70-lock-fdm-failed.png": {
+      "scenario": "oversize",
+      "sha256": "05d3e864b0bae43fe5a406a6bb892dfa3de631330f0d907e9184b6b5d22d2b21"
+    },
+    "71-lock-resin.png": {
+      "scenario": "oversize",
+      "sha256": "b0c056fa1ac6400b692411d8e7f6a400baad92dc1a96321d34806505087fc8f1"
+    },
+    "72-lock-resin-failed.png": {
+      "scenario": "oversize",
+      "sha256": "6901afc83e5d43e1932a7c2837cc8e7b231b0662e8c5f1485422f03e91bae68b"
+    },
+    "73-lock-no-change.png": {
+      "scenario": "oversize",
+      "sha256": "31cb4a75dffcd7078173142fb8aa7550fbce42e5b3bf727d483f98f48dd7b79e"
+    },
+    "74-resin-vat.png": {
+      "scenario": "resin",
+      "sha256": "3371fedc69af2ad89abb5dd7b4e35acb5ca7ba4f740197aaae1d535ee0f62cab"
+    },
+    "383-last-layer.png": {
+      "scenario": "resin",
+      "sha256": "737488a4deb08d369bf2c82de22b012380b6a73b0b305b5983aba4e87be0be77"
+    },
+    "384-first-layer.png": {
+      "scenario": "resin",
+      "sha256": "0268011ffb274ed6225ee08b78971f8ebcb32bab119ef2bd7c1283dd65db48c6"
+    },
+    "385-second-layer.png": {
+      "scenario": "resin",
+      "sha256": "459de00405e7d88c287b6510ef7d1671262faf863ca364921d86c964fe0825c1"
+    },
+    "75-resin-peak35.png": {
+      "scenario": "resin",
+      "sha256": "cd2ce18f5b01250e59beebcc788035657de79013dcd6320691c70936a321f80d"
+    },
+    "76-resin-section.png": {
+      "scenario": "resin",
+      "sha256": "3d8b733304ccec420dd1fc4e63a00d9c6895295ae838a2ef58655f9eee006f87"
+    },
+    "77-resin-peak45.png": {
+      "scenario": "resin",
+      "sha256": "297ad33ee5dea1e48e5624af4f8abfe24e29b0833e687533c9f202b347c549ed"
+    },
+    "78-resin-flat.png": {
+      "scenario": "resin",
+      "sha256": "990fecb7c8cb93eb3291e52fe97a10b278a69f633b7267eeaec3a10958eca045"
+    },
+    "79-resin-laser.png": {
+      "scenario": "resin",
+      "sha256": "96d621de164e3e62fe8fde93d5525e1ba34331b8cbe74250826f59d090b781ef"
+    },
+    "80-resin-msla.png": {
+      "scenario": "resin",
+      "sha256": "cb0726f1397522ae545efe500e9901f8278c523b85396f6dc6a6ec491ceaf1a0"
+    },
+    "81-resin-adopt.png": {
+      "scenario": "resin",
+      "sha256": "5499294c24f7ba719e5f50b481ce8dc644e1b6725bee6e445a88c536ab9d97cd"
+    },
+    "82-resin-gate.png": {
+      "scenario": "resin",
+      "sha256": "7f2cc3d0f3a0f3eb4a09459e5f9b0cd3d7984947746d7486c9dcbd6430590b28"
+    },
+    "83-cnc.png": {
+      "scenario": "milling",
+      "sha256": "19f3890a3226dc8554dded556fefb2ad899a9b5570468a940dd6ab47f95710f8"
+    },
+    "84-cnc-check.png": {
+      "scenario": "milling",
+      "sha256": "e982fa630ed4e985362db6afed6b0a09c01c05e60d77234b5303172ad6284657"
+    },
+    "85-five-axis.png": {
+      "scenario": "milling",
+      "sha256": "8149a69cad238d00ca8689e0525661399e652913cce5907c1bf2d7515c20757f"
+    },
+    "568-feature-five-axis.png": {
+      "scenario": "milling",
+      "sha256": "d8d0b569362ca3403362e868e5c15f03a5cabe18b380fd2335cd811389c2f535"
+    },
+    "86-preserve-corner.png": {
+      "scenario": "milling",
+      "sha256": "8b3c87672bfea4a332e64048190f296bee08e1fe636f90ce4acbb73a92bfc2d5"
+    },
+    "569-feature-preserve-corner.png": {
+      "scenario": "milling",
+      "sha256": "d6a9e02407aaadf8822fbfd5c47d7f4805473dba3d23aef3018dfa620629872d"
+    },
+    "87-round-corner.png": {
+      "scenario": "milling",
+      "sha256": "6df90ee5ca3972c4d18254ba08967b5d633c290c0fd98e36c6abc60754387d4d"
+    },
+    "570-feature-round-corner.png": {
+      "scenario": "milling",
+      "sha256": "a8e437764d1e10e9bf73410fbf4cbc4404c35a893f1e2ef20fe87a27525fa810"
+    },
+    "88-cnc-sheet.png": {
+      "scenario": "milling",
+      "sha256": "6cbd47eda1d6fadf59320b780613d74e0ba3e64811099dac8219afb4864bd6b9"
+    },
+    "89-cnc-report.png": {
+      "scenario": "milling",
+      "sha256": "d116afe920f619777de079c5a28fcca446b9cc87d6a600b841aead57d0cdf6bc"
+    },
+    "571-bores-check.png": {
+      "scenario": "milling_bores",
+      "sha256": "4316748f762421475f731a4b768e195a60e35a2f90ebef81302b938caab2865c"
+    },
+    "572-bores-feature-1.png": {
+      "scenario": "milling_bores",
+      "sha256": "ca671a87332f34e8c62d7d1e1b8d63a4e8c69a7a1cb6bfc2d5caae288e9a0026"
+    },
+    "573-bores-feature-2.png": {
+      "scenario": "milling_bores",
+      "sha256": "641fcac137e0cfa05a5e7d8842ee0f35c67d8abcdbaa5d6d50b297e2da019bc5"
+    },
+    "574-bores-feature-3.png": {
+      "scenario": "milling_bores",
+      "sha256": "8772b9c7d8caa3f201a430392f5078225db8733a8806840ac866858407cc459a"
+    },
+    "575-bores-feature-4.png": {
+      "scenario": "milling_bores",
+      "sha256": "7828aa725a24df5f04f27be2de90ad1088845b2c0040b2f735924e0842d40f9f"
+    },
+    "576-bores-draft.png": {
+      "scenario": "milling_bores",
+      "sha256": "23575a11f42b13c36b7860524d39534689bea45ec1298a55f9a218c4be3234b4"
+    },
+    "577-holder-check.png": {
+      "scenario": "milling_holder",
+      "sha256": "e404961980cf7740c9c5942f494e6c0fae4111c298df32dba7fbe21c85302904"
+    },
+    "578-holder-feature-1.png": {
+      "scenario": "milling_holder",
+      "sha256": "6bb38a1a941df9c89e00e279472cc8f02186c9d14cb5c18fa2794a908b79fb17"
+    },
+    "579-holder-feature-2.png": {
+      "scenario": "milling_holder",
+      "sha256": "432773a6045c336231766473befcf39c9cf5243862103b3ecd28c7bda986389a"
+    },
+    "580-holder-draft.png": {
+      "scenario": "milling_holder",
+      "sha256": "c374aded208ecbcb3cecbf26515f5fb9550a5e6ada2d3d5c6297355a1ba9b21c"
+    },
+    "90-before-shell.png": {
+      "scenario": "morph",
+      "sha256": "491212604e30e79cf0abd5cb09b1a2b98d687902d16c7ae1c5e99b934d4416bd"
+    },
+    "91-original.png": {
+      "scenario": "morph",
+      "sha256": "2846e6651dfb80277d344cd28bdf799ccdea618250c45b65fc0dcb1e29f89247"
+    },
+    "92-shell.png": {
+      "scenario": "morph",
+      "sha256": "b51ac910e702fe5319f970e78eb72d88ee7c2a09dfebd82d4d289bad588e332e"
+    },
+    "93-through.png": {
+      "scenario": "morph",
+      "sha256": "02efc281cded161c51da537e44d88ae4df1206149341e5027bd1dd816357bb78"
+    },
+    "94-draft-and-fillet.png": {
+      "scenario": "morph",
+      "sha256": "37b1aeec6f310f88efd7df405af655bb0852cf173179a1f399a809d519e225e4"
+    },
+    "95-revised-cavity.png": {
+      "scenario": "morph",
+      "sha256": "61298404c75c7b388d5a74b333ed35ba073f4a5b5dc203b07c3921159bbb1d41"
+    },
+    "103-group.png": {
+      "scenario": "group",
+      "sha256": "bac5dfaa6032c7462d0d038b69357236bb60c817ed079fe4b0490422e786fcbf"
+    },
+    "104-page-two.png": {
+      "scenario": "group",
+      "sha256": "ea11e4ac049b79ff381f19c8dda9269d319b5560b2bdc2c8b8401c23efc570bd"
+    },
+    "105-group-locked.png": {
+      "scenario": "group",
+      "sha256": "eec4396b8b650853e5d577c78f7b63c9e3f7ce2a3880d5e6997cadbaa36b9306"
+    },
+    "106-group-undo.png": {
+      "scenario": "group",
+      "sha256": "144dabe3bdc71f56941e726b9717150e42159725e56175aeead740df7f21e2ca"
+    },
+    "107-group-redo.png": {
+      "scenario": "group",
+      "sha256": "5a4bf9e5b09848499c661593dce93b9f7f0e43ecc7034da62723c49ce805d632"
+    },
+    "108-restored-group.png": {
+      "scenario": "group",
+      "sha256": "dcfcd0e137bfbfb481dd560e08669282acd771c3b7d177f7003b4b2cf2add646"
+    },
+    "109-group-powder.png": {
+      "scenario": "group",
+      "sha256": "3922d16780706319a69c164000da4b936378ab0252366af898276b7f3e2b9790"
+    },
+    "110-group-powder-applied.png": {
+      "scenario": "group",
+      "sha256": "c10b8cb6e9a1d074940d7cc4400a9744d42e17f5243f20e535b6ca6acde103fd"
+    },
+    "111-group-branch.png": {
+      "scenario": "group",
+      "sha256": "caf8bc1fbfbc72d65bff0f1cbf972b1e37dcea26cfbfcbbb778c25ff58a4bbfb"
+    },
+    "112-exit-changed.png": {
+      "scenario": "quit",
+      "sha256": "e52b9cf90b7f70b0fa7f4998864a4834f17f6e49c5103836c9a13485da891df5"
+    },
+    "113-exit-prompt.png": {
+      "scenario": "quit",
+      "sha256": "ac53083a4e175ea110689baba0a51b46555ac345758aa09153d1287d294e5074"
+    },
+    "114-exit-cancel.png": {
+      "scenario": "quit",
+      "sha256": "e52b9cf90b7f70b0fa7f4998864a4834f17f6e49c5103836c9a13485da891df5"
+    },
+    "115-exit-prompt-again.png": {
+      "scenario": "quit",
+      "sha256": "ac53083a4e175ea110689baba0a51b46555ac345758aa09153d1287d294e5074"
+    },
+    "116-exit-changed.png": {
+      "scenario": "quit",
+      "sha256": "bc6171f89b9bba4316894868ab2879cb3dc62db11ee2b451e34d10d61a2f204a"
+    },
+    "117-exit-discard.png": {
+      "scenario": "quit",
+      "sha256": "a836dc58445e1b0902fa684d293a46fba725f6ec6457bffd5f37e3eed703f3fc"
+    },
+    "96-link-dialog.png": {
+      "scenario": "association",
+      "sha256": "0ee2c59eb06ddc00be63ae2bc907d70dde8c158aebc133793f9b8bb5af9630ff"
+    },
+    "97-reject-body.png": {
+      "scenario": "association",
+      "sha256": "153a490d5dfe8c396b5e56fae5b6dc5898db7948afcf3e1a59cdced87f07962b"
+    },
+    "98-linked-body.png": {
+      "scenario": "association",
+      "sha256": "8dad2ed7a82eb33b5981351256180a9116ba2c9bb8da2e014faba2e883b07e96"
+    },
+    "99-stored-reference.png": {
+      "scenario": "association",
+      "sha256": "3ef67175e22e4b54c006f534a6fd1b3ece88c921dd71d66235ebbfa7965bcafd"
+    },
+    "100-restored-reference.png": {
+      "scenario": "association",
+      "sha256": "b78caa5b28cb57ba7dbe92b87f9867f31dfa7bdf914586c61f76429db8b2cb1a"
+    },
+    "101-copied-reference.png": {
+      "scenario": "association",
+      "sha256": "b0bdb624d26c5d765ea801a1459df37f9184f944c0393e154a02b8437c8a96f7"
+    },
+    "102-cavity-from-step.png": {
+      "scenario": "association",
+      "sha256": "9680aa999811458a078a9a842cc5700ffcd1fbd8de691cb864782be8c685a5ff"
+    },
+    "368-step-association.png": {
+      "scenario": "association",
+      "sha256": "df074e1974b0b86b4781599d29e9abc5bbbb4a8e37becbd266065619fe335fb0"
+    },
+    "369-no-link.png": {
+      "scenario": "association",
+      "sha256": "431ebe654614d7ece6ec88e7786e4c9c5cc1aeed087ee9d81b9d8a560047d458"
+    },
+    "162-mach-frontier.png": {
+      "scenario": "mechanical",
+      "sha256": "96d43cf8c9dad50fca7eb74ced6fe2fd317bb00ced9c40acae1ae617f1e399ab"
+    },
+    "163-mach-process.png": {
+      "scenario": "mechanical",
+      "sha256": "a2212516037696b6d0257a4d2beac149c170edde69c3d55e052393306688a007"
+    },
+    "164-mach-wall.png": {
+      "scenario": "mechanical",
+      "sha256": "245182780d240637474a45754ff6f2a87a65492bbef84402b1b78f87da816500"
+    },
+    "165-mach-datum.png": {
+      "scenario": "mechanical",
+      "sha256": "eed7ad27cc5c38e85db723a57184ecb1714f4d5f49894d737948dec2fbce8909"
+    },
+    "166-mach-fit.png": {
+      "scenario": "mechanical",
+      "sha256": "aaeef2062d54e168efa21b3e15abd5f454f5a7a1f3763a3ab11b912c0b8c98b9"
+    },
+    "167-mach-powder.png": {
+      "scenario": "mechanical",
+      "sha256": "1aeaf47f15146b84ff3d0686522049fe84135cb9dfb3161d8c6324926b261f14"
+    },
+    "168-mach-group.png": {
+      "scenario": "mechanical",
+      "sha256": "06e01c737d26c4b5bf80e2742ffac5726e00f5a6e3fc9665c07a774176faf8a5"
+    },
+    "169-mach-confirm.png": {
+      "scenario": "mechanical",
+      "sha256": "428e1ebe3fc0d1d50fa0a0a7eac5687d5ef21a86b94fd73639af3d66b0f8e10c"
+    },
+    "170-mach-ready.png": {
+      "scenario": "mechanical",
+      "sha256": "8bd5c061d99d5e03e86293c163c7530ac2d4b81170589e37ca39c4d47929608a"
+    },
+    "171-mach-issued.png": {
+      "scenario": "mechanical",
+      "sha256": "4a5d17c3d41d34e2e66f93e8392096669a82a1e62dee9c2b3eb652de308b0cd5"
+    },
+    "172-mach-guide.png": {
+      "scenario": "mechanical",
+      "sha256": "d8aadaafd1248ef16706ed567f5a591ab4739e1eb6cebedaf78c50c0e6da78b2"
+    },
+    "312-mechanical-sheet.png": {
+      "scenario": "mechanical",
+      "sha256": "e0c5285f0dd11b2c810836a8b3b2a7c1f50217ad03737b3936e4f78cb54cbec2"
+    },
+    "305-guide-next.png": {
+      "scenario": "mechanical",
+      "sha256": "d3df4aa32be6652d9569347397d85f800ce2bc785ca99c8bdbccbd4e4c99325d"
+    },
+    "313-guide-previous.png": {
+      "scenario": "mechanical",
+      "sha256": "778a3baf8ba3bea43e7b067bb44cd085a891bd1dcc402a0fddac38b00ae50e7b"
+    },
+    "608-mach-hub-gap.png": {
+      "scenario": "mechanical",
+      "sha256": "492da79ab6c1ac97f3219e09ca960485683c6a4110a28bd704d37de9a8db29f2"
+    },
+    "609-mach-hub-adjusted.png": {
+      "scenario": "mechanical",
+      "sha256": "ea4b9d9fb61a86c9ecf197d217b08b27fe6f84bd769749f9e6e8f4ccf9813100"
+    },
+    "610-mach-block-gap.png": {
+      "scenario": "mechanical",
+      "sha256": "e42e1e87ecbece5f8667cf8d9a84a2513a99281d6936b1231c86daa8c0fd32df"
+    },
+    "611-mach-block-adjusted.png": {
+      "scenario": "mechanical",
+      "sha256": "a1b6ac116c9929dc1f88c6dfe3b664964466e994fc15b5895eece2febe768f31"
+    },
+    "612-mach-adjusted-fit.png": {
+      "scenario": "mechanical",
+      "sha256": "801f15915f97498e1e7b29b091c98f5d14b159e4ebf8cdfb881b016dac9ee5e5"
+    },
+    "612a-mach-reconfirm.png": {
+      "scenario": "mechanical",
+      "sha256": "528bb3cd5fe33da8fb14cca0b3d1177a14f0d6e45bb372c23be491282285559d"
+    },
+    "613-mach-adjusted-draft.png": {
+      "scenario": "mechanical",
+      "sha256": "b39318d6a8c27f689b236e770206e6d47234b6808f671c8d4b8b6f0683098068"
+    },
+    "150-enclosure-overload.png": {
+      "scenario": "electronics",
+      "sha256": "9b93155ce04cae8e34e20fe90c6519d735bb66b8b0667fee669baf54f75b8243"
+    },
+    "150b-enclosure-no-cut.png": {
+      "scenario": "electronics",
+      "sha256": "1e55783b94334d460142bd007a5cd044b8ee2cbcc811003c0a835c4b0691f7de"
+    },
+    "151-enclosure-light.png": {
+      "scenario": "electronics",
+      "sha256": "baf2e10bec5c5217171e66a32bd977b823f8c7b1b32663e580e979d1e964dec6"
+    },
+    "152-enclosure-frontier.png": {
+      "scenario": "electronics",
+      "sha256": "b7b836cad5abfbd27277cd47cb4fe5a1b2293885c56981b38ece41af37e44628"
+    },
+    "153-enclosure-tray.png": {
+      "scenario": "electronics",
+      "sha256": "32827e032798f2c3f8bcbcb71c0a56b7c5faf63ac4b57dac51554b7f5b8c2ebb"
+    },
+    "154-enclosure-tray-applied.png": {
+      "scenario": "electronics",
+      "sha256": "888b0ecd2eaa6a8419dc49627439a1f03d9d5ec4b78426545355763e7fcce8d3"
+    },
+    "155-enclosure-lid.png": {
+      "scenario": "electronics",
+      "sha256": "3dd04d27ea92ec4a1528030f161803cb298dbd1a613668619ec47d35979077c4"
+    },
+    "156-enclosure-lid-applied.png": {
+      "scenario": "electronics",
+      "sha256": "a5764cda2c01f7d700b996c5a2880a4870bce819ed3295f0f646b71149782c1d"
+    },
+    "157-enclosure-datum.png": {
+      "scenario": "electronics",
+      "sha256": "5bdca3df9061229f04d9998022097bb7e84878f3ef8c0279c745af8575fc51ac"
+    },
+    "158-enclosure-fit.png": {
+      "scenario": "electronics",
+      "sha256": "66eb39c2502fd4ff45ded17b2825765dcdb1546ed30ff7e27ae0cf76b5dd0064"
+    },
+    "158a-enclosure-review.png": {
+      "scenario": "electronics",
+      "sha256": "e3d3416b05ec616a6ced441da16d5ab0910ca91466c7c3a01bcf8c2218898dec"
+    },
+    "159-enclosure-approved.png": {
+      "scenario": "electronics",
+      "sha256": "d24605bdc0ca98fd8e55dee36ca53e3730df23cdb4b60e9d6f3855b452c04b5a"
+    },
+    "160-enclosure-issued.png": {
+      "scenario": "electronics",
+      "sha256": "869c28f7970c9e31a217dc57ee27fc8c384155c10ee9d1e837cb88941dd3b9c9"
+    },
+    "161-enclosure-guide.png": {
+      "scenario": "electronics",
+      "sha256": "c90c3dd124d3af463e12626e2968725a5570fc26b72aa3b783ef4021ec40847b"
+    },
+    "614-module-gap.png": {
+      "scenario": "electronics",
+      "sha256": "e5c4295b56d33f1394f3568286af9d051dbb9c6dc7f722478ce755ae879aac23"
+    },
+    "615-module-adjusted.png": {
+      "scenario": "electronics",
+      "sha256": "4ad462a9a28d685f7390c07199d73caaae3c29296481245d159e92d908862839"
+    },
+    "616-module-fit.png": {
+      "scenario": "electronics",
+      "sha256": "772be573834323cd585093beba264b076bd358bb8c328353104f69b83f1e9af9"
+    },
+    "617-enclosure-square-hooks.png": {
+      "scenario": "electronics",
+      "sha256": "714c4429a76a8d6a84497d1245146f3497a526910ad2cf1adc6f5a33f95f342f"
+    },
+    "617a-module-review.png": {
+      "scenario": "electronics",
+      "sha256": "4b5de6338f53de6f057b3f635d05907319f9bda72b39dd0d3ca5bb7cfb8ab8d3"
+    },
+    "618-module-draft.png": {
+      "scenario": "electronics",
+      "sha256": "0babe1565e46e4d16eddd0cc8e8667dcb6026a92b1649ce4ba514bbed458b92f"
+    },
+    "376-offline.png": {
+      "scenario": "reconnect",
+      "sha256": "6f02162783429949669eadb91411042f19a107a87d3857e11774a7b543c009a7"
+    },
+    "377-unconfirmed.png": {
+      "scenario": "reconnect",
+      "sha256": "ee681a4f971d4e8da8c1d8078f806c910dbc8c147d4b29a12ad1e1dcb6459747"
+    },
+    "377a-offline-compact.png": {
+      "scenario": "reconnect",
+      "sha256": "0a53cfb4ed23bea5ea5e344b84b1c78e82ec6468b893bccc2958727bea1b1874"
+    },
+    "378-online.png": {
+      "scenario": "reconnect",
+      "sha256": "4b05f262189c9b856be82b90251b476503a102150f729c1a5567181c78e39b5d"
+    },
+    "379-confirmed.png": {
+      "scenario": "reconnect",
+      "sha256": "326b440cf235e247ed14e4d23c13e4c134966712d778539da1d7a028bfbb3071"
+    },
+    "357-make-project.png": {
+      "scenario": "files",
+      "sha256": "bf7bbd41f6211e08fcbe0342c51e3e857a6ad78d53520625d4d33e460640ba17"
+    },
+    "358-open-list.png": {
+      "scenario": "files",
+      "sha256": "2c9a73f78163de7214f3a4e4c836b8cec2bcbf543ebb6e74caf269671b0355d0"
+    },
+    "359-snapshot.png": {
+      "scenario": "files",
+      "sha256": "982b3b038941ff6046443514cfafc6c558d48315b99c61d9cc08aa61973d91e4"
+    },
+    "360-file-source.png": {
+      "scenario": "files",
+      "sha256": "fb1a17e62226540a33a73cff5ebf548681501d6591d33e510aac8bafe7a35342"
+    },
+    "363-file-adjustments.png": {
+      "scenario": "files",
+      "sha256": "06dbcb5c9ea392d13dca2ce3f165c3dfa4d30ce9a6774893e09e4c03034f985e"
+    },
+    "364-file-shipment.png": {
+      "scenario": "files",
+      "sha256": "6090824f092e00927d96676d1a6ddaa92c3377a564b583d2fa6880453baf9c34"
+    },
+    "365-file-index.png": {
+      "scenario": "files",
+      "sha256": "692112ccb438478261eed774d4ce44da1b2c6a3055ee477390aae0abf0de4667"
+    },
+    "366-file-snapshot.png": {
+      "scenario": "files",
+      "sha256": "89b83682c776a04b0e81fcfe1e2ab7dc9aeb19dbc12dcfa0b8d047e856d80021"
+    },
+    "367-file-restored.png": {
+      "scenario": "files",
+      "sha256": "0f1075b8a7d4956f2a562cb4856658c53b55ac2ec1ad209bd0d46f72f12ab2f6"
+    },
+    "370-file-undo.png": {
+      "scenario": "files",
+      "sha256": "7b951018d0f4af78abab14330c1e86adab7de5f598345db0bb5d40bf2659d953"
+    },
+    "371-file-redo.png": {
+      "scenario": "files",
+      "sha256": "b3f1c26e62a489cd15de3938104c71f809a61141c6e8a0791cdb25f2ff89ed59"
+    },
+    "372-file-copy.png": {
+      "scenario": "files",
+      "sha256": "12ab0616df7d4939c58f57f4757a198fb4e774b64ecb2535c64a8dd8ca1f75ce"
+    },
+    "373-file-hub.png": {
+      "scenario": "files",
+      "sha256": "517c7ab64e057c57c310e26c97a592455e8c5437e5cf5557d01ab6b72914ee56"
+    },
+    "374-file-parent.png": {
+      "scenario": "files",
+      "sha256": "b93fa399458bf0952f6e3761b161276e607ba7cdfb086b53f664beddce051b95"
+    },
+    "289-scale.png": {
+      "scenario": "intake",
+      "sha256": "89293e55c51ecf56533d150b93123e99140fb6b044f1b980069461dff503549c"
+    },
+    "290-small.png": {
+      "scenario": "intake",
+      "sha256": "76f4955097e4f01ec565d05e8ab6072aabb9c9e7af003fb9a53f95a2c667b60f"
+    },
+    "291-incomplete.png": {
+      "scenario": "intake",
+      "sha256": "486ad2e2b19d5bc19fa27565437713d5b34cca81f725c7db668ae98aabf7fcb3"
+    },
+    "292-metres.png": {
+      "scenario": "intake",
+      "sha256": "7a9b3fb4b773f178cfb6b3c29a0127636d0979b001533016a4eba623a31b2eb8"
+    },
+    "293-mm.png": {
+      "scenario": "intake",
+      "sha256": "6cea6eba42f2f3d99a5fe64879d9052b2215b6158872244d29dd62ae922e4774"
+    },
+    "294-cm.png": {
+      "scenario": "intake",
+      "sha256": "0cb9aa4915e6a388cf5302eeabe955e0a268f28bf24bdd4e7028be95814d8ada"
+    },
+    "295-inches.png": {
+      "scenario": "intake",
+      "sha256": "3017c864cab63207ea5e7c71c4eb46c80b9146eb0d2b21f8f722e481dbe7d75d"
+    },
+    "296-two-instances.png": {
+      "scenario": "intake",
+      "sha256": "f8693e7457ac4f4a4f50cfbee9246d24fa28e7fe1900be66a3e66fca45527144"
+    },
+    "297-instances-by-path.png": {
+      "scenario": "intake",
+      "sha256": "f8693e7457ac4f4a4f50cfbee9246d24fa28e7fe1900be66a3e66fca45527144"
+    },
+    "298-forty.png": {
+      "scenario": "intake",
+      "sha256": "73acb7410e4447df9496193d3ad7c86c8421beefea5fa2e913dc976fed359436"
+    },
+    "299-page-5.png": {
+      "scenario": "intake",
+      "sha256": "6ec0a03b54a143d1e7a23d9eef5fe6be3f62af8a8955743afb87451f7d67bcf8"
+    },
+    "300-first-revision.png": {
+      "scenario": "intake",
+      "sha256": "d7fab2a067e3b178797d1e7beb6a0b47c58853b9f0ccdb03f77d8711d8350517"
+    },
+    "301-second-revision.png": {
+      "scenario": "intake",
+      "sha256": "994609f778ee4a4c09786cb0aaae57e11aee253290fe538ad7757df887cfd146"
+    },
+    "302-project-drop.png": {
+      "scenario": "intake",
+      "sha256": "265123d319c58143ad5ed3741086bf522b85cda1b2bc7a6935f4ca2c468e4d0d"
+    },
+    "314-reopen-cm.png": {
+      "scenario": "intake",
+      "sha256": "44a827d8ace6005a25175bdf954ae11ec7ee7150ede317c5c198ef034a700bb0"
+    },
+    "315-reopen-inches.png": {
+      "scenario": "intake",
+      "sha256": "0fc539ca8a1e433e2b91c1d698965f5b87790a7c46dff8ac70cf19db3cffcf53"
+    },
+    "436-set-units.png": {
+      "scenario": "folder",
+      "sha256": "586b31fc657c24e3d362136e78f3a6cd382dd21bf65464c95cb515ea28068b74"
+    },
+    "437-directory.png": {
+      "scenario": "folder",
+      "sha256": "55800ac9950975defb4e905c4189f725f34c0b373707b126d06d8235a28c13ef"
+    },
+    "438-directory-saved.png": {
+      "scenario": "folder",
+      "sha256": "e25a7acff5eeefa71acf0de02ad6b8d46a14005b2b2c9e2862a1aafd2f4e2c36"
+    },
+    "439-using-branch.png": {
+      "scenario": "folder",
+      "sha256": "41c5bc71a7d5c40d04e64290960ebcdd5c659cab8faf29ff89ff92030e708928"
+    },
+    "440-named-snapshot.png": {
+      "scenario": "folder",
+      "sha256": "d1584b7232582e705dbbf941c86691f9d1cf58d998dc31a7ac62b23c6fea6b07"
+    },
+    "441-folder-reopened.png": {
+      "scenario": "folder",
+      "sha256": "1a31f85b57a1ea7b17a2ffbf6a3a06874f99c380e0f87a405e31e7ec767d0fe2"
+    },
+    "473-intro.png": {
+      "scenario": "surface",
+      "sha256": "682f591dfdd072f78f4d681fe7531b811e37c00058a6fabac9cad29a9489a549"
+    },
+    "481-escape.png": {
+      "scenario": "surface",
+      "sha256": "682f591dfdd072f78f4d681fe7531b811e37c00058a6fabac9cad29a9489a549"
+    },
+    "474-aim.png": {
+      "scenario": "surface",
+      "sha256": "d7781bd41a3893e114b29567e6d3508586f2d54df358c6da2ceb0170667e9919"
+    },
+    "475-writing.png": {
+      "scenario": "surface",
+      "sha256": "e163b492b89a978136146d0e775e82ff220a109dea0fe311e1551e92290859ab"
+    },
+    "476-lock.png": {
+      "scenario": "surface",
+      "sha256": "0b20dd0cc5429348b863caa09ec0948e822392f0ea7321dcad5558932427e987"
+    },
+    "482-actions.png": {
+      "scenario": "surface",
+      "sha256": "aa5c959a72fb7e21ef7c6de2c26731053d07986f3b668bb9d8c25082e6e398ac"
+    },
+    "483-zones.png": {
+      "scenario": "surface",
+      "sha256": "fe3d59556536c49b672f5579da9e66a6c648563572a1ea4f25e5c6c36bea4dae"
+    },
+    "477-allocation.png": {
+      "scenario": "surface",
+      "sha256": "db5d0fbbe72974507734b00be631ca0ba471f36ff1cf18be3e716dab55d4d386"
+    },
+    "478-adaptation.png": {
+      "scenario": "surface",
+      "sha256": "c2d2823408ab12b180ed51017ee6a2c84298efac7d80deac0a008807af3612a3"
+    },
+    "479-shipping.png": {
+      "scenario": "surface",
+      "sha256": "9465cd49ad7de5f1278ba88d8616ec0a01636db8d2bfcc46faac4183c0d677a9"
+    },
+    "480-chat.png": {
+      "scenario": "surface",
+      "sha256": "47d6abdd1cd9de535904543a2632a2ea7447d5b1330bdf282deb06d90d5fbbc1"
+    },
+    "463-intake.png": {
+      "scenario": "goals",
+      "sha256": "0a91e86bfe1bb23bec35f5d37896b1d5a8f014f52723c2db23d8ec8c7e878b06"
+    },
+    "464-declined.png": {
+      "scenario": "goals",
+      "sha256": "9cbe9726303408f6c4e4827298945a3994a6137ed542e9559a06eb8abc8e22e3"
+    },
+    "465-chinese.png": {
+      "scenario": "goals",
+      "sha256": "4fcb4709fd9c8f5fbf5cb3feb4826041defbd9cb56c655231a856b9a9baf846e"
+    },
+    "466-free.png": {
+      "scenario": "goals",
+      "sha256": "b2138b6409082e22da7a24157dc0138f34e1a6b9a2931c7f43d89ed90ce24ff0"
+    },
+    "467-english.png": {
+      "scenario": "goals",
+      "sha256": "8edadc6a8a3e8ecec36140371b60c8dfa59940719ee22ff6f0b01d1165c54f98"
+    },
+    "468-confirmed.png": {
+      "scenario": "goals",
+      "sha256": "56f67f483e7f7ffd109066ccb190fa16a2fedb58b4de0156faa17e7e53d66f70"
+    },
+    "469-undo.png": {
+      "scenario": "goals",
+      "sha256": "87100fb27c53f5e12f694fe63b8489310a71644b028d10e909d7ef174794aaa2"
+    },
+    "470-redo.png": {
+      "scenario": "goals",
+      "sha256": "932bcabaea885fcfede395c2ea8c4c968f0c55d49a0365348f947af5259fc0bd"
+    },
+    "471-archived-choice.png": {
+      "scenario": "goals",
+      "sha256": "6c7d5765527213e24378f2d845d4f48bd56eb46a43eab67f238f02106f886035"
+    },
+    "472-archived-intent.png": {
+      "scenario": "goals",
+      "sha256": "c011457d8a98e2f1e91a029639fa672642b0f5e2ca6eccb45e1638cf4bd7d2f8"
+    },
+    "333-intent.png": {
+      "scenario": "annotation",
+      "sha256": "c7a958ac3f80da57c82bda125d93ada90916a339d7f5ab4f11dfdfb4f4f9a5d0"
+    },
+    "335-outer.png": {
+      "scenario": "annotation",
+      "sha256": "3cdb8561fab1647e91597f581f9cf3f0ca2095ee450cce379e9ae1c6db600b2e"
+    },
+    "336-fixed.png": {
+      "scenario": "annotation",
+      "sha256": "612942a0694257cdb03c616e12ce31f912db4b6a1de664477959d5019465c62d"
+    },
+    "337-goals.png": {
+      "scenario": "annotation",
+      "sha256": "8c5c7e8f60d67d20921a072e3cf0dba3f24d68608e78c223fe9ce3169551d3fd"
+    },
+    "338-datum.png": {
+      "scenario": "annotation",
+      "sha256": "0facc88a96f99a611d23b45e7476337947945f9ed5e349afba8bf58133f2234f"
+    },
+    "339-marked.png": {
+      "scenario": "annotation",
+      "sha256": "3c53c621ca9dcc5bfc7f988a2c86efe5f92cdec81390b6331ba52fab78ce4deb"
+    },
+    "340-adjusted.png": {
+      "scenario": "annotation",
+      "sha256": "8bdcf969096d1c9bdb8bf7363948e35483f7ca12cbeac8a46a32f1fea03ab678"
+    },
+    "341-protected.png": {
+      "scenario": "annotation",
+      "sha256": "84f847027a4dc7bf801efe6e8604359f06ffef8d4af356396b12f03a1dff2f77"
+    },
+    "342-locked.png": {
+      "scenario": "annotation",
+      "sha256": "76421c513273f9aeddbc292105197de0d1aa7dccb1e2035d3649ce1d7bacebdf"
+    },
+    "343-annotation.png": {
+      "scenario": "annotation",
+      "sha256": "c00abf582378dc3ea8db28e75bea8974716455f1322dede17350827206e02bae"
+    },
+    "344-replayed.png": {
+      "scenario": "annotation",
+      "sha256": "c79384bce11e01e76c72b7cb0c9fd554b2ad35f05767f92173f026a1056e2a06"
+    },
+    "345-latch.png": {
+      "scenario": "motion_clip",
+      "sha256": "b85d1f34ea058f911c9ffd74ab0c0473acf707a1439a95e9c75147afff9e8a9c"
+    },
+    "346-press.png": {
+      "scenario": "motion_clip",
+      "sha256": "36aa521cebfdcf40d9a930b0aed28e76474489397ae178b3331368c380da850b"
+    },
+    "347-release.png": {
+      "scenario": "motion_clip",
+      "sha256": "1ad6cf4c5f73b97c64f6bca15710e7e26915f036ba4c0f70401d62761195b0bf"
+    },
+    "348-clip-play.png": {
+      "scenario": "motion_clip",
+      "sha256": "9fb316fd4ab396317398644fe0ecd6d7ff70a27ec81565a651dd2a3db8dddab9"
+    },
+    "349-snap-repeat.png": {
+      "scenario": "motion_clip",
+      "sha256": "190f7c2c9124b0e7d20752481f214cf89c8fdd2cfbaeee14ea14b2356144b400"
+    },
+    "350-hinge.png": {
+      "scenario": "motion_joint",
+      "sha256": "83d106a74ef81ec68572a853dacf4bc97185dc58674146f789073b2dbd8ed23f"
+    },
+    "355-next-axis.png": {
+      "scenario": "motion_joint",
+      "sha256": "b42e2171d9c42559e0533c4415ca73026b21fe052e788d153a1e32ebc0472122"
+    },
+    "351-sweep.png": {
+      "scenario": "motion_joint",
+      "sha256": "3155bcc6f57841f69396e2a794f0bb098d4a0d0674946beb3982e3b874a1f3f6"
+    },
+    "352-midpoint.png": {
+      "scenario": "motion_joint",
+      "sha256": "99e9b24a65c37f11ea3da51fec64d4af4a83e7330f8cbed247d8bae014daac05"
+    },
+    "353-rotate.png": {
+      "scenario": "motion_joint",
+      "sha256": "4d255e795b43ced1e3ea102158e7b84c59b9137713bb17a37a52b058e5db6844"
+    },
+    "354-compact.png": {
+      "scenario": "motion_joint",
+      "sha256": "0f5bf9cfd8a06d420c94cb1f49ec6ad3ba67fd2c47a73d5d2c4c5bd6eefdeb7a"
+    },
+    "356-first-axis.png": {
+      "scenario": "motion_joint",
+      "sha256": "4cbd9a6b4faabbf0c48ac4f06295405aa815914e9fc78e07cb805766139b1fcd"
+    },
+    "316-explore.png": {
+      "scenario": "explore",
+      "sha256": "72fda63967b7a4a486d5bf0def8594b9ead43728b6db07a9a3a72b1fd3602324"
+    },
+    "317-right-only.png": {
+      "scenario": "explore",
+      "sha256": "3bd7a54acf3d57c57393b78a630e3c298b605f05da3203349b3a1537abd41d39"
+    },
+    "318-canvas.png": {
+      "scenario": "explore",
+      "sha256": "13e5817313ee2ef26fa765277e8b522d2645f439f39c4dd5850c91f5b0d2fc6a"
+    },
+    "319-branch.png": {
+      "scenario": "explore",
+      "sha256": "256076ab0c0739cfada57276f3a2b93e6873a235dd538e5377cc9d507479730f"
+    },
+    "320-interior.png": {
+      "scenario": "explore",
+      "sha256": "6ed0700549c7ed90d188d6f91a365a9642be0ad9c8845cf0b30a3def71ac96c5"
+    },
+    "321-section.png": {
+      "scenario": "explore",
+      "sha256": "9d4bd3e4b248a04d425bb517d52540eb012a7938e1231462fc627e5efc0466ea"
+    },
+    "322-peel.png": {
+      "scenario": "explore",
+      "sha256": "99806cb2eb8ff78228b6a3f2f11ccf127dc54d71e50ff7a76c2216b329961193"
+    },
+    "323-off-the-shelf.png": {
+      "scenario": "explore",
+      "sha256": "b02f9138df8948bcee8219fff0af9a802fd7bb570a5ce9fdfde753aa0dec684d"
+    },
+    "324-heat.png": {
+      "scenario": "explore",
+      "sha256": "8db013181e2beb5bd220820cf56b57da0118865abc0a923e7b1c3162f856c4b9"
+    },
+    "325-half.png": {
+      "scenario": "explore",
+      "sha256": "b3ba34dda8e380f2294d15f7361becec055ef62d0d802e2127c9b17a6c381ebb"
+    },
+    "326-kilogram.png": {
+      "scenario": "explore",
+      "sha256": "667f50d9a32cbc7ab739140cd16e18a7978f97d83cd842aff9f8fd13611815fa"
+    },
+    "327-double.png": {
+      "scenario": "explore",
+      "sha256": "57523a8914b465e1f19fdfb518c4012458f99f439fae2f0ddf0c97a1683979a2"
+    },
+    "328-strengthened.png": {
+      "scenario": "explore",
+      "sha256": "dd500b15584a08161e1563701db55981c554e6b2d7b28cfcb460a0c4cb6e583d"
+    },
+    "329-cost.png": {
+      "scenario": "explore",
+      "sha256": "7a75907cdaa36bd99b03d2a9703645e93768fa05526a5ff8a94458cae6c318bb"
+    },
+    "330-pinned.png": {
+      "scenario": "explore",
+      "sha256": "283a6f907274a6a04bfc5cd44b56359a931c055b07c580f6f578fe3a10d06c18"
+    },
+    "331-constraints.png": {
+      "scenario": "explore",
+      "sha256": "fca2b5895b2fe26e3ede350e5404bfe66f4d4ca2dd1f8a2dadabae5e9b791942"
+    },
+    "332-unissued.png": {
+      "scenario": "explore",
+      "sha256": "58ec48b473977a0cb839494b7c56fdc7b369ca137e9e95b1865dcb5b66d4f093"
+    },
+    "272-proposal-before.png": {
+      "scenario": "prompts",
+      "sha256": "d0f29514c2b76cfca7e5038b0c5e04040a5a5ebb11fef0a89874a7b7bd72b57a"
+    },
+    "273-negation.png": {
+      "scenario": "prompts",
+      "sha256": "f72ef76c94367be76e216d483d9c8843c31db44483d5323a08bc06a88f3b3f41"
+    },
+    "274-question.png": {
+      "scenario": "prompts",
+      "sha256": "10c6bea11542a4da8ceaa4974b4cb85b99f6640684cdb1c70366870418ef7db3"
+    },
+    "275-suggested.png": {
+      "scenario": "prompts",
+      "sha256": "126f82ca630aab67c0268b2924d90c77b97a97a4017261a74173299d1f9a8ebd"
+    },
+    "276-rejected.png": {
+      "scenario": "prompts",
+      "sha256": "a538b6caa142798b661b55cd0c2ab752c194669d86fc4e07c089e8aba4999c0f"
+    },
+    "277-chinese.png": {
+      "scenario": "prompts",
+      "sha256": "8efaf6f0b8f227ec5053b5bec51f3a8983b320c4f2ecf0e0c3b8e68140341fe8"
+    },
+    "278-accepted.png": {
+      "scenario": "prompts",
+      "sha256": "0af55039d84224beb3dc4769891f95d3fcf5844be6c01826351ea1b900231dea"
+    },
+    "279-reverted.png": {
+      "scenario": "prompts",
+      "sha256": "8c78698add544ecea6a6d91a86ad5c5237b682cfb3dc65363aa86342e7b7b549"
+    },
+    "280-quick-batch.png": {
+      "scenario": "prompts",
+      "sha256": "d716fdf73b84ec1152589ea003eae0a1da705d8edcc67afc517b0dbdc8130666"
+    },
+    "281-quick-strategy.png": {
+      "scenario": "prompts",
+      "sha256": "01f94f7dd6d17d9b82d7503aa5f62a164894c931de41f7baaca8eb97dfb0d4aa"
+    },
+    "282-options.png": {
+      "scenario": "prompts",
+      "sha256": "53acf3f24250fd25ced55f9c5bb1e107cbdd83b3ed01a6dfbcc7df66ee20b593"
+    },
+    "283-plan-a.png": {
+      "scenario": "prompts",
+      "sha256": "cc4ce8f9427a39632f4b60fb02fbdecd9eeb7d6d2e066b9b13ac82461f939ed2"
+    },
+    "284-plan-b.png": {
+      "scenario": "prompts",
+      "sha256": "712d3fde99df72cd6be0791c28e116485f05cc6b319939b34f3254c466cbe603"
+    },
+    "285-plan-c.png": {
+      "scenario": "prompts",
+      "sha256": "acb91fe57fc6df0940c29a6d37e64184561f96fc06c417ca4c9ce2ca7050087d"
+    },
+    "286-reviewed-plan.png": {
+      "scenario": "prompts",
+      "sha256": "9759b550ce257195f5e0892d23975ce6682153be897767ea565ebe6159c185ae"
+    },
+    "287-plan-persisted.png": {
+      "scenario": "prompts",
+      "sha256": "31143ea13b77c69ead661ed74b5b08fda324107c96370cb53354059b7a5254c4"
+    },
+    "288-other-document.png": {
+      "scenario": "prompts",
+      "sha256": "b0800a1a484f46e54cea771f0abe588477a6594a4a6c001f9e7998df2a59412f"
+    },
+    "254-unit.png": {
+      "scenario": "rows",
+      "sha256": "4d2e752f655210c34ba7bed2367e764dd612bc065f58aab49d6d734c7402778c"
+    },
+    "255-checked.png": {
+      "scenario": "rows",
+      "sha256": "89a091e7964d7c9ce904bdd8d30378a83df0f21a685484db8018fae67cee6e65"
+    },
+    "256-second-page.png": {
+      "scenario": "rows",
+      "sha256": "04213c6eb78ecce7c24fe67382463c8251ed85588e306eaa58051afd67faaf9a"
+    },
+    "362-groups-previous.png": {
+      "scenario": "rows",
+      "sha256": "2489eecc3c5b4defcc216998d45a65136e59a29f7e2ed76e011f9c901f23e8fe"
+    },
+    "257-groups.png": {
+      "scenario": "rows",
+      "sha256": "1c93c85f37c7dac11824c6986a88235f8dc9561980aaa57613c1269d8c3af669"
+    },
+    "258-more-groups.png": {
+      "scenario": "rows",
+      "sha256": "ee4f9ec9e7c68232af4044e408f0e783b4274a7159da2fa1b0a3d6b4553404c5"
+    },
+    "259-open-all.png": {
+      "scenario": "rows",
+      "sha256": "20311ce53e8e76a04cd61e03eec657943ab27f899e73c58b2c2a7e06906a9275"
+    },
+    "260-other-members.png": {
+      "scenario": "rows",
+      "sha256": "5fdab1c8babd3c64b23316239e6d42b7afaec45e5df4f441b268712a38e1fdbb"
+    },
+    "361-filter-key.png": {
+      "scenario": "rows",
+      "sha256": "b2932b1b15a5e1e1f9a3628032550192c38f9c8f24e442f4d4a1929b71ddfc3d"
+    },
+    "261-filtered.png": {
+      "scenario": "rows",
+      "sha256": "404b217afcd11d1ce5c95344629c540721293f799a6a15874c386f2368c4b4ee"
+    },
+    "262-members.png": {
+      "scenario": "rows",
+      "sha256": "0631090411f6488e0d79dfb7fa59f14b3de84d9400bf2ec39674927b7888ee97"
+    },
+    "263-picked.png": {
+      "scenario": "rows",
+      "sha256": "267115b9a690bf4c4854cea3c6b63ca843b92a20bbad608cc0231d877fb0f00c"
+    },
+    "264-ranked.png": {
+      "scenario": "rows",
+      "sha256": "40c017c3dc547921f742ddb0b27cb5fd04113a4399192e523288bc3ccf44b6d8"
+    },
+    "265-named-0.png": {
+      "scenario": "rows",
+      "sha256": "1788480c1d31ca70a4b336b97b77c37ece4fc2160ffa79f9a62d610e707e8b40"
+    },
+    "266-change-0.png": {
+      "scenario": "rows",
+      "sha256": "66edf63cceba2c73a31c4570a8c77f039afb60bf0249ccdbf307750f4302bee7"
+    },
+    "267-undo-0.png": {
+      "scenario": "rows",
+      "sha256": "4437dd25ede68b874b406a4f7a58fd1484639144cb5e716e79425d9a78785d4e"
+    },
+    "265-named-1.png": {
+      "scenario": "rows",
+      "sha256": "9a66bc09e6cecffbb14d8dc7c5216ad8542def907005cde2bbdf7b89be7dc72f"
+    },
+    "266-change-1.png": {
+      "scenario": "rows",
+      "sha256": "4e1477e8963624d079ddf44e2b653c451084f6a2891aa9c91b29a0ff3e24bc18"
+    },
+    "267-undo-1.png": {
+      "scenario": "rows",
+      "sha256": "4c5ad47d3503b8002aef44220b56ea593a929a783b5f0abeda0d9e45734cdeb1"
+    },
+    "265-named-2.png": {
+      "scenario": "rows",
+      "sha256": "c5e6b393e13465f1a81ea9132b6f6deb9a35b88c29eef12f0fbfed5803870377"
+    },
+    "266-change-2.png": {
+      "scenario": "rows",
+      "sha256": "c671dda7fad8d1c92c3988cc34b258bc7f7bb4a562b3ee9c01f1e6d0b7930910"
+    },
+    "267-undo-2.png": {
+      "scenario": "rows",
+      "sha256": "33f4ed478228d80fecd3b2ae07c113b2fce2d93e502ca99933b3a777259c4725"
+    },
+    "265-named-3.png": {
+      "scenario": "rows",
+      "sha256": "8814dc668d53c68e5529226b15d32eb0811405a48eea2b44c9acde5d7aeb5c9e"
+    },
+    "266-change-3.png": {
+      "scenario": "rows",
+      "sha256": "42bb065af7aee20c9bd7194def71b76bd4b51f8272f64bb76379e68b91593076"
+    },
+    "267-undo-3.png": {
+      "scenario": "rows",
+      "sha256": "afa8d1cec736912a4a6143267442da6478c81728ebff187bde596b3d1f2dbebb"
+    },
+    "265-named-4.png": {
+      "scenario": "rows",
+      "sha256": "6094cbb5100f0682fc50945abb2a326ece585c534623295386a5bb65edd5f366"
+    },
+    "266-change-4.png": {
+      "scenario": "rows",
+      "sha256": "5cbff8781e0a1a0df36ffde47ac459f15f98e06da5eb606b427868248a7b9586"
+    },
+    "267-undo-4.png": {
+      "scenario": "rows",
+      "sha256": "2aafd9856ba145757068bef396e74713e34303cc5db148cd22972792945e03ae"
+    },
+    "265-named-5.png": {
+      "scenario": "rows",
+      "sha256": "62ed8866879894d7f5173d8d75ad3454dd77fa509a3daae2a2009861f3877f5e"
+    },
+    "266-change-5.png": {
+      "scenario": "rows",
+      "sha256": "659249c11d729eb4e039599a368bb838dfc225cdf8426cfaf3290e84e63dfab3"
+    },
+    "267-undo-5.png": {
+      "scenario": "rows",
+      "sha256": "95c4aab31c441588b43f795f62f84a7eee28e255163dbf1846567bb022439b64"
+    },
+    "268-ranked-more.png": {
+      "scenario": "rows",
+      "sha256": "8194ef86c0591c470cc67658e1ba130749fb2f6dd1d84b9ae60cacc0b53bd5e9"
+    },
+    "269-last-change.png": {
+      "scenario": "rows",
+      "sha256": "838a871dbcd549d50011aca70c0d8346336d843b1f6640cc0d996910e58903f9"
+    },
+    "270-ranked-repriced.png": {
+      "scenario": "rows",
+      "sha256": "f018ddd74dbb0f07ac3bf0a8338dbd9c3edaafabee8ebc763ac39519a23ae55c"
+    },
+    "271-group-saved.png": {
+      "scenario": "rows",
+      "sha256": "e3e1ab5e01161818cc2a461144f39c465a7f658a09219e62c4f0873090131a8f"
+    },
+    "213-layers.png": {
+      "scenario": "stages",
+      "sha256": "d4bd808f3888800cf5d2c537892f3b93a66086af5fa5320884668931026d023f"
+    },
+    "214-first.png": {
+      "scenario": "stages",
+      "sha256": "da5698c5617e5877dc88b461d807f802f49092f5c938f179b51e9b8fc715c21d"
+    },
+    "215-last.png": {
+      "scenario": "stages",
+      "sha256": "563e2b946de6acf30c3fe4e8a482dc0c953170918fde04d6f4d15fc8a792c9df"
+    },
+    "216-finish.png": {
+      "scenario": "stages",
+      "sha256": "d47d74397de871545cfae8a7dc4a76049c9209860e403cf2bb526c7ba4b59664"
+    },
+    "217-two-cavities.png": {
+      "scenario": "stages",
+      "sha256": "680b8e99bc0e4442426689e3aa40874bb062761983c4ec7d7c1930197f6fe05e"
+    },
+    "218-overlay.png": {
+      "scenario": "stages",
+      "sha256": "d98abeae8539f331f0d991f47b07a02461ec7e019e53581e177994d68e333995"
+    },
+    "219-gate-four.png": {
+      "scenario": "stages",
+      "sha256": "08d3665e8e045471244c6c62e7369f8bc20e69445ccc56122078b2e978d08878"
+    },
+    "220-pin-check.png": {
+      "scenario": "stages",
+      "sha256": "0eeeb715f4c5702051b8c267941e4b0c24a54110ab2a79a055ca13dae6773912"
+    },
+    "221-warp.png": {
+      "scenario": "stages",
+      "sha256": "a5d408d15d309759708d7fd81e7665143a80aa21325824e2e1aa4abd314d894a"
+    },
+    "222-new-pin.png": {
+      "scenario": "stages",
+      "sha256": "d191915b5fa39f2c4803f8714962c314128f2935d2d647764135b1c11c23abfc"
+    },
+    "223-channels.png": {
+      "scenario": "stages",
+      "sha256": "ef222c293086fe1039ad5b4d128ecc805208e13d4c3c1e6a15659f6f15838420"
+    },
+    "224-cutter.png": {
+      "scenario": "stages",
+      "sha256": "7df12b03fb0da1893252534ddf928957547fb423d05ec408d8dc2e4040a75745"
+    },
+    "225-setup.png": {
+      "scenario": "stages",
+      "sha256": "4c05c769c80ff9f1e0035ddea734c3b7b4a04de94a8f6d3a432c008285b0e1a9"
+    },
+    "226-sla.png": {
+      "scenario": "stages",
+      "sha256": "5019424bd9abe2e8b0bbdba9512ec37087540aaff789018da35b2f43f168745d"
+    },
+    "227-resin-layers.png": {
+      "scenario": "stages",
+      "sha256": "f5bcd6c0213f4c5c0b9b9c70e5488e1e6f66f73675b65d003b17a3bf52f74bb6"
+    },
+    "228-resin-vat.png": {
+      "scenario": "stages",
+      "sha256": "1901c470a083966ad692e93f58c58679cf1597da8423a4a72e5c490360edcfe8"
+    },
+    "229-nested.png": {
+      "scenario": "stages",
+      "sha256": "d676e4e35c09f60162bb9cbfb58ecd195c644b6e69db79cdc128c44153b8b6a6"
+    },
+    "230-isolated.png": {
+      "scenario": "stages",
+      "sha256": "7a0f389a7a571e6302b71134b76f1aab4c6eb0db7e8178332b76839b55ae6b2d"
+    },
+    "231-beads.png": {
+      "scenario": "stages",
+      "sha256": "2707474a45d737b3cac8a4b0fbd2290ecdd1ec24052ee208c2622f6b014a300a"
+    },
+    "232-hide-beads.png": {
+      "scenario": "stages",
+      "sha256": "9145a0b94d270efd10792243260aac52d901576d442b3bd3b2793fd29420ad8c"
+    },
+    "233-filament-flow.png": {
+      "scenario": "stages",
+      "sha256": "293b2c00c5205358efd7f070593640a0d7624b4e61047d0646a6f5b10c72ec94"
+    },
+    "234-bead-play.png": {
+      "scenario": "stages",
+      "sha256": "0c2b64745483c7c83111bcd19d8fbce2e31b8ef39b61af69134063ac442ddaba"
+    },
+    "235-layers-off.png": {
+      "scenario": "stages",
+      "sha256": "c042acd302403c3e16c06dd73d1f9fda0b83f55d095ffff9e87fff8d9368fc6a"
+    },
+    "201-beam-original.png": {
+      "scenario": "load",
+      "sha256": "82fe8bd80cc6517ba92330fc9d851a734f7a687339fa9c3d4f554dc1b9467721"
+    },
+    "202-beam-fixed.png": {
+      "scenario": "load",
+      "sha256": "22f7cec11406656e07a6561e0776f22825a301b29e6892d0fa044f44c3c46f8b"
+    },
+    "203-beam-faces.png": {
+      "scenario": "load",
+      "sha256": "82f887a0a4b218468de83a7a5a9e83c7c0e0b37823adc59254b961412e03da89"
+    },
+    "204-beam-flat.png": {
+      "scenario": "load",
+      "sha256": "a9730cd185af551250bec213f9c063db365b6a364b1253d6c97c1ffb8f9e4001"
+    },
+    "205-beam-creep.png": {
+      "scenario": "load",
+      "sha256": "7b2b8359c58ee997ef4f44f7e68551d2c57f44a027b2533be831257920387a65"
+    },
+    "206-beam-blocked.png": {
+      "scenario": "load",
+      "sha256": "3f3063c532aa816ca30661985e5509f18ffebb89c0b364cdc82e4c4150d60f6d"
+    },
+    "207-beam-upright.png": {
+      "scenario": "load",
+      "sha256": "848bfdf4c1876ead3607f29c7dcf1698c8c8b198109628be6ffd4d9692a378ef"
+    },
+    "208-beam-revised.png": {
+      "scenario": "load",
+      "sha256": "1014b58de6ef818e017d24ca143fd45c53b1991fbc1e0c613ebdddc010b1bd7d"
+    },
+    "209-beam-ship.png": {
+      "scenario": "load",
+      "sha256": "52fae06cf11bacd32dd87f775035c65043a7bd4e0eb14bc7c6fe438a3244a340"
+    },
+    "210-beam-issued.png": {
+      "scenario": "load",
+      "sha256": "9accb0e5009f4e2d2e1ad3006cabf5a5063ad0e79d12b6639129bce810817353"
+    },
+    "211-beam-new-case.png": {
+      "scenario": "load",
+      "sha256": "0d19fd6d0db84e1c78f6d9fee4a7f39537e6b5fc19ae8825c86a38d2c717e0f7"
+    },
+    "212-beam-withdrawn.png": {
+      "scenario": "load",
+      "sha256": "22de804831a86a43cd37109170b2111869eaecdeb13c6c86fb8c154995016f80"
+    },
+    "192-mixed-list.png": {
+      "scenario": "mixed",
+      "sha256": "bc9027d43222ce946e6412a5039f333f9e3dc7e6f97fe7a9640505d0d389b0b2"
+    },
+    "193-mixed-filament.png": {
+      "scenario": "mixed",
+      "sha256": "d5057fa6e54e7022e0d8f4d4686f9197422af27528dad8e9a9ef25bc4a4b5442"
+    },
+    "194-mixed-fill.png": {
+      "scenario": "mixed",
+      "sha256": "217ff2d453042a725232740ad214d492bfae03b35f4c08d17ff0c087c14c35b7"
+    },
+    "195-mixed-cnc.png": {
+      "scenario": "mixed",
+      "sha256": "772f1d5dd0e7895af1a21c7286d0077fbb9491025813636e1338db5698ed7b92"
+    },
+    "196-mixed-resin.png": {
+      "scenario": "mixed",
+      "sha256": "44d77b10bfc2647133fb17c1bcfc2d81a2e38ab6536936b22fdd428815956b7a"
+    },
+    "197-mixed-powder.png": {
+      "scenario": "mixed",
+      "sha256": "f1615a3dae561aa001e040568fc71eca7ebb56853dedcf3dc50bd208335fc01f"
+    },
+    "198-mixed-ship.png": {
+      "scenario": "mixed",
+      "sha256": "2a4a08d3186c1e3640582784c29121ca5ebdab94483a05f585d676bf28a858cf"
+    },
+    "199-mixed-approved.png": {
+      "scenario": "mixed",
+      "sha256": "2e22e991d3a1136dbb376e615ab5e1259fa842f1987d8ae9128538c478091a96"
+    },
+    "200-mixed-inventory.png": {
+      "scenario": "mixed",
+      "sha256": "26ccdc58a3ae6bd2c19a1884b5339484025b2a03941c6e1eea8d8901ad669cfc"
+    },
+    "201-mixed-bom.png": {
+      "scenario": "mixed",
+      "sha256": "8e1c1492ae542dfd4765a3f0d337971c9e8c9654b076c615b90dfdafc0cb2af6"
+    },
+    "303-member-0.png": {
+      "scenario": "mixed",
+      "sha256": "31028e4f0a3faf12ec7e21cabf68ae070b37b2589b289e3d8f995af243eaa2d1"
+    },
+    "303-member-1.png": {
+      "scenario": "mixed",
+      "sha256": "21dbbe30468e1362bb699320d217579518712f94feb9c65bf639c7994f2846bd"
+    },
+    "303-member-2.png": {
+      "scenario": "mixed",
+      "sha256": "b07be7fe8821347fdb06052d40022eb0d5fac0415a3718bc948b71a001f83e44"
+    },
+    "303-member-3.png": {
+      "scenario": "mixed",
+      "sha256": "90feec284183f81919b0aa17e9616c039ddeb3a9f152dd2dc9b2e3df4d4b33ee"
+    },
+    "303-member-4.png": {
+      "scenario": "mixed",
+      "sha256": "67a92eb7843720d534351ddd2147f29920ae98165bc3afa1da51f5ec694ed3a4"
+    },
+    "303-member-5.png": {
+      "scenario": "mixed",
+      "sha256": "3d6bfea1f6275e62b7322c5ac6e3306fb6b600e69a3018840aa29c74fe9c5cef"
+    },
+    "304-guide.png": {
+      "scenario": "mixed",
+      "sha256": "11446e3264a50ecfbc861f14a15691fd43593e182464e16395ee018450514fb1"
+    },
+    "307-form4.png": {
+      "scenario": "mixed",
+      "sha256": "f899ae5bddcd4a53ef6abd35b6a987a65a7265dec3e682bddf201a8a3daf8fa3"
+    },
+    "308-union.png": {
+      "scenario": "mixed",
+      "sha256": "83e659df7f76f88dd12b5f2b611b73fcb785d46b0cc3b68bb4475725b93cce9b"
+    },
+    "309-bambu.png": {
+      "scenario": "mixed",
+      "sha256": "f967d036a52362a68da0d268fa7c89aa8395930b1ba709b3ed47734cb29f44c4"
+    },
+    "173-robot-allocation.png": {
+      "scenario": "robot",
+      "sha256": "74fe14cee0a871611e40ba4f5eab67eed6675a78918481f71503fd8f4bfc0e73"
+    },
+    "174-robot-infeasible.png": {
+      "scenario": "robot",
+      "sha256": "a797b740f26464ee6dd751d3d6333eb9e149127a3df5668bf4834437ee5058bf"
+    },
+    "175-robot-adapt.png": {
+      "scenario": "robot",
+      "sha256": "1ef93253bc2c04b8b6aa4dd7df274a22edf7ca8d9221507af9dacbd4fe142f34"
+    },
+    "176-robot-wall.png": {
+      "scenario": "robot",
+      "sha256": "4d74b76ef118d7dc47849c195144c1e1041c95ec8534acf19a6fbca03c52ec72"
+    },
+    "177-robot-datum.png": {
+      "scenario": "robot",
+      "sha256": "2e2ebf9b85b2510b3bcad5819a2e8ceb6d3e3ce147bdeff4c52a6e1549a9cce0"
+    },
+    "178-robot-fit.png": {
+      "scenario": "robot",
+      "sha256": "75b82de0633d952070ec5af1dc39bf6f29c499a12769f58a1051baddf17407d7"
+    },
+    "179-robot-inspection.png": {
+      "scenario": "robot",
+      "sha256": "5534463e4dbbb5b643fa71c19cc31bd30bddbd7b080f3912bb32be558ec3c2a2"
+    },
+    "180-robot-export.png": {
+      "scenario": "robot",
+      "sha256": "fc65c38c3943652f417ac8b1076d6e618d407c3a96d86ed932b89bd0ace4e982"
+    },
+    "181-robot-manifest.png": {
+      "scenario": "robot",
+      "sha256": "a962bc413d09d550c0cb65eb7bafcc7c8d56419ea37f489b9d7e6e75447f00de"
+    },
+    "182-robot-guide.png": {
+      "scenario": "robot",
+      "sha256": "f401f99047d4c55079f515a27120a6cb7e5c865254ecda3e7b5b63d7b22e1468"
+    },
+    "306-page.png": {
+      "scenario": "robot",
+      "sha256": "e3c5f9e47ddc5ff518fa2c3e6580f86baacf79e9efae705ad92a4812a15f81fb"
+    },
+    "581-assembly-01.png": {
+      "scenario": "robot",
+      "sha256": "194a7d7e26168b0d777bc6a30dc5de568ce3322b6cde8b0bc42a4a44aabe8d35"
+    },
+    "582-assembly-02.png": {
+      "scenario": "robot",
+      "sha256": "fe4618968cf7e2ea4ba0a9a9eca372fabdf97d1386f45e1d0960726189e3a6ef"
+    },
+    "583-assembly-03.png": {
+      "scenario": "robot",
+      "sha256": "591e5a7dafcd65ae48cae0cf90670df08d403c72540479868622d34492601aaf"
+    },
+    "584-assembly-04.png": {
+      "scenario": "robot",
+      "sha256": "52bb0386471176f8538c3dd56d1c7d5ec810cad191fee8f704d67f9a5ee27729"
+    },
+    "585-assembly-05.png": {
+      "scenario": "robot",
+      "sha256": "cab80eb890f288b0bebfa48bb85d68a2b1688e8715614ce290ebd84ffc4ceeb8"
+    },
+    "586-assembly-06.png": {
+      "scenario": "robot",
+      "sha256": "55f1bce6f17f7af006548db4573a719efa364f7d5f176af9a8573812b72a909b"
+    },
+    "587-assembly-07.png": {
+      "scenario": "robot",
+      "sha256": "93864ef8d3f7bdcf7bc68e35d0943901bdee6fde2deef107e455f723d94d8f38"
+    },
+    "588-assembly-08.png": {
+      "scenario": "robot",
+      "sha256": "f56d9a5a6c39837d13b0731d9e4aa00b7bcc2418b2e2c3c31fd0413c32021bcf"
+    },
+    "589-assembly-09.png": {
+      "scenario": "robot",
+      "sha256": "d0746582decbb04a3d15fe0881c8fb90753150b5a58e5a55207506a6279dad1e"
+    },
+    "590-assembly-10.png": {
+      "scenario": "robot",
+      "sha256": "5984ec19b9b085612a8e109176ae2292b4c34d8015c0c2e19bea41d7b46d6189"
+    },
+    "591-assembly-11.png": {
+      "scenario": "robot",
+      "sha256": "b0cbb2f4b4a418bd07fa5e102fbb865a8f98ce8aa7c90cfc5bfd0cc9b4669a65"
+    },
+    "592-assembly-12.png": {
+      "scenario": "robot",
+      "sha256": "665711e5d6fa8ad8966a3985f225502738b5d5b1628faaf00d573e1de8e80b21"
+    },
+    "593-assembly-13.png": {
+      "scenario": "robot",
+      "sha256": "08b56d91b71693577513cd09d400ed4e766f87b8f3148a9b13da113f7e8bd15f"
+    },
+    "594-assembly-14.png": {
+      "scenario": "robot",
+      "sha256": "95f6f8ba47cacddc345177dc9a58c86ea536876d8d2100d0dc51d7272ed8589a"
+    },
+    "595-assembly-wrap.png": {
+      "scenario": "robot",
+      "sha256": "6d0c473f0f19459a7448973bea9fab9a5450cd5fafa18f5f30bdade726d63d2c"
+    },
+    "596-assembly-last.png": {
+      "scenario": "robot",
+      "sha256": "26386b499c690ca39f2f8cd5d6616719bbabd6b9566ee9c6bc73dae8c5d64461"
+    },
+    "597-return-to-part.png": {
+      "scenario": "robot",
+      "sha256": "d1954b51e23cbb3eb7ae5feb496853642263d6698b874e5dd4a398655f92ccad"
+    },
+    "183-robot-travel.png": {
+      "scenario": "robot",
+      "sha256": "8c92949bc59c12c726276acca49cfa9c3aa573af946fe095659cfb65c014044d"
+    },
+    "184-robot-other-arm.png": {
+      "scenario": "robot",
+      "sha256": "5bb9260c5c10ad6a8ab38f70cecc5533cd486d278ffc875544c62013ad258e6f"
+    },
+    "185-robot-extension.png": {
+      "scenario": "robot",
+      "sha256": "bf2eee493875556552d3494b82993dc08365aa564a3d01f4ef3758a8c7b0fcb6"
+    },
+    "186-robot-inserts.png": {
+      "scenario": "robot",
+      "sha256": "6633465be8c1ce3bbd1b354725383332ce977f75d5dbeceed7574deed7257df1"
+    },
+    "187-robot-mount.png": {
+      "scenario": "robot",
+      "sha256": "513ce472708c3bb8b9977f02d217f8b19fa0eb945472c67b573a12222f3b583b"
+    },
+    "188-robot-visuals.png": {
+      "scenario": "robot",
+      "sha256": "69ae67b432a528cf17c41abb73ed031cfbbd69a50df4a35a03eaf3986459f981"
+    },
+    "189-robot-final.png": {
+      "scenario": "robot",
+      "sha256": "e0b319933fa6fc2a809a79678d6d519b16477d95ae4b4798825242c4dce92af9"
+    },
+    "190-robot-copy.png": {
+      "scenario": "robot",
+      "sha256": "10485a7b4009fd349a1a28460059b6c1fbee09b02bcae7fc4073d3a03866638f"
+    },
+    "191-robot-local.png": {
+      "scenario": "robot",
+      "sha256": "ee7ed0d8c70769989a54c4933e58ec3cfce568b713ae27d55394310dfaaa8eac"
+    },
+    "375-robot-path.png": {
+      "scenario": "robot",
+      "sha256": "584e828658e072bde60c9253ebf5daaacb444ad8697500132d7bde2b1d7e4697"
+    },
+    "598-guide-base.png": {
+      "scenario": "guide",
+      "sha256": "bc10ff22cb8548e0b91be23f49f944ea46c39769fd5def217590333bc91e7cc8"
+    },
+    "599-guide-origin.png": {
+      "scenario": "guide",
+      "sha256": "4e20443ff696b9956a5dbdf845ea4bfea4553556653cc4ea23b0395dc59b5f8c"
+    },
+    "600-guide-siblings.png": {
+      "scenario": "guide",
+      "sha256": "ebb95afc8bbf508796dcd512fbde477eecddf488b68457140e3550db9b7c3fe5"
+    },
+    "601-guide-member.png": {
+      "scenario": "guide",
+      "sha256": "a4fe569d07fcd6ff08fd47ed48fc06d00666b25427705e95393fa091e28eb7d3"
+    },
+    "602-guide-package.png": {
+      "scenario": "guide",
+      "sha256": "d63052f6fab2d2158072a8fb922c5838848bb56ccf700cb105c713d0740ba6dd"
+    },
+    "tabs-fdm-source.png": {
+      "scenario": "tabs_fdm",
+      "sha256": "2376dd014d5573a6a69afaec26b684930a06a48d4f268a835e3dde98dd8fbe00"
+    },
+    "tabs-fdm-limit.png": {
+      "scenario": "tabs_fdm",
+      "sha256": "f9658b697348d9d1d5b03e56e0486fcf27396a5ec05f6b3dedbcaade1a2196c5"
+    },
+    "tabs-fdm-edit.png": {
+      "scenario": "tabs_fdm",
+      "sha256": "89b52d99982a21f01b17793eedf85170a69de214529a5ce9c62031e7c3dbf415"
+    },
+    "tabs-fdm-reference.png": {
+      "scenario": "tabs_fdm",
+      "sha256": "421ba10224f83fd31a96c94893970944a2b55f627bfb8e813da3a8912cac66df"
+    },
+    "tabs-fdm-datum.png": {
+      "scenario": "tabs_fdm",
+      "sha256": "0381ee6c674588bdfcb3ffe5a00dd579519d755b27af0babc1b0692248a199e5"
+    },
+    "tabs-fdm-trial.png": {
+      "scenario": "tabs_fdm",
+      "sha256": "fbf9636bad07eb9b3c18e157002b9ec16720cbcada5bcd922fe8867938c194f2"
+    },
+    "tabs-fdm-fit.png": {
+      "scenario": "tabs_fdm",
+      "sha256": "7053f302c3a509d07c69c0460576d29080c3878bd465b2726822c59b5639d683"
+    },
+    "tabs-fdm-ship.png": {
+      "scenario": "tabs_fdm",
+      "sha256": "f51c98f3742996c277ef320e2ce5fa2b1ef6ef1c6b7a7fefe96ad1ae73365f23"
+    },
+    "tabs-fdm-save.png": {
+      "scenario": "tabs_fdm",
+      "sha256": "3960fe98c6cf5be655f7ffd1c7c56281f5d3a42b0cde37ec14cf2f091e6c8c28"
+    },
+    "tabs-mold-source.png": {
+      "scenario": "tabs_mold",
+      "sha256": "f5d1b5183eb5732803c61df232a4253b370503ac7f747114d10babb35676dbaf"
+    },
+    "tabs-mold-limit.png": {
+      "scenario": "tabs_mold",
+      "sha256": "ee587e8c0e9a61618112fcdeb8ea21c6bd37bc2425692ab04cf1f58a89095848"
+    },
+    "tabs-mold-edit.png": {
+      "scenario": "tabs_mold",
+      "sha256": "a3eed21329baea381f977c449d9c639da0f03302f2b59cdc3a48f504cbd4afef"
+    },
+    "tabs-mold-reference.png": {
+      "scenario": "tabs_mold",
+      "sha256": "c6631396317f8e2cdf78319d15fb74f4bd3ed4b5b34dfffbd8c37041dac765d4"
+    },
+    "tabs-mold-datum.png": {
+      "scenario": "tabs_mold",
+      "sha256": "45d2a6955758f39f89d7f979c71476e1789f0572ee9c12c0bb57ea68bd289a15"
+    },
+    "tabs-mold-trial.png": {
+      "scenario": "tabs_mold",
+      "sha256": "482cb1f613f39fd36d3cd4018065c58b675784c2b286bccb6e4c37ef2faba346"
+    },
+    "tabs-mold-fit.png": {
+      "scenario": "tabs_mold",
+      "sha256": "6065d4e9a2b65e468dec0f7e3d58b85082212b5312972dfd06444eacc61a19dd"
+    },
+    "tabs-mold-ship.png": {
+      "scenario": "tabs_mold",
+      "sha256": "28764f4a4374f995ae3b67f913efea3db21b386390152e25759120b4c59efe75"
+    },
+    "tabs-mold-save.png": {
+      "scenario": "tabs_mold",
+      "sha256": "7d0deb51bb5eaa70dbef0283b5b64c6cf5e6720ff5ed7fba76fb0de7fbce5084"
+    },
+    "tabs-cnc-source.png": {
+      "scenario": "tabs_cnc",
+      "sha256": "ca5017e227cbb999dfbe2f0dba72bb1ac9a8dfd03908e403fae9963f8a926a48"
+    },
+    "tabs-cnc-limit.png": {
+      "scenario": "tabs_cnc",
+      "sha256": "f8f47f60797dc010150470f4b2fb73cf03a3277acea0b2fdf3046d9720f3d61e"
+    },
+    "tabs-cnc-edit.png": {
+      "scenario": "tabs_cnc",
+      "sha256": "5a980aaf1c22d5ff184a9d3655d05f11ef357a84806df2336cf9577a056965ff"
+    },
+    "tabs-cnc-reference.png": {
+      "scenario": "tabs_cnc",
+      "sha256": "761af332fb1cf2f83f0459df96ddeda80fb85871835403ef8e37ab5850dd9811"
+    },
+    "tabs-cnc-datum.png": {
+      "scenario": "tabs_cnc",
+      "sha256": "2cc4182a3615b1d0e90694bbd2aa8e25112c75e5b5d0784f056ee27501de3b96"
+    },
+    "tabs-cnc-trial.png": {
+      "scenario": "tabs_cnc",
+      "sha256": "7aa65946ec07b6e7b6210573f7f338e78fe89b06a11c30bec74f15d968aed534"
+    },
+    "tabs-cnc-fit.png": {
+      "scenario": "tabs_cnc",
+      "sha256": "318f0ca3f423b0b517025f9c151f514a18485ee6425069187a6b2a88ac5ffb5c"
+    },
+    "tabs-cnc-ship.png": {
+      "scenario": "tabs_cnc",
+      "sha256": "3e42d9ef727f134031271f65f21a7663c40a9bdb4d93d3757c01b7533e5d7af2"
+    },
+    "tabs-cnc-save.png": {
+      "scenario": "tabs_cnc",
+      "sha256": "01db1e49c065cf1c2c55c08bf281c8a73c292c960ad76d9ce8997a7e37b7578f"
+    },
+    "tabs-sla-source.png": {
+      "scenario": "tabs_sla",
+      "sha256": "72c3c63b38fe6537f1fb89d2cca03e80e4fd88df347ca1438476cf3d0319ccba"
+    },
+    "tabs-sla-limit.png": {
+      "scenario": "tabs_sla",
+      "sha256": "97ad1ab6f0671cb17bbc75aad195909487ca6848a3d0f6b81e9ff525e9dc90a3"
+    },
+    "tabs-sla-edit.png": {
+      "scenario": "tabs_sla",
+      "sha256": "8a47edb9a384ea66a236c81c4507614515381f7979a4997a2e3c48e608436e5d"
+    },
+    "tabs-sla-reference.png": {
+      "scenario": "tabs_sla",
+      "sha256": "dd32f638e655e3ff9cafaab5014578a02d82f45f1ba4df4f818f95b160f50882"
+    },
+    "tabs-sla-datum.png": {
+      "scenario": "tabs_sla",
+      "sha256": "8a4b8a8fbfa8840536cb197bd7b22e60ad548a02694e5764f706d40f5826e3d8"
+    },
+    "tabs-sla-trial.png": {
+      "scenario": "tabs_sla",
+      "sha256": "83c43166dc8fe48302d20e57f89876188a6afea84a0a2820442790442423ddf5"
+    },
+    "tabs-sla-fit.png": {
+      "scenario": "tabs_sla",
+      "sha256": "e52577aca33c7880a6afa3d02ff115ce02ec10c67392da10128ae7ae88b3786c"
+    },
+    "tabs-sla-ship.png": {
+      "scenario": "tabs_sla",
+      "sha256": "c3e01ba18b80bc2d71a29d94633bf1ce7a2645057da3323dd4a80d0876a3bd34"
+    },
+    "tabs-sla-save.png": {
+      "scenario": "tabs_sla",
+      "sha256": "1704929a4be916119342647cc8b6e7aa4785e88385bcb45dd99f490f78bca07b"
+    },
+    "tabs-sls-source.png": {
+      "scenario": "tabs_sls",
+      "sha256": "084b6406cc466f2120be9b857a05d7b91b99cef0ca910133531be4d55c56d0f9"
+    },
+    "tabs-sls-limit.png": {
+      "scenario": "tabs_sls",
+      "sha256": "8e3deeab5c8b2acdb7d78b5558218a8c9c6d264a2d40ac0d2f8063d01eb228b1"
+    },
+    "tabs-sls-edit.png": {
+      "scenario": "tabs_sls",
+      "sha256": "d2bcb8696886128e98f2b8be124b09ab98f952f0eb07888012d17297dda6fd43"
+    },
+    "tabs-sls-reference.png": {
+      "scenario": "tabs_sls",
+      "sha256": "ddd4f5b61807a14940b1a1bce8042548a8ad361cbf1601da6202e33b648425fe"
+    },
+    "tabs-sls-datum.png": {
+      "scenario": "tabs_sls",
+      "sha256": "a373f1649ee8b1404cc3a44463af9eb5dcd97585b5d8da87a36a926b64ef4b5a"
+    },
+    "tabs-sls-trial.png": {
+      "scenario": "tabs_sls",
+      "sha256": "23013885ce19fa3f5c66787e8fb11db88037d37552ac24625530c4111ef69a00"
+    },
+    "tabs-sls-fit.png": {
+      "scenario": "tabs_sls",
+      "sha256": "96ee1b1922fb1bf3f06be25efd425604cde0c549ffc41b9458fa853c7ad97783"
+    },
+    "tabs-sls-ship.png": {
+      "scenario": "tabs_sls",
+      "sha256": "20b4073e3f6b7951ba1c82794313b3a3718b43fe3323606c4ab1cbb5f439fe07"
+    },
+    "tabs-sls-save.png": {
+      "scenario": "tabs_sls",
+      "sha256": "af7a735eb4fa8ef692804ddae9151165b2710687e7ddc67ce232b79678591660"
+    },
+    "424-missing.png": {
+      "scenario": "migration",
+      "sha256": "2bb88f5c6eae0bfab00e90aec66b88294a6789599d4f79401809b5575ba42859"
+    },
+    "425-unrelated.png": {
+      "scenario": "migration",
+      "sha256": "f934a616f6dd17d4e3e4e2dba9adb19513889057efb233536460cb6d3c0b337d"
+    },
+    "426-refused.png": {
+      "scenario": "migration",
+      "sha256": "e714dc14498715932eee78541d716509b0c8465b5caecd76673ff940dfa658b6"
+    },
+    "427-steel-confirm.png": {
+      "scenario": "migration",
+      "sha256": "746db02570b3f661775f63d148bb1c832cb15cc3726d75079e804200236aa9b2"
+    },
+    "428-steel-branch.png": {
+      "scenario": "migration",
+      "sha256": "3d199bb0181d259d2dcdc80f040bb69052698d555371be98db5eec30492da9ac"
+    },
+    "421-conflict.png": {
+      "scenario": "migration",
+      "sha256": "380f6f1bd426b3dd2431f58109bda0cfb837010072868508589ed89483411cb8"
+    },
+    "422-incomplete.png": {
+      "scenario": "migration",
+      "sha256": "913c1a66a09af117c59e81e7fbed25aa4c970dea756286dccdf34f9c5c690812"
+    },
+    "432-again.png": {
+      "scenario": "migration",
+      "sha256": "89c453a83ad95165b04d42e499ea19dea9fa8ba72af1959e126b50d7258403d6"
+    },
+    "433-fork.png": {
+      "scenario": "migration",
+      "sha256": "3ead70d83ebbe02381eb973d913e0bfd280d0df4bc7f8989d8e649226d6c7176"
+    },
+    "434-confirm-exit.png": {
+      "scenario": "migration",
+      "sha256": "55e06e394a08ab9e6b3dc20b11db7a9c13b00caf699aa6a9b31de67c4182e5a3"
+    },
+    "435-resumed.png": {
+      "scenario": "migration",
+      "sha256": "385ee991a7f4f161561bd7e35661ffc1d17060ba3cafd0abc1d1f97f4e49a717"
+    },
+    "423-prototype.png": {
+      "scenario": "migration",
+      "sha256": "2f802b3304651f6188b9a6729a992af748d1299bae657e1f216582c251e019c7"
+    },
+    "429-upgrade.png": {
+      "scenario": "migration",
+      "sha256": "df80444725be61b82457508c480bc0cd4efc785a835bb9f55a96e0fa634abdea"
+    },
+    "430-upgrade-branch.png": {
+      "scenario": "migration",
+      "sha256": "3ec3ad9deaf372f1943da19a22212707b40f81475a7db85bcc9723986ad06370"
+    },
+    "431-upgrade-reopened.png": {
+      "scenario": "migration",
+      "sha256": "18b08765453180daac4c80a1a9b32f7f7c45e3faa5bad44e64d4b0ed40af7636"
+    }
+  },
+  "last_checksums": {
+    "captures.json": "f3f71f1d7afb4d9e0aaae5fa1b773c58dc34da7769d56111cd54451013d4b1ba",
+    "coverage.json": "acc52b73215f426b65e8673c5f87d38224646dec1ec09df6ff24bfce7d794a45",
+    "dimensions.json": "80c2bb7afb1573aa49ed92d79c90a914975c52198826e83a27e8a867530c4b88",
+    "index.md": "4fd2573c4d533b1fb234deccd35f3fbada56ea436047e8cae482ca5d0cfe0f88",
+    "interactions.json": "21c48d64a9bbd3e4322464ffe1d93aa0621af7ee509d0e615b599b85c9aa1a63",
+    "inventory.json": "e4b963cdd7130ef4e29775d1740675ae50ed0ac249f57f71c0f9a6c7029c5e7e",
+    "materials.json": "03ab492acdf7558f6fbde2cf04e22a703a9c09d34ccbf9d255b5a93d2f127495",
+    "mesh-audit.json": "93595ab137932fc53b84c3e9dac3ba6ffcb81602e5e06d4b92777e70949a6bb4",
+    "metal.json": "3ae17978bc17534588fa850cbfe4bc716e3cb7fb81bfe9028d05594e3041df24",
+    "mold-reports.json": "7adc5d8292b6dd16e843e9c5ff14047a8a5deaa94d3c2519d42ff08fb8ef6551",
+    "preserved.json": "6f3c2bcbfffea833873cdca42d8eaf23ad3368a41fd77b6e8f3369116be99f90",
+    "receipts.json": "4ac4638723971a5efb5a1b70b84986032f599c35c7e50740a5518621db5891bd",
+    "results.json": "c5b634ac955b7a061bb1eca4072bee4497dc7f05d04eaa729f9ca673be004ecf",
+    "sources.json": "a5e38baf3daa6e5daea3240e6b4bbc75345c4ce21958718a82b6d46e6d0e4a39",
+    "startup.json": "c8ecae8cfa412a91b3fccc5ef7e1c09dbcf8c407bd172709be9b158eb47dbe52",
+    "step-checks.json": "cd8ed80b17842247657d7f56a2d08eda6386ab312ad8adb232a6c583d9e66600",
+    "step-runtime.json": "e4aa41b4d879a7c59b707b5055cf7647b0c882ebcae1094f452ce5323aa2cbf8",
+    "summary.json": "c1d281ddf1f81ecf5e729323be4d654bd0c404d85709084fab13d905154e18e4",
+    "tests.json": "0151af9967ba782f3d0854300cdddde36da340d414770c6fb124e704f07e239e",
+    "walkthrough.html": "27e4ca31b05fd51797c6bc0704229e76aa34a173e9c0472b21615a2339417b87"
+  },
+  "interim_readme": "# Solid Studio v3 · Verification after repairs\n\n**Use the [JIT launcher](../../../README.md) to run the changes. Keep the three reference assemblies in review.** Studio now blocks their release and shows the evidence each one still needs. A revised beam and a compensated bore passed all eight local checks. Those two controls demonstrate successful validation and withdrawal of stale approval. They confer no production approval.\n\n[Compare original and current screens](walkthrough.html) · [Browse the full index](index.md) · [Read the original review](../../review/studio-v3/README.md) · [Open the product decisions](../../product/PRD_AND_ADR.md)\n\nThe [offline viewer](walkthrough.html) has four tabs. Select a finding to compare the original desktop with the repaired one. Select a decision to see its scope and remaining gaps. Each scenario includes the screens, measured results and actions observed by the app. Launches show Studio's first requests and the resulting controls. The viewer reads local files and works without a server.\n\n## What changed\n\n| Area | Evidence from the updated desktop |\n|---|---|\n| Open, save and recover | [Source revisions](walkthrough.html#SS-01) are checked before restore. Missing dependencies block import. [Save](walkthrough.html#SS-05) waits for the engine and keeps unsaved edits on failure. [Save As](walkthrough.html#SS-08) creates a new identity. [Discard](walkthrough.html#SS-06) returns to the saved state. The older robot projects open through a [migration review](walkthrough.html#run-migration). |\n| Geometry and selection | The [intake controls](walkthrough.html#run-intake) keep 40 separate bodies, distinguish changed geometry at the same path, and require a scale decision for ambiguous STL. Selecting a STEP child now limits editing and delivery to that body. A missing URDF visual [blocks even a requested export](walkthrough.html#D14). |\n| Intent and allocation | [Constraints and pins](walkthrough.html#run-surface) follow a face and revision. [Commands](walkthrough.html#run-prompts) distinguish proposals, questions and prohibitions. Repricing preserves [row identities](walkthrough.html#run-rows). [Locked groups](walkthrough.html#run-group), exclusion, load and cost limits constrain the candidate plans. |\n| Engineering | The application binds results to the model, part, material, settings and current load. [Strength and deflection](walkthrough.html#D04) have separate limits. [Wall, Datum and Fit](walkthrough.html#SS-27) route to the selected operation for all five process families. [Playback](walkthrough.html#E13) pauses at an initial penetration and [checks between joint positions](walkthrough.html#run-motion_joint). |\n| Process-specific output | [Filament](walkthrough.html#SS-57) dimensions and decoded paths are checked against the approved part. [CNC](walkthrough.html#SS-21) preserves the corner choice and separates cutter, holder and access limits. [Powder](walkthrough.html#SS-23) retains material and placement. [Mold edits](walkthrough.html#SS-24) change geometry. [Resin](walkthrough.html#SS-43) compares each mask with the slice stack. |\n| Handoff | [Publishing](walkthrough.html#SS-35) checks the staged inventory and recorded revision. [Drawings and assembly guides](walkthrough.html#SS-44) use the selected members. Edits [withdraw stale receipts](walkthrough.html#SS-36). The [virtual queue](walkthrough.html#SS-46) verifies the files, profile and bed and preserves rejection states. |\n| Startup | The initial model load precedes requests. The optimizer received [5,000 on startup](walkthrough.html#D05) and [5,000 on repeat](walkthrough.html#E05). [Missing](walkthrough.html#D20) or [ambiguous](walkthrough.html#D21) selectors cannot place an annotation on the default part. Repeated STEP instances [show distinct IDs](walkthrough.html#D29). A [truncated STEP](walkthrough.html#D30) and an [ambiguous selection](walkthrough.html#D28) give different errors. Unsupported process names, malformed quantities and non-finite inputs stop the command. |\n\n## How to interpret the verdicts\n\nThe [58-item trace](trace.csv) includes an implementation path and reproduction evidence for each original finding. **56 verified** means the reported failure was corrected within the recorded controls. **SS-43 is contained.** An independent reader compares all 240 exposure masks at 7680 × 4320 with the indexed layers. The review CTB remains ineligible for machine dispatch. A commercial slicer and a physical printer have not confirmed compatibility. **SS-48 is partial.** Both STEP callers passed the same four-body preflight with an isolated home and OCCT 8.0.2. This Mac already had the JIT runner and converter. A clean operating system installation remains untested.\n\nThe [24-decision assessment](decisions.csv) is broader. Six decisions have direct verification for the stated behavior. Fourteen have a working subset with explicit bounds. Four remain partial.\n\n| Decision | Outstanding evidence |\n|---|---|\n| [ADR-13](walkthrough.html#ADR-13) | The recorded M02 study, surface estimates and geometry comparison are reproducible. The reference has topology and alignment discrepancies. A compatible OpenFOAM installation was unavailable for a new volume calculation. |\n| [ADR-14](walkthrough.html#ADR-14) | Virtual dispatch, refusal and playback were tested. No printer, LAN session or camera feed was used. |\n| [ADR-19](walkthrough.html#ADR-19) | The local cooling and deformation calculations have independent numerical checks. The coolant boundary, calibrated material behavior and coupled native cooling still need validation. |\n| [ADR-24](walkthrough.html#ADR-24) | Desktop and package checks found unresolved geometry, motion and process issues on the reference assemblies. Manufacturing review, vendor acceptance and machine operation are outstanding. |\n\n## Release decisions\n\nThe gate sequence checks cost and BOM closure, decisions, interfaces, fit and motion, engineering evidence, the assembly guide, individual files and the package inventory. A passing test can be a verified refusal. The [index](index.md#package-results) lists gate IDs, file counts and local estimates.\n\n| Fixture | Gates | Why the result matters |\n|---|---:|---|\n| [Adora Nano](walkthrough.html#run-robot) | 3/8 | Studio retained 30 links, 29 joints and 28 visual members for inspection. The [mesh comparison](mesh-audit.json) found only four closed solids. Motion and fabrication cannot be approved on this geometry. |\n| [Electronics enclosure](walkthrough.html#run-electronics) | 6/8 → 7/8 | The 0.12 mm interface change cleared G3 on the reopened project. The square hooks still require 0.90 mm of flex without an entry ramp. The fit model reported 0 successful samples in 1,000, contact between part_001 and part_003, and 1.42 mm estimated drift against the 0.50 mm limit. G4 stays open. |\n| [Mechanical bracket](walkthrough.html#run-mechanical) | 5/8 → 6/8 | The two 0.05 mm adjustments retained the 22 mm bore and raised the estimated fit count from 956 to 994 in 1,000. Estimated drift was 1.39 mm against the 0.50 mm limit. Fit and the structural check for bearing_part_03 remain open. |\n| [Five routes and a purchase](walkthrough.html#run-mixed) | 6/8 | The 29-file draft tests routing, inventory and purchasing. G4 and G5 remain open. |\n| [Beam](walkthrough.html#run-load) | 8/8 | A 5.4 mm redesign at 4.905 N reported a 3.97 safety factor and 1.807 mm displacement under its 2.00 mm limit. An input change withdrew the receipt. |\n| [Bore](walkthrough.html#run-fdm) | 8/8 | The local filament control reached the virtual queue. The decoded job had 60 layers and 435,831 moves. The reported material and time are estimates. |\n\nAll fit sample counts are simulated. The fixture edits happened on temporary copies. The user's projects, release binaries and earlier deliverables were left in place.\n\n## FDM preview states\n\nThe [wrist replay](walkthrough.html#run-wrist) opens the 5,000-unit Adora assembly at `left_wrist_pitch`. The solid check reported 9,991 unpaired or inconsistently used edges on the engine grid. The desktop kept the explanation visible when the second dock opened, offered a section through the original wrist and wrote no wrist toolpath. The move counter and path controls appeared only when a preview was available.\n\nThe same replay explicitly switched to `left_finger_a`, stopped a running preview, restarted it and measured all three profiles. The quick preview contained 86 layers and 45,380 moves at 0.28 mm. Playback advanced and stopped on a switch to a second invalid mesh. Returning to the finger restored the cached preview. The [build volume replay](walkthrough.html#run-oversized) kept the 300 mm input and 256 mm limit visible after a retry. Neither replay issued a manufacturing package.\n\n## Two toolpath failures replayed\n\nThe [original 200 mm bar](../../review/studio-v3/07-startup.md) produced a 109.58 mm extrusion span. In the [replay](walkthrough.html#SS-57), explicitly selecting FDM produced 199.58 mm over 20 layers, ending at 4.00 mm. The difference from the input width is one 0.42 mm line. The Hub and command-line controls agree on both G-code and preview hashes. Of the five bars, Studio suggested FDM for the two shortest and molding for the other three. The [table](index.md#toolpath-measurements) reports those choices separately from explicit filament results. The five bar controls remain drafts.\n\nFor the [same-name failure](walkthrough.html#SS-58), the app loaded the 2 mm thick part, then the 18 mm thick part without opening a preview in between. The output now changes from 10 layers to 90 layers. A fresh workspace gave exactly the same second program and bead stream. The first stayed in draft and the second passed eight local checks.\n\n## What was tested\n\n- The [full run](summary.json) launched the actual Makepad desktop, local JIT engine and background workers in isolated workspaces. It covers 53 scenarios, 66 recorded scripts, 691 captures and 20 package inventories. The [coverage table](coverage.json) matches 256 original controls and observes 422 button IDs and 23 edited fields. It counts recorded actions across the runs. Coverage of a widget does not imply every combination of parameters was tried.\n- The collector rechecked byte counts and hashes for 403 files in [20 original manifests](index.md#all-package-manifests). Select a package in [ADR-24](walkthrough.html#ADR-24) to read its exact gate records. Select the score to see the first desktop capture after publication. The five locally validated packages and fifteen drafts are historical results. A change to the approved design or job can withdraw a local pass.\n- The [launch audit](startup.json) started 34 fresh applications and captured 40 additional screens. It replays the original 16 launch argument lists, adds 14 controls and repeats four cases after initialization. It forwards JSON-RPC input to the actual worker and records selected request fields, visible labels and draft gates. The invalid URDF never reaches Ship, so the E14 repeat verifies absence of the export button. E16 clicks within the disabled dispatch button and checks that no request followed.\n- The [toolpath audit](index.md#toolpath-measurements) repeated ten original launches and added eight explicit filament controls. Its 33 screens are available in [SS-57](walkthrough.html#SS-57) and [SS-58](walkthrough.html#SS-58). The [measurements](dimensions.json) include input and program hashes, the layer counts and the actual extrusion spans. Each program was compared with its embedded 3MF copy. The audit checked all 540 layers across 14 filament jobs against the SBD1 previews. Four runs chose molding and produced no G-code. The collector also compares the absolute plate coordinates in the 3MF, SBD1 preview and G-code.\n- The [Metal run](metal.json) repeated folder intake, save and reopen on the hidden macOS backend. Six 2880 × 1798 captures show two bodies at 10 mm per unit and a reopened 5,000-unit project. It supplements the primary headless run.\n- The [material audit](materials.json) exercised the catalog through MCP. On a 160 × 80 × 4 mm plate, 38 grades supported straight and conformal cooling. The other 12 explicitly lacked injection data. The 76 displacement comparisons against CalculiX covered 15,048 node results. Maximum vector difference was below 0.000000077 mm. This compares calculations under the same inputs. It does not measure agreement with molded parts.\n- The [M02 comparison](walkthrough.html#run-study) separates archived solver fields, surface estimates and direct measurements from reference documents. The source topology had 188 non-manifold edges, 6,332 winding conflicts and 18 repeated faces. The archive is useful for comparison and cannot qualify a new part.\n- The [test list](tests.json) identifies each JIT test by suite and records the separate Python field reader tests. [Source digests](sources.json) compare the checkout with the kept test, desktop, launch, dimension and Metal sessions. [Preserved file digests](preserved.json) check the reviewed projects, binaries and original output references. [Evidence checksums](checksums.json) cover the reports. [Frame digests](captures.json), the launch and dimension traces and the Metal record cover the PNGs.\n- Cases use local fixture data. Measured quantities, paired screenshots and release outcomes are repeatable checks. Revision identifiers, absolute temporary paths, asynchronous event counts, rendered pixels and wall times may differ on another run.\n\n## Verify the saved evidence\n\nRun from the repository root. These commands check the historical evidence separately from the current source and results. They do not launch a desktop.\n\n```sh\npython3 -B docs/review/studio-v3/verify.py --evidence-only\npython3 -B tools/review_evidence.py --check\n```\n\nFor the offline report UI, run `node docs/verification/studio-v3/check_viewer.cjs` with Playwright and its Chromium installed. `PLAYWRIGHT_MODULE` and `CHROMIUM_EXECUTABLE` select existing installations. The browser check opens the report from disk with external requests blocked, decodes every linked comparison and scenario image, checks links and exercises navigation and small windows.\n\n## Repeat the real application run\n\nUse the [launcher prerequisites](../../../README.md#local-dependencies) and an existing Relax installation. The recorded host was an Apple Silicon Mac. Full reproduction also used Python 3 with NumPy and PyMuPDF, macOS `sips`, CalculiX, OCCT and DRAWEXE. Each application and worker has a private project root. Metal uses a hidden AppKit window. No release executable needs rebuilding.\n\nSet `ROBOT_DIR` to the folder containing the original Adora Nano URDF with its matching assets. The URDF SHA-256 in these runs was `03df21286b1dd493be2c7efd55ce604824d82d79beefbca39ed4e5d69bd89f10`. The example below uses the sibling checkout on this workstation. Retain the private sessions until the report is collected. Their locations are printed at the top of the logs.\n\n```sh\nexport ROBOT_DIR=\"$PWD/../dorobot/aisle-studio/data/adora_nano\"\nrun=$(mktemp -d)\npython3 -B tools/solid-jit.py --offline --check\npython3 -B tools/solid-jit.py --offline --test all --robot \"$ROBOT_DIR\" --keep > \"$run/tests.log\" 2>&1\npython3 -B tools/solid-jit.py --offline --walkthrough \"$run/walk\" --robot \"$ROBOT_DIR\" --keep > \"$run/walk.log\" 2>&1\npython3 -B tools/solid-jit.py --offline --metal --walkthrough \"$run/metal\" --filter folder --keep > \"$run/metal.log\" 2>&1\npython3 -B docs/verification/studio-v3/startup_audit.py \"$run/startup\" --keep > \"$run/startup.log\" 2>&1\npython3 -B docs/verification/studio-v3/dimension_audit.py \"$run/dimensions\" --keep > \"$run/dimensions.log\" 2>&1\npython3 -B docs/verification/studio-v3/material_audit.py \"$run/materials.json\"\n```\n\nFor a smaller check, run a single [scenario](index.md#walkthrough-by-task) or a few launch cases in a new directory. The following checks exercise receipt withdrawal, a missing part, an ambiguous selection, a valid note and a rejected dispatch.\n\n```sh\nsmall=$(mktemp -d)\npython3 -B tools/solid-jit.py --offline --walkthrough \"$small/walk\" --filter load\npython3 -B docs/verification/studio-v3/startup_audit.py \"$small/startup\" --only D20 D21 D24 E16\n```\n\nThe following collection step replaces the generated verification reports and frames in this directory. Use it only with the full runs above. The original [review](../../review/studio-v3/README.md) stays separate.\n\n```sh\npython3 -B tools/review_evidence.py \\\n  --captures \"$run/walk\" --walk-log \"$run/walk.log\" --tests \"$run/tests.log\" \\\n  --metal-log \"$run/metal.log\" --metal-captures \"$run/metal\" \\\n  --startup-log \"$run/startup.log\" --startup-captures \"$run/startup\" \\\n  --dimensions-log \"$run/dimensions.log\" --dimensions-captures \"$run/dimensions\" \\\n  --materials \"$run/materials.json\"\npython3 -B tools/review_evidence.py --check\n```\n"
+}
