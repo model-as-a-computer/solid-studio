@@ -300,11 +300,11 @@ impl Intent {
         if id.is_none() {
             id = matching(&|pid, _| pid.eq_ignore_ascii_case(hint))?;
         }
-        if id.is_none() && matches!(low.as_str(), "tiny" | "smallest" | "washer") {
-            id = StudioState::smallest_hardware(graph);
-        }
         if id.is_none() {
             id = matching(&|_, name| name.eq_ignore_ascii_case(hint))?;
+        }
+        if id.is_none() && matches!(low.as_str(), "tiny" | "smallest" | "washer") {
+            id = StudioState::small_part_target(graph).map(|p| p.part_id.clone());
         }
         if id.is_none() {
             id = matching(&|pid, name| {
@@ -581,6 +581,26 @@ mod tests {
                 .map(str::to_owned)
                 .collect::<Vec<_>>(),
         )
+    }
+
+    #[test]
+    fn launch_exact_member_names_take_precedence_over_small_part_shortcuts() {
+        let mut graph = AssemblyGraph::default();
+        for (id, name, size) in [("mount", "Washer", 4.), ("shim", "Spacer", 1.)] {
+            let mut p = PartNode::default();
+            p.part_id = id.into();
+            p.display_name = name.into();
+            p.metrics.volume_cm3 = size;
+            p.metrics.is_watertight = true;
+            graph.parts.push(p);
+        }
+        for (hint, expected) in [("washer", "mount"), ("tiny", "shim"), ("SHIM", "shim")] {
+            let mut request = parse(&format!("--part {hint}")).unwrap();
+            request.resolve(&graph).unwrap();
+            assert_eq!(request.part.as_deref(), Some(expected));
+        }
+        graph.parts[1].display_name = "washer".into();
+        assert!(parse("--part washer").unwrap().resolve(&graph).is_err());
     }
 
     #[test]

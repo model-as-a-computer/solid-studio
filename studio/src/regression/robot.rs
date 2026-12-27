@@ -40,7 +40,15 @@ fn open_visual_allows_portable_inspection_only_and_binds_collision_assets() {
     assert_eq!(s.selected_part_id, id);
     assert_eq!(s.engineering_fingerprint(), previous);
     s.commit_active_node();
-    assert!(s.status_toast.contains("暂停切片"), "{}", s.status_toast);
+    assert!(
+        s.status_toast.contains("仅预览")
+            && s.status_toast.contains("3 条异常边")
+            && s.status_toast.contains("修复"),
+        "{}",
+        s.status_toast
+    );
+    assert_eq!(s.engineering_fingerprint(), previous);
+    assert!(!s.slicing_in_progress() && !s.reviewing_prints() && s.print_proofs.is_empty());
     s.dispatch_sla_slice_for_active_part();
     assert!(
         !s.sla_slicing_in_progress && s.active_sla_stack.is_none() && s.sla.slice_error.contains("暂停切片")
@@ -59,6 +67,12 @@ fn open_visual_allows_portable_inspection_only_and_binds_collision_assets() {
     assert_eq!(m["inspection_only"], true);
     assert_eq!(m["geometry"]["panel"]["unpaired_or_inconsistent_edges"], 3);
     assert_eq!(m["geometry"]["panel"]["volume_cm3"], Value::Null);
+    assert_eq!(m["unpriced_part_ids"], json!(["panel"]));
+    assert!(m["inputs"]["settings"]["quotes"].get("panel").is_none());
+    assert_eq!(s.graph.as_ref().unwrap().rollup.total_unit_cost_cny, 0.);
+    let inspection = fs::read_to_string(d.out_dir.join("01_bom/inspection_only.csv")).unwrap();
+    let fields:Vec<_> = inspection.lines().nth(1).unwrap().split(',').collect();
+    assert!(fields[5..11].iter().all(|v|v.is_empty()) && fields[12].is_empty());
     assert_eq!(m["release_gates"][6]["passed"], false);
     assert!(!d.all_validated && d.archive.is_none() && !s.can_release_production_pack().0);
     assert!(m["files"]

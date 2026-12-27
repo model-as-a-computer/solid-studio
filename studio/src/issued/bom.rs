@@ -72,6 +72,29 @@ pub(super) fn bom(
         .filter(|(id, part)| part.is_purchased() && !specs.contains_key(*id))
         .map(|(id, _)| id)
         .collect::<Vec<_>>();
+    let unpriced: BTreeSet<_> = p
+        .approved
+        .iter()
+        .filter(|(_, p)| !p.metrics.printable_solid())
+        .map(|(id, _)| id.to_string())
+        .collect();
+    // Previous complete packages had no unpriced-member field.
+    let recorded: Vec<String> = m
+        .get("unpriced_part_ids")
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|e| format!("无法核对待估零件 {e}"))?
+        .unwrap_or_default();
+    if inspection == unpriced.is_empty()
+        || recorded.len() != unpriced.len()
+        || unpriced
+            .iter()
+            .any(|id| w["settings"]["quotes"].get(id).is_some())
+        || recorded.into_iter().collect::<BTreeSet<_>>() != unpriced
+    {
+        return Err("待估零件清单或报价范围不一致".into());
+    }
     let units: Vec<ManufacturingUnit> =
         serde_json::from_value(m["units"].clone()).map_err(|e| e.to_string())?;
     let n = units.len();
@@ -163,14 +186,25 @@ pub(super) fn bom(
                 process.to_owned(),
                 csv(mat),
             ];
+            let amount = |v: f64| {
+                if inspection {
+                    String::new()
+                } else {
+                    format!("{v:.2}")
+                }
+            };
             for q in [50, 200, 1000, 5000] {
-                fields.push(format!("{:.2}", quote(q)?.0))
+                fields.push(amount(quote(q)?.0))
             }
             fields.extend([
-                format!("{capex:.2}"),
-                lead.to_string(),
+                amount(capex),
+                if inspection {
+                    String::new()
+                } else {
+                    lead.to_string()
+                },
                 qty.to_string(),
-                format!("{current:.2}"),
+                amount(current),
                 csv(&u.part_ids.join("|")),
                 csv(&key),
                 if inspection {

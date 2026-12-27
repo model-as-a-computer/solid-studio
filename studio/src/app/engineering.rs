@@ -12,6 +12,16 @@ impl App {
         ]
     }
 
+    pub(super) fn comparison_rows() -> [&'static [LiveId]; 5] {
+        [
+            ids!(btn_compare_fdm),
+            ids!(btn_compare_mold),
+            ids!(btn_compare_cnc),
+            ids!(btn_compare_sla),
+            ids!(btn_compare_sls),
+        ]
+    }
+
     pub(super) fn sync_wb_adapt(&self, cx: &mut Cx) {
         let sub_tab = self.state.adapt_sub_tab;
         let proc = self.state.adapt_process;
@@ -35,11 +45,10 @@ impl App {
         let routes = self.state.process_availability();
         for (p, id, col) in Self::process_tabs() {
             let w = self.ui.widget(cx, id);
-            let enabled = routes.allows(p);
-            Self::style_variant_card(cx, &w, enabled && proc == p, col);
-            self.ui.button(cx, id).set_enabled(cx, enabled);
+            Self::style_variant_card(cx, &w, proc == p, col);
+            self.ui.button(cx, id).set_enabled(cx, self.state.study_member().is_some());
         }
-        let hint = routes.hint();
+        let hint = self.state.study_warning(&routes).unwrap_or_default();
         self.ui.widget(cx, ids!(lbl_process_unavailable)).set_visible(cx, in_sim && !hint.is_empty());
         self.ui.label(cx, ids!(lbl_process_unavailable)).set_text(cx, &hint);
 
@@ -88,21 +97,59 @@ impl App {
         }
 
         let available = routes.allows(proc);
+        let show_comparison = self.state.comparing_processes();
+        let show_settings = in_sim && !show_comparison;
+        let compare = self.ui.button(cx, ids!(btn_process_compare));
+        compare.set_visible(
+            cx,
+            in_sim && self.state.study_member().is_some() && !self.state.tooling_study_only(),
+        );
+        self.ui
+            .widget(cx, ids!(process_comparison))
+            .set_visible(cx, show_comparison);
+        if in_sim && self.state.study_member().is_some() {
+            let caption = if show_comparison {
+                format!("返回 {} 工艺仿真", proc.to_process_kind().short_tag())
+            } else {
+                "五工艺对比  ·  预算与改造建议".to_owned()
+            };
+            compare.set_text(cx, &caption);
+        }
+        if show_comparison {
+            if let Some(study) = self.state.process_study(&routes) {
+                for (id, text) in [
+                    (ids!(lbl_compare_heading), &study.heading),
+                    (ids!(lbl_compare_budget), &study.budget),
+                    (ids!(lbl_compare_guidance), &study.guidance),
+                    (ids!(lbl_compare_basis), &study.basis),
+                ] {
+                    self.ui.label(cx, id).set_text(cx, text);
+                }
+                for (((route, _, color), id), text) in Self::process_tabs()
+                    .into_iter()
+                    .zip(Self::comparison_rows())
+                    .zip(&study.rows)
+                {
+                    self.ui.button(cx, id).set_text(cx, text);
+                    Self::style_variant_card(cx, &self.ui.widget(cx, id), route == proc, color);
+                }
+            }
+        }
         self.ui
             .view(cx, ids!(adapt_fdm))
-            .set_visible(cx, in_sim && proc == AdaptProcess::Fdm);
+            .set_visible(cx, show_settings && proc == AdaptProcess::Fdm);
         self.ui
             .view(cx, ids!(adapt_mold))
-            .set_visible(cx, in_sim && proc == AdaptProcess::Mold && available);
+            .set_visible(cx, show_settings && proc == AdaptProcess::Mold && available);
         self.ui
             .view(cx, ids!(adapt_cnc))
-            .set_visible(cx, in_sim && proc == AdaptProcess::Cnc && available);
+            .set_visible(cx, show_settings && proc == AdaptProcess::Cnc && available);
         self.ui
             .view(cx, ids!(adapt_sla))
-            .set_visible(cx, in_sim && proc == AdaptProcess::Sla);
+            .set_visible(cx, show_settings && proc == AdaptProcess::Sla);
         self.ui
             .view(cx, ids!(adapt_sls))
-            .set_visible(cx, in_sim && proc == AdaptProcess::Sls);
+            .set_visible(cx, show_settings && proc == AdaptProcess::Sls);
         self.ui
             .view(cx, ids!(adapt_wall_sizing))
             .set_visible(cx, sub_tab == AdaptSubTab::WallSizing);
@@ -113,6 +160,7 @@ impl App {
             .view(cx, ids!(adapt_physical_fit))
             .set_visible(cx, sub_tab == AdaptSubTab::PhysicalFit);
 
+        if show_comparison { return; }
         if in_sim {
             // Keep diagnostics, navigation and the FDM alternative accessible
             // while preventing parameter edits from restarting a blocked job.
@@ -157,7 +205,7 @@ impl App {
         let ready = self.state.powder_ready();
         confirm.set_visible(cx, !self.state.print_model_only());
         confirm.set_enabled(cx, available && ready && !self.state.reviewing_prints() && !self.state.adapting());
-        confirm.set_text(cx, if !available { "当前工艺不可用" }
+        confirm.set_text(cx, if !available { "仅预览 · 暂不能定型" }
             else if ready { "✓ 定型采用 SLS 尼龙烧结" } else { "拼盘与抽粉待复核" });
         self.ui.button(cx,ids!(btn_sls_laser)).set_visible(cx, !self.state.print_model_only());
         self.ui.button(cx,ids!(btn_sls_nest)).set_visible(cx, !self.state.print_model_only());

@@ -293,7 +293,7 @@ impl App {
         if self.ui.button(cx, ids!(btn_mold_ma)).clicked(actions) {
             self.state.stop_all_playback();
             self.state.select_mold_method(MoldVariant::WithSliders);
-            self.state.push_receipt("✓ 注塑方案切至 M-A (保留侧孔 + 2 组侧滑块)");
+            self.state.push_receipt("M-A · 双滑块方案示意，侧抽芯需求需复测");
             dirty = true;
         }
         if self.ui.button(cx, ids!(btn_mold_mb)).clicked(actions) {
@@ -305,7 +305,7 @@ impl App {
         if self.ui.button(cx, ids!(btn_mold_mc)).clicked(actions) {
             self.state.stop_all_playback();
             self.state.select_mold_method(MoldVariant::Lifter);
-            self.state.push_receipt("✓ 注塑方案切至 M-C (阶梯分型 + 1 组斜顶)");
+            self.state.push_receipt("M-C · 阶梯分型与斜顶方案示意");
             dirty = true;
         }
         if self.ui.button(cx, ids!(btn_steel_alu)).clicked(actions) {

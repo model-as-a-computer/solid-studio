@@ -40,9 +40,10 @@ impl App {
         self.ui.label(cx, ids!(lbl_ship_yield_cost)).set_text(
             cx,
             &format!(
-                "{} · 单台 ¥{}",
+                "{} · {}",
                 ready.map(|d|d.sample_summary.clone()).unwrap_or_else(||self.state.physical_fit.yield_label()),
-                format_cny(self.state.tco_cache.active_unit_tco_cny)
+                if inspection {"仅供检查 · 修复后核价".to_string()}
+                else {format!("单台 ¥{}",format_cny(self.state.tco_cache.active_unit_tco_cny))}
             ),
         );
         self.ui
@@ -66,12 +67,12 @@ impl App {
                 self.ui.button(cx, *id).set_text(
                     cx,
                     &format!(
-                        "{}0{} {} [{}件] ¥{}",
+                        "{}0{} {} [{}件] {}",
                         mark,
                         i + 1,
                         truncate_label(&b.label, 9),
                         b.part_count,
-                        format_cny(b.unit_cost_cny)
+                        if inspection {"待估".to_string()} else {format!("¥{}",format_cny(b.unit_cost_cny))}
                     ),
                 );
             } else {
@@ -210,15 +211,10 @@ impl App {
             && self.state.adapt_sub_tab == AdaptSubTab::ProcessSim;
         let routes = self.state.process_availability();
         let active = self.state.adapt_process;
-        let shortcut = self.state.print_model_only() || match active {
-            AdaptProcess::Fdm => routes.allows(AdaptProcess::Mold),
-            AdaptProcess::Cnc => routes.allows(AdaptProcess::Sla),
-            AdaptProcess::Mold => routes.allows(AdaptProcess::Mold),
-            _ => true,
-        };
-        self.ui.button(cx, ids!(btn_review_sec)).set_enabled(cx, !process_sim || shortcut);
+        let comparing = self.state.comparing_processes();
+        let restricted = process_sim && !routes.allows(active);
         self.ui.button(cx, ids!(btn_review_cta)).set_enabled(cx, if process_sim {
-            self.state.process_review_enabled()
+            comparing || self.state.process_review_enabled()
         } else {
             self.state.top_stage != TopStage::Ship || !self.state.printer_job.active
         });
@@ -242,13 +238,14 @@ impl App {
                     );
                     self.ui.label(cx, ids!(lbl_review_summary)).set_text(
                         cx,
-                        &format!("逐件静载 {:.2} kg · {} · {} · ¥{:.2}/台",
-                            fea.load_kg,fea.label(),truncate_label(&fea.note,26),tco.active_unit_tco_cny),
+                        &format!("逐件静载 {:.2} kg · {} · {} · {}",
+                            fea.load_kg,fea.label(),truncate_label(&fea.note,26),
+                            if tco.unpriced>0 {"整机待估".into()} else {format!("¥{:.2}/台",tco.active_unit_tco_cny)}),
                     );
                     self.ui.button(cx, ids!(btn_review_sec)).set_text(
                         cx,
                         if !fea.complete {"重新求解"}else if fea.all_safe {
-                            if self.state.find_tiny_hardware_part().is_some(){"查看最小外购件"}else{"查看装配树"}
+                            self.state.small_part_label()
                         } else {
                             "⚡ 一键 CNC 强化"
                         },
@@ -257,7 +254,8 @@ impl App {
                     self.ui.label(cx, ids!(lbl_review_pill)).set_text(cx, "整机汇总");
                     self.ui.label(cx, ids!(lbl_review_summary)).set_text(
                         cx,
-                        &format!(
+                        &if tco.unpriced>0 {format!("{} 件中 {} 件需修复 · 整机待估 · 可逐件试算",g.rollup.total_parts,tco.unpriced)}
+                        else {format!(
                             "{}/{} 件已定型 ({}%) · {} 组制造单元 · {} 台单台预估 ¥{}",
                             g.rollup.committed_parts,
                             g.rollup.total_parts,
@@ -265,11 +263,11 @@ impl App {
                             g.rollup.unit_count,
                             self.state.batch_qty,
                             format_cny(tco.active_unit_tco_cny)
-                        ),
+                        )},
                     );
                     self.ui
                         .button(cx, ids!(btn_review_sec))
-                        .set_text(cx,if self.state.find_tiny_hardware_part().is_some(){"查看最小外购件"}else{"查看装配树"});
+                        .set_text(cx,self.state.small_part_label());
                 }
                 self.ui
                     .button(cx, ids!(btn_review_cta))
@@ -282,6 +280,8 @@ impl App {
                     ("工艺预览",format!("{} · {qty} 台 · ¥{:.2} → ¥{:.2}/台 · {}",
                         p.short_title,tco.active_unit_tco_cny,p.unit_tco_cny,if ok{"待确认"}else{"未达标"}),
                         "取消预览",if !ok || !self.panes().1{"查看差异"}else{"应用预览"})
+                }else if tco.unpriced>0 {
+                    ("整机待估",format!("{} 件需修复 · 可逐件查看工艺和预算依据",tco.unpriced),"← 返回整机","› 查看工艺")
                 }else{
                     ("当前分配",format!("{} 台 · 单台 ¥{} · 模费 {} · 静载 {}",
                         tco.batch_qty,format_cny(tco.active_unit_tco_cny),format_wan(tco.active_tooling_cny),
@@ -340,6 +340,18 @@ impl App {
                         self.ui.button(cx, ids!(btn_review_sec)).set_text(cx, "进 4 Ship 交付 →");
                         self.ui.button(cx, ids!(btn_review_cta)).set_text(cx, "复核装配间隙与干涉");
                     }
+                    AdaptSubTab::ProcessSim if comparing => {
+                        self.ui.label(cx,ids!(lbl_review_pill)).set_text(cx,"工艺对比");
+                        self.ui.label(cx,ids!(lbl_review_summary)).set_text(cx,
+                            &format!("{pname} · {} 预览 · 未改变分配",active.to_process_kind().short_tag()));
+                        self.ui.button(cx,ids!(btn_review_sec)).set_text(cx,if self.state.study_member().is_some_and(|p|p.is_purchased()) {
+                            "核对采购与自制"
+                        } else {"返回工艺分配"});
+                        self.ui.button(cx,ids!(btn_review_cta)).set_text(cx,
+                            if self.state.tooling_study_only() {
+                                if self.state.inspecting().is_some() { "返回预览" } else { "检查截面" }
+                            } else { "返回工艺仿真" });
+                    }
                     AdaptSubTab::ProcessSim if self.state.print_model_only() => {
                         let Some(n) = self.state.preview_notice() else { return; };
                         let sls = self.state.adapt_process == AdaptProcess::Sls;
@@ -357,6 +369,17 @@ impl App {
                             }
                         };
                         self.ui.button(cx, ids!(btn_review_cta)).set_text(cx, action);
+                    }
+                    AdaptSubTab::ProcessSim if restricted && !self.state.process_review_enabled() => {
+                        self.ui.label(cx,ids!(lbl_review_pill)).set_text(cx,"仅预览");
+                        Self::style_text_color(cx,&self.ui.widget(cx,ids!(lbl_review_pill)),vec4(1.,0.74,0.4,1.));
+                        self.ui.label(cx,ids!(lbl_review_summary)).set_text(cx,
+                            &format!("{pname} · {} · {}", active.to_process_kind().short_tag(),
+                              routes.reason(active).map_or("待复核",|r|r.reason())));
+                        self.ui.button(cx,ids!(btn_review_sec)).set_text(cx,if self.state.study_member().is_some_and(|p|p.is_purchased()) {
+                            "核对采购与自制"
+                        } else {"返回工艺分配"});
+                        self.ui.button(cx,ids!(btn_review_cta)).set_text(cx,"暂不能定型");
                     }
                     AdaptSubTab::ProcessSim => match self.state.adapt_process {
                     AdaptProcess::Fdm => {
@@ -486,12 +509,6 @@ impl App {
                             .set_text(cx, if self.state.powder_ready(){"✓ 定型 SLS 方案并回写整机"}else{"拼盘与抽粉待复核"});
                     }
                 }
-                }
-                if process_sim && !self.state.print_model_only() && !routes.allows(active)
-                    && !(active == AdaptProcess::Fdm && matches!(self.state.fdm_preview(),
-                        FdmPreview::Blocked(_) | FdmPreview::Failed(_)))
-                {
-                    self.ui.button(cx, ids!(btn_review_cta)).set_text(cx, "当前工艺不可用");
                 }
             }
             TopStage::Ship => {

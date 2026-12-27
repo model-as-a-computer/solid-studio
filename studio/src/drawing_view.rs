@@ -147,6 +147,8 @@ pub struct IsoDrawingView {
     #[rust]
     buckets: Vec<ProcessLedgerBucket>,
     #[rust]
+    unpriced: usize,
+    #[rust]
     total_unit_cny: f64,
     #[rust]
     total_tooling_cny: f64,
@@ -186,12 +188,14 @@ impl IsoDrawingView {
         mode: ShipViewMode,
         drawing: IsoDrawingData,
         buckets: Vec<ProcessLedgerBucket>,
+        unpriced: usize,
         total_unit_cny: f64,
         total_tooling_cny: f64,
     ) {
         self.mode = mode;
         self.drawing = drawing;
         self.buckets = buckets;
+        self.unpriced = unpriced;
         self.total_unit_cny = total_unit_cny;
         self.total_tooling_cny = total_tooling_cny;
         self.area.redraw(cx);
@@ -614,8 +618,10 @@ impl IsoDrawingView {
         cell(&mut self.draw_text,cx,ix,iy,iw,&format!("工艺与询价汇总 · {} 台 · {}",self.drawing.batch_qty,self.drawing.project_name));
         self.draw_text.text_style.font_size = 8.4;
         self.draw_text.color = hex_v4(0x6de8a2, 1.0);
-        cell(&mut self.draw_text,cx,ix,iy+20.,iw,&format!("单台成本 ¥{} · 模具/夹具 ¥{} · {}",
-            format_cny(self.total_unit_cny),format_cny(self.total_tooling_cny),self.drawing.yield_label));
+        cell(&mut self.draw_text,cx,ix,iy+20.,iw,&if self.unpriced>0 {
+            format!("仅供检查 · {} 件需修复后核价",self.unpriced)
+        } else {format!("单台成本 ¥{} · 模具/夹具 ¥{} · {}",
+            format_cny(self.total_unit_cny),format_cny(self.total_tooling_cny),self.drawing.yield_label)});
 
         let hdr_y = iy + 46.0;
         self.draw_box(cx, [ix, hdr_y, iw, 24.0], 3.0, hex_v4(0x252a36, 1.0), hex_v4(0x3c4356, 1.0), 0.8);
@@ -647,7 +653,7 @@ impl IsoDrawingView {
                 vec4(rgb[0], rgb[1], rgb[2], 1.0),
             );
             let fields=[b.label.clone(),format!("{} 件",b.part_count),
-                format!("¥{} ({}%)",format_cny(b.unit_cost_cny),b.share_pct),b.file_format_hint.clone()];
+                if self.unpriced>0 {"待估".into()} else {format!("¥{} ({}%)",format_cny(b.unit_cost_cny),b.share_pct)},b.file_format_hint.clone()];
             for (i,line) in fields.iter().enumerate(){
                 let pad=if i==0{26.}else{0.};
                 self.draw_text.text_style.font_size=if iw<480.{7.4}else if i==3{7.8}else{8.5};

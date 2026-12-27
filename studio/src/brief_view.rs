@@ -39,7 +39,11 @@ impl App {
         {
             Self::style_layer_toggle(cx, &self.ui.widget(cx, id), i == level as usize);
         }
-        let cost = format!("{} 件  ¥{:.2} / 全机 ¥{total:.2}", ctx.ids.len(), ctx.total);
+        let cost = if ctx.ids.iter().any(|id|g.part_by_id(id).is_none_or(|p| !p.metrics.printable_solid())) {
+            format!("{} 件 · 待修复后核价",ctx.ids.len())
+        } else if g.invalid_solids()>0 {
+            format!("{} 件  ¥{:.2} / 全机待估", ctx.ids.len(), ctx.total)
+        } else {format!("{} 件  ¥{:.2} / 全机 ¥{total:.2}", ctx.ids.len(), ctx.total)};
         self.ui.label(cx, ids!(zoom_sum)).set_text(
             cx,
             &if s.brief.busy() {
@@ -338,12 +342,10 @@ impl App {
             let datum = self.ui.button(cx, ids!(zone_datum)).clicked(actions);
             self.state.datum_lock.pin_mode_active = false;
             self.state.adapt_assigned_part();
-            if self.state.top_stage == TopStage::Adapt {
-                self.state.enter_adapt_sub_tab(if datum {
-                    AdaptSubTab::DatumLock
-                } else {
-                    AdaptSubTab::ProcessSim
-                });
+            // The selected route is already open. Entering it again would
+            // discard the purchase comparison and launch a second slice.
+            if datum && self.state.top_stage == TopStage::Adapt {
+                self.state.enter_adapt_sub_tab(AdaptSubTab::DatumLock);
             }
             return true;
         }

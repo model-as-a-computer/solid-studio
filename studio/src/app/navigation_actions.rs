@@ -335,7 +335,7 @@ impl App {
             dirty = true;
         }
         if self.ui.button(cx, ids!(btn_jump_tiny)).clicked(actions) {
-            self.state.show_smallest_hardware();
+            self.state.focus_small_part();
             dirty=true;
         }
         dirty

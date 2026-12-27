@@ -304,6 +304,7 @@ impl App {
                     self.state.ship_view_mode,
                     sheet,
                     self.state.advisor_result.buckets.clone(),
+                    self.state.tco_cache.unpriced,
                     self.state.tco_cache.active_unit_tco_cny,
                     self.state.tco_cache.active_tooling_cny,
                 );
@@ -387,6 +388,8 @@ impl App {
                 format!("● 正在切片 · {seconds} 秒")
             } else {
                 match self.state.top_stage {
+                    TopStage::Allocate if g.invalid_solids()>0 =>
+                        format!("{} 件需修复 · 整机待估",g.invalid_solids()),
                     TopStage::Allocate => format!(
                         "{} 台 · 单台 ¥{} · 静载 {}",
                         self.state.batch_qty,
@@ -692,7 +695,8 @@ impl App {
     }
 
     fn enter_adapt(&mut self){
-        if self.state.top_stage==TopStage::Allocate{
+        if self.state.top_stage==TopStage::Allocate
+            || self.state.study_member().is_some_and(|p|p.is_purchased()) {
             self.state.adapt_assigned_part();
         }else{
             let part=self.state.selected_part_id.clone();
@@ -998,9 +1002,19 @@ impl MatchEvent for App {
             self.state.drill_into_single_part_from_group(&pid);
             dirty = true;
         }
-        for (route, id, _) in Self::process_tabs() {
-            if self.ui.button(cx, id).clicked(actions) {
-                dirty |= self.state.select_process_tab(route);
+        if self.ui.button(cx, ids!(btn_process_compare)).clicked(actions) {
+            self.state.toggle_process_comparison();
+            dirty = true;
+        }
+        for ((route, id, _), row) in Self::process_tabs().into_iter().zip(Self::comparison_rows()) {
+            let compare = self.ui.button(cx, row).clicked(actions);
+            if self.ui.button(cx, id).clicked(actions) || compare {
+                if self.state.select_process_tab(route) {
+                    // A comparison row keeps the table open. The regular tab
+                    // opens the corresponding controls, retaining the member.
+                    self.state.compare_processes = compare;
+                    dirty = true;
+                }
             }
         }
         dirty |= self.powder_actions(cx, actions);

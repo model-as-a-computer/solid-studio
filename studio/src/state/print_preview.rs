@@ -19,7 +19,7 @@ impl StudioState {
             && match self.adapt_process {
                 AdaptProcess::Sla => self.active_sla_stack.is_none(),
                 AdaptProcess::Sls => self.sls.preview.is_none(),
-                AdaptProcess::Mold | AdaptProcess::Cnc => !self.process_availability().allows(self.adapt_process),
+                AdaptProcess::Mold | AdaptProcess::Cnc => !self.can_simulate_tooling(),
                 _ => false,
             }
     }
@@ -32,9 +32,9 @@ impl StudioState {
         if matches!(self.adapt_process, AdaptProcess::Mold | AdaptProcess::Cnc) {
             let reason = self.process_availability().reason(self.adapt_process)?;
             return Some(PreviewNotice {
-                state: "工艺不可用",
+                state: "仅预览",
                 reason: reason.reason().into(),
-                hint: "可检查截面或切换零件".into(),
+                hint: "检查原模型截面，展开五工艺对比查看改造建议".into(),
                 envelope: String::new(),
                 busy: false,
             });

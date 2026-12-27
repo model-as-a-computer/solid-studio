@@ -268,6 +268,8 @@ pub struct TcoBatchPoint {
 /// Complete dynamically computed TCO crossover model derived 100% from the loaded `AssemblyGraph`.
 #[derive(Clone, Debug, Default)]
 pub struct TcoAnalysis {
+    /// Subtotals can be used for the verified members only.
+    pub unpriced: usize,
     pub batch_qty: u32,
     pub strategy: GlobalStrategy,
     pub points: Vec<TcoBatchPoint>,

@@ -230,6 +230,14 @@ impl AssemblyGraph {
 impl PartNode {
     /// Return the batch-amortised piece cost and upfront tooling separately.
     pub fn price_at(&self, process: ProcessKind, qty: f64, combined: bool) -> (f64, f64) {
+        if !self.metrics.printable_solid() {
+            // Arithmetic contributes nothing to a known-member subtotal.
+            // The UI and receipt never present that subtotal as a complete price.
+            return (0., 0.);
+        }
+        self.planning_price(process, qty, combined)
+    }
+    pub(crate) fn planning_price(&self, process: ProcessKind, qty: f64, combined: bool) -> (f64, f64) {
         let (piece, tool) = self.base_rates(process, combined);
         solid_domain::pricing::quote(process == ProcessKind::Mold, piece, tool, self.mold_capacity, qty)
     }

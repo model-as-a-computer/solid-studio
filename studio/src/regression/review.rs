@@ -131,7 +131,11 @@ fn review_routes_reject_oversize_pool_and_lock_bypasses_before_mutation() {
     let before = s.engineering_fingerprint();
     let n = s.undo_stack.len();
     assert!(!s.process_availability().allows(AdaptProcess::Fdm));
-    assert!(!s.open_part_process(&id, Some(AdaptProcess::Fdm)));
+    assert!(s.open_part_process(&id, Some(AdaptProcess::Fdm)));
+    assert_eq!(s.selected_part_id, id);
+    s.commit_active_node();
+    assert!(!s.reviewing_prints());
+    assert_eq!(s.engineering_fingerprint(), before);
     s.run_ai_prompt("set process to fdm");
     assert!(s.proposal_text().is_none());
     assert!(s.chat.last().unwrap().text.contains("超出设备"));
@@ -167,7 +171,11 @@ fn review_routes_reject_oversize_pool_and_lock_bypasses_before_mutation() {
     let before = s.engineering_fingerprint();
     let n = s.undo_stack.len();
     assert_eq!(s.tco_cache.available, [false; 3]);
-    assert!(!s.open_part_process(&id, None));
+    assert!(s.open_part_process(&id, None));
+    assert_eq!(s.selected_part_id, id);
+    assert!(!s.process_availability().allows(s.adapt_process));
+    s.commit_active_node();
+    assert!(!s.reviewing_prints() && !s.adapting());
     assert!(s.review_prints(None).is_err());
     s.run_ai_prompt("set process to cnc");
     assert!(s.proposal_text().is_none());

@@ -232,13 +232,21 @@ impl App {
                     if is_risky_fea {
                         self.state.strengthen_risky_parts_to_cnc();
                     } else {
-                        self.state.show_smallest_hardware();
+                        self.state.focus_small_part();
                     }
                 }
                 TopStage::Allocate if self.state.review_candidate().is_some()=>self.state.resolve_plan(false),
                 TopStage::Allocate | TopStage::Ship => self.state.enter_import_stage(),
                 TopStage::Adapt if self.state.adapt_sub_tab!=AdaptSubTab::ProcessSim =>
                     self.state.review_engineering(false),
+                TopStage::Adapt if self.state.comparing_processes() ||
+                    (!self.state.process_availability().allows(self.state.adapt_process)
+                      && !self.state.print_model_only() && !self.state.process_review_enabled()) => {
+                    if self.state.study_member().is_some_and(|p|p.is_purchased()) {
+                        let id=self.state.selected_part_id.clone();
+                        self.state.inspect_hardware(&id);
+                    } else { self.state.enter_allocate_stage(); }
+                }
                 TopStage::Adapt if self.state.print_model_only() && self.state.adapt_process != AdaptProcess::Sls =>
                     self.state.enter_allocate_stage(),
                 TopStage::Adapt => match self.state.adapt_process {
@@ -263,6 +271,14 @@ impl App {
             dirty = true;
         }
         if self.ui.button(cx, ids!(btn_review_cta)).clicked(actions) {
+            if self.state.comparing_processes() {
+                if self.state.tooling_study_only() {
+                    self.state.inspect_print_source();
+                } else {
+                    self.state.toggle_process_comparison();
+                }
+                return true;
+            }
             if self.state.top_stage == TopStage::Adapt
                 && self.state.adapt_sub_tab == AdaptSubTab::ProcessSim
                 && !self.state.process_review_enabled()

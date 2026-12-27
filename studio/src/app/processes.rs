@@ -267,7 +267,7 @@ impl App {
             self.ui.button(cx, ids!(btn_mold_ma)).set_text(
                 cx,
                 &format!(
-                    "M-A 保留侧孔 + 2 侧滑块 · 模{} · ¥{}/件",
+                    "M-A 双滑块方案 · 模{} · ¥{}/件",
                     format_wan(tool_a),
                     format_cny(unit_a)
                 ),
@@ -279,7 +279,7 @@ impl App {
             self.ui.button(cx, ids!(btn_mold_mc)).set_text(
                 cx,
                 &format!(
-                    "M-C 阶梯分型 + 1 斜顶 · 模{} · ¥{}/件",
+                    "M-C 斜顶方案 · 模{} · ¥{}/件",
                     format_wan(tool_c),
                     format_cny(unit_c)
                 ),

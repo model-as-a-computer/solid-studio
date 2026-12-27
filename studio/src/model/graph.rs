@@ -101,6 +101,7 @@ impl PartNode {
     }
 
     pub fn active_unit_cost(&self) -> f64 {
+        if !self.metrics.printable_solid() { return 0.; }
         self.current_price.map_or_else(
             || self.active_quote().map_or(0.0, |q| q.unit_cost_cny),
             |v| v[0],
@@ -108,6 +109,7 @@ impl PartNode {
     }
 
     pub fn active_tooling_cost(&self) -> f64 {
+        if !self.metrics.printable_solid() { return 0.; }
         self.current_price.map_or_else(
             || self.active_quote().map_or(0.0, |q| q.tooling_cost_cny),
             |v| v[1],
@@ -187,9 +189,15 @@ impl AssemblyGraph {
             .iter()
             .filter(|p| {
                 p.assigned_process != ProcessKind::StandardHardware
-                    && (!p.metrics.is_watertight || p.metrics.volume_cm3 <= 0.)
+                    && !p.metrics.printable_solid()
             })
             .count()
+    }
+
+    pub fn unit_priced(&self, unit: &ManufacturingUnit) -> bool {
+        !unit.part_ids.is_empty() && unit.part_ids.iter().all(|id| {
+            self.part_by_id(id).is_some_and(|p| p.metrics.printable_solid())
+        })
     }
 
     /// Recompute every unit's amortized cost at `self.batch_qty` and top-level `AssemblyRollup`.
@@ -254,7 +262,7 @@ impl AssemblyGraph {
                         batch,
                         u.locked_indivisible && u.part_ids.len() > 1,
                     );
-                    part.current_price = Some([cost, tool]);
+                    part.current_price = part.metrics.printable_solid().then_some([cost, tool]);
                     u_piece_cost += cost;
                     u_tool += tool;
                 }
@@ -509,6 +517,7 @@ impl AssemblyGraph {
         let safety_factor = 0.0;
 
         TcoAnalysis {
+            unpriced: self.invalid_solids(),
             batch_qty: self.batch_qty,
             strategy,
             points,

@@ -39,7 +39,7 @@ impl StudioState {
             }
             return;
         }
-        let (resolved_id, mesh_path, part_name, is_tiny) = {
+        let (resolved_id, mesh_path, part_name, purchased) = {
             let Some(p) = self.active_part() else {
                 return;
             };
@@ -70,7 +70,7 @@ impl StudioState {
         self.active_fdm_key=Some(cache_key.clone());
         if let Some((beads, summary)) = self.slice_cache.recall(&cache_key) {
             self.cancel_in_flight_slice();
-            self.apply_completed_slice(&resolved_id, &part_name, is_tiny, beads, summary, false);
+            self.apply_completed_slice(&resolved_id, &part_name, purchased, beads, summary, false);
             return;
         }
 
@@ -90,7 +90,7 @@ impl StudioState {
         &mut self,
         _part_id: &str,
         part_name: &str,
-        is_tiny: bool,
+        purchased: bool,
         beads: BeadsFile,
         summary: FabSliceSummary,
         emit_chat: bool,
@@ -98,7 +98,7 @@ impl StudioState {
         let target_layer = ((beads.layer_count as f32 * 0.66).round() as u32)
             .clamp(1, beads.layer_count.max(1));
         let moves_l = beads.moves_in_layer(target_layer);
-        let target_move = ((moves_l as f32 * 0.78).round() as u32).clamp(1, moves_l);
+        let target_move = ((moves_l as f32 * 0.78).round() as u32).max(1).min(moves_l);
 
         self.active_layer = target_layer;
         self.active_move = target_move;
@@ -109,10 +109,10 @@ impl StudioState {
             "✓ 已完成 {} 层真实切片，定位第 {} 层",
             summary.layer_count, target_layer
         ));
-        if emit_chat {
-            let note = if is_tiny {
+        if emit_chat && !self.comparing_processes() {
+            let note = if purchased {
                 format!(
-                    "已打开最小件「{part_name}」：已自动识别为外购标准件（同时完成 {} 层真切片验证）。建议保持外购采购，免定制加工。",
+                    "「{part_name}」已选外购。FDM 试切共 {} 层，未改变采购规格和分配。",
                     summary.layer_count
                 )
             } else {
@@ -386,21 +386,23 @@ impl StudioState {
                         && self.adapt_process == AdaptProcess::Fdm
                         && self.selected_part_id == part_id
                     {
-                        let (pname, is_tiny) = self
+                        let (pname, purchased) = self
                             .graph
                             .as_ref()
                             .and_then(|g| g.part_by_id(&part_id))
                             .map(|p| (p.display_name.clone(), p.is_purchased()))
                             .unwrap_or_else(|| (part_id.clone(), false));
                         self.apply_completed_slice(
-                            &part_id, &pname, is_tiny, beads, summary, true,
+                            &part_id, &pname, purchased, beads, summary, true,
                         );
                         return true;
                     }
                     false
                 }
                 Err(e) => {
-                    self.push_chat(false, format!("切片未完成：{e}"));
+                    if !self.comparing_processes() {
+                        self.push_chat(false, format!("切片未完成：{e}"));
+                    }
                     self.fail_fdm_preview(e);
                     true
                 }

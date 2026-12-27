@@ -14,8 +14,9 @@ impl App {
         let is_unit_scope = in_proc_sim && self.state.adapt_scope == AdaptScopeMode::IndivisibleUnit;
         let is_fdm = in_proc_sim && !is_unit_scope && proc == AdaptProcess::Fdm;
         let show_paths = is_fdm && self.state.current_fdm_slice();
-        let is_mold = in_proc_sim && !is_unit_scope && proc == AdaptProcess::Mold;
-        let is_cnc = in_proc_sim && !is_unit_scope && proc == AdaptProcess::Cnc;
+        let tooling = in_proc_sim && !is_unit_scope && self.state.inspecting().is_none();
+        let is_mold = tooling && proc == AdaptProcess::Mold;
+        let is_cnc = tooling && proc == AdaptProcess::Cnc;
         let is_sla = in_proc_sim && !is_unit_scope && proc == AdaptProcess::Sla;
         let is_sls = in_proc_sim && !is_unit_scope && proc == AdaptProcess::Sls;
         let notice = self.state.preview_notice();
@@ -217,12 +218,13 @@ impl App {
                 self.ui.view(cx, ids!(stage_sub_pill)).set_visible(cx, true);
                 self.ui.label(cx, ids!(lbl_stage_sub_pill)).set_text(
                     cx,
-                    &format!(
+                    &if !g.unit_priced(u) {format!("● {} · 含无效实体 · 待估",u.process.short_tag())}
+                    else {format!(
                         "● {} · ¥{} · 模费 {}",
                         u.process.short_tag(),
                         format_cny(u.unit_cost_cny),
                         format_wan(u.tooling_cost_cny)
-                    ),
+                    )},
                 );
             }
         } else if let Some(part) = self.state.active_part() {
@@ -314,9 +316,9 @@ impl App {
                     MoldSubMode::Moldflow => self.state.fill_label(),
                     MoldSubMode::CoolingWarpage => format!("{} · {}",resin.short_tag,truncate_label(&self.state.cooling_status(),12)),
                     MoldSubMode::Demold => match m.variant {
-                        MoldVariant::PassThrough => "● 0滑块插穿 ★".to_string(),
-                        MoldVariant::WithSliders => "● 2侧滑块抽芯".to_string(),
-                        MoldVariant::Lifter => "● 阶梯+斜顶".to_string(),
+                        MoldVariant::PassThrough => "插穿方案示意".to_string(),
+                        MoldVariant::WithSliders => "双滑块方案示意".to_string(),
+                        MoldVariant::Lifter => "斜顶方案示意".to_string(),
                     },
                 };
                 self.ui
@@ -569,9 +571,9 @@ impl App {
             .set_text(cx, &format!("{} {quantity} 台单价",if preview.is_some(){"预览"}else{"当前"}));
         self.ui
             .label(cx, ids!(lbl_kpi_tco_val))
-            .set_text(cx, &format!("¥{}", format_cny(cost)));
+            .set_text(cx, &if tco.unpriced>0 {"待估".into()} else {format!("¥{}", format_cny(cost))});
         let vs_target = tco.target_budget_cny - cost;
-        let tco_sub = if tco.target_budget_cny<=0.0 { "未设置单台预算".into() } else if vs_target >= 0.0 {
+        let tco_sub = if tco.unpriced>0 {format!("{} 件需修复",tco.unpriced)} else if tco.target_budget_cny<=0.0 { "未设置单台预算".into() } else if vs_target >= 0.0 {
             format!("低于目标红线 ¥{} ✓", format_cny(vs_target))
         } else {
             format!("高于红线 ¥{} · 建议改模", format_cny(-vs_target))
@@ -580,10 +582,10 @@ impl App {
 
         self.ui
             .label(cx, ids!(lbl_kpi_tool_val))
-            .set_text(cx, &format_wan(tool));
+            .set_text(cx, &if tco.unpriced>0 {"待估".into()} else {format_wan(tool)});
         self.ui.label(cx, ids!(lbl_kpi_tool_sub)).set_text(
             cx,
-            &if preview.is_some(){format!("当前 {}",format_wan(tco.active_tooling_cny))}else if !tco.available[2]{"工艺受限".to_string()}else{format!("注塑优先需 {}", format_wan(tco.steel_tooling_cny))},
+            &if tco.unpriced>0 {"修复后核价".into()}else if preview.is_some(){format!("当前 {}",format_wan(tco.active_tooling_cny))}else if !tco.available[2]{"工艺受限".to_string()}else{format!("注塑优先需 {}", format_wan(tco.steel_tooling_cny))},
         );
 
         let unknown=crate::model::FeaAssemblySummary::default();

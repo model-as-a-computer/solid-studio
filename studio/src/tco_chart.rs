@@ -282,7 +282,9 @@ impl Widget for TcoCrossoverChart {
         );
         self.area = self.draw_prim.area();
 
-        if !self.trade.points.is_empty(){
+        if self.data.unpriced>0 {
+            labels.push((ox+14.,oy+rh*0.44,"需修复实体后比较整机成本".into(),0xffc48c,9.0));
+        } else if !self.trade.points.is_empty(){
             self.draw_frontier(cx,[ox,oy],rw,rh,&mut labels);
         }else if self.data.points.len() >= 2 {
             // Dynamic Y scale ceiling focused on 120..5,000 so the 3-way crossover pops clearly

@@ -37,7 +37,7 @@ impl SolidViewport3D {
 
         // Build Top-2 Pareto cost callout metadata dynamically in `2 Allocate` mode
         self.top_pareto_callouts.clear();
-        if allocate_mode {
+        if allocate_mode && graph.invalid_solids() == 0 {
             let sorted = graph.units_sorted_by_cost();
             for (rank, (_, u, pct)) in sorted.iter().take(2).enumerate() {
                 let title = format!("● Top {} · 占 {}%: {}", rank + 1, pct, truncate_cn(&u.display_name, 10));
@@ -734,8 +734,8 @@ impl SolidViewport3D {
                         let by = (oy + rh - 142.0).max(oy + 160.0);
                         let (title, sub) = if fp.is_tiny_hardware {
                             (
-                                format!("● {} · 最小件可点开", truncate_cn(&fp.display_name, 12)),
-                                "已在左工作台归入外购标准件".to_string(),
+                                format!("● {} · 外购件", truncate_cn(&fp.display_name, 12)),
+                                "双击试算自制 · 保留外购选择".to_string(),
                             )
                         } else {
                             (

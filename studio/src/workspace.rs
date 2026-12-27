@@ -512,6 +512,7 @@ impl StudioState {
     }
 
     pub(super) fn restore_workspace(&mut self, restore: Restore) {
+        self.compare_processes = false;
         self.workspace = restore.session;
         self.brief = Default::default();
         self.brief.reset_fields = true;

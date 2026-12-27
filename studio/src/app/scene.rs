@@ -169,16 +169,17 @@ impl App {
                             crate::model::ProcessKind::Sla => "光固化联排 · 交期 3 天",
                             _ => "同盘 3D 打印 · 交期 2 天",
                         };
-                        let sum_line = format!(
+                        let incomplete = members.iter().any(|p| !p.metrics.printable_solid());
+                        let sum_line = if incomplete {format!("{} 件同组 · 体积待复核", members.len())} else {format!(
                             "{} 件同组 · 总体积 {:.0} cm³ · {lead}",
                             members.len(),
                             total_vol
-                        );
-                        let cost_line = format!(
+                        )};
+                        let cost_line = if incomplete {"待修复后核价".into()} else {format!(
                             "整组单台 ¥{} · 模费 {} · 交付不可拆分",
                             format_cny(u.unit_cost_cny),
                             format_wan(u.tooling_cost_cny)
-                        );
+                        )};
                         vp.sync_adapt_unit_group(
                             cx,
                             &u.unit_id,

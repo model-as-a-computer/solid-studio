@@ -1,5 +1,5 @@
-//! The five tabs are stable navigation. A missing route cannot accept input,
-//! while a failed or unapproved trial may still be opened for adjustment.
+//! Every selected component can be studied. These restrictions govern
+//! assigning a process or approving a trial, including through shortcuts.
 use super::*;
 #[cfg(test)]
 use crate::model::eligibility::ROUTES;
@@ -13,26 +13,26 @@ impl StudioState {
         }
     }
 
-    /// Double-click is a navigation shortcut, so it follows the same rules
-    /// as opening the corresponding process tab for this selection.
+    /// Open exactly the requested member, even if it needs repair or is
+    /// currently purchased. Navigation must never assign it to a new route.
     pub(crate) fn open_part_process(&mut self, id: &str, route: Option<AdaptProcess>) -> bool {
         let Some(p) = self.graph.as_ref().and_then(|g| g.part_by_id(id)) else {
             return false;
         };
-        if p.is_purchased() {
-            self.inspect_hardware(id);
-            return false;
-        }
+        let purchased = p.is_purchased();
         let route = route.unwrap_or_else(|| AdaptProcess::from_process_kind(p.assigned_process));
-        let prior = self.adapt_scope;
         self.adapt_scope = AdaptScopeMode::SinglePart;
-        if let Some(why) = self.availability_for(p).reason(route) {
-            self.adapt_scope = prior;
-            self.push_receipt(why.reason());
-            return false;
-        }
         self.enter_adapt_process(route, Some(id));
+        self.compare_processes = purchased;
         true
+    }
+
+    pub(super) fn member_availability(&self, p: &PartNode) -> ProcessAvailability {
+        let mut options = ProcessAvailability::single(p, &self.brief.intent.pool);
+        if self.advisor_goal.locked_part_ids.contains(&p.part_id) {
+            options.apply_pin(p.assigned_process);
+        }
+        options
     }
 
     fn unit_availability(
@@ -43,12 +43,12 @@ impl StudioState {
         let Some(g) = &self.graph else {
             return ProcessAvailability::none(Unavailable::Selection);
         };
-        let mut available = ProcessAvailability::single(active, &self.brief.intent.pool);
+        let mut available = self.member_availability(active);
         let mut members = 0;
         for p in g.parts.iter().filter(|p| p.unit_id == unit.unit_id) {
             members += 1;
             if p.part_id != active.part_id {
-                available.include_member(&ProcessAvailability::single(p, &self.brief.intent.pool));
+                available.include_member(&self.member_availability(p));
             }
         }
         if members == 0 || members != unit.part_ids.len() {
@@ -57,8 +57,7 @@ impl StudioState {
         available
     }
 
-    /// Allocate cycles a whole unit. Never offer a route the same selection
-    /// could not open in Adapt, and don't cycle back to the same assignment.
+    /// Allocate changes the whole unit. Skip ineligible or unchanged assignments.
     pub(crate) fn next_unit_process(&self, unit: &ManufacturingUnit) -> Option<ProcessKind> {
         if unit.process == ProcessKind::StandardHardware {
             return None;
@@ -133,19 +132,25 @@ impl StudioState {
                 return self.unit_availability(unit, active);
             }
         }
-        ProcessAvailability::single(active, &self.brief.intent.pool)
+        self.member_availability(active)
     }
 
-    /// Guard queued actions as well as pointer/keyboard events. Opening a
-    /// saved or explicitly requested diagnostic view is still permitted.
+    /// Route selection opens a study for a precise ID. A stale selection
+    /// cannot silently fall back to the first part in the assembly.
     pub(crate) fn select_process_tab(&mut self, route: AdaptProcess) -> bool {
         if self.top_stage != TopStage::Adapt
             || self.adapt_sub_tab != AdaptSubTab::ProcessSim
-            || !self.process_availability().allows(route)
+            || self
+                .graph
+                .as_ref()
+                .and_then(|g| g.part_by_id(&self.selected_part_id))
+                .is_none()
         {
             return false;
         }
+        let compare = self.compare_processes;
         self.enter_adapt_process(route, None);
+        self.compare_processes = compare;
         true
     }
 }
@@ -192,14 +197,14 @@ mod tests {
         assert!(a.allows(AdaptProcess::Fdm) && a.allows(AdaptProcess::Sla));
         assert!(a.hint().contains("CNC") && a.hint().contains("注塑"));
         p.metrics.is_tiny_hardware = true;
-        assert!(ProcessAvailability::single(&p,&intent.pool).allows(AdaptProcess::Fdm));
-        p.assigned_process=ProcessKind::StandardHardware;
+        assert!(ProcessAvailability::single(&p, &intent.pool).allows(AdaptProcess::Fdm));
+        p.assigned_process = ProcessKind::StandardHardware;
         assert_eq!(
             ProcessAvailability::single(&p, &intent.pool).blocked,
             [Some(Unavailable::Hardware); 5]
         );
         p.metrics.is_tiny_hardware = false;
-        p.assigned_process=ProcessKind::Fdm;
+        p.assigned_process = ProcessKind::Fdm;
         for volume in [0., -1., f64::NAN, f64::INFINITY] {
             p.metrics.volume_cm3 = volume;
             assert_eq!(
@@ -240,7 +245,7 @@ mod tests {
     }
 
     #[test]
-    fn selection_reenables_tabs_and_disabled_actions_preserve_identity() {
+    fn study_opens_every_route_for_existing_members_and_never_redirects_missing_ids() {
         let mut st = StudioState::new();
         st.top_stage = TopStage::Adapt;
         st.adapt_sub_tab = AdaptSubTab::ProcessSim;
@@ -256,22 +261,38 @@ mod tests {
             }],
             ..Default::default()
         });
-        for id in ["open", "missing"] {
-            st.selected_part_id = id.into();
-            for route in ROUTES {
-                assert!(!st.select_process_tab(route));
-                assert_eq!(
-                    (&st.selected_part_id[..], st.adapt_process),
-                    (id, AdaptProcess::Fdm)
-                );
-            }
+        st.selected_part_id = "missing".into();
+        for route in ROUTES {
+            assert!(!st.select_process_tab(route));
+            assert_eq!(st.selected_part_id, "missing");
+            assert_eq!(st.adapt_process, AdaptProcess::Fdm);
+        }
+        st.selected_part_id = "open".into();
+        for route in ROUTES {
+            assert!(st.select_process_tab(route));
+            assert_eq!(st.selected_part_id, "open");
+            assert_eq!(st.adapt_process, route);
+            assert_eq!(
+                st.process_availability().reason(route),
+                Some(Unavailable::Mesh)
+            );
+            st.commit_active_node();
+            assert!(!st.reviewing_prints() && !st.adapting());
+            assert_ne!(
+                st.study_member().unwrap().decision_state,
+                DecisionState::Committed
+            );
         }
         st.selected_part_id = "valid".into();
         assert!(st.process_availability().hint().is_empty());
         st.brief.draft_pool = Some(vec![ProcessKind::SlsMjf]);
         assert!(st.process_availability().allows(AdaptProcess::Fdm));
         st.adapt_scope = AdaptScopeMode::IndivisibleUnit;
-        assert!(!st.select_process_tab(AdaptProcess::Cnc));
+        assert!(st.select_process_tab(AdaptProcess::Cnc));
+        assert!(st.tooling_study_only());
+        assert!(!st.process_availability().allows(AdaptProcess::Cnc));
+        st.commit_active_node();
+        assert!(!st.adapting());
         st.adapt_scope = AdaptScopeMode::SinglePart;
         st.graph.as_mut().unwrap().units[0].locked_indivisible = true;
         assert!(st.process_availability().hint().contains("组内"));
@@ -279,6 +300,7 @@ mod tests {
             .next_unit_process(&st.graph.as_ref().unwrap().units[0])
             .is_none());
         st.selected_part_id = "open".into();
+        assert!(st.select_process_tab(AdaptProcess::Fdm));
         assert!(
             st.fdm_alternative().is_none(),
             "alternate would still be locked"

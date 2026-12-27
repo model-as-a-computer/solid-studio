@@ -50,6 +50,12 @@ impl StudioState {
         self.expanded_unit_id = uid;
         if self.top_stage == TopStage::Adapt && self.adapt_scope == AdaptScopeMode::SinglePart {
             match self.adapt_process {
+                AdaptProcess::Mold | AdaptProcess::Cnc if !self.can_simulate_tooling() => {
+                    self.cancel_in_flight_slice();
+                    self.cam_pan_x = 0.;
+                    self.cam_pan_y = 0.;
+                    self.cam_distance = 5.8;
+                }
                 AdaptProcess::Fdm => self.dispatch_fdm_slice_for_active_part(),
                 AdaptProcess::Sla => self.dispatch_sla_slice_for_active_part(),
                 AdaptProcess::Mold => {
@@ -341,7 +347,7 @@ impl StudioState {
         self.push_receipt(self.physical_fit.motion_label());
     }
 
-    /// Enter `3 Adapt` for the user's selected part (locked strictly across ALL 4 process tabs!).
+    /// Enter a process study. All five tabs preserve the selected member.
     /// Priority: (1) valid `explicit_part_id`, (2) current valid `self.selected_part_id`,
     /// (3) `find_best_part_for_process(proc)` ONLY when no part is selected.
     pub fn enter_adapt_process(&mut self, proc: AdaptProcess, explicit_part_id: Option<&str>) {
@@ -386,7 +392,18 @@ impl StudioState {
         self.top_stage = TopStage::Adapt;
         self.adapt_sub_tab = AdaptSubTab::ProcessSim;
         self.adapt_process = proc;
+        self.compare_processes = false;
         self.refresh_v3_analyses();
+
+        // Never draw tooling or dispatch a CAD edit for an invalid solid.
+        if matches!(proc, AdaptProcess::Cnc | AdaptProcess::Mold) && !self.can_simulate_tooling() {
+            self.cancel_in_flight_slice();
+            self.cam_distance = 5.8;
+            self.cam_pan_x = 0.;
+            self.cam_pan_y = 0.;
+            self.push_receipt("仅预览 · 检查原模型、改造建议与对比预算");
+            return;
+        }
 
         match proc {
             AdaptProcess::Fdm => {

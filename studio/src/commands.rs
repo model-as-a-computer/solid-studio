@@ -591,9 +591,9 @@ impl StudioState {
         self.push_chat(
             false,
             format!(
-                "已更新当前方案 · {} 台 · 单台 ¥{}。可撤销。",
+                "已更新当前方案 · {} 台 · 单台 {}。可撤销。",
                 self.batch_qty,
-                format_cny(self.tco_cache.active_unit_tco_cny)
+                self.unit_budget_label()
             ),
         );
     }
@@ -728,9 +728,9 @@ impl StudioState {
                 "没有下发任务。仅经校验的交付包可提交到虚拟打印队列。".to_owned()
             } else if s.contains("台") || s.contains("batch") || s.contains("quantity") {
                 format!(
-                    "当前首批 {} 台，单台估算 ¥{}。如需修改，请输入“设置批量 500”。",
+                    "当前首批 {} 台，单台估算 {}。如需修改，请输入“设置批量 500”。",
                     self.batch_qty,
-                    format_cny(self.tco_cache.active_unit_tco_cny)
+                    self.unit_budget_label()
                 )
             } else {
                 format!("未执行变更。{}", self.live_context_summary())
@@ -965,7 +965,7 @@ impl StudioState {
             "合拢" | "完整整机" | "full view" => self.set_view_mode(PeelViewMode::Full),
             "仅看内部" | "show interior" => self.set_view_mode(PeelViewMode::Interior),
             "查看最小件" | "定位垫片" => {
-                if let Some(id) = self.find_tiny_hardware_part() {
+                if let Some(id) = self.small_part_id() {
                     self.locate_part(&id, false);
                 }
                 return;

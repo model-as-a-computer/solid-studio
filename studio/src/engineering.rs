@@ -129,7 +129,7 @@ impl StudioState {
             return Value::Null;
         };
         let mut rates = json!({});
-        for p in &g.parts {
+        for p in g.parts.iter().filter(|p| p.metrics.printable_solid()) {
             let Some(id) = self.workspace.part_map.get(&p.part_id) else {
                 continue;
             };

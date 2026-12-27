@@ -7,10 +7,9 @@ impl App {
             return;
         };
         let active_uid = self.state.expanded_unit_id.as_str();
-        let has_hardware=self.state.find_tiny_hardware_part().is_some();
         let jump=self.ui.button(cx,ids!(btn_jump_tiny));
-        jump.set_enabled(cx,has_hardware);
-        jump.set_text(cx,if has_hardware{"查看最小外购件"}else{"未识别到外购件"});
+        jump.set_enabled(cx,!g.parts.is_empty());
+        jump.set_text(cx,self.state.small_part_label());
         let active_locked = g
             .units
             .iter()
@@ -30,12 +29,14 @@ impl App {
         );
         self.ui.label(cx, ids!(lbl_imp_meta)).set_text(
             cx,
-            &format!(
+            &if g.invalid_solids() > 0 {
+                format!("{} 组制造单元 · {} 件需修复 · 整机待估", g.rollup.unit_count, g.invalid_solids())
+            } else {format!(
                 "{} 组制造单元 · {} 组不可分 · 单台 ¥{}",
                 g.rollup.unit_count,
                 g.rollup.locked_atomic_count,
                 format_cny(self.state.tco_cache.active_unit_tco_cny)
-            ),
+            )},
         );
 
         let unit_ids = crate::ui_dsl::intake::UNITS;
@@ -54,13 +55,13 @@ impl App {
                 self.import_ids.push(u.unit_id.clone());
                 let lock = if u.locked_indivisible { "🔒 " } else { "▸ " };
                 let txt = format!(
-                    "{}{} · {} {}/{} · ¥{}",
+                    "{}{} · {} {}/{} · {}",
                     lock,
                     unit_label(pos,&u.display_name),
                     u.process.short_tag(),
                     u.committed_count,
                     u.total_count,
-                    format_cny(u.unit_cost_cny)
+                    if g.unit_priced(u) {format!("¥{}",format_cny(u.unit_cost_cny))} else {"待估".to_owned()}
                 );
                 self.ui.button(cx, *id).set_visible(cx, true);
                 self.ui.button(cx, *id).set_text(cx, &txt);
@@ -209,12 +210,14 @@ impl App {
             );
             self.ui.label(cx, ids!(lbl_sel_unit_desc)).set_text(
                 cx,
-                &format!(
+                &if !g.unit_priced(u) {
+                    format!("{} 件组成 · 含无效实体，请先修复后再核价。",u.total_count)
+                } else {format!(
                     "{} 件组成 · 工艺 {} · 单台预估 ¥{} · 交付时整组统一输出。",
                     u.total_count,
                     u.process.display_label(),
                     format_cny(u.unit_cost_cny)
-                ),
+                )},
             );
         }
     }
@@ -258,9 +261,9 @@ impl App {
         self.ui.button(cx,ids!(btn_adv_lock)).set_text(cx,if excluded {"允许优化"}else{"排除当前件"});
         let price=self.state.advisor_goal.budget_cap_cny;
         let issue=self.state.allocation_issue();
-        let over=price>0. && tco.active_unit_tco_cny>price;
+        let over=tco.unpriced==0 && price>0. && tco.active_unit_tco_cny>price;
         let label=if price==0. {"未设置预算".into()}else{
-            let status=if over {"当前超支"}else if issue.is_some() {"待复核"}else {"当前未超支"};
+            let status=if over {"当前超支"}else if issue.is_some() || tco.unpriced>0 {"待复核"}else {"当前未超支"};
             format!("上限 ¥{} · {status}",format_cny(price))
         };
         self.ui.label(cx,ids!(lbl_alloc_budget)).set_text(cx,&label);
@@ -323,7 +326,8 @@ impl App {
         self.ui.label(cx,ids!(lbl_adv_elim_1)).set_text(cx,&high);
         self.ui
             .label(cx, ids!(lbl_alloc_parts_cnt))
-            .set_text(cx, &format!("当前 {} 件 · ¥{}", g.rollup.total_parts, format_cny(tco.active_unit_tco_cny)));
+            .set_text(cx, &if tco.unpriced>0 {format!("当前 {} 件 · {} 件待估",g.rollup.total_parts,tco.unpriced)}
+                else {format!("当前 {} 件 · ¥{}", g.rollup.total_parts, format_cny(tco.active_unit_tco_cny))});
         self.ui.label(cx, ids!(lbl_alloc_top2)).set_text(cx, "");
 
         let strats = [
@@ -370,7 +374,7 @@ impl App {
                 );
                 self.ui
                     .label(cx, *costid)
-                    .set_text(cx, &format!("¥{}", format_cny(b.unit_cost_cny)));
+                    .set_text(cx, &if g.unit_priced(b) {format!("¥{}", format_cny(b.unit_cost_cny))} else {"待估".into()});
                 let tool_note = if b.tooling_cost_cny > 0.0 {
                     format!(" · 模费 {}", format_wan(b.tooling_cost_cny))
                 } else {
@@ -378,7 +382,8 @@ impl App {
                 };
                 self.ui.label(cx, *subid).set_text(
                     cx,
-                    &format!("{} 件 · 占 {}%{tool_note}", b.total_count, share),
+                    &if tco.unpriced>0 {format!("{} 件 · 整机需复核",b.total_count)}
+                    else {format!("{} 件 · 占 {}%{tool_note}", b.total_count, share)},
                 );
                 let cw = self.ui.widget(cx, *cid);
                 if b.process == crate::model::ProcessKind::SlsMjf {

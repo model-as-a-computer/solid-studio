@@ -78,3 +78,6 @@ mod fit;
 mod robot;
 #[path = "regression/review.rs"]
 mod review;
+
+#[path = "regression/study.rs"]
+mod study;

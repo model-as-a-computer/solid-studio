@@ -48,6 +48,7 @@ mod loading;
 mod slicing;
 mod print_preview;
 mod process_availability;
+mod process_study;
 mod sourcing;
 mod playback;
 
@@ -162,6 +163,7 @@ pub struct StudioState {
     pub adapt_process: AdaptProcess,
     pub adapt_sub_tab: AdaptSubTab,
     pub adapt_scope: AdaptScopeMode,
+    pub(crate) compare_processes: bool,
     pub ship_view_mode: ShipViewMode,
     pub strategy: GlobalStrategy,
     pub graph: Option<AssemblyGraph>,
@@ -296,6 +298,7 @@ impl StudioState {
             adapt_process: AdaptProcess::Fdm,
             adapt_sub_tab: AdaptSubTab::ProcessSim,
             adapt_scope: AdaptScopeMode::SinglePart,
+            compare_processes: false,
             ship_view_mode: ShipViewMode::Dual3D2D,
             strategy: GlobalStrategy::HybridOptimal,
             graph: None,
@@ -400,6 +403,20 @@ impl StudioState {
         };
         st.apply_cli_args();
         st
+    }
+
+    fn unit_budget_label(&self) -> String {
+        if self.graph.is_none() || self.tco_cache.unpriced > 0 {
+            return "待估".into();
+        }
+        format!("¥{}", format_cny(self.tco_cache.active_unit_tco_cny))
+    }
+
+    fn tooling_budget_label(&self) -> String {
+        if self.graph.is_none() || self.tco_cache.unpriced > 0 {
+            return "待估".into();
+        }
+        format_wan(self.tco_cache.active_tooling_cny)
     }
 
     pub fn refresh_tco(&mut self) {
@@ -684,43 +701,57 @@ impl StudioState {
         self.push_receipt(format!("{part} · 核对采购规格或改为自制"));
     }
 
-    pub fn show_smallest_hardware(&mut self){
-        if let Some(part)=self.find_tiny_hardware_part(){
-            self.inspect_hardware(&part);
-        }else{
-            self.set_color_mode(ColorCodeMode::Process);
-            self.set_panel(brief::Panel::Assets);
-            self.push_receipt("未发现外购标准件，已打开装配树");
+    /// Prefer real purchases, then the smallest measured custom member.
+    /// A size hint can focus a part but cannot change its sourcing.
+    fn small_part_target(g: &AssemblyGraph) -> Option<&PartNode> {
+        g.parts.iter().min_by(|a, b| {
+            let volume = |p: &PartNode| {
+                if p.metrics.printable_solid() {
+                    p.metrics.volume_cm3
+                } else {
+                    f64::INFINITY
+                }
+            };
+            b.is_purchased()
+                .cmp(&a.is_purchased())
+                .then_with(|| volume(a).total_cmp(&volume(b)))
+        })
+    }
+
+    pub fn small_part_label(&self) -> &'static str {
+        match self.graph.as_ref().and_then(Self::small_part_target) {
+            Some(p) if p.is_purchased() => "查看最小外购件",
+            Some(p) if p.metrics.printable_solid() => "查看最小件",
+            _ => "查看装配树",
         }
     }
 
-    pub fn find_tiny_hardware_part(&self) -> Option<String> {
-        Self::smallest_hardware(self.graph.as_ref()?)
-    }
-
-    fn smallest_hardware(g: &AssemblyGraph) -> Option<String> {
-        if let Some(hw) = g
-            .parts
-            .iter()
-            .filter(|p| p.is_purchased())
-            .min_by(|a, b| {
-                a.metrics
-                    .volume_cm3
-                    .partial_cmp(&b.metrics.volume_cm3)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
+    pub fn focus_small_part(&mut self) {
+        if let Some(p) = self
+            .graph
+            .as_ref()
+            .and_then(Self::small_part_target)
+            .filter(|p| p.metrics.printable_solid())
         {
-            return Some(hw.part_id.clone());
+            let id = p.part_id.clone();
+            if p.is_purchased() || p.metrics.is_tiny_hardware {
+                self.inspect_hardware(&id);
+            } else {
+                self.enter_import_stage();
+                self.set_color_mode(ColorCodeMode::Process);
+                self.set_panel(brief::Panel::Assets);
+                self.zoom_to(3, &id);
+                self.push_receipt(format!("{id} · 已定位体积最小的实体"));
+            }
+            return;
         }
-        g.parts
-            .iter()
-            .min_by(|a, b| {
-                a.metrics
-                    .volume_cm3
-                    .partial_cmp(&b.metrics.volume_cm3)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
-            .map(|p| p.part_id.clone())
+        self.set_color_mode(ColorCodeMode::Process);
+        self.set_panel(brief::Panel::Assets);
+        self.push_receipt("暂无可比较体积的实体，已打开装配树");
+    }
+
+    pub fn small_part_id(&self) -> Option<String> {
+        Self::small_part_target(self.graph.as_ref()?).map(|p| p.part_id.clone())
     }
 
     /// Pick the main hero part for a manufacturing unit:
@@ -801,9 +832,9 @@ impl StudioState {
         self.cam_pan_y = 0.04;
         self.snap_peel_once = false;
         self.push_receipt(format!(
-            "✓ 已按 {} 台批量重算整机 TCO：单台 ¥{}",
+            "✓ 已按 {} 台批量重算整机 TCO：单台 {}",
             self.batch_qty,
-            format_cny(self.tco_cache.active_unit_tco_cny)
+            self.unit_budget_label()
         ));
     }
 
@@ -814,13 +845,11 @@ impl StudioState {
         self.batch_qty = qty;
         self.advisor_goal.scale_batch=self.advisor_goal.scale_batch.max(qty);
         self.refresh_tco();
-        let tco = self.tco_cache.active_unit_tco_cny;
-        let tool = self.tco_cache.active_tooling_cny;
         self.push_receipt(format!(
-            "✓ 批量切换至 {} 台 · 单台 ¥{} · 开模 {}",
+            "✓ 批量切换至 {} 台 · 单台 {} · 开模 {}",
             self.batch_qty,
-            format_cny(tco),
-            format_wan(tool)
+            self.unit_budget_label(),
+            self.tooling_budget_label()
         ));
         self.save_ui_prefs_only();
     }
@@ -828,7 +857,7 @@ impl StudioState {
     pub fn adapt_assigned_part(&mut self){
         let Some(graph)=&self.graph else{return;};
         if let Some(id)=self.active_part().filter(|p|p.is_purchased()).map(|p|p.part_id.clone()){
-            self.inspect_hardware(&id);
+            self.open_part_process(&id, None);
             return
         }
         let part=self.active_part()
@@ -850,9 +879,9 @@ impl StudioState {
         self.graph=Some(graph);
         self.refresh_tco();
         self.push_receipt(format!(
-            "✓ 已应用「{}」· 单台 ¥{}",
+            "✓ 已应用「{}」· 单台 {}",
             strat.label(),
-            format_cny(self.tco_cache.active_unit_tco_cny)
+            self.unit_budget_label()
         ));
     }
 
@@ -1092,23 +1121,20 @@ impl StudioState {
 
     pub fn commit_active_node(&mut self) {
         if self.adapt_sub_tab!=AdaptSubTab::ProcessSim {return;}
-        // Hardware keeps its separate procurement path. A stale UI action
-        // must not confirm a manufacturing route that has since disappeared.
-        if !self.active_part().is_some_and(|p| p.is_purchased()) {
-            if matches!(self.adapt_process, AdaptProcess::Fdm | AdaptProcess::Sla)
-                && !self.require_printable_mesh()
-            {
-                return;
-            }
-            let routes = self.process_availability();
-            if let Some(why) = routes.reason(self.adapt_process) {
-                self.push_receipt(why.reason());
-                return;
-            }
-            if self.adapt_process == AdaptProcess::Sla && !routes.allows_sla(self.sla.variant) {
-                self.push_receipt("当前摆放角度超出成形范围，请改选可用角度");
-                return;
-            }
+        // Browsing a trial must never confirm a purchase, change its role
+        // or start a group review when the underlying rules refuse it.
+        if self.comparing_processes() {
+            self.push_receipt("请先返回工艺仿真复核所选方案");
+            return;
+        }
+        let routes = self.process_availability();
+        if let Some(reason) = self.study_warning(&routes) {
+            self.push_receipt(reason);
+            return;
+        }
+        if self.study_member().is_none() {
+            self.push_receipt("请先选择零件");
+            return;
         }
         if self.adapt_process==AdaptProcess::Mold && solid_domain::resins::thermal_family(&self.mold.material_id).is_none(){
             self.push_receipt("缺少注塑物性 · 请先改选材料");return
@@ -1118,9 +1144,7 @@ impl StudioState {
             self.push_receipt("未通过冷却、翘曲与顶出复核，无法确认");return;
         }
         let pid=self.selected_part_id.clone();
-        let target=if self.active_part().is_some_and(|p|p.is_purchased()){
-            ProcessKind::StandardHardware
-        } else {self.adapt_process.to_process_kind()};
+        let target = self.adapt_process.to_process_kind();
         if target==ProcessKind::Fdm{
             if self.slicing_in_progress(){self.push_receipt("请等待当前切片完成");return;}
             let valid=self.active_part().and_then(|p|self.fdm_key(p).ok());
@@ -1216,6 +1240,9 @@ impl StudioState {
         let active = self
             .active_part()
             .map(|p| {
+                if !p.metrics.printable_solid() {
+                    return format!("当前部件={}（待修复，体积和单价未确定）", p.display_name);
+                }
                 format!(
                     "当前部件={}({:.1}cm³,{})",
                     p.display_name,
@@ -1225,12 +1252,12 @@ impl StudioState {
             })
             .unwrap_or_default();
         format!(
-            "模型={} | {}部件 | 批量={}台 | 单台TCO=¥{} | 模费={} | 当前舞台={:?}/{:?} | {}",
+            "模型={} | {}部件 | 批量={}台 | 单台TCO={} | 模费={} | 当前舞台={:?}/{:?} | {}",
             g.assembly_name,
             g.rollup.total_parts,
             self.batch_qty,
-            format_cny(self.tco_cache.active_unit_tco_cny),
-            format_wan(self.tco_cache.active_tooling_cny),
+            self.unit_budget_label(),
+            self.tooling_budget_label(),
             self.top_stage,
             self.adapt_process,
             active

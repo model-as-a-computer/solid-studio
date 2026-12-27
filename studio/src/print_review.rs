@@ -438,9 +438,9 @@ impl StudioState {
         self.push_chat(
             false,
             format!(
-                "{}，整机单台最新预估 ¥{}。",
+                "{}，整机单台最新预估 {}。",
                 proposal.message,
-                format_cny(self.tco_cache.active_unit_tco_cny)
+                self.unit_budget_label()
             ),
         );
         if std::env::var_os("SOLID_CAPTURE_ROOT").is_some() {

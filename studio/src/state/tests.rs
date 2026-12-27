@@ -751,7 +751,7 @@
         assert_eq!(st.allocation_issue(),Some(error.as_str()));
         st.set_constraints("100000","3000").unwrap();
         assert!(st.allocation_issue().is_none());
-        let id=st.find_tiny_hardware_part().unwrap();
+        let id=st.small_part_id().unwrap();
         st.select_part(&id);
         st.toggle_exclusion();
         let basis=st.engineering_fingerprint();

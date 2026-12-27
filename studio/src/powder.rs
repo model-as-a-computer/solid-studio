@@ -248,7 +248,12 @@ impl StudioState {
             let Some(g) = &self.graph else {
                 return false;
             };
-            let ids = self.powder_scope();
+            // A virtual tray can include the selected purchased member.
+            // The purchase, BOM and material mutation scope stay unchanged.
+            let ids = match self.study_member() {
+                Some(p) if p.is_purchased() => vec![p.part_id.clone()],
+                _ => self.powder_scope(),
+            };
             if ids.is_empty() {
                 self.sls.status = "请选择可自制零件".into();
                 self.print_preview_failed("powder", "请选择可自制零件");

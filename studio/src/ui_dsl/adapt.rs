@@ -47,12 +47,12 @@ macro_rules! studio_adapt_panel {
                     btn_proc_sla := SProcessTab{ text: "SLA" }
                     btn_proc_sls := SProcessTab{ text: "SLS" }
                 }
-                lbl_process_unavailable := SLabelDim{
+                lbl_process_unavailable := SWrap{
                     visible: false
                     width: Fill
                     padding: Inset{left: 3, right: 3}
                     text: ""
-                    draw_text +: { color: #xc1b8a5 }
+                    draw_text +: { color: #xffca84 }
                 }
 
                 // Active Part Header Card + Group Component Stepper (`◀ 1/8 ▶` + `精调此件 →`)
@@ -86,6 +86,26 @@ macro_rules! studio_adapt_panel {
                             draw_bg +: { color: #x193125, color_hover: #x224433, border_color: #x3b8c60 }
                             draw_text +: { color: #x73e3a4 }
                         }
+                    }
+                }
+
+                btn_process_compare := SBtn{
+                    width: Fill, text: "五工艺对比"
+                    draw_text +: {color: #x9fcaf7}
+                }
+                process_comparison := ScrollYView{
+                    width: Fill, height: Fill, flow: Down, spacing: 5
+                    visible: false
+                    lbl_compare_heading := SLabelBold{ text:"" }
+                    btn_compare_fdm := SVariantBtn{text:"FDM"}
+                    btn_compare_mold := SVariantBtn{text:"注塑"}
+                    btn_compare_cnc := SVariantBtn{text:"CNC"}
+                    btn_compare_sla := SVariantBtn{text:"SLA"}
+                    btn_compare_sls := SVariantBtn{text:"SLS"}
+                    SCard{
+                        lbl_compare_budget := SWrap{ text:"", draw_text +: {color: #x98dcc3} }
+                        lbl_compare_guidance := SWrap{ text:"" }
+                        lbl_compare_basis := SWrapMuted{ text:"" }
                     }
                 }
 
@@ -210,7 +230,7 @@ macro_rules! studio_adapt_panel {
                         spacing: 5
 
                         SLabelBold{ text: "倒扣与脱模方案对比 (3 选 1)", draw_text +: { font_size: 8.1 } }
-                        btn_mold_ma := SVariantBtn{ text: "M-A 保留侧孔 + 2 组侧滑块" }
+                        btn_mold_ma := SVariantBtn{ text: "M-A 双滑块方案" }
                         btn_mold_mb := SVariantBtn{ text: "M-B 改为插穿直通孔 · 0 滑块 ★" }
                         btn_mold_mc := SVariantBtn{ text: "M-C 阶梯分型 + 1 组斜顶" }
 

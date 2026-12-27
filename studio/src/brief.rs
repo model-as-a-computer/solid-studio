@@ -392,7 +392,8 @@ impl StudioState {
         let fdm = self.top_stage == TopStage::Adapt
             && self.adapt_sub_tab == AdaptSubTab::ProcessSim && self.adapt_process == AdaptProcess::Fdm
             && self.selected_part_id == id && matches!(self.fdm_preview(), FdmPreview::Blocked(_));
-        let source = fdm || (self.selected_part_id == id && self.preview_notice().is_some_and(|n| !n.busy));
+        let source = fdm || (self.selected_part_id == id &&
+            (self.tooling_study_only() || self.preview_notice().is_some_and(|n| !n.busy)));
         if !(source || matches!(self.top_stage, TopStage::Import | TopStage::Allocate)) || self.brief.busy() {
             return;
         }
@@ -574,11 +575,16 @@ impl StudioState {
         } else {
             "未找到可确认的配合面，可手动冻结".into()
         };
+        let subtotal = if ctx.ids.iter().all(|id| self.graph.as_ref()
+            .and_then(|g| g.part_by_id(id)).is_some_and(|p| p.metrics.printable_solid())) {
+            format!("¥{:.2}", ctx.total)
+        } else {
+            "待估".into()
+        };
         self.push_receipt(format!(
-            "L{} · {} 件 · 单台 ¥{:.2} · {}",
+            "L{} · {} 件 · 单台 {subtotal} · {}",
             ctx.level,
             ctx.ids.len(),
-            ctx.total,
             self.brief.message
         ));
     }

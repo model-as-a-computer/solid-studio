@@ -1,6 +1,6 @@
-//! One cost-independent policy for tabs, allocation and confirmation.
+//! Cost-independent constraints on assignment and approval. Browsing a process is read-only.
 use super::*;
-use solid_moldflow::{powder, sla_slicer};
+use solid_moldflow::{member, sla_slicer};
 
 #[derive(Clone, Copy)]
 pub(crate) struct AssignmentRules<'a> {
@@ -20,6 +20,7 @@ pub(crate) const ROUTES: [AdaptProcess; 5] = [
 pub(crate) enum Unavailable {
     Selection,
     Hardware,
+    Pinned,
     Mesh,
     Pool,
     Missing,
@@ -31,7 +32,8 @@ impl Unavailable {
     pub fn reason(self) -> &'static str {
         match self {
             Self::Selection => "请先选择零件",
-            Self::Hardware => "外购标准件，不参与自制分配",
+            Self::Hardware => "当前已选外购",
+            Self::Pinned => "已锁定当前工艺",
             Self::Mesh => "请先修复实体网格",
             Self::Pool => "未纳入已确认的工艺池",
             Self::Missing => "当前零件没有该工艺选项",
@@ -64,7 +66,6 @@ impl ProcessAvailability {
         if !m.printable_solid() || size.iter().any(|v| !v.is_finite() || *v <= 0.) {
             return Self::none(Unavailable::Mesh);
         }
-        let longest = size.into_iter().fold(0., f64::max);
         // An older graph has no measured poses. The rotated bounding box
         // is a conservative upper bound until the member is reloaded.
         let sla = m.sla_fits.unwrap_or_else(|| {
@@ -87,16 +88,17 @@ impl ProcessAvailability {
             if p.quote_for(kind).is_none() {
                 return Some(Unavailable::Missing);
             }
-            let oversized = match route {
-                // Supported FDM orientations only permute the three spans.
-                AdaptProcess::Fdm => longest > solid_fab::BUILD_EDGE_MM,
-                AdaptProcess::Sls => longest > powder::BED - 2. * powder::GAP + 1e-7,
-                AdaptProcess::Sla => !sla.contains(&true),
-                AdaptProcess::Cnc | AdaptProcess::Mold => false,
-            };
-            oversized.then_some(Unavailable::Size)
+            member::size_limit(m.bbox_size_mm, kind.into(), sla).map(|_| Unavailable::Size)
         });
         Self { blocked, sla }
+    }
+
+    pub(crate) fn apply_pin(&mut self, assigned: ProcessKind) {
+        for (slot, route) in self.blocked.iter_mut().zip(ROUTES) {
+            if route.to_process_kind() != assigned {
+                slot.get_or_insert(Unavailable::Pinned);
+            }
+        }
     }
 
     pub(crate) fn include_member(&mut self, other: &Self) {
@@ -136,6 +138,7 @@ impl ProcessAvailability {
                 .any(|(v, fits)| v == variant && fits)
     }
 
+    #[cfg(test)]
     pub fn hint(&self) -> String {
         let mut groups: Vec<(Unavailable, Vec<&str>)> = vec![];
         for (route, reason) in ROUTES.into_iter().zip(self.blocked) {
@@ -176,8 +179,13 @@ impl AssignmentRules<'_> {
                 let peer = ProcessAvailability::single(p, self.pool);
                 if k != ProcessKind::StandardHardware {
                     if let Some(reason) = peer.reason(AdaptProcess::from_process_kind(k)) {
-                        return Err(format!("{} ({}) · {} · {}", p.display_name,
-                            p.part_id, k.short_tag(), reason.reason()));
+                        return Err(format!(
+                            "{} ({}) · {} · {}",
+                            p.display_name,
+                            p.part_id,
+                            k.short_tag(),
+                            reason.reason()
+                        ));
                     }
                 }
                 routes.include_member(&peer);

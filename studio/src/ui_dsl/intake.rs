@@ -31,7 +31,7 @@ macro_rules! studio_intake_panel {
                         imp_parse := SChipBtn{width:72 text:"提取参数"}
                         imp_reset := SChipBtn{width:48 text:"重置"}
                     }
-                    imp_purpose := TextInputFlat{width:Fill height:28 empty_text:"目标说明，如加长前臂或更新舵机"}
+                    imp_purpose := TextInputFlat{width:Fill height:28 empty_text:"目标说明，如减重或保留安装孔"}
                     View{
                         width:Fill height:Fit flow:Right align:Align{y:0.5} spacing:6
                         SLabelDim{text:"负载 kg"}
