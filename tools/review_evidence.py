@@ -76,7 +76,14 @@ def evidence(log):
     require(expected == grouped.keys(), f"Test targets differ by {expected ^ grouped.keys()}")
     python = re.search(r"Ran (\d+) tests in [^\n]+\n\nOK", text)
     require(python, "Missing reference reader tests")
-    return {"relax_tests": sum(map(len, grouped.values())), "python_tests": int(python[1]), "suites": grouped}
+    cases = []
+    for method, group in re.findall(r"^(test_\w+) \(((?:test_reference|test_launcher)\.[\w.]+)\) \.\.\. ok$", text, re.M):
+        cases.append(group if group.endswith("." + method) else group + "." + method)
+    require(len(set(cases)) == len(cases) == int(python[1]) and
+            {case.split(".")[0] for case in cases} == {"test_reference", "test_launcher"},
+            "Missing or repeated Python test names")
+    return {"relax_tests": sum(map(len, grouped.values())), "python_tests": len(cases),
+            "python_cases": cases, "suites": grouped}
 
 
 def source_tree():
@@ -1121,6 +1128,8 @@ def collect_layout(args, out):
         tree = read(original)
         nodes = []
         for item in tree:
+            require(not any(prefix in item.get("name", "") for prefix in ("/Users/", "/private/", "/tmp/", "/home/", "solid-jit-")),
+                    f"Local path in captured control {key} {item['id']}")
             node = {"id": item["id"], "bounds": item["bounds"]}
             if item["interactive"]:
                 node["interactive"] = True
@@ -1348,6 +1357,9 @@ def mcp_report(out, bore):
 def render(out):
     payload = {name: read(out / (name + ".json")) for name in PAYLOADS}
     tests = read(out / "tests.json")
+    require(len(set(tests["python_cases"])) == len(tests["python_cases"]) == tests["python_tests"]
+            and any(case.endswith(".test_zip_instructions_link_to_the_reviewed_files_from_archive_root")
+                    for case in tests["python_cases"]), "Incomplete Python test record")
     require(tests["check"]["implementation_sha256"] == fingerprint(source_tree())
             and tests["check"]["targets"].keys() == {"solid-cli", "solid-studio"}
             and all(v["crates"] > 0 and v["errors"] == 0 for v in tests["check"]["targets"].values())

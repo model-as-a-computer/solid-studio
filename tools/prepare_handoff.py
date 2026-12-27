@@ -13,7 +13,7 @@ import tempfile
 import zipfile
 
 from studio_layout import devhub_preview, widget_assets
-from verify_handoff import check_folder, comparison_rows, relative, safe_file, sha256
+from verify_handoff import check_folder, comparison_rows, evidence_guide, relative, safe_file, sha256
 
 ROOT = Path(__file__).resolve().parents[1]
 VERIFY = "docs/verification/studio-v3"
@@ -78,6 +78,8 @@ def preview_files(files, rehearsal):
 
 
 def pack(target, payload, plan, guide):
+    if plan["kind"] == "evidence":
+        guide = evidence_guide(guide)
     payload.update({"verify.py": Path(__file__).with_name("verify_handoff.py"),
                     "README.zh-CN.md": guide, "PLAN.json": encode(plan)})
     sums = {}

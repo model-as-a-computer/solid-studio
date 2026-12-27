@@ -86,7 +86,9 @@ def collect(workspace, frames, spec, out):
         shutil.copyfile(source, out / source.name)
         controls = {v["id"]: {"label": v["name"], "disabled": v["disabled"]}
                     for v in nodes if v.get("id") in WIDGETS}
-        require("/Users/" not in str(controls) and "/private/var/" not in str(controls), "Private path in UI")
+        for node in nodes:
+            require(not any(p in node.get("name", "") for p in ["/Users/", "/private/", "/tmp/", "/home/", "solid-jit-"]),
+                    f"Local path in {name} {node['id']}")
         result["screens"][name] = {"sha256": digest(source), "controls": controls}
     return result
 

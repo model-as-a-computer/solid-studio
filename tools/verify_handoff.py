@@ -6,6 +6,7 @@ import csv
 from collections import Counter
 import hashlib
 import json
+import posixpath
 from pathlib import Path
 import re
 import sys
@@ -67,6 +68,22 @@ def check_layout(folder, entries, prior, audit):
             raise ValueError("Comparison table differs from the candidate layouts")
 
 
+GUIDE = "solidworks/docs/verification/studio-v3/HANDOFF.zh-CN.md"
+
+
+def evidence_guide(source: bytes) -> bytes:
+    """Keep the archive's top-level Markdown usable from its new location."""
+    def rebase(match):
+        target, marker, anchor = match[1].partition("#")
+        if target and (target.startswith("/") or ":" in target or "\\" in target):
+            raise ValueError("Only local links may appear in the review guide")
+        dest = posixpath.normpath(posixpath.join(posixpath.dirname(GUIDE), target)) if target else GUIDE
+        if not dest.startswith("solidworks/"):
+            raise ValueError("Guide link is outside the evidence tree")
+        return "](" + relative(dest).as_posix() + marker + anchor + ")"
+    return re.sub(r"\]\(([^)\n]+)\)", rebase, source.decode("utf-8")).encode("utf-8")
+
+
 def check_folder(folder):
     index = safe_file(folder, "SHA256SUMS")
     entries = {}
@@ -116,10 +133,17 @@ def check_folder(folder):
         relative(name)
         if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
             raise ValueError(f"Invalid source digest for {name}")
-    if (entries["verify.py"] != sources.get("tools/verify_handoff.py")
-            or entries["README.zh-CN.md"] != sources.get("docs/verification/studio-v3/HANDOFF.zh-CN.md")):
-        raise ValueError("Verifier or instructions changed since the review")
+    if entries["verify.py"] != sources.get("tools/verify_handoff.py"):
+        raise ValueError("Verifier changed since the review")
     if evidence:
+        if GUIDE not in entries:
+            raise ValueError("Missing original review guide")
+        top = evidence_guide((folder / GUIDE).read_bytes())
+        if entries["README.zh-CN.md"] != hashlib.sha256(top).hexdigest():
+            raise ValueError("Review instructions changed")
+        for target in re.findall(r"\]\(([^)\n]+)\)", top.decode("utf-8")):
+            if target.partition("#")[0] not in entries:
+                raise ValueError("Missing guide destination " + target)
         if plan["cached_sources"]:
             raise ValueError("Evidence cannot specify deployment archives")
         if any(entries.get("solidworks/" + key) != digest for key, digest in sources.items()):
@@ -131,6 +155,8 @@ def check_folder(folder):
                     or name.startswith("solidworks/") and name[len("solidworks/"):] in sources):
                 raise ValueError(f"Unverified evidence payload {name}")
     else:
+        if entries["README.zh-CN.md"] != sources.get(GUIDE.removeprefix("solidworks/")):
+            raise ValueError("Source handoff instructions changed")
         for name, digest in entries.items():
             if name.startswith("solidworks/") and sources.get(name[len("solidworks/"):]) != digest:
                 raise ValueError(f"Unverified source {name}")

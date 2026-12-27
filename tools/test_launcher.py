@@ -96,14 +96,24 @@ class LauncherTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "sips"):
                 launcher.check_strict(args)
 
+    def test_zip_instructions_link_to_the_reviewed_files_from_archive_root(self):
+        source = "[Guide](index.html#review) · [原文](../../product/PRD_AND_ADR.md)"
+        expected = ("[Guide](solidworks/docs/verification/studio-v3/index.html#review)"
+                    " · [原文](solidworks/docs/product/PRD_AND_ADR.md)")
+        self.assertEqual(verify_handoff.evidence_guide(source.encode()).decode(), expected)
+        for bad in ("/outside.txt", "../../../../outside", "file:demo", "https://example.com", r"a\b"):
+            with self.assertRaises(ValueError):
+                verify_handoff.evidence_guide(f"[page]({bad})".encode())
+
     def test_offline_review_round_trip_and_rejection(self):
         with tempfile.TemporaryDirectory() as base:
             folder = Path(base)
-            guide = b"Local review only"
+            guide = b"Local [review](index.html#release) only"
             index = "docs/verification/studio-v3/"
             files = {
                 "tools/verify_handoff.py": Path(verify_handoff.__file__).read_bytes(),
                 index + "HANDOFF.zh-CN.md": guide,
+                index + "index.html": b"<h1>Release</h1>",
                 ".gitignore": b"/dist/",
             }
             sources = prepare_handoff.encode({k: hashlib.sha256(v).hexdigest() for k, v in files.items()})
@@ -118,6 +128,10 @@ class LauncherTests(unittest.TestCase):
                 package.extractall(target)
             entries, checked = verify_handoff.check_folder(target)
             self.assertEqual(checked, plan)
+            self.assertEqual((target / "README.zh-CN.md").read_bytes(), verify_handoff.evidence_guide(guide))
+            self.assertEqual((target / verify_handoff.GUIDE).read_bytes(), guide)
+            with self.assertRaisesRegex(ValueError, "instructions changed"):
+                prepare_handoff.pack(folder / "wrong-guide.zip", dict(payload), plan, b"changed")
             self.assertEqual(entries["solidworks/.gitignore"], hashlib.sha256(b"/dist/").hexdigest())
             extra = target / "extra"
             extra.write_text("extra")

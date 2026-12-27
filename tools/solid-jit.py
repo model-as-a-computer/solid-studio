@@ -380,7 +380,7 @@ def run(folder, args):
         matched = 0
         if args.test in ("engine", "all") and not args.filter:
             try:
-                subprocess.run([sys.executable, "-B", "-m", "unittest", "test_reference", "test_launcher"],
+                subprocess.run([sys.executable, "-B", "-m", "unittest", "-v", "test_reference", "test_launcher"],
                                cwd=core / "native/openfoam_crosswlf_tait", check=True,
                                env=dict(env, PYTHONPATH=str(folder / "inputs/tools")))
                 matched += 1
