@@ -181,9 +181,8 @@ impl StudioState {
                 .find(|(_, b)| *b == engine_id)
                 .ok_or("候选中有其他模型的零件")?;
             let name = k.as_str().ok_or("缺少工艺")?;
-            let kind = ProcessKind::from_str_loose(name);
-            if kind.wire_key() != name
-                || !self.brief.intent.allows(kind)
+            let kind = ProcessKind::from_wire(name).ok_or("未知工艺")?;
+            if !self.brief.intent.allows(kind)
                 || p["eliminated"]
                     .as_array()
                     .is_none_or(|a| a.iter().any(|e| e["process"] == name))

@@ -64,7 +64,7 @@
 
 ## 三、真实 Adora Nano 3D 资产替换记录（100% 原始 SolidWorks CAD 网格直出）
 
-响应用户核查反馈，已将全部 3D 视口中的概念泥模替换为 **直接从本机真实 [adora_nano.urdf](file:///Users/ychen/home/dorobot/aisle-studio/data/adora_nano/adora_nano.urdf) 与 28 个全精度 SolidWorks `.stl`（134 万三角面）** 在 Metal WebGL2 中实时 PBR 渲染的真实 **Adora Nano**：
+响应用户核查反馈，已将全部 3D 视口中的概念泥模替换为 **直接从本机真实 `adora_nano.urdf` 与 28 个全精度 SolidWorks `.stl`（134 万三角面）** 在 Metal WebGL2 中实时 PBR 渲染的真实 **Adora Nano**：
 - **LD-01 / LD-02**：真实 Adora Nano 全景（标志性梯形珍珠白大壳、两侧翼安装耳舱、深灰顶盖、后置斜屏、白色收腰颈柱、横向双目云台头、前置摄像头孔与急停按钮、双侧加长橙臂、腕部摄像头与蓝色夹爪）；
 - **LD-03**：真实 Adora Nano 网格的 **3D Shader 级三色空间着色**（翡翠绿底座/大壳/屏 + 珊瑚红云台头 + 钴蓝双臂连杆，夹爪与腕摄保持原色）；
 - **LD-04**：真实 Adora Nano 左翼肩部特写（CNC 6061 铝化肩座/大臂 + 真实 3D 半透明紫罗兰 Ghost 对照 + 带投影描边的精密引线）；

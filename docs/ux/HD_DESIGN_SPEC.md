@@ -1,6 +1,6 @@
 # Maker Generative Design Studio — HD 细节设计与交互规范（Phase B · v1.0）
 
-> **上游基线**：已通过消费者产品设计师 96–99/100 终审与用户签核的 [PRD_AND_ADR.md](file:///Users/ychen/home/solidworks/docs/product/PRD_AND_ADR.md) 及 8 张真机 Adora Nano LD 设计稿（`LD-01` ~ `LD-08`，[LD_UX_SCORECARD.md](file:///Users/ychen/home/solidworks/docs/ux/LD_UX_SCORECARD.md)）。  
+> **上游基线**：已通过消费者产品设计师 96–99/100 终审与用户签核的 [PRD_AND_ADR.md](../product/PRD_AND_ADR.md) 及 8 张真机 Adora Nano LD 设计稿（`LD-01` ~ `LD-08`，[LD_UX_SCORECARD.md](LD_UX_SCORECARD.md)）。  
 > **目标**：为 Makepad `apps/fab` 桌面客户端（`solid-studio`）与 Octos Agent 工具链（`solid-mcp`）提供像素级零歧义的 **HD 视觉令牌、组件交互状态机、3D 舞台动效协议与前后端数据契约**。
 
 ---

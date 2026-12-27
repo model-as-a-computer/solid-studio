@@ -1336,7 +1336,7 @@ pub fn resolve_project_assembly_source(
 ) -> Option<PathBuf> {
     let source=stored_hint?;
     let request=migration::MissingSource::read(proj_dir,source)?;
-    let direct=if source.is_absolute(){source.to_path_buf()}else{proj_dir.join(source)};
+    let direct=if source.is_absolute(){source.to_path_buf()}else{solid_domain::storage::checked_child(proj_dir,source).ok()?};
     let filename=source.file_name()?;
     let archived=proj_dir.join("01_brief").join(filename);
     let matches=|p:&Path|request.matches(p);

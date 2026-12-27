@@ -328,7 +328,7 @@ pub fn compute_process_options(
         boundary_edges:m.boundary_edges.unwrap_or_default(),geometry_sha256:None,mesh_sha256:None,
     };
     let (recommended,options)=solid_ingest::assembly::base_options(&metrics,batch_qty,None);
-    let convert=|k:solid_domain::ProcessKind| ProcessKind::from_str_loose(k.as_str());
+    let convert=ProcessKind::from;
     let rows=options.into_iter().filter(|q|
         m.is_tiny_hardware || q.process!=solid_domain::ProcessKind::StandardHardware)
         .map(|q|ProcessOptionQuote{

@@ -678,7 +678,7 @@ fn check(p: Pending, report: Value) -> Result<Checked, String> {
             unit_id: u["unit_id"].as_str().ok_or("无效单元")?.into(),
             display_name: u["display_name"].as_str().unwrap_or_default().into(),
             part_count: members.len(),
-            process: ProcessKind::from_str_loose(kind),
+            process: ProcessKind::from_wire(kind).ok_or("未知工艺")?,
             locked_indivisible: u["locked_indivisible"] == true,
             output_dir: out.clone(),
             artifact_summary: kind.into(),

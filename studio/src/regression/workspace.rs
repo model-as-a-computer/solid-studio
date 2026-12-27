@@ -43,6 +43,9 @@ fn absolute_robot_assets_are_pinned_per_uri_in_a_movable_project() {
         "must not substitute a live asset"
     );
     fs::write(&copy, bytes).unwrap();
+    // Keep the retired parent outside the project root in this test's own
+    // input directory, also when the same JIT workspace is exercised twice.
+    let retired = src.with_file_name("retired");
     for input in [a, b, src] {
         fs::remove_file(input).unwrap();
     }
@@ -56,7 +59,7 @@ fn absolute_robot_assets_are_pinned_per_uri_in_a_movable_project() {
     wait_for(&mut state, |s| !s.saving());
     assert_eq!(state.last_save_error, "");
     state.close_active_project();
-    fs::rename(&dir, dir.with_extension("retired")).unwrap();
+    fs::rename(&dir, retired).unwrap();
     state.open_project_dir(&fork).unwrap();
     wait_for(&mut state, |s| s.engine_ready());
     assert_eq!(state.engineering_fingerprint(), rev);

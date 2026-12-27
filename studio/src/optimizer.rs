@@ -71,10 +71,7 @@ impl StudioState {
             for p in &graph.parts {
                 let id = self.workspace.part_map.get(&p.part_id).ok_or("未匹配零件")?;
                 let k = row["part_assignments"][id].as_str().ok_or("缺少零件工艺")?;
-                let kind = ProcessKind::from_str_loose(k);
-                if kind.wire_key() != k {
-                    return Err("未知工艺".into());
-                }
+                let kind = ProcessKind::from_wire(k).ok_or("未知工艺")?;
                 if !self.brief.intent.allows(kind) {
                     return Err("候选工艺不在求解池内".into());
                 }

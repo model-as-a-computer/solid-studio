@@ -29,11 +29,18 @@ impl MissingSource {
         let file = root.join("project.json");
         let bytes = std::fs::read(file).ok()?;
         let document: Value = serde_json::from_slice(&bytes).ok()?;
-        let full = document.get("workspace_revision").is_some();
-        let expected = if full {
+        let workspace = document.get("workspace_revision").is_some();
+        let archived_graph = document["schema_v2"] == true && document["source_archive"]["portable"] == true;
+        let full = workspace || archived_graph;
+        let expected = if workspace {
             document["workspace_revision"]["source_sha256"]
                 .as_str()?
                 .to_owned()
+        } else if archived_graph {
+            document["source_archive"]["source_sha256"].as_str()?.to_owned()
+        } else if document["source_cad_relpath"].as_str().is_some_and(|p|Path::new(p)==hint) {
+            document["manifest_entries"].as_array()?.iter().find(|row|
+                row["path"]==document["source_cad_relpath"])?["sha256"].as_str()?.to_owned()
         } else {
             let sidecar = old_brief(root).unwrap_or_default();
             let direct = [
