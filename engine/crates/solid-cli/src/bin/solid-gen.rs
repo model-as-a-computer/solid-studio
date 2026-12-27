@@ -27,6 +27,14 @@ mod commands;
 use commands::{Cli, Commands, MoldflowSubcommand, OcctSubcommand};
 
 fn main() -> ExitCode {
+    // The JIT runtime resolves its target from the overlay. Resolve the
+    // operator's CLI paths from the directory that launched the command.
+    if let Some(base) = std::env::var_os("SOLID_CLI_CWD") {
+        if let Err(e) = std::env::set_current_dir(&base) {
+            eprintln!("Could not enter the CLI working directory: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
     let cli = Cli::parse();
     let mut session = EngineSession::default();
 

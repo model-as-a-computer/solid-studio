@@ -88,7 +88,7 @@
   },
   {
     "name": "fea_analyze_load",
-    "description": "Pure-Rust 3D Hex8 linear elastic structural load FEA solver (SSOR-PCG) computing nodal max displacement, element Cauchy/Von Mises stress, minimum Factor of Safety (FoS), fracture risk verdict, 3D hotspot coordinates, mass, stress heatmap samples, and optional CalculiX C3D8I .inp deck.",
+    "description": "Estimate displacement, von Mises stress, factor of safety and hotspots on a linear elastic C3D8I voxel grid with SSOR-PCG. Optionally export the matching CalculiX input deck.",
     "inputSchema": {
       "type": "object",
       "properties": {

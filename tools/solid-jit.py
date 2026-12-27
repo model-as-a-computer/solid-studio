@@ -311,7 +311,7 @@ def prepare(folder, args):
         info("SKIP Adora robot coverage. Supply --robot to include it.")
     if args.test in ("all", "engine"):
         copy_reference_files(args, workspace)
-    if args.capture or (args.headless and not args.workspace):
+    if args.capture or (args.headless and not args.workspace and not getattr(args, "cli", False)):
         env["SOLID_PRIVATE_PROJECTS_ONLY"] = "1"
         isolate_projects(args.studio, workspace)
     if not args.no_step:
@@ -436,8 +436,11 @@ def run(folder, args):
                 shutil.copyfile(args.actions.expanduser().resolve(strict=True), actions)
                 info(f"Custom actions SHA-256 {sha256(actions)}")
             capture(args.studio, actions)
-    elif args.mcp:
-        jit(core, "run", "--unattended", "solid-cli", "--bin", "solid-mcp", "--", *args.studio)
+    elif args.mcp or args.cli:
+        if args.cli:
+            env["SOLID_CLI_CWD"] = str(Path.cwd())
+        binary = "solid-mcp" if args.mcp else "solid-gen"
+        jit(core, "run", "--unattended", "solid-cli", "--bin", binary, "--", *args.studio)
     else:
         remote = ["--remote"] if args.headless and "--remote" not in args.studio else []
         jit(app, "run", "--unattended", "solid-studio", "--", *remote, *args.studio)
@@ -448,6 +451,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="typecheck Studio and engine")
     mode.add_argument("--test", choices=["studio", "engine", "geometry", "fab", "integration", "all"])
+    mode.add_argument("--cli", action="store_true", help="run solid-gen from the current sources")
     mode.add_argument("--mcp", action="store_true", help="start only the matching stdio server")
     mode.add_argument("--capture", type=Path, metavar="DIRECTORY", help="drive the running desktop and save screenshots")
     mode.add_argument("--walkthrough", type=Path, metavar="DIRECTORY",
@@ -456,7 +460,7 @@ def main():
     parser.add_argument("--metal", action="store_true", help="use the native Metal backend, keeping headless windows hidden")
     parser.add_argument("--actions", type=Path, help="input script for --capture")
     parser.add_argument("--headless", action="store_true", help="hide windows and enable Makepad Remote")
-    parser.add_argument("--workspace", type=Path, help="set an explicit persistent document workspace for Studio or MCP")
+    parser.add_argument("--workspace", type=Path, help="set an explicit persistent document workspace for Studio, solid-gen or MCP")
     parser.add_argument("--keep", action="store_true", help="retain this private JIT session after exit")
     parser.add_argument("--filter", help="limit tests or walkthrough scenarios to names matching this substring")
     parser.add_argument("--reference-brief", type=Path, help="factory presentation and STEP inputs for engine tests")
@@ -481,11 +485,16 @@ def main():
         parser.error("--reference-brief and --so102 require --test engine or --test all")
     if args.so102 and not (args.robot and args.reference_brief):
         parser.error("--so102 requires --robot and --reference-brief")
+    if args.filter and not (args.test or args.walkthrough):
+        parser.error("--filter requires --test or --walkthrough")
+    if args.filter is not None and not args.filter.strip():
+        parser.error("Supply a nonempty --filter value")
     if args.robot and not (args.test or args.capture or args.headless):
         parser.error("--robot requires a private workspace")
     if args.studio and args.studio[0] == "--":
         args.studio.pop(0)
-    args.studio = normalize_load(args.studio)
+    if not (args.mcp or args.cli):
+        args.studio = normalize_load(args.studio)
     if args.keep:
         session = contextlib.nullcontext(tempfile.mkdtemp(prefix="solid-jit-"))
     else:

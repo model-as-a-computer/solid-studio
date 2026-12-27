@@ -1,7 +1,7 @@
 [
   {
     "name": "mold_analyze_demold",
-    "description": "ADR-17 View A: Real mesh draft-angle, parting line, area-weighted dual-ray undercut slider clustering, 8 ejector pins, steel & cavity comparisons, and 3 closed-arithmetic mold demold options (M-A/M-B/M-C) for ANY .stl or SM3D .meshbin.",
+    "description": "Measure draft and estimate parting, side actions and demolding costs from a component mesh. Undercut estimates use area-weighted dual rays.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -162,7 +162,7 @@
   },
   {
     "name": "assembly_optimize_process_mix",
-    "description": "ADR-18 Global batch & cost-driven process allocator across ANY AssemblyGraph: respects locked atomic units and min_safety_factor, ranks 80/20 Pareto units summing to 100%, and computes 3-curve Ramp-Up TCO crossover table (50..5000).",
+    "description": "Estimate process allocation, cost concentration and crossover volumes subject to unit locks and the specified strength screen.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -198,7 +198,7 @@
   },
   {
     "name": "assembly_evaluate_dfm_delta",
-    "description": "ADR-18 Before-vs-After DFM design-change ledger & strength safety guardrail verification aggregating applied and pending unit/tooling savings across ANY AssemblyGraph.",
+    "description": "Compare applied and proposed DFM changes using cost and strength estimates.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -217,7 +217,7 @@
   },
   {
     "name": "mold_material_library",
-    "description": "ADR-19 50-material engineering plastics, FDM filaments, SLA photopolymers & aluminum reference library with Cross-WLF rheology, 2-Domain Tait PVT, anisotropic shrinkage, thermal & mechanical data. Supports list, get, and recommend.",
+    "description": "Search 50 material records. Inspect grade, family, cost, thermal and mechanical properties and applicable shrinkage and Cross-WLF estimates. Family-based Tait coefficients are estimates. Use only supported grades for molding studies.",
     "inputSchema": {
       "type": "object",
       "properties": {

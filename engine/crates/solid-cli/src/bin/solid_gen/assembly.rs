@@ -570,7 +570,7 @@ pub(super) fn handle_assembly_cmd(
                 println!("{}", serde_json::to_string_pretty(&rep).unwrap());
             } else {
                 println!(
-                    "=== 4-Process Deliverables '{}' (N={}, {} files, validated={}) -> {} ===",
+                    "=== Process package '{}' (N={}, {} files, validated={}) -> {} ===",
                     rep.assembly_name,
                     rep.batch_qty,
                     rep.total_files,

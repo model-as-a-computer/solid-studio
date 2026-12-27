@@ -1,7 +1,7 @@
 [
   {
     "name": "cad_load_assembly",
-    "description": "ADR-15 Load external .urdf, .stp/.step, .3mf, or .stl (single, multi-shell, or directory) with zero hardcoding; extracts full hierarchy down to tiny washers, computes exact 3D metrics & 5-process quotes, bakes SM3D v2 .meshbin per part, and returns AssemblyGraph.",
+    "description": "Load URDF, STEP, 3MF, STL or an STL folder within the workspace. Return component meshes, measured geometry, process estimates and manufacturing units. Review open bodies and confirm any purchased parts.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -140,7 +140,7 @@
   },
   {
     "name": "assembly_set_color_code",
-    "description": "ADR-15 Switch whole-assembly 3D color-coding scheme (process: 5-color FDM/SLA/CNC/Mold/Standard | progress: 3-color Pending/Exploring/Committed | material) and return per-part RGBA + legend.",
+    "description": "Return per-part colors and a legend for process, decision state or material.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -165,7 +165,7 @@
   },
   {
     "name": "node_explore_options",
-    "description": "ADR-15 Inspect real geometry metrics, auto-detected hardware status, DFM flags, meshbin path, and 5-process cost/lead-time quotes for ANY part (down to tiny washers).",
+    "description": "Inspect a component mesh, DFM flags, estimated prices and lead times. Small hardware geometry is a hint. Confirm the specification, quantity and price before treating an item as purchased.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -235,7 +235,7 @@
   },
   {
     "name": "fab_slice_beads",
-    "description": "ADR-15 Run the REAL Makepad Fab slicer/toolpath/gcode/package pipeline on ANY part or STL to generate genuine 3D extruded filament beads (outer/inner walls, Gyroid/Grid infill, overhang supports, travel) in compact SBD1 binary (*.beads) + Bambu .gcode.3mf.",
+    "description": "Slice an assembly part or STL with Makepad Fab. Return an SBD1 bead preview, plate paths and a material and time estimate. A preview cannot authorize printing.",
     "inputSchema": {
       "type": "object",
       "properties": {

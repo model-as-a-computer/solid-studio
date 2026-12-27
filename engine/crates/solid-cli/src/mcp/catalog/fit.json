@@ -1,7 +1,7 @@
 [
   {
     "name": "mdo_recommend_process_mix",
-    "description": "ADR-20 6-Dimension Multi-Disciplinary Process & Material Allocation Engine with 5th process SLS/MJF PA12-GF (#26d0ce): evaluates Strength/Fatigue, Geometric Detail, Tolerance, TCO at initial_batch & scale_batch, Lead Time, and Defect Risk on ANY assembly (zero .urdf required), automatically eliminating infeasible processes (e.g., SLA creep on sustained load, FDM on <0.4mm detail, Mold on low batch) with closed-sum 6-color bucket allocation.",
+    "description": "Rank material and process candidates by strength, detail, tolerance, costs, lead time and finish. Includes SLS/MJF PA12-GF. Review process limits before committing.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -62,7 +62,7 @@
   },
   {
     "name": "fea_size_wall_anisotropic",
-    "description": "ADR-21 Anisotropic & Creep Reverse Wall/Rib Sizing FEA: runs real 3D Hex8 FEA baseline then iteratively reverse-sizes minimum safe wall thickness & anti-sink ribs across CNC 6061-T6 (>=0.8mm), SLS/MJF PA12-GF (0.92x), Mold PA66-GF30 (1.5-3.5mm, rib<=0.6*wall), FDM PA12-CF 0-deg flat vs 90-deg vertical (0.42x interlayer knockdown), and SLA Tough 2000 (0.45x static creep knockdown), reporting single-source dial-gauge tip deflection.",
+    "description": "Estimate wall and rib requirements from a voxel FEA baseline with process, direction and creep adjustments. Validate the proposed geometry separately.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -160,7 +160,7 @@
   },
   {
     "name": "assembly_verify_deformed_fit",
-    "description": "ADR-23 Layer 1 Deformed 3D Static Interference & Gap Audit: applies per-process manufacturing warpage/shrinkage/swell deformations to real part meshes, detects interferences (-mm) and loose gaps (+mm) with 3D hotspots, and computes minimal non-datum single-side relief compensations.",
+    "description": "Inspect measured interference or clearance, predicted process deformation and estimated non-datum relief. Check the reported scope and review any unmeasured pairs.",
     "inputSchema": {
       "type": "object",
       "properties": {

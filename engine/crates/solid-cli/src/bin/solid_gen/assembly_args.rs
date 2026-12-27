@@ -1,7 +1,7 @@
 use clap::Subcommand;
 #[derive(Subcommand)]
 pub(super) enum AssemblySubcommand {
-    /// Load ANY .urdf / .stl / .stp CAD assembly into universal AssemblyGraph + per-part SM3D v2 .meshbin
+    /// Read URDF, STEP, STL or 3MF and save the assembly graph and component meshes
     Load {
         #[arg(long)]
         path: String,
@@ -14,7 +14,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// Slice ANY .stl or SM3D .meshbin using REAL makepad-fab-slicer/toolpath/gcode -> SBD1 .beads + .gcode.3mf
+    /// Slice an STL or SM3D mesh with Makepad Fab and generate a bead preview and plate
     SliceBeads {
         #[arg(long)]
         stl: String,
@@ -37,7 +37,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// Load ANY CAD assembly and package downstream outputs strictly grouped by ManufacturingUnit
+    /// Group draft artifacts by manufacturing unit
     DeliverUnits {
         #[arg(long)]
         path: String,
@@ -48,7 +48,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// ADR-17 View A: Analyze mold draft angle, parting line & side sliders on ANY .stl / .meshbin
+    /// Estimate draft, parting line and side actions on a component mesh
     MoldDemold {
         #[arg(long)]
         mesh: String,
@@ -63,7 +63,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// ADR-17 View B: Simulate mold-readiness DFM morph (fillets, draft, undercut removal, coring)
+    /// Preview mold design changes and measure the edited mesh
     MoldMorph {
         #[arg(long)]
         mesh: String,
@@ -84,7 +84,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// ADR-17 Standalone 5-Axis vs 3-Axis CNC toolpath, billet removal & sharp corner analysis
+    /// Compare sampled three-axis and five-axis cutter access and stock removal
     CncAnalyze {
         #[arg(long)]
         mesh: String,
@@ -99,7 +99,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// ADR-17 Standalone SLA vat orientation (35°/45°/0°), hollowing & drain holes analysis
+    /// Compare SLA orientations, hollowing, supports and drains on sliced masks
     SlaAnalyze {
         #[arg(long)]
         mesh: String,
@@ -114,7 +114,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// ADR-18 Global batch & cost-driven process allocator + 80/20 Pareto + 3-curve crossover
+    /// Compare manufacturing costs at several batch sizes respecting unit locks
     Allocate {
         #[arg(long)]
         assembly_json: String,
@@ -129,7 +129,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// ADR-18 Before-vs-After DFM design-change ledger & strength verification
+    /// Compare estimated savings and strength checks before and after design changes
     DfmDelta {
         #[arg(long)]
         assembly_json: String,
@@ -138,7 +138,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// ADR-19 Tool 46: Query/recommend across 50 engineering plastics, resins & reference alloys
+    /// Search the 50-entry material catalog and inspect grade or family estimates
     Materials {
         #[arg(long, default_value = "list")]
         action: String,
@@ -157,7 +157,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// ADR-19 Tool 47: Simulate packing, sink marks & conformal vs straight 3D cooling channels
+    /// Estimate packing, sink marks and transient cooling for two channel layouts
     PackCool {
         #[arg(long)]
         mesh: String,
@@ -172,7 +172,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// ADR-19 Tool 48: Pure-Rust 3D Hex8 thermo-elastic FEM + Jacobi-PCG warpage solver
+    /// Estimate warpage with C3D8I elements and optionally check the same load system in CalculiX
     WarpageFea {
         #[arg(long)]
         mesh: String,
@@ -189,7 +189,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// ADR-19 Tool 49: Real BVH dual-raycast undercut detection & ejector pin whitening audit
+    /// Measure undercuts using dual rays and estimate ejector pin stress
     UndercutEjector {
         #[arg(long)]
         mesh: String,
@@ -202,7 +202,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// v2.3 Tool 50: Native OCCT STEP import -> per-part .meshbin + universal AssemblyGraph
+    /// Import a STEP assembly with OCCT and bake per-occurrence component meshes
     ImportStep {
         #[arg(long)]
         path: String,
@@ -215,7 +215,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// v2.3 Tool 51: True OCCT B-Rep DFM export (or pure-Rust mesh DFM transform)
+    /// Apply supported edits to one STEP solid or transform one mesh
     DfmBrep {
         #[arg(long)]
         input: String,
@@ -242,7 +242,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// v2.3 Tool 52: Pure-Rust 3D Hex8 linear elastic structural load FEA
+    /// Estimate linear elastic response using a voxel C3D8I mesh
     FeaLoad {
         #[arg(long)]
         mesh: String,
@@ -261,7 +261,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// v2.3 Tool 53: Multi-material structural FEA strength vs cost comparison
+    /// Compare materials under a shared load and fixture
     FeaCompare {
         #[arg(long)]
         mesh: String,
@@ -278,7 +278,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// v2.4 Tool 54: Export complete 4-process factory manufacturing pack (BOM CSV, FDM, Mold HTML/MD, CNC .nc, SLA supported STL)
+    /// Export an unsigned process package for review, including CNC setup information without NC code
     ExportPack {
         #[arg(long)]
         assembly: String,
@@ -311,7 +311,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// v2.4 Tool 56: Autonomous multi-step generative optimizer (FEA + Pareto TCO + DFM -> 3 plans)
+    /// Compare candidate manufacturing plans with cost, strength and DFM estimates
     OctosOptimize {
         #[arg(long)]
         assembly: String,
@@ -328,7 +328,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// v2.6 Tool 58: Pure-Rust True SLD1 SLA Tile & Laser Hatch Slicer (RLE tiles + 45/135 laser hatches + DFM audit)
+    /// Slice SLA masks and laser hatches and export an SLD1 reference preview
     SlaSliceTiles {
         #[arg(long)]
         mesh: String,
@@ -353,7 +353,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// v3.0 Tool 59 (ADR-20): 6-Dimension MDO process+material allocation with 5th process SLS/MJF PA12-GF
+    /// Compare process and material choices including SLS/MJF PA12-GF
     MdoMix {
         #[arg(long)]
         assembly: String,
@@ -372,7 +372,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// v3.0 Tool 60 (ADR-21): Anisotropic & creep reverse wall/rib sizing FEA
+    /// Estimate wall and rib dimensions with anisotropy and creep allowances
     SizeWall {
         #[arg(long)]
         mesh: String,
@@ -389,14 +389,14 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// v3.0 Tool 61 (ADR-22): Pure-geometry coaxial H7 bore / flange / insert datum lock
+    /// Inspect bore, flange and insert fits and propose offsets
     DatumLock {
         #[arg(long)]
         assembly: String,
         #[arg(long)]
         json: bool,
     },
-    /// v3.0 Tool 62 (ADR-23 L1): Deformed 3D static interference & non-datum relief audit
+    /// Check predicted deformed gaps and contacts
     DeformedFit {
         #[arg(long)]
         assembly: String,
@@ -405,7 +405,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// v3.0 Tool 63 (ADR-23 L2): Deterministic 1,000-trial 3D tolerance stackup Monte Carlo yield
+    /// Estimate joint yield with repeatable tolerance samples
     MonteCarloYield {
         #[arg(long)]
         assembly: String,
@@ -416,7 +416,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// v3.0 Tool 64 (ADR-23 L3): Compliant snap-fit force & 24-frame assembly motion path audit
+    /// Inspect swept contact and modeled snap-fit forces along an assembly path
     ContactFit {
         #[arg(long)]
         assembly: String,
@@ -427,7 +427,7 @@ pub(super) enum AssemblySubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// v3.0 Tool 65 (ADR-24): Export real vector ISO 128 2D Engineering Drawing PDF
+    /// Export a dimensioned vector drawing of a selected component as PDF
     IsoDrawing {
         #[arg(long)]
         input: String,

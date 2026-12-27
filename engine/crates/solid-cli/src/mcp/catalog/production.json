@@ -84,7 +84,7 @@
   },
   {
     "name": "octos_optimize_design",
-    "description": "Autonomous multi-step generative design optimizer: runs 3D Hex8 FEA on load-bearing parts at min_load_kg, upgrades FoS<min_fos non-locked parts, optimizes global Pareto TCO process mix respecting locked_part_ids, evaluates Top-2 DFM cost-reduction levers, and returns 3 quantitative candidate plans (plan_a_cost_min, plan_b_balanced_star, plan_c_mass_steel).",
+    "description": "Compare manufacturing plans under strength, cost and DFM constraints. Locks restrict changes. Check each part and its assumptions before committing a proposal.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -119,7 +119,7 @@
   },
   {
     "name": "project_lifecycle_op",
-    "description": "Full .solidproj project lifecycle & multi-turn chat persistence: create (never overwrites existing), save_as (clones excluding .trash), list, append_chat, and read_chat (chat ops strictly isolate to chat_history.json and NEVER touch project.json).",
+    "description": "Create, clone or list workspace projects and append or read project chat. Clones omit trash and issued outputs and require a new sign-off.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -161,7 +161,7 @@
   },
   {
     "name": "sla_slice_tiles",
-    "description": "Pure-Rust True SLD1 SLA Tile & Laser Hatch Slicer (parity with FDM SBD1): rotates & slices ANY .stl or SM3D .meshbin into 2D UV tile masks, performs 2 mm hollow shell erosion + open-cell hexagonal honeycomb lattice + real Ø4 mm drain-hole punching, runs 3-algorithm Photopolymer DFM audit (unsupported floating islands, suction cups before/after drain holes, per-layer peel force profile), emits compact RLE exposure rectangles (Bottom-Up 405nm MSLA) + border polylines & alternating 45°/135° laser scan vectors (Top-Down 355nm Laser SLA), and optionally serializes compact binary SLD1 (.sld).",
+    "description": "Slice tilted component masks with optional hollowing, lattice and drains. Inspect support islands, trapped cavities and peel estimates. Export SLD1 exposure rectangles or laser hatches as a reference preview.",
     "inputSchema": {
       "type": "object",
       "properties": {

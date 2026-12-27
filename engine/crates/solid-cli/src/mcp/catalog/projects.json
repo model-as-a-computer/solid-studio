@@ -71,7 +71,7 @@
   },
   {
     "name": "project_save_as",
-    "description": "ADR-11 Recursively clone the active .solidproj/ bundle (excluding .trash/) into an independent destination with a fresh project_id and switch active context.",
+    "description": "Clone the active project to a new, separate workspace destination. Reset sign-off and omit trash and issued files. Switch to the new project.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -198,7 +198,7 @@
   },
   {
     "name": "fs_import_asset",
-    "description": "ADR-11 Import an external file (STEP/URDF/PPTX/XLSX/3MF/ZIP) into a stage folder of the active .solidproj/ sandbox with SHA-256 verification and audit trail.",
+    "description": "Copy a regular file from an allowed workspace path into the active project. Verify its digest and record the import in the audit log.",
     "inputSchema": {
       "type": "object",
       "properties": {

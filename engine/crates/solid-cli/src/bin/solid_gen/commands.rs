@@ -14,7 +14,7 @@ pub(super) struct Cli {
 
 #[derive(Subcommand)]
 pub(super) enum Commands {
-    /// Parse real Adora Nano URDF/STEP/XLS and SO-ARM102 assets
+    /// Read the Adora Nano and SO-ARM102 reference assets
     Ingest {
         #[arg(long)]
         adora_dir: Option<String>,
@@ -23,7 +23,7 @@ pub(super) enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// Explore Pareto candidate plans (A/B/C/D) across batch volumes (20..10000)
+    /// Compare four Adora reference plans at different batch sizes
     Explore {
         #[arg(long, default_value_t = 200)]
         batch: u32,
@@ -34,7 +34,7 @@ pub(super) enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// ADR-09 Multi-level Semantic Zoom (L0 System -> L1 Module -> L2 Sub-assembly -> L3 Part)
+    /// Inspect reference costs at system, module, subassembly and part level
     Zoom {
         #[arg(long, default_value = "L2")]
         level: String,
@@ -49,12 +49,12 @@ pub(super) enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// ADR-10 Part A Real Open CASCADE (OCCT) B-Rep inspection & DFM editing
+    /// Inspect a STEP solid or apply supported B-Rep edits with OCCT
     Occt {
         #[command(subcommand)]
         action: OcctSubcommand,
     },
-    /// ADR-10 / ADR-13 Dual-Layer & Zero-Docker Native ARM64 OpenFOAM 3D Moldflow
+    /// Screen M02 filling and optionally prepare constant-property OpenFOAM cases
     Moldflow {
         #[command(subcommand)]
         action: Option<MoldflowSubcommand>,
@@ -76,27 +76,27 @@ pub(super) enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// ADR-11 `.solidproj/` Project Hub Lifecycle (new, load, save, save-as, close, status, list, seed)
+    /// Manage .solidproj bundles and named snapshots
     Project {
         #[command(subcommand)]
         action: ProjectSubcommand,
     },
-    /// ADR-11 Sandboxed Agent File-Ops strictly inside `<ActiveProject>.solidproj/`
+    /// Read, import or edit files inside the active .solidproj bundle
     Fs {
         #[command(subcommand)]
         action: FsSubcommand,
     },
-    /// ADR-14 Direct 3D Print Bay (devices, 14-part 256x256 slice, confirmed start, status)
+    /// Review plates and operate the virtual printer
     Print {
         #[command(subcommand)]
         action: PrintSubcommand,
     },
-    /// ADR-15 Universal Zero-Hardcoding CAD Assembly Loader, Real Fab SBD1 Bead Slicer & Unit Delivery
+    /// Import CAD assemblies, run studies and export revision-bound packages
     Assembly {
         #[command(subcommand)]
         action: AssemblySubcommand,
     },
-    /// Inspect 4-process DFM checks and optionally apply interactive decisions
+    /// Inspect reference DFM checks and apply explicit decisions
     Dfm {
         #[arg(long, default_value_t = 200)]
         batch: u32,
@@ -105,7 +105,7 @@ pub(super) enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// Inspect hybrid-process BOM, exact TCO reconciliation, and 200->5k ramp curve
+    /// Inspect the reference BOM and batch costs
     Bom {
         #[arg(long, default_value_t = 200)]
         batch: u32,
@@ -140,7 +140,7 @@ pub(super) enum Commands {
 
 #[derive(Subcommand)]
 pub(super) enum MoldflowSubcommand {
-    /// ADR-13 Run or load verified Zero-Docker native ARM64 OpenFOAM-v2612 3D solve (G0..G3)
+    /// Inspect a recorded M02 solve or run constant-property VOF with Cross-WLF and Tait diagnostics
     #[command(name = "solve-3d")]
     Solve3d {
         #[arg(long)]
@@ -150,7 +150,7 @@ pub(super) enum MoldflowSubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// ADR-12 Export real 30,082-tri pure M02 shell to binary SM3D `.meshbin`
+    /// Export the M02 reference mesh in SM3D format
     ExportMeshbin {
         #[arg(long)]
         out: String,
@@ -159,7 +159,7 @@ pub(super) enum MoldflowSubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// ADR-12 Interactive `< 50 ms` gate drag snapped onto M02 3D shell surface
+    /// Project a proposed gate position onto the M02 shell
     DragGate {
         #[arg(long, default_value = "G1")]
         candidate: String,
@@ -178,14 +178,14 @@ pub(super) enum MoldflowSubcommand {
 
 #[derive(Subcommand)]
 pub(super) enum OcctSubcommand {
-    /// Inspect STEP AP214/AP242 via real OCCT STEPControl_Reader + BRepCheck_Analyzer
+    /// Inspect STEP geometry using OCCT and report shape validity
     Inspect {
         #[arg(long)]
         input: String,
         #[arg(long)]
         json: bool,
     },
-    /// Apply real OCCT B-Rep DFM edits (draft, fillet, coring, shrinkage) and export STEP AP242
+    /// Edit a STEP solid and read the result back with OCCT
     DfmEdit {
         #[arg(long)]
         input: String,
