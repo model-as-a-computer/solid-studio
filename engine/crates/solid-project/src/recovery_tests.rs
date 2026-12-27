@@ -106,6 +106,11 @@ fn controls_links_and_damaged_chat_are_never_overwritten() {
         "ProJect.json",
         "Agent_Log/audit.jsonl",
         "SNAPSHOTS/x",
+        "01_BRIEF/Assembly_Graph.json",
+        "01_brief/MESHES/part.meshbin",
+        "02_explore/ZOOM_L0_L3_VARIANTS.JSON",
+        "03_tune/Bom_Tco_Ledger.json",
+        "04_SHIP/Signoff_8gates.json",
         ".STUDIO-SAVING",
         "Studio_UI.json",
         "CHAT_HISTORY.json",
@@ -134,6 +139,11 @@ fn controls_links_and_damaged_chat_are_never_overwritten() {
     assert_eq!(fs::read(chat).unwrap(), b"[broken");
     #[cfg(unix)]
     {
+        let alias = root.join("01_brief/shared");
+        fs::hard_link(root.join("project.json"), &alias).unwrap();
+        assert!(pm.fs_write("01_brief/shared", "x", None).is_err());
+        assert!(pm.project_load(&root, true).is_err());
+        fs::remove_file(&alias).unwrap();
         std::os::unix::fs::symlink("../../absent", root.join("01_brief/link")).unwrap();
         assert!(pm.fs_write("01_brief/link/test", "demo", None).is_err());
         assert!(pm.project_load(&root, true).is_err());

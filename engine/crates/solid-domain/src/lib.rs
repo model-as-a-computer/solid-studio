@@ -1041,12 +1041,12 @@ pub struct MoldflowReconciliationReport {
 }
 
 /// ADR-14 Portable workspace root resolution (`SOLIDWORKS_HOME`):
-/// 1. `$SOLIDWORKS_HOME` (or legacy `$SOLIDWORKS_ROOT`) if set and exists
+/// 1. SOLID_WORKSPACE, SOLIDWORKS_HOME or legacy SOLIDWORKS_ROOT
 /// 2. `<current_exe_dir>/..` (if `projects/` or `out/` exists next to `bin/`) or `<current_exe_dir>/../..` (for `<root>/out/bin/`)
 /// 3. `$HOME/home/solidworks` (if exists — user local Apple Silicon Mac)
 /// 4. `$HOME/solidworks` (M3 studio host fallback)
 pub fn resolve_solidworks_home() -> std::path::PathBuf {
-    for var in ["SOLIDWORKS_HOME", "SOLIDWORKS_ROOT"] {
+    for var in ["SOLID_WORKSPACE", "SOLIDWORKS_HOME", "SOLIDWORKS_ROOT"] {
         if let Ok(val) = std::env::var(var) {
             let p = std::path::PathBuf::from(val.trim());
             if !val.trim().is_empty() && p.exists() {

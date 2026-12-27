@@ -21,5 +21,6 @@ solid-occt.workspace = true
 solid-moldflow = { workspace = true, features = ["contact-dynamics"] }
 solid-deliver.workspace = true
 solid-project.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 clap.workspace = true

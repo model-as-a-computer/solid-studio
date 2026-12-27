@@ -42,6 +42,15 @@ fn normal_entry(meta: &fs::Metadata) -> bool {
             return false;
         } // reparse point
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        // A file shared with a second name cannot be treated as private
+        // project data or safely opened for in-place generation.
+        if meta.is_file() && meta.nlink() > 1 {
+            return false;
+        }
+    }
     meta.is_dir() || meta.is_file()
 }
 

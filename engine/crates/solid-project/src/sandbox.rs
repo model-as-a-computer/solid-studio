@@ -102,16 +102,16 @@ fn backup(target: &Path) -> Result<Option<PathBuf>, String> {
     let backup = parent.join(format!(".solid.rollback.{}.{}", std::process::id(), seq));
     let replaced = match fs::symlink_metadata(target) {
         Ok(meta) if meta.is_file() => {
-            if fs::hard_link(target, &backup).is_err() {
-                let mut source = File::open(target).map_err(|e| e.to_string())?;
-                let mut copy = File::create_new(&backup).map_err(|e| e.to_string())?;
-                if let Err(e) = std::io::copy(&mut source, &mut copy)
-                    .and_then(|_| copy.set_permissions(meta.permissions()))
-                    .and_then(|_| copy.sync_all())
-                {
-                    let _ = fs::remove_file(&backup);
-                    return Err(format!("Could not stage project backup: {e}"));
-                }
+            // A crash while a hard-link backup was live would leave the
+            // original with multiple names, which fails project validation.
+            let mut source = File::open(target).map_err(|e| e.to_string())?;
+            let mut copy = File::create_new(&backup).map_err(|e| e.to_string())?;
+            if let Err(e) = std::io::copy(&mut source, &mut copy)
+                .and_then(|_| copy.set_permissions(meta.permissions()))
+                .and_then(|_| copy.sync_all())
+            {
+                let _ = fs::remove_file(&backup);
+                return Err(format!("Could not stage project backup: {e}"));
             }
             true
         }
@@ -128,8 +128,7 @@ fn backup(target: &Path) -> Result<Option<PathBuf>, String> {
 }
 
 /// Only publish the in-memory manifest after both the file and its audit
-/// receipt have succeeded. Keep a sibling backup for failed receipts. A hard
-/// link costs no extra copy even for large fields, with a portable fallback.
+/// receipt have succeeded. Keep a private sibling copy for failed receipts.
 pub(crate) fn write_with_receipt(
     target: &Path,
     bytes: &[u8],

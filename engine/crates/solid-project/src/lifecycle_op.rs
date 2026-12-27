@@ -16,7 +16,7 @@ pub struct ProjectLifecycleOpRequest<'a> {
     pub content: Option<&'a str>,
 }
 
-fn sanitize_project_slug(name: &str) -> String {
+pub fn sanitize_project_slug(name: &str) -> String {
     let cleaned: String = name
         .trim()
         .chars()
@@ -94,9 +94,11 @@ pub fn project_lifecycle_op(
             if let Some(src) = req.source_path {
                 if src.is_file() {
                     if let Some(fname) = src.file_name() {
-                        let dst = target_dir.join("01_brief").join(fname);
-                        std::fs::copy(src, &dst).map_err(|e| e.to_string())?;
-                        imported_rel = Some(format!("01_brief/{}", fname.to_string_lossy()));
+                        let rel = format!("01_brief/{}", fname.to_str().ok_or("Invalid source filename")?);
+                        let dst = crate::sandbox::resolve_sandboxed_path(&target_dir, &rel)?;
+                        crate::reject_reserved_internal_path(&dst.rel_posix).map_err(|e|e.to_string())?;
+                        std::fs::copy(src, &dst.abs_path).map_err(|e| e.to_string())?;
+                        imported_rel = Some(dst.rel_posix);
                     }
                 }
             }

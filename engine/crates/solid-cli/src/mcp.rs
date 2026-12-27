@@ -1562,7 +1562,7 @@ impl McpServer {
                     param(args,"input_sha256")?.as_deref(),self.session.assembly.as_ref()).map_err(|e|e.to_string())?;
                 let out_path=param(args,"output_step_path")?.unwrap_or_else(||{
                     let n=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
-                    std::env::temp_dir().join(format!("occt-edited-{}-{n}.step",std::process::id())).display().to_string()
+                    solid_domain::resolve_solidworks_home().join("out/dfm_exports").join(format!("occt-edited-{}-{n}.step",std::process::id())).display().to_string()
                 });
                 let op=param(args,"op")?.unwrap_or_else(||"all".into());
                 if !matches!(op.as_str(),"all"|"draft"|"fillet"|"coring"|"shrinkage"){

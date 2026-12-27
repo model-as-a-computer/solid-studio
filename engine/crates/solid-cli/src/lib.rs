@@ -1202,17 +1202,18 @@ impl EngineSession {
     // ADR-15 Universal Zero-Hardcoding Assembly Engine & Real Fab Beads (Tools 32..39)
     // =========================================================================
 
-    fn sync_assembly_to_project(&mut self, note: &str) {
+    fn sync_assembly_to_project(&mut self, note: &str) -> Result<(), String> {
         if let Some(ref asm) = self.assembly {
             if self.projects.is_open() {
                 self.projects.set_assembly_graph(Some(asm.clone()), note);
             }
             if let Some(ref dir) = self.assembly_out_dir {
-                if let Ok(bytes) = serde_json::to_vec_pretty(asm) {
-                    let _ = std::fs::write(dir.join("assembly_graph.json"), bytes);
-                }
+                let bytes = serde_json::to_vec_pretty(asm).map_err(|e|e.to_string())?;
+                solid_domain::storage::atomic_write(&dir.join("assembly_graph.json"), &bytes)
+                    .map_err(|e|format!("Cannot save assembly cache: {e}"))?;
             }
         }
+        Ok(())
     }
 
     /// Tool 32: `cad_load_assembly` — zero-hardcoding `.urdf` / `.stl` / `.stp` universal loader.
@@ -1251,7 +1252,7 @@ impl EngineSession {
             loaded.assembly.rollup.total_parts,
             loaded.assembly.rollup.unit_count,
             loaded.assembly.batch_qty
-        ));
+        ))?;
         Ok(loaded)
     }
 
@@ -1287,7 +1288,7 @@ impl EngineSession {
             .collect();
         let offsets = asm.compute_peel_offsets_mm();
         let out = (asm.view_mode, asm.peel_factor, peeled_ids, offsets, asm.rollup.clone());
-        self.sync_assembly_to_project("更新装配体动感展开/掀开状态");
+        self.sync_assembly_to_project("更新装配体动感展开/掀开状态")?;
         Ok(out)
     }
 
@@ -1425,7 +1426,7 @@ impl EngineSession {
             unit.display_name,
             updated_parts.len(),
             unit.locked_indivisible
-        ));
+        ))?;
         Ok((unit, units, rollup, updated_parts))
     }
 
@@ -1501,7 +1502,7 @@ impl EngineSession {
         };
 
         let rollup = asm.rollup.clone();
-        self.sync_assembly_to_project(&format!("切换整机着色模式 -> {:?}", mode));
+        self.sync_assembly_to_project(&format!("切换整机着色模式 -> {:?}", mode))?;
         Ok((mode, part_colors, legend, rollup))
     }
 
@@ -1571,7 +1572,7 @@ impl EngineSession {
             .cloned()
             .ok_or_else(|| format!("Unit '{}' not found", unit_id))?;
 
-        self.sync_assembly_to_project(&format!("探索零件 '{}' 工艺方案 (N={})", part_id, batch));
+        self.sync_assembly_to_project(&format!("探索零件 '{}' 工艺方案 (N={})", part_id, batch))?;
         Ok((part_clone, unit, dfm_flags, batch))
     }
 
@@ -1670,7 +1671,7 @@ impl EngineSession {
             updated.len(),
             rollup.progress_pct,
             rollup.total_unit_cost_cny
-        ));
+        ))?;
         Ok((updated, units, rollup))
     }
 
@@ -2003,7 +2004,7 @@ impl EngineSession {
         if report.applied{
             self.assembly=Some(candidate);
             self.sync_assembly_to_project(&format!("全局成本工艺重排 ({}, N={} 台, 单台 ¥{:.2})",
-                report.strategy,report.batch_qty,report.total_unit_tco_cny));
+                report.strategy,report.batch_qty,report.total_unit_tco_cny))?;
         }
         Ok(report)
     }
@@ -2157,7 +2158,7 @@ impl EngineSession {
             self.sync_assembly_to_project(&format!(
                 "原生 OCCT 导入 STEP ({} 件, {:.2} cm³, cache_hit={})",
                 rep.part_count, rep.total_volume_cm3, rep.cache_hit
-            ));
+            ))?;
         }
         Ok(rep)
     }

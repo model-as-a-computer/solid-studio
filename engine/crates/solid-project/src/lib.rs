@@ -1832,7 +1832,7 @@ fn parse_and_migrate_manifest(raw: &str, project_path: &Path) -> Result<ProjectM
         obj.insert("dirty".into(), serde_json::json!(false));
     }
     if !obj.contains_key("delivery_stale") {
-        obj.insert("delivery_stale".into(), serde_json::json!(false));
+        obj.insert("delivery_stale".into(), serde_json::json!(true));
     }
     if !obj.contains_key("unsaved_summary") {
         obj.insert("unsaved_summary".into(), serde_json::json!([]));
@@ -1890,8 +1890,20 @@ fn mark_ship_zip_stale(entries: &mut [ManifestEntry]) {
 }
 
 fn reject_reserved_internal_path(rel_posix: &str) -> Result<()> {
-    let key = rel_posix.split('/').next().unwrap_or_default().to_ascii_lowercase();
-    if matches!(key.as_str(), "project.json" | "agent_log" | ".trash" | "snapshots"
+    let folded = rel_posix.to_ascii_lowercase();
+    let mut parts = folded.split('/');
+    let key = parts.next().unwrap_or_default();
+    let stage_item = parts.next().unwrap_or_default();
+    let managed = match key {
+        "01_brief" => matches!(stage_item, "brief_state.json" | "assembly_graph.json" | "meshes"
+            | "assembly_cache" | "linked" | "references" | "history")
+            || (stage_item.len() == 64 && stage_item.bytes().all(|b| b.is_ascii_hexdigit())),
+        "02_explore" => stage_item == "zoom_l0_l3_variants.json",
+        "03_tune" => stage_item == "bom_tco_ledger.json",
+        "04_ship" => stage_item == "signoff_8gates.json" || stage_item.starts_with(".stage-"),
+        _ => false,
+    };
+    if managed || matches!(key, "project.json" | "agent_log" | ".trash" | "snapshots"
         | ".studio-saving" | "chat_history.json" | "studio_ui.json")
         || key.starts_with(".solid.") || key.starts_with(".stage-")
     {
