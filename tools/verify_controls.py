@@ -791,7 +791,9 @@ def coverage(root, output, complete=False, studio=None):
     records = read(output/"interactions.json")
     original = set(read(root/"docs/review/studio-v3/actions.json")["controls"])
     # Check the exact source snapshot used by the running JIT session.
-    dsl = ((studio or root/"studio")/"src/ui_dsl.rs").read_text()
+    source = (studio or root/"studio")/"src"
+    dsl = "\n".join(file.read_text() for file in
+                    [source/"ui_dsl.rs", *sorted((source/"ui_dsl").glob("*.rs"))])
     definitions = dict(re.findall(r"\b(\w+)\s*:=\s*(\w+)", dsl))
     # The DSL can give a button any name. Follow aliases such as
     # SProcessTab -> STabBtn -> SBtn -> ButtonFlat before counting controls.

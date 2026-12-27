@@ -1,0 +1,233 @@
+use makepad_widgets::*;
+
+script_mod! {
+    use mod.prelude.fab.*
+    use mod.widgets.*
+
+    mod.widgets.SolidStudy = RoundedView{
+        width:Fill, height:Fill, flow:Down, visible:false, spacing:12
+        padding:Inset{top:18,left:20,right:20,bottom:18}
+        draw_bg +: {color:#x14161b,border_size:0.,border_radius:0.}
+        View{
+            width:Fill,height:Fit,flow:Right,spacing:12,align:Align{y:0.5}
+            SLabelBold{text:"充模档案   /   只读" draw_text +: {font_size:11.,color:#x98e6d9}}
+            study_title := SLabel{width:Fill,text:""}
+            study_close := SBtn{text:"返回工作区  Esc"}
+        }
+        study_status := SWrapMuted{width:Fill,text:"",draw_text +: {color:#xf5c981,font_size:9.2}}
+        study_content := View{
+            width:Fill,height:Fill,flow:Right,spacing:14
+            View{
+                width:Fill,height:Fill,flow:Down,spacing:9
+                View{
+                    width:Fill,height:Fit,flow:Right,spacing:6,align:Align{y:0.5}
+                    study_front := SChipBtn{text:"到达时间"}
+                    study_heat := SChipBtn{text:"温度场"}
+                    study_pressure := SChipBtn{text:"压力场"}
+                    View{width:Fill,height:1}
+                    study_reset := SChipBtn{text:"视角复位"}
+                }
+                study_view := SolidViewport3D{width:Fill,height:Fill}
+                study_range := SLabelMuted{width:Fill,text:""}
+                study_clock := SLabelBold{width:Fill,text:""}
+                study_origin := SWrapMuted{width:Fill,text:"" draw_text +: {font_size:8.1,color:#xa9b2c4}}
+                View{
+                    width:Fill,height:Fit,flow:Right,spacing:6
+                    study_start := SBtn{text:"起点"}
+                    study_prev := SBtn{text:"上一帧"}
+                    study_play := SEmeraldBtn{width:Fill,text:"播放"}
+                    study_next := SBtn{text:"下一帧"}
+                    study_finish := SBtn{text:"终点"}
+                }
+            }
+            RoundedView{
+                width:338,height:Fill,flow:Down,spacing:9
+                padding:Inset{left:14,right:14,top:13,bottom:13}
+                draw_bg +: {color:#x1e222a,border_color:#x383f49,border_radius:9.,border_size:1.}
+                View{
+                    width:Fill,height:Fit,flow:Right,spacing:5,align:Align{y:0.5}
+                    study_solutions := SLabelBold{width:Fill,text:""}
+                    study_source := SChipBtn{text:"关联 STEP"}
+                }
+                study_g0 := SRowBtn{width:Fill,text:""}
+                study_g1 := SRowBtn{width:Fill,text:""}
+                study_g2 := SRowBtn{width:Fill,text:""}
+                study_g3 := SRowBtn{width:Fill,text:""}
+                View{height:1,width:Fill,show_bg:true,draw_bg +:{color:#x393e47}}
+                ScrollYView{
+                    width:Fill,height:Fill,flow:Down,spacing:10
+                    study_raw := SWrapMuted{width:Fill,text:"" draw_text +: {font_size:9.,color:#xd4dbe6}}
+                    study_comparison := SWrapMuted{width:Fill,text:"" draw_text +: {font_size:8.7,color:#xc0c8d6}}
+                    study_mapping := SWrapMuted{width:Fill,text:"" draw_text +: {font_size:8.4,color:#xf5c981}}
+                }
+                View{height:1,width:Fill,show_bg:true,draw_bg +:{color:#x393e47}}
+                SLabelBold{text:"Octos    /    档案复核" draw_text +:{color:#x98e6d9}}
+                study_reply := SWrapMuted{width:Fill,text:"" draw_text +: {font_size:8.8,color:#xd4dbe6}}
+                View{
+                    width:Fill,height:34,flow:Right,spacing:6,align:Align{y:0.5}
+                    study_query := TextInputFlat{width:Fill,height:30,margin:0,empty_text:"G1 压力 1s、对账或文件路径"}
+                    study_send := SEmeraldBtn{text:"查看"}
+                }
+            }
+        }
+    }
+
+    mod.widgets.SolidDocument = RoundedView{
+        width: Fill, height: Fill, visible: false
+        align: Align{x:0.5,y:0.5}
+        draw_bg +: {color:#x0c0e14c8,border_size:0.,border_radius:0.}
+        document_panel := RoundedView{
+            width: 492, height: Fit, flow: Down
+            padding: Inset{left:14,right:14,top:12,bottom:12}
+            spacing: 9
+            draw_bg +: {color:#x22252b,border_color:#x495262,border_size:1.,border_radius:10.}
+            View{
+                width: Fill, height: Fit, flow: Right, align: Align{y:0.5},spacing:5
+                doc_title := SLabelBold{width:Fill,text:"工程文件"}
+                doc_group := SChipBtn{text:"编组"}
+                doc_link := SChipBtn{text:"关联 STEP"}
+                doc_unlink := SChipBtn{text:"取消关联"}
+                doc_cancel := SChipBtn{text:"返回 Esc"}
+            }
+            doc_toolbar := View{
+                width:Fill, height: Fit, flow:Right,spacing:5
+                doc_new := SBtn{width: Fill,text:"新建"}
+                doc_open := SBtn{width: Fill,text:"打开"}
+                doc_save := SBtn{width: Fill,text:"保存"}
+                doc_branch := SBtn{width: Fill,text:"另存为"}
+                doc_take := SBtn{width: Fill,text:"快照"}
+                doc_close := SBtn{width: Fill,text:"关闭"}
+            }
+            doc_caption := SWrapMuted{text:"",draw_text +: {color:#xaebbd2, font_size:8.2}}
+            doc_entry := View{
+                width: Fill,height: Fit,flow: Right,spacing: 5,align:Align{y:0.5}
+                doc_field_title := SLabelMuted{text:""}
+                doc_input := TextInputFlat{width: Fill,height: 29,empty_text:""}
+                ref_read := SBtn{text:"读取路径"}
+                doc_submit := SEmeraldBtn{text:"确定"}
+            }
+            ref_files := View{
+                width:Fill, height:Fit, flow:Down, spacing:6
+                View{
+                    width:Fill, height:Fit, flow:Right, spacing:5, align:Align{y:0.5}
+                    ref_back := SChipBtn{text:"上一份"}
+                    ref_name := SLabelBold{width:Fill,text:""}
+                    ref_forward := SChipBtn{text:"下一份"}
+                    ref_detach := SChipBtn{text:"移除本份"}
+                }
+                ref_summary := SWrapMuted{text:""}
+            }
+            doc_group_actions := View{
+                width: Fill, height: Fit, flow: Right, spacing: 5
+                doc_group_lock := SChipBtn{width: Fill,text:"整体锁定"}
+                doc_group_flex := SChipBtn{width: Fill,text:"允许拆分"}
+                doc_group_split := SChipBtn{width: Fill,text:"拆为单件"}
+            }
+            doc_stages := View{
+                width:Fill, height: Fit, flow:Right,spacing:4
+                doc_1 := SChipBtn{width:Fill,text:"01 源模型"}
+                doc_2 := SChipBtn{width:Fill,text:"02 方案与快照"}
+                doc_3 := SChipBtn{width:Fill,text:"03 工艺调整"}
+                doc_4 := SChipBtn{width:Fill,text:"04 交付"}
+            }
+            doc_list := View{
+                width:Fill, height: Fit, flow: Down, spacing:4
+                doc_f0 := SRowBtn{text:""}
+                doc_f1 := SRowBtn{text:""}
+                doc_f2 := SRowBtn{text:""}
+                doc_f3 := SRowBtn{text:""}
+                doc_f4 := SRowBtn{text:""}
+                View{
+                    width: Fill, height: Fit, flow:Right,spacing:6,align:Align{y:0.5}
+                    doc_prev := SChipBtn{text:"◀"}
+                    doc_page := SLabelMuted{text:"",width:Fill}
+                    doc_next := SChipBtn{text:"▶"}
+                }
+            }
+            ref_locate := SBtn{width:Fill,text:"应用并定位零件"}
+            doc_inspect := SWrapMuted{text:"",draw_text +: {font_size:7.6}}
+            doc_actions := View{
+                width:Fill,height:Fit,flow:Right,spacing:6
+                doc_jump := SEmeraldBtn{width:Fill,text:"进入关联阶段"}
+                doc_copy := SBtn{text:"复制路径"}
+            }
+            doc_problem := SWrapMuted{text:"",draw_text +: {color:#xffac85,font_size:8.2}}
+        }
+    }
+
+    mod.widgets.SolidUnits = RoundedView{
+        width: Fill, height: Fill, visible: false
+        align: Align{x: 0.5, y: 0.5}
+        draw_bg +: { color: #x0c0e14c8, border_size: 0.0, border_radius: 0.0 }
+        RoundedView{
+            width: 420, height: Fit, flow: Down
+            padding: Inset{left: 18, right: 18, top: 16, bottom: 16}
+            spacing: 12
+            draw_bg +: { color: #x232630, border_size: 1.2, border_color: #x4c5468, border_radius: 8.0 }
+            SLabelBold{ text: "确认 STL 源单位" }
+            lbl_stl_size := SWrapMuted{ text: "STL 不含单位标记" }
+            View{
+                width: Fill, height: Fit, flow: Right, spacing: 7
+                btn_units_cancel := SBtn{ text: "取消" }
+                View{ width: Fill, height: 1 }
+                btn_units_m := SBtn{ text: "米" }
+                btn_units_cm := SBtn{ text: "厘米" }
+                btn_units_in := SBtn{ text: "英寸" }
+                btn_units_mm := SEmeraldBtn{ text: "毫米 (1∶1)" }
+            }
+        }
+    }
+
+    mod.widgets.SolidCloseGuard = RoundedView{
+        width: Fill
+        height: Fill
+        visible: false
+        align: Align{x: 0.5, y: 0.5}
+        draw_bg +: {
+            color: #x0c0e14c8
+            border_size: 0.0
+            border_radius: 0.0
+        }
+        RoundedView{
+            width: 410
+            height: Fit
+            flow: Down
+            padding: Inset{left: 18, right: 18, top: 16, bottom: 16}
+            spacing: 10
+            draw_bg +: {
+                color: #x232630
+                border_size: 1.2
+                border_color: #x4c5468
+                border_radius: 8.0
+            }
+            SLabelBold{
+                text: "存在未保存的工程变更"
+                draw_text +: { font_size: 11.2, color: #xf3f5fa }
+            }
+            SWrapMuted{
+                text: "当前批量、工艺分配或定型状态已变更。若保存失败，系统将严格保留已打开的工程，不会丢失您的工作。"
+                draw_text +: { font_size: 8.4 }
+            }
+            lbl_close_guard_err := SWrapMuted{
+                visible: false
+                text: ""
+                draw_text +: { color: #xff8f85, font_size: 8.2 }
+            }
+            View{
+                width: Fill
+                height: Fit
+                flow: Right
+                align: Align{y: 0.5}
+                spacing: 8
+                btn_guard_cancel := SBtn{ text: "取消返回" }
+                View{ width: Fill, height: 1 }
+                btn_guard_discard := SBtn{
+                    text: "放弃修改"
+                    draw_bg +: { color: #x3a2325, color_hover: #x4e2d30, border_color: #x8f4548 }
+                    draw_text +: { color: #xffaaa2 }
+                }
+                btn_guard_save_proceed := SEmeraldBtn{ text: "保存并继续" }
+            }
+        }
+    }
+}

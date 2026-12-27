@@ -1,0 +1,233 @@
+use makepad_widgets::*;
+
+script_mod! {
+    use mod.prelude.fab.*
+    use mod.widgets.*
+
+    mod.widgets.SolidIntakeTabs = View{
+        width:Fill height:Fit flow:Right spacing:4
+        imp_goals := SChipBtn{width:Fill text:"目标"}
+        imp_assets := SChipBtn{width:Fill text:"装配树"}
+        imp_zones := SChipBtn{width:Fill text:"区域"}
+        imp_force := SChipBtn{width:Fill text:"受力"}
+        imp_dfm := SChipBtn{width:Fill text:"DFM"}
+    }
+
+    mod.widgets.SolidGoals = ScrollYView{
+        width:Fill height:Fill flow:Down spacing:9
+        SCard{
+            spacing:6
+            View{
+                width:Fill height:Fit flow:Right align:Align{y:0.5} spacing:5
+                SLabelBold{width:Fill text:"01    核心目标"}
+                imp_parse := SChipBtn{width:72 text:"提取参数"}
+                imp_reset := SChipBtn{width:48 text:"重置"}
+            }
+            imp_purpose := TextInputFlat{width:Fill height:28 empty_text:"目标说明，如加长前臂或更新舵机"}
+            View{
+                width:Fill height:Fit flow:Right align:Align{y:0.5} spacing:6
+                SLabelDim{text:"负载 kg"}
+                imp_kg := TextInputFlat{width:Fill height:27 empty_text:"kg"}
+                SLabelDim{text:"安全系数"}
+                imp_fos := TextInputFlat{width:Fill height:27 empty_text:"×"}
+            }
+            imp_hint := SWrapMuted{text:""}
+        }
+        SCard{
+            spacing:6
+            SLabelBold{text:"02    不可改变的条件"}
+            imp_selection := SWrapMuted{text:""}
+            imp_sourcing := View{
+                width:Fill height:Fit flow:Down spacing:4 visible:false
+                imp_sourcing_hint := SWrapMuted{text:""}
+                imp_sku := TextInputFlat{width:Fill height:27 empty_text:"采购料号或标准、尺寸、材质"}
+                View{
+                    width:Fill height:Fit flow:Right spacing:5
+                    imp_make := SChipBtn{width:Fill text:"改为自制"}
+                    imp_buy := SChipBtn{width:Fill text:"确认采购规格"}
+                }
+            }
+            View{
+                width:Fill height:Fit flow:Right spacing:5
+                imp_form := SChipBtn{width:Fill text:"锁定外形"}
+                imp_lock := SChipBtn{width:Fill text:"锁定工艺"}
+                imp_region := SChipBtn{width:Fill text:"画区域"}
+            }
+            imp_pins := SWrapMuted{text:""}
+            imp_criteria := SBtn{width:Fill text:"整机验收要求"}
+        }
+        SCard{
+            spacing:6
+            SLabelBold{text:"03    产量与求解工艺池"}
+            View{
+                width:Fill height:Fit flow:Right align:Align{y:0.5} spacing:6
+                SLabelDim{text:"首批"}
+                imp_batch := TextInputFlat{width:Fill height:27 empty_text:"台"}
+                SLabelDim{text:"放量"}
+                imp_scale := TextInputFlat{width:Fill height:27 empty_text:"台"}
+            }
+            View{
+                width:Fill height:Fit flow:Right align:Align{y:0.5} spacing:6
+                SLabelDim{text:"单台预算 ¥"}
+                imp_price := TextInputFlat{width:Fill height:27 empty_text:"不限制"}
+            }
+            View{
+                width:Fill height:Fit flow:Right spacing:3
+                pool_fdm := SChipBtn{width:Fill text:"FDM"}
+                pool_sls := SChipBtn{width:Fill text:"SLS"}
+                pool_sla := SChipBtn{width:Fill text:"SLA"}
+                pool_cnc := SChipBtn{width:Fill text:"CNC"}
+                pool_mold := SChipBtn{width:Fill text:"注塑"}
+            }
+            SWrapMuted{text:"确认后，工艺池同时约束手动分配与自动推荐。"}
+        }
+        imp_warning := SWrapMuted{text:"" draw_text +: {color:#xffb47b}}
+        imp_solve := SEmeraldBtn{width:Fill text:"确认目标并生成多工艺方案"}
+        imp_keep := SBtn{width:Fill text:"仅确认目标"}
+        imp_references := SBtn{width:Fill text:"比对旧版装配与 BOM"}
+    }
+
+    mod.widgets.SolidZones = ScrollYView{
+        width:Fill height:Fill flow:Down spacing:8 visible:false
+        SLabelBold{text:"选择区域，然后点选模型表面"}
+        View{
+            width:Fill height:Fit flow:Right spacing:5
+            zone_keep := SChipBtn{width:Fill text:"保持" draw_text +:{color:#x6ce8a5}}
+            zone_avoid := SChipBtn{width:Fill text:"避让" draw_text +:{color:#xff8877}}
+            zone_grow := SChipBtn{width:Fill text:"加材" draw_text +:{color:#x75bcff}}
+        }
+        View{
+            width:Fill height:Fit flow:Right align:Align{y:0.5} spacing:6
+            SLabelDim{text:"半径 mm"}
+            zone_radius := TextInputFlat{width:Fill height:26 empty_text:"2"}
+            zone_freeze := SChipBtn{text:"冻结接口"}
+        }
+        zone_note := TextInputFlat{width:Fill height:28 empty_text:"可选备注"}
+        View{
+            width:Fill height:Fit flow:Right spacing:6
+            zone_mark := SChipBtn{width:Fill text:"端面落针"}
+            zone_stop := SChipBtn{width:Fill text:"停止标注"}
+        }
+        zone_last := SWrapMuted{text:""}
+        View{
+            width:Fill height:Fit flow:Right align:Align{y:0.5} spacing:6
+            zone_delta := TextInputFlat{width:Fill height:27 empty_text:"偏移 ±mm"}
+            zone_apply := SBtn{text:"试改端面"}
+        }
+        zone_result := SWrapMuted{text:"" draw_text +:{color:#xffc988}}
+        View{
+            width:Fill height:Fit flow:Right spacing:6
+            zone_undo := SChipBtn{width:Fill text:"撤销"}
+            zone_redo := SChipBtn{width:Fill text:"重做"}
+            zone_datum := SChipBtn{width:Fill text:"基准检查"}
+        }
+        SWrapMuted{text:"保持禁止改动，避让禁止侵入，加材禁止削减。冻结接口保护整个配合面。端面偏移仅支持闭合直挤出体。"}
+    }
+
+    mod.widgets.SolidParts = ScrollYView{
+        width: Fill
+        height: Fill
+        flow: Down
+        spacing: 5
+
+        SCard{
+            spacing: 3
+            padding: Inset{left: 9, right: 9, top: 6, bottom: 6}
+            View{
+                width: Fill, height: Fit, flow: Right, align: Align{y: 0.5}
+                SLabelDim{ text: "整机定型进展汇总" }
+                View{ width: Fill, height: 1 }
+                lbl_imp_prog := SLabelBold{ text: "0/0 (0%)", draw_text +: { color: #x6ce4a0 } }
+            }
+            lbl_imp_meta := SLabelMuted{ text: "0 组制造单元 · 0 组不可分" }
+        }
+
+        View{
+            width: Fill, height: Fit, flow: Right, align: Align{y: 0.5}
+            SLabelBold{ text: "装配树与不可分整体", draw_text +: { font_size: 8.3 } }
+            View{ width: Fill, height: 1 }
+            unit_hint := SLabelMuted{ text: "任意件可独立打开" }
+            unit_pages := View{
+                width:Fit height:Fit flow:Right spacing:3 align:Align{y:0.5} visible:false
+                unit_prev := SChipBtn{text:"◀"}
+                unit_number := SLabelMuted{text:"1 / 2"}
+                unit_next := SChipBtn{text:"▶"}
+            }
+        }
+
+        unit_btn_0 := SRowBtn{ text: "" }
+        unit_btn_1 := SRowBtn{ text: "" }
+        unit_btn_2 := SRowBtn{ text: "" }
+        unit_btn_3 := SRowBtn{ text: "" }
+        unit_btn_4 := SRowBtn{ text: "" }
+
+        // Filterable + Paginated 8-Row Part Browser (handles 28-part to 131+-part assemblies cleanly!)
+        View{
+            width: Fill, height: Fit, flow: Right, align: Align{y: 0.5}, spacing: 4
+            part_filter_input := TextInput{
+                width: Fill
+                height: 23
+                empty_text: "过滤部件名…"
+                padding: Inset{left: 6, right: 6, top: 3, bottom: 3}
+                draw_bg +: { color: #x191a1f, border_size: 1.0, border_color: #x343640, border_radius: 4.0 }
+                draw_text +: { color: #xe8ebf2, text_style: theme.font_regular{ font_size: 7.7 } }
+            }
+            btn_parts_scope := SChipBtn{ text: "全部", padding: Inset{left: 5, right: 5, top: 2.5, bottom: 2.5} }
+            btn_parts_prev := SChipBtn{ text: "◀", padding: Inset{left: 5, right: 5, top: 2.5, bottom: 2.5} }
+            lbl_parts_page := SLabelMuted{ text: "1-8/8", draw_text +: { font_size: 7.4 } }
+            btn_parts_next := SChipBtn{ text: "▶", padding: Inset{left: 5, right: 5, top: 2.5, bottom: 2.5} }
+        }
+        part_btn_0 := SRowBtn{ text: "", padding: Inset{left: 7, right: 7, top: 2.5, bottom: 2.5} }
+        part_btn_1 := SRowBtn{ text: "", padding: Inset{left: 7, right: 7, top: 2.5, bottom: 2.5} }
+        part_btn_2 := SRowBtn{ text: "", padding: Inset{left: 7, right: 7, top: 2.5, bottom: 2.5} }
+        part_btn_3 := SRowBtn{ text: "", padding: Inset{left: 7, right: 7, top: 2.5, bottom: 2.5} }
+        part_btn_4 := SRowBtn{ text: "", padding: Inset{left: 7, right: 7, top: 2.5, bottom: 2.5} }
+        part_btn_5 := SRowBtn{ text: "", padding: Inset{left: 7, right: 7, top: 2.5, bottom: 2.5} }
+        part_btn_6 := SRowBtn{ text: "", padding: Inset{left: 7, right: 7, top: 2.5, bottom: 2.5} }
+        part_btn_7 := SRowBtn{ text: "", padding: Inset{left: 7, right: 7, top: 2.5, bottom: 2.5} }
+
+        sel_unit_card := SCard{
+            spacing: 3
+            padding: Inset{left: 8, right: 8, top: 6, bottom: 6}
+            draw_bg +: { color: #x1d2b23, border_color: #x3a7654 }
+            lbl_sel_unit_title := SLabelBold{ text: "已选中制造单元", draw_text +: { color: #x73e3a4, font_size: 8.2 } }
+            lbl_sel_unit_desc := SWrapMuted{ text: "", draw_text +: { color: #xbce4cc } }
+        }
+
+        // v2.3 Structural Load FEA Strengthening Card (swaps in cleanly when `受力热图` active!)
+        fea_card := SCard{
+            visible: false
+            spacing: 4
+            padding: Inset{left: 8, right: 8, top: 6, bottom: 6}
+            draw_bg +: { color: #x2b1d1e, border_color: #x8f3a3e }
+            View{
+                width: Fill, height: Fit, flow: Right, align: Align{y: 0.5}, spacing: 4
+                lbl_fea_title := SLabelBold{ width: Fill, text: "负载受力体检 · 断裂风险", draw_text +: { color: #xf87874, font_size: 8.1 } }
+                lbl_fea_fos := SLabelBold{ text: "安全 0.0×", draw_text +: { color: #xf87874, font_size: 8.2 } }
+            }
+            View{
+                width: Fill, height: Fit, flow: Right, align: Align{y: 0.5}, spacing: 3
+                SLabelMuted{ text: "逐件载荷" }
+                btn_fea_05 := SChipBtn{ width: Fill, text: "0.5 kg", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
+                btn_fea_10 := SChipBtn{ width: Fill, text: "1.0 kg", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
+                btn_fea_20 := SChipBtn{ width: Fill, text: "2.0 kg", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
+            }
+            lbl_fea_weakest := SLabelDim{ text: "最薄弱部件 · 峰值 0 MPa", draw_text +: { font_size: 7.6 } }
+            btn_fea_upgrade_cnc := SChipBtn{
+                width: Fill
+                text: "⚡ 一键 CNC 金属强化高危件"
+                padding: Inset{left: 6, right: 6, top: 3.5, bottom: 3.5}
+                draw_bg +: { color: #x1d314a, color_hover: #x264264, border_color: #x4b8ef0 }
+                draw_text +: { color: #x8ec2ff }
+            }
+        }
+
+        btn_jump_tiny := SChipBtn{
+            width: Fill
+            text: "🔍 直达最小标准件 / 垫片"
+            padding: Inset{left: 8, right: 8, top: 5, bottom: 5}
+            draw_bg +: { color: #x1d2b24, color_hover: #x263a30, border_color: #x3c7656 }
+            draw_text +: { color: #x73e3a4 }
+        }
+    }
+}

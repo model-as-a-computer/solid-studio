@@ -24,9 +24,9 @@ def require(ok, text):
 
 
 def trace():
-    # The MCP child's stdout goes straight back to Studio. Forward its
-    # stdin byte for byte, recording only method names and selected fields.
-    with subprocess.Popen([os.environ["AUDIT_MCP"]], stdin=subprocess.PIPE) as child:
+    # Forward JSON-RPC frames unmodified. Studio sends a single request at
+    # a time. Keep only selected fields needed to compare the UI and engine.
+    with subprocess.Popen([os.environ["AUDIT_MCP"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
         with Path(os.environ["AUDIT_TRACE"]).open("a", encoding="utf-8") as handle:
             for line in sys.stdin.buffer:
                 msg = json.loads(line)
@@ -35,9 +35,28 @@ def trace():
                 args = params.get("arguments", {})
                 fields = {k: args[k] for k in ("part_id", "batch_qty", "material_id", "mode",
                           "initial_batch", "scale_batch", "load_n", "target_fos", "load_kg", "min_load_kg", "payload_kg", "cooling_layout", "stl_unit_mm") if k in args}
-                print(json.dumps(dict(tool=tool, **fields)), file=handle, flush=True)
                 child.stdin.write(line)
                 child.stdin.flush()
+                reply = None
+                if "id" in msg:
+                    raw = child.stdout.readline()
+                    require(raw, f"No response for {tool}")
+                    reply = json.loads(raw)
+                    require(reply.get("id") == msg["id"], f"Mismatched response for {tool}")
+                    data = reply.get("result", {}).get("structuredContent") or {}
+                    if tool == "octos_optimize_design":
+                        fields["prices"] = {p["plan_id"]: p["unit_tco_cny"] for p in data["plans"]}
+                    elif tool == "mold_simulate_packing_cooling":
+                        fields["cycle_s"] = data["selected_cycle_s"]
+                        fields["layout"] = data["selected_layout"]
+                    elif tool == "mold_simulate_warpage_fea":
+                        fields["comparison"] = data["calculix_comparison"]
+                        fields["nodes"] = data["node_count"]
+                        fields["warp_mm"] = data["max_warpage_mm"]
+                print(json.dumps(dict(tool=tool, **fields)), file=handle, flush=True)
+                if reply is not None:
+                    sys.stdout.buffer.write(raw)
+                    sys.stdout.buffer.flush()
                 if tool == "tools/list":
                     Path(os.environ["AUDIT_TRACE"]).with_name("tools.listed").touch()
         child.stdin.close()
@@ -239,8 +258,10 @@ def verify(code, result):
             ui = item["labels"]
             for key in ("lbl_status_left","lbl_status_right","lbl_alloc_batch","lbl_review_summary"):
                 labels(ui, key, "5000")
+        prices = [r["prices"]["plan_a_cost_min"] for r in requests if r["tool"] == "octos_optimize_design"]
+        check(all(abs(p - 45.44) < 1e-6 for p in prices), "unexpected low-tooling price")
         if code == "E05":
-            labels(frames["E05b"]["labels"], "btn_opt_plan_0", "¥44.99")
+            labels(frames["E05b"]["labels"], "btn_opt_plan_0", f"¥{prices[-1]:.2f}")
     elif kind == "D06":
         labels(first,"lbl_adapt_part_name","m03_part_03")
         labels(first,"lbl_review_pill","FDM")
@@ -259,8 +280,18 @@ def verify(code, result):
     elif kind == "D10":
         for tool in ("mold_simulate_packing_cooling","mold_simulate_warpage_fea","mold_verify_undercut_ejector"):
             request(tool, material_id="pa66_gf30", cooling_layout="straight")
-        labels(first,"lbl_review_summary","PA66+GF30","112.5s")
-        labels(first,"lbl_cool_warp","330 节点","CalculiX 已复核")
+        cooling, = (r for r in requests if r["tool"] == "mold_simulate_packing_cooling")
+        warp, = (r for r in requests if r["tool"] == "mold_simulate_warpage_fea")
+        proof = warp["comparison"]
+        check(cooling["layout"] == "straight" and abs(cooling["cycle_s"] - 124.46) < 1e-6,
+              "unexpected drilled cycle for Zytel 70G30")
+        check(proof["scope"] == "same_discretization_nodal_displacements"
+              and proof["nodes_checked"] == warp["nodes"] == 1275
+              and 0 <= proof["max_vector_error_mm"] <= min(1e-6, proof["comparison_limit_mm"]),
+              "CalculiX comparison missing or outside tolerance")
+        check(abs(warp["warp_mm"] - 0.138456) < 1e-5, "unexpected warpage")
+        labels(first,"lbl_review_summary","PA66+GF30",f"{cooling['cycle_s']:.1f}s", f"{warp['warp_mm']:.3f}mm")
+        labels(first,"lbl_cool_warp",f"{warp['nodes']} 节点","CalculiX 已复核")
     elif kind == "D11":
         request("fea_size_wall_anisotropic", load_n=196.2, target_fos=2.5)
         labels(first,"lbl_wall_constraints","20 kg")
