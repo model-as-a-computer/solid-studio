@@ -90,6 +90,9 @@ def measure(folder, robot, mode):
     with log.open("w") as stream, contextlib.redirect_stderr(stream), contextlib.redirect_stdout(stream):
         _, relax, env, driver = prepare(folder, output)
     require(Path(env["SOLIDWORKS_HOME"]) == folder / "workspace", "Expected an isolated workspace")
+    local = folder / "workspace/refs/adora-nano/adora_nano"
+    shutil.copytree(robot.parent, local)
+    robot = local / robot.name
     require(digest(driver / "src/main.rs") == digest(folder / "inputs/tools/headless.rs"),
             "The capture driver changed")
     env.update(SOLID_NO_NATIVE_DIALOGS="1", SOLID_CAPTURE_ROOT=str(folder),

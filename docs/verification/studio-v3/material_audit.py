@@ -104,7 +104,7 @@ def inspect_layout(grade, layout, cycle, warp):
     }
 
 
-def experiment(proc, mesh):
+def experiment(proc, transcript, fixtures):
     serial = 0
 
     def call(method, params):
@@ -128,6 +128,14 @@ def experiment(proc, mesh):
 
     call("initialize", {"protocolVersion": "2024-11-05", "capabilities": {},
                         "clientInfo": {"name": "Studio material audit", "version": "1"}})
+    workspace = re.search(r"^Workspace (.*)$", transcript.read_text(), re.M)
+    require(workspace, "No isolated MCP workspace")
+    root = Path(workspace[1]).resolve()
+    require(root.is_relative_to(transcript.parent.resolve()) and root.name == "workspace",
+            "Unexpected material audit workspace")
+    mesh = root / "qa/plate.stl"
+    mesh.parent.mkdir(exist_ok=True)
+    fixtures["write_mesh"](mesh, fixtures["box"](0, 0, 0, 160, 80, 4))
     names = re.findall(r'ResinMaterialSpec\s*\{\s*id:\s*"([^"]+)"', CATALOG.read_text())
     require(len(names) == len(set(names)) == 50, "Unexpected material catalog")
     results, unknown = {}, []
@@ -173,16 +181,14 @@ def main():
     args = parser.parse_args()
     fixtures = runpy.run_path(str(ROOT / "docs/review/studio-v3/fixtures.py"))
     with tempfile.TemporaryDirectory() as folder:
-        mesh = Path(folder) / "plate.stl"
-        fixtures["write_mesh"](mesh, fixtures["box"](0, 0, 0, 160, 80, 4))
         cmd = [sys.executable, "-B", str(ROOT / "tools/solid-jit.py"), "--headless", "--mcp",
-               "--offline", "--no-step", "--keep"]
+               "--offline", "--strict", "--keep"]
         transcript = Path(folder) / "mcp.log"
         with transcript.open("w") as log:
             with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
                                   env={**os.environ, "TMPDIR": folder}, text=True, encoding="utf-8") as proc:
                 try:
-                    data = experiment(proc, mesh)
+                    data = experiment(proc, transcript, fixtures)
                 finally:
                     proc.stdin.close()
                     code = proc.wait(timeout=180)

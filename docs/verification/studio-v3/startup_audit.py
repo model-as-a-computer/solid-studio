@@ -316,7 +316,7 @@ def verify(code, result):
 def prepare_driver(folder, target):
     sys.path.insert(0, str(ROOT / "tools"))
     jit = runpy.run_path(str(ROOT / "tools/solid-jit.py"))
-    options = SimpleNamespace(test=None, walkthrough=True, cache=Path.home() / ".cache/solid-studio-jit/archives",
+    options = SimpleNamespace(test=None, walkthrough=None, strict=True, cache=Path.home() / ".cache/solid-studio-jit/archives",
                              workspace=None, check=False, capture=target, headless=True, no_ccx=False, metal=False,
                              robot=None, studio=[], no_step=False, offline=True, occt_libs=os.getenv("SOLID_OCCT_LIBS"))
     relax, env, _, core = jit["prepare"](folder, options)

@@ -215,7 +215,13 @@ pub fn resolve_mold_grade(id: Option<&str>) -> Result<MaterialEntry50, String> {
     let id = id.unwrap_or("pc_abs");
     lookup_material_50(id)
         .filter(|m| m.recommended_process == "mold")
-        .ok_or_else(|| format!("Unknown or unsupported injection grade {id}"))
+        .ok_or_else(|| {
+            if mold_grade(id).is_some() {
+                format!("{id} lacks suitable injection thermal data. Choose a supported molding grade.")
+            } else {
+                format!("Unknown or unsupported injection grade {id}")
+            }
+        })
 }
 
 pub fn cross_wlf_eta_50(m: &MaterialEntry50, temp_c: f64, shear_rate_s: f64) -> f64 {
@@ -263,6 +269,8 @@ mod tests {
             assert_eq!(report.modulus_mpa, fea.modulus_mpa);
             assert_eq!(report.cost_cny_per_kg, fea.cost_cny_per_kg);
         }
+        assert!(resolve_mold_grade(Some("pet_gf30")).unwrap_err().contains("lacks suitable injection thermal"));
+        assert!(resolve_mold_grade(Some("unknown")).unwrap_err().contains("Unknown"));
         for id in ["sla_tough_2000", "unknown", "al6061", "pa12_gf", "pet_cf15"] {
             assert!(resolve_mold_grade(Some(id)).is_err(), "{id}");
         }
