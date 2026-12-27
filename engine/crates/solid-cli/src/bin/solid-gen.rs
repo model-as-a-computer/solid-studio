@@ -920,7 +920,7 @@ fn main() -> ExitCode {
                                 st.advanced_face,
                                 st.b_spline_surface_with_knots,
                                 st.cylindrical_surface,
-                                &st.sha256[..12]
+                                solid_domain::prefix(&st.sha256, 12)
                             );
                         }
                         println!(
@@ -1107,7 +1107,7 @@ fn main() -> ExitCode {
                                 "Output : {} ({} B, sha256={}..)",
                                 res.output_step_path,
                                 res.output_step_size_bytes,
-                                &res.output_step_sha256[..12]
+                                solid_domain::prefix(&res.output_step_sha256, 12)
                             );
                         }
                         Ok(())
@@ -1430,7 +1430,6 @@ fn main() -> ExitCode {
             if let Err(e) = session.model.set_batch_volume(batch) {
                 Err(e.to_string())
             } else {
-                session.model.apply_recommended_signoff();
                 if let Some(ref g) = apply_gate {
                     if let Err(e) = session.model.apply_moldflow_gate_decision(g) {
                         return fail(&e.to_string());
@@ -1462,7 +1461,7 @@ fn main() -> ExitCode {
                                     f.format,
                                     f.relative_path,
                                     f.size_bytes,
-                                    &f.sha256[..12]
+                                    solid_domain::prefix(&f.sha256, 12)
                                 );
                             }
                         }
@@ -2012,14 +2011,14 @@ fn handle_print_cmd(session: &mut EngineSession, action: PrintSubcommand) -> Res
                     "Package  : {} ({} B, sha256={}..)",
                     mf.gcode_3mf_path,
                     mf.gcode_3mf_size_bytes,
-                    &mf.gcode_3mf_sha256[..12]
+                    solid_domain::prefix(&mf.gcode_3mf_sha256, 12)
                 );
                 println!(
                     "Preview  : {} ({} tris, {} B, sha256={}..)",
                     mf.preview_meshbin_path,
                     mf.total_triangles,
                     mf.preview_meshbin_size_bytes,
-                    &mf.preview_meshbin_sha256[..12]
+                    solid_domain::prefix(&mf.preview_meshbin_sha256, 12)
                 );
             }
             Ok(())
@@ -2156,12 +2155,12 @@ fn handle_assembly_cmd(session: &mut EngineSession, action: AssemblySubcommand) 
                     "Beads    : {} ({} B, sha256={}..)",
                     rep.beads_path,
                     rep.beads_size_bytes,
-                    &rep.beads_sha256[..12]
+                    solid_domain::prefix(&rep.beads_sha256, 12)
                 );
                 println!(
                     "3MF      : {} (sha256={}..)",
                     rep.gcode_3mf_path,
-                    &rep.gcode_3mf_sha256[..12]
+                    solid_domain::prefix(&rep.gcode_3mf_sha256, 12)
                 );
             }
             Ok(())
@@ -2187,7 +2186,7 @@ fn handle_assembly_cmd(session: &mut EngineSession, action: AssemblySubcommand) 
                     "=== Unit-Packaged Delivery '{}' ({} units, {} files) ===",
                     rep.assembly_name, rep.total_units, rep.total_files
                 );
-                println!("Manifest : {} (sha256={}..)", rep.manifest_path, &rep.manifest_sha256[..12]);
+                println!("Manifest : {} (sha256={}..)", rep.manifest_path, solid_domain::prefix(&rep.manifest_sha256, 12));
             }
             Ok(())
         }
@@ -2298,10 +2297,12 @@ fn handle_assembly_cmd(session: &mut EngineSession, action: AssemblySubcommand) 
             if json {
                 println!("{}", serde_json::to_string_pretty(&rep).unwrap());
             } else {
-                println!(
-                    "=== SLA Orientation (rec={}, layers={}, unit ¥{:.2}) ===",
-                    rep.recommended_option_id, rep.options[0].total_layers, rep.options[0].unit_cost_cny
-                );
+                if let Some(option)=rep.options.iter().find(|o|o.recommended) {
+                    println!("=== SLA Orientation (rec={}, layers={}, unit ¥{:.2}) ===",
+                        option.option_id, option.total_layers, option.unit_cost_cny);
+                } else {
+                    println!("SLA orientation requires review. No pose cleared the suction screen.");
+                }
             }
             Ok(())
         }

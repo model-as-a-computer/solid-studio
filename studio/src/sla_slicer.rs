@@ -190,6 +190,7 @@ pub struct SlaWorker {
     tx: Sender<SlaWorkCmd>,
     rx: Receiver<SlaWorkEvent>,
     latest_gen: Arc<AtomicU64>,
+    start_error: Option<String>,
 }
 
 impl SlaWorker {
@@ -199,7 +200,7 @@ impl SlaWorker {
         let latest_gen = Arc::new(AtomicU64::new(0));
         let worker_gen = Arc::clone(&latest_gen);
 
-        let _ = std::thread::Builder::new()
+        let spawn = std::thread::Builder::new()
             .name("solid-studio-sla-slicer".into())
             .spawn(move || {
                 while let Ok(cmd) = cmd_rx.recv() {
@@ -228,12 +229,12 @@ impl SlaWorker {
                                     .map(|mut stack|{stack.key=cache_key.clone();Box::new(stack)})
                             })();
                             if worker_gen.load(Ordering::Acquire)!=gen{continue;}
-                            let _ = ev_tx.send(SlaWorkEvent::SliceDone {
+                            if ev_tx.send(SlaWorkEvent::SliceDone {
                                 gen,
                                 cache_key,
                                 part_id,
                                 result: res,
-                            });
+                            }).is_err() { break; }
                             SignalToUI::set_ui_signal();
                         }
                     }
@@ -244,12 +245,13 @@ impl SlaWorker {
             tx: cmd_tx,
             rx: ev_rx,
             latest_gen,
+            start_error: spawn.err().map(|e| format!("无法启动 SLA 切片线程 · {e}")),
         }
     }
 
     #[allow(clippy::too_many_arguments)]
     pub fn request_slice(
-        &self,
+        &mut self,
         gen: u64,
         cache_key: SlaSliceCacheKey,
         part_id: String,
@@ -258,9 +260,10 @@ impl SlaWorker {
         hollow_enabled: bool,
         drain_holes_enabled: bool,
         layer_mm: f32,
-    ) {
+    ) -> Result<(), String> {
+        if let Some(e) = self.start_error.take() { return Err(e); }
         self.latest_gen.store(gen, Ordering::Release);
-        let _ = self.tx.send(SlaWorkCmd::Slice {
+        if let Err(mpsc::SendError(cmd)) = self.tx.send(SlaWorkCmd::Slice {
             gen,
             cache_key,
             part_id,
@@ -269,15 +272,22 @@ impl SlaWorker {
             hollow_enabled,
             drain_holes_enabled,
             layer_mm,
-        });
+        }) {
+            // Retry only the new job. A previously interrupted preview is never reused.
+            *self = Self::start();
+            if let Some(e) = self.start_error.take() { return Err(e); }
+            self.latest_gen.store(gen, Ordering::Release);
+            self.tx.send(cmd).map_err(|_| "SLA 切片线程已退出，请重试")?;
+        }
+        Ok(())
     }
 
     pub fn cancel_pending(&self, next_gen: u64) {
         self.latest_gen.store(next_gen, Ordering::Release);
     }
 
-    pub fn try_recv(&self) -> Option<SlaWorkEvent> {
-        self.rx.try_recv().ok()
+    pub fn try_recv(&self) -> Result<SlaWorkEvent,mpsc::TryRecvError> {
+        self.rx.try_recv()
     }
 
     pub fn recv_blocking(&self) -> Option<SlaWorkEvent> {
@@ -287,6 +297,7 @@ impl SlaWorker {
 
 impl Drop for SlaWorker {
     fn drop(&mut self) {
+        self.latest_gen.fetch_add(1, Ordering::Release);
         let _ = self.tx.send(SlaWorkCmd::Shutdown);
     }
 }
@@ -297,6 +308,10 @@ pub fn slice_trimesh_to_sla_stack(
     part_id:&str,mesh:&TriMesh,tilt_deg:f32,hollow:bool,drains:bool,lattice:bool,layer_mm:f32
 )->Result<SlaSliceStack,String>{
     use solid_moldflow::{bvh_undercut::TriMeshMm,sla_slicer::{self as slicer,SlaSliceTilesRequest,raster}};
+    if mesh.indices.len() % 3 != 0 || mesh.indices.iter().any(|&i| i as usize >= mesh.positions.len())
+        || !layer_mm.is_finite() || layer_mm <= 0. || !tilt_deg.is_finite() {
+        return Err("SLA 网格索引或切片参数无效".into());
+    }
     let (lo,hi)=mesh.bbox();
     let span=(hi[0]-lo[0]).max(hi[1]-lo[1]).max((hi[2]-lo[2])*1.15).max(8.);
     let mm_per_unit=span/2.15;
@@ -313,18 +328,24 @@ pub fn slice_trimesh_to_sla_stack(
         ..SlaSliceTilesRequest::default()
     })?;
     let report=job.report;
+    if report.physical_layer_count as usize != job.layers.len() || report.peak_force_layer >= job.layers.len()
+        || job.trapped_per_layer.len() != job.layers.len() {
+        return Err("SLA 层数或峰值与数据不符".into());
+    }
     let local=|p:[f64;3]|[p[0] as f32*scale,p[2] as f32*scale,-p[1] as f32*scale];
     let mut layers=Vec::with_capacity(job.layers.len());
     for (i,r) in job.layers.iter().enumerate(){
         let h=r.hatch_offset as usize;
-        let laser_moves=job.hatches[h..h+r.hatch_count as usize].iter().map(|a|SlaLaserMove{
+        let end=h.checked_add(r.hatch_count as usize).ok_or("SLA 扫描范围溢出")?;
+        let laser_moves=job.hatches.get(h..end).ok_or("SLA 扫描范围无效")?.iter().map(|a|SlaLaserMove{
             x0:a.x0*scale,z0:-a.y0*scale,x1:a.x1*scale,z1:-a.y1*scale,
             role:match a.role{0|1=>0,4=>2,_=>1}
         }).collect();
         let t=r.rect_offset as usize;
+        let end=t.checked_add(r.rect_count as usize).filter(|&n| n<=job.rects.len()).ok_or("SLA 曝光范围无效")?;
         layers.push(SlaLayerData{
             layer_idx:i,y0:i as f32*layer_mm*scale,y1:(i+1) as f32*layer_mm*scale,
-            rects:t..t+r.rect_count as usize,laser_moves,area_cm2:r.area_cm2,
+            rects:t..end,laser_moves,area_cm2:r.area_cm2,
             peel_force_n:r.peel_force_n,has_active_suction_cup:job.trapped_per_layer[i]!=0
         });
     }
@@ -337,7 +358,7 @@ pub fn slice_trimesh_to_sla_stack(
     let support_tris=Arc::new(job.supports.into_iter().map(map).collect());
     let body=Arc::new(job.oriented.into_iter().map(map).collect());
     let peak=report.peak_layer;
-    let peak_area_cm2=layers[peak].area_cm2;
+    let peak_area_cm2=layers.get(peak).ok_or("SLA 峰值层无效")?.area_cm2;
     Ok(SlaSliceStack{
         stream_sha256: job.stream_sha256,
         key: SlaSliceCacheKey::new(part_id, tilt_deg, hollow, drains, String::new(), layer_mm, lattice),
@@ -352,7 +373,7 @@ pub fn slice_trimesh_to_sla_stack(
         suction_cups_raw:report.suction_cups_before_drain,suction_cups_active:report.suction_cups_after_drain,
         peak_layer_idx:peak,peak_area_cm2,peak_peel_force_n:report.peak_peel_force_n as f32,
         peak_force_idx:report.peak_force_layer,drain_ports_local:ports,wall_tile_total:report.wall_tile_count,
-        lattice_tile_total:report.lattice_tile_count,resin_cm3:report.hollow_volume_cm3,
+        lattice_tile_total:report.lattice_tile_count,resin_cm3:report.cured_resin_cm3(),
         savings_pct:report.resin_savings_pct as f32,
     })
 }
@@ -363,7 +384,8 @@ impl SlaSliceStack{
         let dx=self.cell_size_local;
         let x=move|v:u16|(v as f32-raster::RES_X as f32/2.)*dx;
         let z=move|v:u16|(raster::RES_Y as f32/2.-v as f32)*dx;
-        self.rects[self.layers[layer].rects.clone()].iter().map(move|r|SlaTileRect{
+        self.layers.get(layer).and_then(|ld|self.rects.get(ld.rects.clone()))
+            .unwrap_or_default().iter().map(move|r|SlaTileRect{
             x0:x(r.x0),x1:x(r.x1),z0:z(r.y1),z1:z(r.y0),
             kind:match r.role{0=>SlaTileKind::OuterWall,1=>SlaTileKind::HoneycombLattice,_=>SlaTileKind::Support}
         })
@@ -434,5 +456,38 @@ mod tests {
         assert_eq!(stack_flat.lattice_tile_total, 0);
 
         let _ = std::fs::remove_file(&tmp);
+    }
+}
+
+#[cfg(test)]
+mod worker_tests {
+    use super::*;
+
+    #[test]
+    fn sla_worker_disconnect_and_spawn_failure_end_pending_preview_and_allow_retry() {
+        let mut s = crate::state::StudioState::new();
+        let (tx, cmd_rx) = mpsc::channel();
+        let (events, rx) = mpsc::channel();
+        drop((cmd_rx, events));
+        s.sla_worker = SlaWorker {
+            tx, rx, latest_gen: Arc::new(AtomicU64::new(1)),
+            start_error: Some("无法启动 SLA 切片线程".into()),
+        };
+        s.sla_slicing_in_progress = true;
+        assert!(s.poll_live_bridges());
+        assert!(!s.sla_slicing_in_progress && s.sla.slice_error.contains("线程"));
+        let mut retry = |gen| s.sla_worker.request_slice(
+            gen, SlaSliceCacheKey::new("A", 0., false, false, "invalid".into(), 0.05, false),
+            "A".into(), PathBuf::new(), 0., false, false, 0.05);
+        assert!(retry(2).unwrap_err().contains("线程"));
+        retry(3).unwrap();
+        assert!(matches!(s.sla_worker.rx.recv_timeout(std::time::Duration::from_secs(4)),
+            Ok(SlaWorkEvent::SliceDone{gen:3,result:Err(_),..})));
+    }
+
+    #[test]
+    fn sla_adapter_rejects_invalid_indices() {
+        let mesh = TriMesh { indices: vec![2, 1, 0], ..Default::default() };
+        assert!(slice_trimesh_to_sla_stack("A", &mesh, 0., false, false, false, 0.05).is_err());
     }
 }

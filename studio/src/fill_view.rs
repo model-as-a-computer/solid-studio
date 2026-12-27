@@ -28,6 +28,28 @@ fn trace_distance(q: [f32; 3], a: [f32; 3], b: [f32; 3], normal: [f32; 3]) -> f3
     dot3(diff(q, a), tangent) / (length * 0.012)
 }
 
+type Meeting = solid_moldflow::surface_fill::Meeting;
+
+/// Consume only this triangle's traces, keeping the following cell intact.
+/// A partial junction cannot support a three-way fan.
+fn cell_traces<'a>(pending:&mut &'a [Meeting], cell:usize) -> &'a [Meeting] {
+    let n=pending.iter().take_while(|line|line.triangle==cell).count();
+    let (lines,tail)=pending.split_at(n);
+    *pending=tail;
+    lines
+}
+
+#[test]
+fn meeting_pair_does_not_consume_the_next_cell() {
+    let line=|triangle|Meeting{triangle,gates:[0,1],endpoints_mm:[[0.;3];2]};
+    let data=[line(1),line(1),line(2)];
+    let mut pending=data.as_slice();
+    assert!(cell_traces(&mut pending,0).is_empty());
+    assert_eq!(cell_traces(&mut pending,1).len(),2);
+    assert_eq!(cell_traces(&mut pending,2),&data[2..]);
+    assert!(pending.is_empty());
+}
+
 impl SolidViewport3D {
     pub(super) fn sync_fill(&mut self, cx: &mut Cx, preview: Option<&Arc<FillPreview>>, field: FillField) {
         let Some(p) = preview else {
@@ -49,7 +71,13 @@ impl SolidViewport3D {
         let total = solution.metrics.arrival_max_s as f32;
         let mut v = Vec::with_capacity(24 * p.surface.triangles.len());
         let mut indices = Vec::with_capacity(3 * p.surface.triangles.len());
-        let mut traces = solution.fronts.meetings.iter().peekable();
+        let mut traces = solution.fronts.meetings.as_slice();
+        if !total.is_finite() || total<=0. || solution.scalars.len()!=p.surface.nodes.len()
+            || p.surface.triangles.iter().flatten().any(|&i| i as usize >= p.surface.nodes.len()) {
+            self.flow_preview=None;
+            self.flow_geom=None;
+            return;
+        }
         let to_local = |point| local(point, self.active_origin_mm, self.active_part_mm_per_unit);
         for (cell, tri) in p.surface.triangles.iter().enumerate() {
             let points = tri.map(|i| {
@@ -71,14 +99,8 @@ impl SolidViewport3D {
             };
             if field == FillField::Meetings {
                 let times = tri.map(|i| solution.scalars[i as usize][0]);
-                if traces.peek().is_none_or(|s| s.triangle != cell) {
-                    for (q, t) in points.into_iter().zip(times) {
-                        emit(q, 2., t);
-                    }
-                    continue;
-                }
-                let first = traces.next().unwrap();
-                if traces.peek().is_some_and(|s| s.triangle == cell) {
+                let lines=cell_traces(&mut traces,cell);
+                if let [first,_,_] = lines {
                     // Three fronts. Draw a fan around their shared junction
                     // and preserve the original triangle's arrival plane.
                     let center = to_local(first.endpoints_mm[1]);
@@ -89,8 +111,7 @@ impl SolidViewport3D {
                         sum += times[j] * vec3_len(cross3(diff(u, center), diff(w, center)));
                     }
                     let at = sum / vec3_len(cr).max(1e-12);
-                    for (j, line) in [first, traces.next().unwrap(), traces.next().unwrap()]
-                        .into_iter()
+                    for (j, line) in lines.iter()
                         .enumerate()
                     {
                         let cut = to_local(line.endpoints_mm[0]);
@@ -99,11 +120,13 @@ impl SolidViewport3D {
                         }
                         emit(center, 0., at);
                     }
-                } else {
+                } else if let [first] = lines {
                     let [x, y] = first.endpoints_mm.map(to_local);
                     for (q, t) in points.into_iter().zip(times) {
                         emit(q, trace_distance(q, x, y, n), t);
                     }
+                } else {
+                    for (q,t) in points.into_iter().zip(times) { emit(q,2.,t); }
                 }
             } else {
                 for (j, &i) in tri.iter().enumerate() {

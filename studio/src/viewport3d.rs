@@ -48,7 +48,7 @@ pub use resin_geometry::{
 };
 use resin_geometry::{
     sla_local,
-    sla_model,
+    sla_model, faceted_mesh,
     sla_cap,
     build_sla_contact_tips_mesh,
     build_sla_laser_beam_mesh,
@@ -1163,6 +1163,8 @@ pub struct SolidViewport3D {
     sls_laser_geom: Option<Geometry>,
     #[rust]
     sls_hit:bool,
+    #[rust]
+    sls_section_key:Option<(String,u32)>,
     #[rust]
     wall_sizing: WallSizingResult,
     #[rust]

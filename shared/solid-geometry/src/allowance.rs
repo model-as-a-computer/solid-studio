@@ -3,7 +3,9 @@
 //! preview, persisted design, analysis and final export.
 use super::{bounds, close, dfm, dot, extrusion, normal, Point, Region, Triangle, Zone};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+
+type RimPoint = [u32; 2];
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -39,6 +41,112 @@ impl Rule {
         let u = (self.axis + 1) % 3;
         let v = (u + 1) % 3;
         (p[u] - self.center_mm[u]).hypot(p[v] - self.center_mm[v])
+    }
+
+    fn rim_key(&self, p: Point) -> RimPoint {
+        [1, 2].map(|offset| {
+            let c = p[(self.axis + offset) % 3];
+            if c == 0. {
+                0
+            } else {
+                c.to_bits()
+            }
+        })
+    }
+
+    // Closest projected distance from the bore axis to any point in a
+    // triangle, including side walls whose projection is a line segment.
+    fn distance_to_face(&self, face: &Triangle) -> f64 {
+        let pts = face.map(|p| {
+            [1, 2].map(|offset| {
+                let k = (self.axis + offset) % 3;
+                p[k] as f64 - self.center_mm[k] as f64
+            })
+        });
+        let mut d = f64::INFINITY;
+        let mut signs = [false; 2];
+        for i in 0..3 {
+            let [x, y] = pts[i];
+            let [u, v] = pts[(i + 1) % 3];
+            let (dx, dy) = (u - x, v - y);
+            let side = x * v - y * u;
+            if side > 0. {
+                signs[0] = true;
+            } else if side < 0. {
+                signs[1] = true;
+            }
+            let len = dx * dx + dy * dy;
+            let t = if len == 0. {
+                0.
+            } else {
+                (-(x * dx + y * dy) / len).clamp(0., 1.)
+            };
+            d = d.min((x + t * dx).hypot(y + t * dy));
+        }
+        if signs[0] != signs[1] {
+            0.
+        } else {
+            d
+        }
+    }
+
+    fn bore_rim(
+        &self,
+        mesh: &[Triangle],
+        low: f32,
+        high: f32,
+        old: f32,
+        new: f32,
+    ) -> Result<HashSet<RimPoint>, String> {
+        let mut lower = HashMap::new();
+        let mut upper = HashMap::new();
+        let k = self.axis;
+        for t in mesh {
+            if super::coplanar(t, k, low) || super::coplanar(t, k, high) {
+                continue;
+            }
+            if !t.iter().all(|&p| (self.radius(p) - old).abs() <= 0.002) {
+                if self.distance_to_face(t) <= new as f64 + 0.002 {
+                    return Err("扩孔范围内存在其它孔壁或边界".into());
+                }
+                continue;
+            }
+            let mut radial = super::minus(t[0], self.center_mm);
+            radial[k] = 0.;
+            if dot(radial, normal(t)) >= 0. {
+                return Err("孔壁法向不符或孔被封闭".into());
+            }
+            for i in 0..3 {
+                let (a, b) = (t[i], t[(i + 1) % 3]);
+                if !close(a[k], b[k]) {
+                    continue;
+                }
+                // The upper loop has the opposite winding. Both rims must
+                // describe precisely the same straight, continuous bore.
+                let (u, v) = (self.rim_key(a), self.rim_key(b));
+                let prior = if close(a[k], low) {
+                    lower.insert(u, v)
+                } else {
+                    upper.insert(v, u)
+                };
+                if prior.is_some() || u == v {
+                    return Err("孔壁环路不唯一".into());
+                }
+            }
+        }
+        if lower.len() < 12 || upper != lower {
+            return Err("没有足够的连续孔壁证据".into());
+        }
+        let start = *lower.keys().next().ok_or("孔壁环路为空")?;
+        let mut rim = HashSet::new();
+        let mut p = start;
+        while rim.insert(p) {
+            p = *lower.get(&p).ok_or("孔壁环路不闭合")?;
+        }
+        if p != start || rim.len() != lower.len() {
+            return Err("孔壁环路不唯一".into());
+        }
+        Ok(rim)
     }
 
     fn change(&self, mesh: &mut [Triangle], zones: &[Zone]) -> Result<(), String> {
@@ -87,32 +195,15 @@ impl Rule {
                     return Err("孔径补偿已超出支持范围".into());
                 }
                 if zones.iter().any(|z| match z.kind {
-                    Region::Interface => z.face.iter().any(|p| self.radius(*p) <= new + 0.002),
+                    Region::Interface => self.distance_to_face(&z.face) <= new as f64 + 0.002,
                     Region::Preserve | Region::Grow => self.radius(z.xyz) <= new + z.radius_mm,
                     _ => false,
                 }) {
                     return Err("扩孔会触及冻结面或保护区".into());
                 }
-                let ring = |p: Point| (self.radius(p) - old).abs() <= 0.002;
-                // Every edge of the through wall must face inwards, with no
-                // unrelated vertices in the swept annulus. No boss edits.
-                let mut wall = 0;
-                for t in mesh.iter() {
-                    if t.iter().all(|p| ring(*p)) {
-                        let n = normal(t);
-                        let mut radial = super::minus(t[0], self.center_mm);
-                        radial[k] = 0.;
-                        if dot(radial, n) >= 0. {
-                            return Err("孔壁法向不符或孔被封闭".into());
-                        }
-                        wall += 1;
-                    }
-                }
-                if wall < 24 {
-                    return Err("没有足够的连续孔壁证据".into());
-                }
+                let rim = self.bore_rim(mesh, lo[k], hi[k], old, new)?;
                 for p in mesh.iter_mut().flatten() {
-                    if ring(*p) {
+                    if rim.contains(&self.rim_key(*p)) {
                         let scale = new / self.radius(*p);
                         for (j, x) in p.iter_mut().enumerate() {
                             if j != k {
@@ -176,4 +267,67 @@ pub fn replay(input: &[Triangle], p: &Plan, zones: &[Zone]) -> Result<Vec<Triang
         return Err("基准补偿与当前实体不匹配，请重新确认".into());
     }
     Ok(mesh)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use makepad_csg_cad::{extrude, Region as Outline};
+
+    fn plate(w: f64) -> Vec<Triangle> {
+        let mut outline = Outline::rect(w, 20.);
+        outline.holes.push(
+            (0..48)
+                .map(|i| {
+                    let t = -(i as f64) * std::f64::consts::TAU / 48.;
+                    [3. * t.cos(), 3. * t.sin()]
+                })
+                .collect(),
+        );
+        let m = extrude(&[outline], 5., 0., false).unwrap();
+        m.triangles
+            .iter()
+            .map(|t| {
+                t.map(|i| {
+                    let v = m.vertices[i as usize];
+                    [v.x as f32, v.y as f32, v.z as f32]
+                })
+            })
+            .collect()
+    }
+    #[test]
+    fn only_continuous_bore_is_moved_and_wall_or_frozen_edge_blocks_it() {
+        let rule = Rule {
+            key: "hole".into(),
+            kind: Kind::Bore,
+            axis: 2,
+            center_mm: [0.; 3],
+            before_mm: 6.,
+            after_mm: 6.4,
+        };
+        let plate_wide = plate(12.);
+        let apply = |part: &[Triangle], zones: &[Zone]| {
+            prepare(part, "fdm", std::slice::from_ref(&rule), zones)
+        };
+        let (made, plan) = apply(&plate_wide, &[]).unwrap();
+        assert_eq!(replay(&plate_wide, &plan, &[]).unwrap(), made);
+        for (&p, &q) in plate_wide.iter().flatten().zip(made.iter().flatten()) {
+            if rule.radius(p) > 3.01 {
+                assert_eq!(p, q);
+            } else {
+                assert!((rule.radius(q) - 3.2).abs() < 0.0001);
+            }
+        }
+        // The nearest points lie in the middle of edges. All endpoints
+        // lie outside the enlarged bore.
+        assert!(apply(&plate(6.2), &[]).unwrap_err().contains("边界"));
+        let zone = Zone {
+            from_step: 0,
+            kind: Region::Interface,
+            xyz: [3.1, 0., 0.],
+            radius_mm: 0.,
+            face: [[3.1, -8., 0.], [3.1, 8., 0.], [5., 8., 0.]],
+        };
+        assert!(apply(&plate_wide, &[zone]).unwrap_err().contains("冻结"));
+    }
 }

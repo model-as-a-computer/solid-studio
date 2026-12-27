@@ -171,6 +171,23 @@ impl App {
         );
         Self::style_layer_toggle(cx, &self.ui.widget(cx, ids!(imp_form)), frozen);
         Self::style_layer_toggle(cx, &self.ui.widget(cx, ids!(imp_lock)), locked);
+        let candidate=s.active_part().filter(|p|p.metrics.is_tiny_hardware && p.metrics.printable_solid())
+            .map(|p|(p.part_id.clone(),p.is_purchased(),s.purchase_spec(&p.part_id).to_owned()));
+        self.ui.view(cx,ids!(imp_sourcing)).set_visible(cx,candidate.is_some());
+        if let Some((id,purchased,label))=candidate{
+            let pending=purchased && label.is_empty();
+            self.ui.button(cx,ids!(imp_make)).set_enabled(cx,purchased);
+            self.ui.button(cx,ids!(imp_make)).set_text(cx,if purchased{"改为自制"}else{"当前自制"});
+            self.ui.label(cx,ids!(imp_sourcing_hint)).set_text(cx,
+                if pending {"小件候选 · 请选择自制，或填写规格并确认外购"}
+                else if purchased {"采购规格已确认 · 单价为估算"}
+                else {"按自制件核算 · 如需外购，请确认规格"});
+            let key=(id,label);
+            if s.brief.purchase_view.as_ref()!=Some(&key) {
+                self.ui.text_input(cx,ids!(imp_sku)).set_text(cx,&key.1);
+                s.brief.purchase_view=Some(key);
+            }
+        }else{s.brief.purchase_view=None;}
         if let Some(p) = s.active_part() {
             let [x, y, z] = p.metrics.bbox_size_mm;
             self.ui.label(cx, ids!(imp_selection)).set_text(
@@ -278,6 +295,15 @@ impl App {
         }
         if self.state.top_stage != TopStage::Import {
             return false;
+        }
+        let buy=self.ui.button(cx,ids!(imp_buy)).clicked(actions);
+        if buy || self.ui.button(cx,ids!(imp_make)).clicked(actions) {
+            let text=self.ui.text_input(cx,ids!(imp_sku)).text();
+            if let Err(e)=self.state.choose_sourcing(buy.then_some(text.as_str())) {
+                self.state.brief.message=e.clone();
+                self.state.push_receipt(e);
+            }
+            return true;
         }
         if self.ui.button(cx, ids!(imp_criteria)).clicked(actions) {
             self.open_documents(cx, DocumentMode::Criteria);

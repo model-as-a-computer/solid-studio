@@ -84,8 +84,7 @@ impl StudioState {
         if resolved.is_empty() {
             return;
         }
-        self.adapt_scope = AdaptScopeMode::SinglePart;
-        self.enter_adapt_process(self.adapt_process, Some(&resolved));
+        if !self.open_part_process(&resolved, Some(self.adapt_process)) {return;}
         if let Some(p) = self.active_part() {
             let pname = p.display_name.clone();
             self.push_receipt(format!("✓ 已进入单件精调：{pname}"));

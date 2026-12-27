@@ -1,0 +1,134 @@
+//! Shared storage rules for the desktop, engine and document service.
+use std::fs::{self, File};
+use std::io::{self, Write};
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+
+/// Publish complete bytes under one name. Concurrent writers never share a
+/// temporary file, even when a cache key or process ID is identical.
+pub fn atomic_write(target: &Path, bytes: &[u8]) -> io::Result<()> {
+    let parent = target
+        .parent()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Expected file path"))?;
+    fs::create_dir_all(parent)?;
+    let (temp, mut file) = loop {
+        let name = format!(
+            ".solid.tmp.{}.{}",
+            std::process::id(),
+            NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
+        );
+        let path = parent.join(name);
+        match File::create_new(&path) {
+            Ok(f) => break (path, f),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    };
+    let result = file.write_all(bytes).and_then(|_| file.sync_all());
+    drop(file);
+    result.and_then(|_| fs::rename(&temp, target)).map_err(|e| {
+        let _ = fs::remove_file(&temp);
+        e
+    })
+}
+
+fn normal_entry(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & 0x400 != 0 {
+            return false;
+        } // reparse point
+    }
+    meta.is_dir() || meta.is_file()
+}
+
+pub fn check_directory(dir: &Path) -> Result<(), String> {
+    let kind = dir
+        .symlink_metadata()
+        .map_err(|e| format!("{}: {e}", dir.display()))?;
+    if !kind.is_dir() || !normal_entry(&kind) {
+        return Err(format!("Expected a regular directory at {}", dir.display()));
+    }
+    Ok(())
+}
+
+/// Check existing ancestors without dereferencing links (including broken ones).
+/// New leaves are permitted for exports. Unknown metadata fails closed.
+pub fn checked_child(root: &Path, rel: &Path) -> Result<PathBuf, String> {
+    check_directory(root)?;
+    let mut cursor = root.to_owned();
+    for part in rel.components() {
+        let Component::Normal(name) = part else {
+            return Err(format!("Invalid relative path {}", rel.display()));
+        };
+        let s = name.to_str().ok_or("Path is not UTF-8")?;
+        if s.ends_with([' ', '.'])
+            || s.contains([':', '\\', '\0'])
+            || s.chars().any(char::is_control)
+        {
+            return Err(format!("Invalid path component {s:?}"));
+        }
+        cursor.push(name);
+        match cursor.symlink_metadata() {
+            Ok(m) if !normal_entry(&m) => {
+                return Err(format!("Linked or special entry {}", cursor.display()))
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("Cannot check {}: {e}", cursor.display())),
+        }
+    }
+    Ok(cursor)
+}
+
+/// Reject links anywhere in a project, including ignored directories and
+/// absent link targets. Iterative traversal keeps untrusted nesting off the stack.
+pub fn check_tree(root: &Path) -> Result<(), String> {
+    check_directory(root)?;
+    let mut pending = vec![(root.to_owned(), 0)];
+    while let Some((dir, depth)) = pending.pop() {
+        if depth > 128 {
+            return Err("Directory nesting exceeds 128 levels".into());
+        }
+        for entry in fs::read_dir(&dir).map_err(|e| e.to_string())? {
+            let p = entry.map_err(|e| e.to_string())?.path();
+            let meta = p.symlink_metadata().map_err(|e| e.to_string())?;
+            if !normal_entry(&meta) {
+                return Err(format!("Linked or special entry {}", p.display()));
+            }
+            if meta.is_dir() {
+                pending.push((p, depth + 1));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Exact external inputs selected by the desktop, delivered to its private
+/// child outside the JSON-RPC channel. Standalone callers have no grants.
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct DocumentScope {
+    pub source: Option<PathBuf>,
+    pub project: Option<PathBuf>,
+    pub destination: Option<PathBuf>,
+}
+
+/// A lock belongs to an open file description. Its filename stays in place
+/// so a competing writer cannot create and lock a second inode. The OS
+/// releases ownership on process exit, including abnormal termination.
+pub fn lock_project(root: &Path) -> Result<File, String> {
+    let path = checked_child(root, Path::new(".studio-saving"))?;
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .map_err(|e| format!("Cannot open project lock: {e}"))?;
+    file.try_lock()
+        .map_err(|e| format!("Cannot reserve project {}: {e}", root.display()))?;
+    Ok(file)
+}

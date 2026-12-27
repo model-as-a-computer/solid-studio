@@ -494,6 +494,7 @@ mod tests {
             assert!(!Path::new(&of.case_dir).join("Allrun").exists());
             assert!(Path::new(&of.case_dir).join("REVIEW.md").is_file());
             assert!(of.verification_status.contains("no_volume_solve"));
+            assert!(of.solver.contains("diagnostics only"));
             assert!(of.zero_docker);
             assert!(!of.docker_available);
             assert!(Path::new(&of.case_dir).join("constant/thermophysicalProperties").is_file());

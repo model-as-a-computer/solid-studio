@@ -20,12 +20,12 @@ pub(super) struct Deck<'a> {
 impl Deck<'_> {
     fn write(&self, path: &Path) -> Result<(), String> {
         let mut s = String::from(
-            "*HEADING\nSolid Studio HEX8 warpage - equivalent nodal forces (N, mm)\n*NODE, NSET=NALL\n",
+            "*HEADING\nSolid Studio C3D8I numerical comparison with equivalent nodal forces (N, mm)\n*NODE, NSET=NALL\n",
         );
         for (i, p) in self.nodes.iter().enumerate() {
             writeln!(s, "{}, {:.11E}, {:.11E}, {:.11E}", i + 1, p[0], p[1], p[2]).unwrap();
         }
-        s.push_str("*ELEMENT, TYPE=C3D8, ELSET=EALL\n");
+        s.push_str("*ELEMENT, TYPE=C3D8I, ELSET=EALL\n");
         let mut sections = BTreeMap::<String, Vec<usize>>::new();
         for (i, e) in self.elements.iter().enumerate() {
             write!(s, "{}", i + 1).unwrap();
@@ -123,12 +123,21 @@ pub(super) fn configured() -> Option<PathBuf> {
         .filter(|p| p.is_absolute() && p.is_file())
 }
 
+fn timeout_seconds(value: Option<&str>) -> Result<u64, String> {
+    match value {
+        None => Ok(120),
+        Some(s) => s.parse().ok().filter(|v| (1..=3600).contains(v))
+            .ok_or_else(|| "SOLID_CCX_TIMEOUT_SECS must be between 1 and 3600".into()),
+    }
+}
+
 pub(super) fn solve(
     program: &Path,
     dir: &Path,
     stem: &str,
     expected: &[f64],
 ) -> Result<CalculixComparison, String> {
+    let timeout = timeout_seconds(std::env::var("SOLID_CCX_TIMEOUT_SECS").ok().as_deref())?;
     let log = dir.join("solver.log");
     let output = std::fs::File::create(&log).map_err(|e| e.to_string())?;
     let mut child = Command::new(program)
@@ -141,17 +150,20 @@ pub(super) fn solve(
         .stderr(output)
         .spawn()
         .map_err(|e| format!("Cannot start CalculiX: {e}"))?;
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(timeout);
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break s,
             Ok(None) if std::time::Instant::now() < until => {
                 std::thread::sleep(std::time::Duration::from_millis(10))
             }
-            _ => {
+            other => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("CalculiX stopped responding".into());
+                return Err(match other {
+                    Ok(_) => format!("CalculiX timed out after {timeout}s (SOLID_CCX_TIMEOUT_SECS)"),
+                    Err(e) => format!("Cannot poll CalculiX: {e}"),
+                });
             }
         }
     };
@@ -193,6 +205,7 @@ pub(super) fn solve(
         ));
     }
     Ok(CalculixComparison {
+        scope: solid_domain::CALCULIX_SCOPE.into(),
         version: version.into(),
         nodes_checked: u.len() / 3,
         max_vector_error_mm: max_error,

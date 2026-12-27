@@ -68,11 +68,28 @@ until powder
 until prints
 ~530
 !stage_btn_ship
+~650
+@197a-mixed-unconfirmed
+!stage_btn_import
+~500
+!imp_assets
+~400
+!btn_jump_tiny
+~400
+!imp_goals
+~500
+@197b-purchase-pending
+!imp_make
+~450
+@197c-purchase-make
+!imp_sku
+type QA spacer 6x6x3 POM
+!imp_buy
+~500
+@197d-purchase-confirmed
+!stage_btn_ship
 ~950
 @198-mixed-ship
-!btn_ship_commit_all
-until prints
-~620
 key c=KeyS logo=1 wait=1
 await projects/mixed.solidproj/project.json
 ~1800

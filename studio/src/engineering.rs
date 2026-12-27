@@ -57,6 +57,7 @@ pub(super) struct Engineering {
     pub boundaries: super::mechanical::Boundaries,
     pub stress_attempt: String,
     pub recipes: BTreeMap<String, Value>,
+    pub purchases: solid_domain::procurement::Specifications,
     pub step_links: solid_ingest::linked_step::Links,
     pub plans: super::adaptation::Plans,
     pub layouts: super::fill::Layouts,
@@ -124,7 +125,8 @@ impl StudioState {
             ProcessKind::Cnc => "Al 6061-T6".into(),
             ProcessKind::Mold => self.mold.material_id.clone(),
             ProcessKind::Sla => "光敏树脂".into(),
-            ProcessKind::StandardHardware => "采购规格待核".into(),
+            ProcessKind::StandardHardware => self.engineering.purchases.get(&self.selected_part_id)
+                .cloned().unwrap_or_else(||"采购规格待核".into()),
         }
     }
 

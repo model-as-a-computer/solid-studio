@@ -355,6 +355,7 @@ impl Widget for TcoCrossoverChart {
             // 5. Curve 1: Zero-Mold Prototyping (dashed warm amber #f0a442)
             let pts = self.data.points.clone();
             for win in pts.windows(2) {
+                if !self.data.available[0] {break;}
                 let x0 = Self::x_for_qty(win[0].qty as f64, plot_l, plot_w);
                 let y0 = y_for_val(win[0].zero_mold_tco);
                 let x1 = Self::x_for_qty(win[1].qty as f64, plot_l, plot_w);
@@ -377,6 +378,7 @@ impl Widget for TcoCrossoverChart {
 
             // 6. Curve 2: All-Steel 718H Mold (crisp cobalt #5aa8ff)
             for win in pts.windows(2) {
+                if !self.data.available[2] {break;}
                 let x0 = Self::x_for_qty(win[0].qty as f64, plot_l, plot_w);
                 let y0 = y_for_val(win[0].all_steel_tco);
                 let x1 = Self::x_for_qty(win[1].qty as f64, plot_l, plot_w);
@@ -386,6 +388,7 @@ impl Widget for TcoCrossoverChart {
 
             // 7. Curve 3: Hybrid Aluminum Mold ★ (luminous emerald #4cd98a)
             for win in pts.windows(2) {
+                if !self.data.available[1] {break;}
                 let x0 = Self::x_for_qty(win[0].qty as f64, plot_l, plot_w);
                 let y0 = y_for_val(win[0].hybrid_alu_tco);
                 let x1 = Self::x_for_qty(win[1].qty as f64, plot_l, plot_w);

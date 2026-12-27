@@ -404,7 +404,7 @@ impl SolidViewport3D {
                 target_offset: [0.0; 3],
                 color_rgba: node.rgba_process,
                 is_outer_cover: node.metrics.is_outer_cover,
-                is_tiny_hardware: node.metrics.is_tiny_hardware,
+                is_tiny_hardware: node.is_purchased(),
                 peeled: node.peeled,
                 unit_locked: false,
                 fea_stress_ratio: 0.15,

@@ -315,6 +315,11 @@ impl ProjectManager {
     /// Mark delivery artifacts as freshly exported (`delivery_stale = false`).
     pub fn mark_delivery_fresh(&mut self, new_state: StudioState) {
         if self.has_workspace(){return;}
+        if !solid_domain::passed_all_gates(&new_state.gates) || !new_state.last_delivery.as_ref()
+            .is_some_and(|d| d.all_gates_passed && solid_domain::passed_all_gates(&d.gates)) {
+            self.mark_state_mutated("Delivery gates incomplete", true, new_state);
+            return;
+        }
         if let Some(ref mut m) = self.manifest {
             m.active_stage = new_state.active_stage;
             m.zoom_level = new_state.zoom.current_level;
@@ -359,6 +364,9 @@ impl ProjectManager {
             format!("{}.solidproj", stem)
         };
         let proj_root = root_dir.join(&folder_name);
+        if proj_root.is_symlink() {
+            return Err(ProjectError::SandboxViolation("Linked project directory".into()));
+        }
         // P0-01: Refuse to overwrite an existing / occupied project directory!
         if proj_root.join("project.json").is_file()
             || (proj_root.is_dir()
@@ -436,6 +444,11 @@ impl ProjectManager {
         project_path: &Path,
         force_discard_dirty: bool,
     ) -> Result<(ProjectManifest, ProjectIntegritySummary)> {
+        self.load_project(project_path, force_discard_dirty, true)
+    }
+
+    fn load_project(&mut self, project_path: &Path, force_discard_dirty: bool, log: bool)
+        -> Result<(ProjectManifest, ProjectIntegritySummary)> {
         self.enforce_dirty_guard(force_discard_dirty)?;
 
         if !project_path.is_dir() {
@@ -444,6 +457,7 @@ impl ProjectManager {
                 project_path.display()
             )));
         }
+        solid_domain::storage::check_tree(project_path).map_err(ProjectError::SandboxViolation)?;
         let manifest_path = project_path.join("project.json");
         if !manifest_path.is_file() {
             return Err(ProjectError::InvalidProject(format!(
@@ -463,6 +477,7 @@ impl ProjectManager {
         let mut modified = 0usize;
         let mut missing = 0usize;
         for entry in &mut manifest.manifest_entries {
+            resolve_sandboxed_path(&canonical_root, &entry.path).map_err(ProjectError::SandboxViolation)?;
             match resolve_sandboxed_path(&canonical_root, &entry.path) {
                 Ok(sp) if sp.abs_path.is_file() => {
                     if let Ok((sz, sha)) = hash_file_bytes(&sp.abs_path) {
@@ -507,9 +522,7 @@ impl ProjectManager {
                     .join(format!("{}.meshbin", safe_id));
                 if embedded.is_file() {
                     p.meshbin_path = embedded.display().to_string();
-                    if !Path::new(&p.source_mesh_path).is_file() {
-                        p.source_mesh_path = embedded.display().to_string();
-                    }
+                    p.source_mesh_path = embedded.display().to_string();
                     // Verify saved geometry_sha256 against actual embedded mesh if recorded
                     if let Some(ref expected_sha) = p.metrics.geometry_sha256 {
                         if let Ok(actual_sha) = compute_sm3d_geometry_sha256(&embedded) {
@@ -518,7 +531,10 @@ impl ProjectManager {
                             }
                         }
                     }
-                } else if !Path::new(&p.meshbin_path).is_file() && !Path::new(&p.source_mesh_path).is_file() {
+                } else {
+                    // A manifest cannot authorize reads of arbitrary host files.
+                    p.meshbin_path = embedded.display().to_string();
+                    p.source_mesh_path = p.meshbin_path.clone();
                     missing += 1;
                 }
             }
@@ -542,8 +558,9 @@ impl ProjectManager {
         self.active_root = Some(canonical_root.clone());
         self.manifest = Some(manifest.clone());
         self.active_assembly = restored_asm;
-        self.workspace_base=desktop.then(||sha256_bytes(raw.as_bytes()));
+        self.workspace_base=Some(sha256_bytes(raw.as_bytes()));
         self.incompatible_changes=false;
+        if !log { return Ok((manifest, integrity)); }
         self.write_audit(
             "project_load",
             "project.json",
@@ -563,11 +580,11 @@ impl ProjectManager {
             return self.checkpoint_current(None,snapshot_label);
         }
         let root = self.active_root()?.to_path_buf();
-        let manifest = self
-            .manifest
-            .as_mut()
-            .ok_or(ProjectError::NoActiveProject)?;
-
+        let _lock = self.reserve_current(&root)?;
+        let mut staged = sandbox::FileBatch::default();
+        let mut next = self.manifest.clone().ok_or(ProjectError::NoActiveProject)?;
+        let manifest = &mut next;
+        let mut assembly = self.active_assembly.clone();
         let ts = now_utc_iso();
         manifest.updated_at_utc = ts.clone();
         manifest.active_stage = manifest.studio_state.active_stage;
@@ -597,7 +614,7 @@ impl ProjectManager {
         .map_err(|e| ProjectError::Io(e.to_string()))?;
 
         let ship_json = serde_json::to_vec_pretty(&serde_json::json!({
-            "all_gates_passed": manifest.studio_state.gates.len()==8 && manifest.studio_state.gates.iter().all(|g| g.passed),
+            "all_gates_passed": solid_domain::passed_all_gates(&manifest.studio_state.gates) && !manifest.delivery_stale,
             "gates": manifest.studio_state.gates,
             "last_delivery": manifest.studio_state.last_delivery,
         }))
@@ -636,7 +653,7 @@ impl ProjectManager {
 
         for (rel, stage, title, sub, bytes) in stage_files {
             let abs = root.join(rel);
-            atomic_write_bytes(&abs, &bytes).map_err(ProjectError::Io)?;
+            staged.put(&abs, &bytes).map_err(ProjectError::Io)?;
             let sha = sha256_bytes(&bytes);
             upsert_manifest_entry(
                 &mut manifest.manifest_entries,
@@ -656,7 +673,7 @@ impl ProjectManager {
         // P0-02: Embed full-resolution part meshes inside `<project>.solidproj/01_brief/meshes/`
         // and persist `01_brief/assembly_graph.json` with verified `geometry_sha256` per part so
         // unrelated imports or removed external input paths can NEVER corrupt a saved project!
-        if let Some(ref mut asm) = self.active_assembly {
+        if let Some(ref mut asm) = assembly {
             let meshes_dir = root.join("01_brief/meshes");
             fs::create_dir_all(&meshes_dir).map_err(|e| ProjectError::Io(e.to_string()))?;
             for p in &mut asm.parts {
@@ -665,7 +682,8 @@ impl ProjectManager {
                 let emb_abs = root.join(&emb_rel);
                 let src_mb = PathBuf::from(&p.meshbin_path);
                 if src_mb.is_file() && src_mb != emb_abs {
-                    fs::copy(&src_mb, &emb_abs).map_err(|e| ProjectError::Io(e.to_string()))?;
+                    let data = fs::read(&src_mb).map_err(|e| ProjectError::Io(e.to_string()))?;
+                    staged.put(&emb_abs, &data).map_err(ProjectError::Io)?;
                 }
                 if emb_abs.is_file() {
                     if p.metrics.geometry_sha256.is_none() {
@@ -699,7 +717,7 @@ impl ProjectManager {
             let asm_bytes = serde_json::to_vec_pretty(asm)
                 .map_err(|e| ProjectError::Io(e.to_string()))?;
             let abs = root.join(asm_rel);
-            atomic_write_bytes(&abs, &asm_bytes).map_err(ProjectError::Io)?;
+            staged.put(&abs, &asm_bytes).map_err(ProjectError::Io)?;
             let sha = sha256_bytes(&asm_bytes);
             manifest.assembly_graph_relpath = Some(asm_rel.to_string());
             manifest.schema_v2 = true;
@@ -726,7 +744,7 @@ impl ProjectManager {
 
         // Recalculate SHA-256 on all tracked files and mark clean
         for entry in &mut manifest.manifest_entries {
-            let p = root.join(&entry.path);
+            let p = resolve_sandboxed_path(&root, &entry.path).map_err(ProjectError::SandboxViolation)?.abs_path;
             if p.is_file() {
                 if let Ok((sz, sha)) = hash_file_bytes(&p) {
                     entry.size_bytes = sz;
@@ -745,7 +763,7 @@ impl ProjectManager {
         if let Some(label) = snapshot_label {
             let safe_lbl = sanitize_project_stem(label);
             let ts_compact = ts.replace([':', '-'], "");
-            let fname = format!("{}_{}.json", safe_lbl, ts_compact);
+            let fname = format!("{}_{}_{}_{}.json", safe_lbl, ts_compact, std::process::id(), ID_SEQ.fetch_add(1, Ordering::Relaxed));
             snap_rel_opt = Some((label.to_string(), fname));
         }
 
@@ -760,30 +778,39 @@ impl ProjectManager {
         let manifest_bytes =
             serde_json::to_vec_pretty(&manifest).map_err(|e| ProjectError::Io(e.to_string()))?;
         let manifest_sha = sha256_bytes(&manifest_bytes);
-        atomic_write_bytes(&root.join("project.json"), &manifest_bytes)
-            .map_err(ProjectError::Io)?;
-
         let mut snap_note = String::new();
         if let Some((_, ref fname)) = snap_rel_opt {
             let snap_rel = format!("snapshots/{}", fname);
-            atomic_write_bytes(&root.join(&snap_rel), &manifest_bytes)
-                .map_err(ProjectError::Io)?;
+            let path = resolve_sandboxed_path(&root, &snap_rel).map_err(ProjectError::SandboxViolation)?.abs_path;
+            if path.exists() { return Err(ProjectError::DestExists(snap_rel)); }
+            staged.put(&path, &manifest_bytes).map_err(ProjectError::Io)?;
             snap_note = format!(" + snapshot {}", snap_rel);
         }
-
-        let cloned = manifest.clone();
+        staged.put(&root.join("project.json"), &manifest_bytes).map_err(ProjectError::Io)?;
         self.write_audit(
-            "project_save",
-            "project.json",
-            Some(manifest_sha),
-            &format!(
-                "Saved '{}' ({} tracked files){}",
-                cloned.name,
-                cloned.manifest_entries.len(),
-                snap_note
-            ),
+            "project_save", "project.json", Some(manifest_sha.clone()),
+            &format!("Saved '{}' ({} tracked files){}", manifest.name, manifest.manifest_entries.len(), snap_note),
         )?;
-        Ok(cloned)
+        staged.commit();
+        self.workspace_base = Some(manifest_sha);
+        self.active_assembly = assembly;
+        self.manifest = Some(next.clone());
+        Ok(next)
+    }
+
+    fn reserve_current(&self, root: &Path) -> Result<fs::File> {
+        let lock = sandbox::lock_project(root).map_err(ProjectError::Io)?;
+        solid_domain::storage::check_tree(root).map_err(ProjectError::SandboxViolation)?;
+        let path = root.join("project.json");
+        let current = match fs::read(&path) {
+            Ok(bytes) => Some(sha256_bytes(&bytes)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(ProjectError::Io(e.to_string())),
+        };
+        if current != self.workspace_base {
+            return Err(ProjectError::InvalidProject("Project changed on disk. Reopen before saving.".into()));
+        }
+        Ok(lock)
     }
 
     /// Clone active `.solidproj/` recursively (`project_save_as`),
@@ -814,87 +841,43 @@ impl ProjectManager {
             return self.checkpoint_current(Some((final_dest,new_name)),None);
         }
 
-        if let Ok(c_src) = fs::canonicalize(&src_root) {
-            if let Ok(c_dst) = fs::canonicalize(&final_dest) {
-                if c_src == c_dst {
-                    return Err(ProjectError::InvalidProject(
-                        "save_as destination cannot be identical to active project directory".into(),
-                    ));
-                }
-            }
-        }
-
-        // P0-01: Refuse occupied destination in `project_save_as` (never overwrite another project!)
-        if final_dest.join("project.json").is_file()
-            || (final_dest.is_dir()
-                && fs::read_dir(&final_dest)
-                    .map(|mut rd| rd.next().is_some())
-                    .unwrap_or(false))
-        {
+        sandbox::separate_destination(&src_root, &final_dest).map_err(ProjectError::InvalidProject)?;
+        let _lock = self.reserve_current(&src_root)?;
+        if final_dest.symlink_metadata().is_ok() {
             return Err(ProjectError::DestExists(final_dest.display().to_string()));
         }
-
-        fs::create_dir_all(&final_dest).map_err(|e| ProjectError::Io(e.to_string()))?;
-        for sub in [
-            "01_brief",
-            "02_explore",
-            "03_tune",
-            "04_ship",
-            "snapshots",
-            "agent_log",
-            ".trash",
-        ] {
-            fs::create_dir_all(final_dest.join(sub))
-                .map_err(|e| ProjectError::Io(e.to_string()))?;
+        if let Some(parent) = final_dest.parent() {
+            fs::create_dir_all(parent).map_err(|e|ProjectError::Io(e.to_string()))?;
         }
-
-        // P1-09: Recursively copy ALL files and subdirectories from `src_root` (including 03_adapt,
-        // chat_history.json, studio_ui.json, embedded meshes) excluding `.trash` and `agent_log`.
-        for entry in fs::read_dir(&src_root)
-            .map_err(|e| ProjectError::Io(e.to_string()))?
-            .flatten()
-        {
-            let name = entry.file_name();
-            let name_s = name.to_string_lossy();
-            if name_s == ".trash" || name_s == "agent_log" || name_s.ends_with(".tmp") {
-                continue;
+        fs::create_dir(&final_dest).map_err(|e|ProjectError::Io(e.to_string()))?;
+        let publish = || -> Result<(ProjectManager, ProjectManifest)> {
+            workspace::copy_branch(&src_root, &final_dest, Path::new(""), false)
+                .map_err(ProjectError::Io)?;
+            for sub in ["01_brief","02_explore","03_tune","04_ship","snapshots","agent_log",".trash"] {
+                fs::create_dir_all(final_dest.join(sub)).map_err(|e|ProjectError::Io(e.to_string()))?;
             }
-            let src_item = entry.path();
-            let dst_item = final_dest.join(&name);
-            if src_item.is_dir() {
-                copy_dir_recursive(&src_item, &dst_item)?;
-            } else if src_item.is_file() {
-                fs::copy(&src_item, &dst_item).map_err(|e| ProjectError::Io(e.to_string()))?;
-            }
+            let mut forked = src_manifest;
+            forked.project_id = fresh_project_id(&sanitize_project_stem(new_name));
+            forked.name = new_name.trim().to_string();
+            forked.created_at_utc = now_utc_iso();
+            forked.delivery_stale = true;
+            forked.studio_state.last_delivery = None;
+            forked.studio_state.gates.clear();
+            forked.manifest_entries.retain(|e| e.stage != "ship"
+                && !Path::new(&e.path.to_ascii_lowercase()).starts_with("04_ship"));
+            let mut branch = self.clone();
+            branch.active_root = Some(fs::canonicalize(&final_dest).map_err(|e|ProjectError::Io(e.to_string()))?);
+            branch.manifest = Some(forked);
+            branch.workspace_base = None;
+            let saved = branch.project_save(Some("branched_save_as"))?;
+            branch.write_audit("project_save_as", "project.json", None,
+                &format!("Cloned from {} (new_id={})", src_root.display(), saved.project_id))?;
+            Ok((branch, saved))
+        };
+        match publish() {
+            Ok((manager, saved)) => { *self = manager; Ok(saved) }
+            Err(e) => { let _ = fs::remove_dir_all(&final_dest); Err(e) }
         }
-
-        let ts = now_utc_iso();
-        let mut forked = src_manifest;
-        forked.project_id = fresh_project_id(&sanitize_project_stem(new_name));
-        forked.name = new_name.trim().to_string();
-        forked.created_at_utc = ts.clone();
-        forked.updated_at_utc = ts;
-        forked.dirty = false;
-        forked.unsaved_summary.clear();
-
-        let canonical_dest =
-            fs::canonicalize(&final_dest).map_err(|e| ProjectError::Io(e.to_string()))?;
-        self.active_root = Some(canonical_dest);
-        self.manifest = Some(forked);
-
-        let saved = self.project_save(Some("branched_save_as"))?;
-        self.write_audit(
-            "project_save_as",
-            "project.json",
-            None,
-            &format!(
-                "Cloned from {} -> {} (new_id={})",
-                src_root.display(),
-                final_dest.display(),
-                saved.project_id
-            ),
-        )?;
-        Ok(saved)
     }
 
     /// 5. `project_close(save_before_close, force_discard)` — enforces dirty guard before closing.
@@ -1205,6 +1188,7 @@ impl ProjectManager {
         stage_opt: Option<&str>,
     ) -> Result<ManifestEntry> {
         let root = self.active_root()?.to_path_buf();
+        let _lock = sandbox::lock_project(&root).map_err(ProjectError::Io)?;
         let target_rel = prefix_stage_if_needed(rel_path, stage_opt);
         let sp = resolve_sandboxed_path(&root, &target_rel).map_err(ProjectError::SandboxViolation)?;
         reject_reserved_internal_path(&sp.rel_posix)?;
@@ -1263,6 +1247,7 @@ impl ProjectManager {
         display_sub: Option<&str>,
     ) -> Result<ManifestEntry> {
         let root = self.active_root()?.to_path_buf();
+        let _lock = sandbox::lock_project(&root).map_err(ProjectError::Io)?;
         if !source_abs_path.is_file() {
             return Err(ProjectError::NotFound(format!(
                 "External asset not found: {}",
@@ -1367,6 +1352,7 @@ impl ProjectManager {
         mode: &str,
     ) -> Result<ManifestEntry> {
         let root = self.active_root()?.to_path_buf();
+        let _lock = sandbox::lock_project(&root).map_err(ProjectError::Io)?;
         let src =
             resolve_sandboxed_path(&root, src_rel_path).map_err(ProjectError::SandboxViolation)?;
         let dst =
@@ -1440,7 +1426,8 @@ impl ProjectManager {
         restore_from_trash: bool,
     ) -> Result<FsDeleteResult> {
         let root = self.active_root()?.to_path_buf();
-        let trash_dir = root.join(".trash");
+        let _lock = sandbox::lock_project(&root).map_err(ProjectError::Io)?;
+        let trash_dir = resolve_sandboxed_path(&root, ".trash").map_err(ProjectError::SandboxViolation)?.abs_path;
         fs::create_dir_all(&trash_dir).map_err(|e| ProjectError::Io(e.to_string()))?;
 
         if !restore_from_trash {
@@ -1522,7 +1509,9 @@ impl ProjectManager {
                 fs::create_dir_all(parent).map_err(|e| ProjectError::Io(e.to_string()))?;
             }
 
-            let trash_abs = trash_dir.join(&chosen_trash_id);
+            let trash_abs = resolve_sandboxed_path(&root, &format!(".trash/{chosen_trash_id}"))
+                .map_err(ProjectError::SandboxViolation)?.abs_path;
+            if dst.abs_path.exists() { return Err(ProjectError::DestExists(dst.rel_posix)); }
             fs::rename(&trash_abs, &dst.abs_path)
                 .map_err(|e| ProjectError::Io(e.to_string()))?;
             let (sz, sha) = hash_file_bytes(&dst.abs_path)?;
@@ -1616,7 +1605,7 @@ pub fn list_projects_in_workspace(projects_root: &Path) -> Vec<ProjectHubCard> {
     };
     for de in rd.flatten() {
         let p = de.path();
-        if !p.is_dir() {
+        if !de.file_type().is_ok_and(|t| t.is_dir()) {
             continue;
         }
         let fname = de.file_name().to_string_lossy().to_string();
@@ -1624,6 +1613,7 @@ pub fn list_projects_in_workspace(projects_root: &Path) -> Vec<ProjectHubCard> {
             continue;
         }
         let pj = p.join("project.json");
+        if !pj.symlink_metadata().is_ok_and(|m|m.is_file()) { continue; }
         let Ok(raw) = fs::read_to_string(&pj) else {
             continue;
         };
@@ -1642,7 +1632,7 @@ pub fn list_projects_in_workspace(projects_root: &Path) -> Vec<ProjectHubCard> {
             zoom_level: m.zoom_level,
             batch_volume: m.studio_state.batch_volume,
             unit_tco_cny: m.studio_state.bom.unit_tco_cny,
-            all_gates_passed: m.studio_state.gates.iter().all(|g| g.passed),
+            all_gates_passed: solid_domain::passed_all_gates(&m.studio_state.gates) && !m.delivery_stale,
             counts,
             dirty: m.dirty,
             delivery_stale: m.delivery_stale,
@@ -1900,11 +1890,10 @@ fn mark_ship_zip_stale(entries: &mut [ManifestEntry]) {
 }
 
 fn reject_reserved_internal_path(rel_posix: &str) -> Result<()> {
-    if rel_posix == "project.json"
-        || rel_posix == "agent_log"
-        || rel_posix.starts_with("agent_log/")
-        || rel_posix == ".trash"
-        || rel_posix.starts_with(".trash/")
+    let key = rel_posix.split('/').next().unwrap_or_default().to_ascii_lowercase();
+    if matches!(key.as_str(), "project.json" | "agent_log" | ".trash" | "snapshots"
+        | ".studio-saving" | "chat_history.json" | "studio_ui.json")
+        || key.starts_with(".solid.") || key.starts_with(".stage-")
     {
         return Err(ProjectError::SandboxViolation(format!(
             "direct mutation of internal control path '{}' is forbidden",
@@ -2046,24 +2035,6 @@ fn hash_file_bytes(path: &Path) -> Result<(u64, String)> {
     solid_ingest::sha256_file(path).map_err(|e| ProjectError::Io(e.to_string()))
 }
 
-fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
-    fs::create_dir_all(dst).map_err(|e| ProjectError::Io(e.to_string()))?;
-    for de in fs::read_dir(src)
-        .map_err(|e| ProjectError::Io(e.to_string()))?
-        .flatten()
-    {
-        let p = de.path();
-        let target = dst.join(de.file_name());
-        if p.is_dir() {
-            copy_dir_recursive(&p, &target)?;
-        } else if p.is_file() {
-            let bytes = fs::read(&p).map_err(|e| ProjectError::Io(e.to_string()))?;
-            atomic_write_bytes(&target, &bytes).map_err(ProjectError::Io)?;
-        }
-    }
-    Ok(())
-}
-
 fn fresh_project_id(stem: &str) -> String {
     let seq = ID_SEQ.fetch_add(1, Ordering::Relaxed);
     let secs = epoch_secs();
@@ -2096,7 +2067,7 @@ fn build_ui_compat_map(
     let counts = count_manifest_stages(&manifest.manifest_entries);
     let batch = manifest.studio_state.batch_volume;
     let tco = manifest.studio_state.bom.unit_tco_cny.round() as u64;
-    let all_gates = manifest.studio_state.gates.iter().all(|g| g.passed);
+    let all_gates = solid_domain::passed_all_gates(&manifest.studio_state.gates) && !manifest.delivery_stale;
     let is_steel = batch >= 2400;
     let is_l2_proto = manifest.template == "so102_shoulder_proto"
         || manifest.zoom_level == ZoomLevel::L2SubAssembly && batch <= 50;
@@ -2146,26 +2117,17 @@ fn build_ui_compat_map(
     let m02_choice_variant = if is_steel { "Steel718H" } else { "AluSteelInsert" };
     let m01_proc_variant = if is_steel { "Steel718H" } else { "Alu7075" };
 
-    let mut snap_entries = Vec::new();
+    let mut snap_entries = manifest.ui_compat.get("snapshots")
+        .and_then(serde_json::Value::as_array).cloned().unwrap_or_default();
     if let Some((lbl, fname)) = new_snap {
         snap_entries.push(serde_json::json!({
-            "id": format!("snap-{}", epoch_secs()),
+            "id": format!("snap-{}", fname),
             "label": lbl,
             "created_at": "刚刚",
             "summary": format!("N={} 台 · 单台 ¥{}", batch, fmt_thousands(tco)),
             "file_name": fname,
         }));
     }
-    if snap_entries.is_empty() {
-        snap_entries.push(serde_json::json!({
-            "id": "snap-v1-2",
-            "label": "v1.2",
-            "created_at": "刚刚",
-            "summary": format!("N={} 台 · 单台 ¥{}", batch, fmt_thousands(tco)),
-            "file_name": "v1_2_checkpoint.json",
-        }));
-    }
-
     let mut snap_map = serde_json::Map::new();
     snap_map.insert("stage".into(), serde_json::json!({ stage_variant: [] }));
     snap_map.insert("brief_tab".into(), serde_json::json!({ "Intent": [] }));
@@ -2514,3 +2476,6 @@ mod tests {
         let _ = fs::remove_dir_all(&ws);
     }
 }
+
+#[cfg(test)]
+mod recovery_tests;

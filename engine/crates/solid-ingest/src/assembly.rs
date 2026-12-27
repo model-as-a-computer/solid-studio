@@ -261,7 +261,11 @@ fn build_graph(source_path:&Path,batch_qty:u32,out_dir:&Path,assembly_name_overr
         let meshbin_path = meshes_dir.join(format!("{}.meshbin", part_id));
         export_sm3d_v2_mm(&rp.triangles_mm, &meshbin_path)?;
 
-        let (recommended_process, options) = quote_part_options(&metrics, batch);
+        let mut basis=metrics.clone();
+        // A lone small solid is normally a design to manufacture. Keep
+        // its measured catalogue eligibility available for explicit review.
+        if one_body {basis.is_tiny_hardware=false;}
+        let (recommended_process, options) = quote_part_options(&basis, batch);
         let unit_id = default_unit_id(recommended_process);
         unit_buckets
             .entry(recommended_process)
@@ -1297,124 +1301,10 @@ pub fn source_sha256(path:&Path)->Result<String>{
     Ok(crate::hex_encode(&h.finalize()))
 }
 
-pub(crate) fn stl_files(dir:&Path)->Result<Vec<PathBuf>>{
-    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
-        .map_err(|e| IngestError::Io {
-            path: dir.display().to_string(),
-            source: e,
-        })?
-        .map(|e|e.map(|e|e.path()).map_err(|source|IngestError::Io{path:dir.display().to_string(),source}))
-        .collect::<Result<Vec<_>>>()?.into_iter()
-        .filter(|p| {
-            p.is_file()
-                && p.extension()
-                    .map(|e| e.to_string_lossy().eq_ignore_ascii_case("stl"))
-                    .unwrap_or(false)
-        })
-        .collect();
-    files.sort();
-    Ok(files)
-}
-
-fn load_stl_directory(dir: &Path) -> Result<Vec<RawPartMesh>> {
-    let files=stl_files(dir)?;
-    let mut parts = Vec::new();
-    for f in files {
-        let stem = f
-            .file_stem()
-            .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_else(|| "part".to_string());
-        let bytes = std::fs::read(&f).map_err(|e| IngestError::Io {
-            path: f.display().to_string(),
-            source: e,
-        })?;
-        let tris = parse_stl_triangles(&bytes)?;
-        if tris.is_empty(){return Err(IngestError::MissingAsset(format!("Empty STL {}",f.display())))}
-        {
-            parts.push(RawPartMesh {
-                part_id: stem.clone(),
-                display_name: stem,
-                parent_id: None,
-                source_mesh_path: f.display().to_string(),
-                rgba_material: [0.76, 0.79, 0.84, 1.0],
-                triangles_mm: tris,
-            });
-        }
-    }
-    Ok(parts)
-}
-
-/// Parse a single `.stl` file (binary or ASCII).
-/// - If ASCII STL has multiple named `solid <name> ... endsolid` blocks, preserves each block as its own `PartNode`!
-/// - Otherwise detects disconnected manifold shells cleanly so multi-body binary STLs unpack into distinct parts!
-fn load_stl_file_parts(path: &Path, stem: &str) -> Result<Vec<RawPartMesh>> {
-    let bytes = std::fs::read(path).map_err(|e| IngestError::Io {
-        path: path.display().to_string(),
-        source: e,
-    })?;
-    let src_str = path.display().to_string();
-
-    // Try multi-solid ASCII STL first if it is not binary STL.
-    if !is_binary_stl(&bytes) {
-        if let Ok(text) = std::str::from_utf8(&bytes) {
-            let named = parse_ascii_stl_named_solids(text);
-            if named.len() > 1 {
-                return Ok(named
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, (name, tris))| {
-                        let pid = if name.is_empty() {
-                            format!("{}_part_{:02}", stem, i + 1)
-                        } else {
-                            name
-                        };
-                        RawPartMesh {
-                            part_id: pid.clone(),
-                            display_name: pid,
-                            parent_id: None,
-                            source_mesh_path: src_str.clone(),
-                            rgba_material: [0.76, 0.79, 0.84, 1.0],
-                            triangles_mm: tris,
-                        }
-                    })
-                    .collect());
-            }
-        }
-    }
-
-    let tris = parse_stl_triangles(&bytes)?;
-    if tris.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let components = split_connected_components(&tris);
-    if components.len() <= 1 {
-        return Ok(vec![RawPartMesh {
-            part_id: stem.to_string(),
-            display_name: stem.to_string(),
-            parent_id: None,
-            source_mesh_path: src_str,
-            rgba_material: [0.76, 0.79, 0.84, 1.0],
-            triangles_mm: tris,
-        }]);
-    }
-
-    Ok(components
-        .into_iter()
-        .enumerate()
-        .map(|(i, comp_tris)| {
-            let pid = format!("{}_part_{:02}", stem, i + 1);
-            RawPartMesh {
-                part_id: pid.clone(),
-                display_name: pid,
-                parent_id: None,
-                source_mesh_path: src_str.clone(),
-                rgba_material: [0.76, 0.79, 0.84, 1.0],
-                triangles_mm: comp_tris,
-            }
-        })
-        .collect())
-}
+#[path = "stl.rs"]
+mod stl;
+use stl::{load_stl_directory,load_stl_file_parts};
+pub use stl::{parse_stl_triangles,stl_files};
 
 fn load_step_assembly(step_path: &Path, out_dir:&Path) -> Result<Vec<RawPartMesh>> {
     // Locate native solid-occt-cli (env override, out/bin, or build tree).
@@ -1457,207 +1347,6 @@ pub fn step_parts(manifest:&solid_geometry::step::Manifest)->Result<Vec<RawPartM
         Ok(RawPartMesh{part_id:part.part_id.clone(),display_name:part.name.clone(),parent_id:None,
             source_mesh_path:part.source().to_owned(),rgba_material:[0.76,0.79,0.84,1.0],triangles_mm})
     }).collect()
-}
-
-// =============================================================================
-// Pure-Rust STL Parsing, Connected-Component Splitting & 4x4 FK Math Helpers
-// =============================================================================
-
-fn is_binary_stl(bytes: &[u8]) -> bool {
-    if bytes.len() < 84 {
-        return false;
-    }
-    let n = u32::from_le_bytes([bytes[80], bytes[81], bytes[82], bytes[83]]) as usize;
-    84 + n * 50 == bytes.len()
-}
-
-pub fn parse_stl_triangles(bytes: &[u8]) -> Result<Vec<[[f64; 3]; 3]>> {
-    if is_binary_stl(bytes) {
-        let n = u32::from_le_bytes([bytes[80], bytes[81], bytes[82], bytes[83]]) as usize;
-        let mut tris = Vec::with_capacity(n);
-        for i in 0..n {
-            let off = 84 + i * 50 + 12;
-            let mut tri = [[0.0_f64; 3]; 3];
-            for (v, slot) in tri.iter_mut().enumerate() {
-                let vo = off + v * 12;
-                slot[0] = f32::from_le_bytes(bytes[vo..vo + 4].try_into().unwrap()) as f64;
-                slot[1] = f32::from_le_bytes(bytes[vo + 4..vo + 8].try_into().unwrap()) as f64;
-                slot[2] = f32::from_le_bytes(bytes[vo + 8..vo + 12].try_into().unwrap()) as f64;
-            }
-            tris.push(tri);
-        }
-        return Ok(tris);
-    }
-
-    let text = std::str::from_utf8(bytes).map_err(|_| IngestError::Io {
-        path: "<stl>".to_string(),
-        source: std::io::Error::other("STL is neither valid binary nor UTF-8 ASCII"),
-    })?;
-    let mut tris = Vec::new();
-    let mut cur = Vec::with_capacity(3);
-    for line in text.lines() {
-        let t = line.trim();
-        if let Some(rest) = t.strip_prefix("vertex") {
-            let vals: Vec<f64> = rest
-                .split_whitespace()
-                .filter_map(|s| s.parse::<f64>().ok())
-                .collect();
-            if vals.len() == 3 {
-                cur.push([vals[0], vals[1], vals[2]]);
-            }
-        } else if t.starts_with("endfacet") {
-            if cur.len() == 3 {
-                tris.push([cur[0], cur[1], cur[2]]);
-            }
-            cur.clear();
-        }
-    }
-    Ok(tris)
-}
-
-fn parse_ascii_stl_named_solids(text: &str) -> Vec<(String, Vec<[[f64; 3]; 3]>)> {
-    let mut out = Vec::new();
-    let mut cur_name: Option<String> = None;
-    let mut cur_tris: Vec<[[f64; 3]; 3]> = Vec::new();
-    let mut cur_v: Vec<[f64; 3]> = Vec::with_capacity(3);
-    for line in text.lines() {
-        let t = line.trim();
-        if let Some(rest) = t.strip_prefix("solid") {
-            if cur_name.is_none() {
-                cur_name = Some(rest.trim().to_string());
-                cur_tris.clear();
-            }
-        } else if t.starts_with("endsolid") {
-            if let Some(name) = cur_name.take() {
-                if !cur_tris.is_empty() {
-                    out.push((name, std::mem::take(&mut cur_tris)));
-                }
-            }
-        } else if let Some(rest) = t.strip_prefix("vertex") {
-            let vals: Vec<f64> = rest
-                .split_whitespace()
-                .filter_map(|s| s.parse::<f64>().ok())
-                .collect();
-            if vals.len() == 3 {
-                cur_v.push([vals[0], vals[1], vals[2]]);
-            }
-        } else if t.starts_with("endfacet") {
-            if cur_v.len() == 3 {
-                cur_tris.push([cur_v[0], cur_v[1], cur_v[2]]);
-            }
-            cur_v.clear();
-        }
-    }
-    if let Some(name) = cur_name {
-        if !cur_tris.is_empty() {
-            out.push((name, cur_tris));
-        }
-    }
-    out
-}
-
-// Unitless STL uses the same millimetre convention as the desktop importer.
-fn split_connected_components(
-    tris: &[[[f64; 3]; 3]],
-) -> Vec<Vec<[[f64; 3]; 3]>> {
-    let mut qmap: HashMap<(u64, u64, u64), usize> = HashMap::with_capacity(tris.len());
-    let mut parent: Vec<usize> = Vec::with_capacity(tris.len());
-    let mut tri_v0: Vec<usize> = Vec::with_capacity(tris.len());
-
-    fn find(p: &mut [usize], mut x: usize) -> usize {
-        while p[x] != x {
-            p[x] = p[p[x]];
-            x = p[x];
-        }
-        x
-    }
-    fn union(p: &mut [usize], a: usize, b: usize) {
-        let ra = find(p, a);
-        let rb = find(p, b);
-        if ra != rb {
-            p[ra] = rb;
-        }
-    }
-
-    for tri in tris {
-        let mut ids = [0usize; 3];
-        for (k, p) in tri.iter().enumerate() {
-            // Distinct nearby components must survive even microscopic gaps.
-            let bits=|x:f64|if x==0. {0}else{x.to_bits()};
-            let key=(bits(p[0]),bits(p[1]),bits(p[2]));
-            let id = *qmap.entry(key).or_insert_with(|| {
-                let next = parent.len();
-                parent.push(next);
-                next
-            });
-            ids[k] = id;
-        }
-        union(&mut parent, ids[0], ids[1]);
-        union(&mut parent, ids[1], ids[2]);
-        tri_v0.push(ids[0]);
-    }
-
-    let mut groups: HashMap<usize, Vec<[[f64; 3]; 3]>> = HashMap::new();
-    for (ti, &v0) in tri_v0.iter().enumerate() {
-        let r = find(&mut parent, v0);
-        groups.entry(r).or_default().push(tris[ti]);
-    }
-
-    let mut comps: Vec<Vec<[[f64; 3]; 3]>> = groups
-        .into_values()
-        .collect();
-    // STL does not label voids. An inward closed shell completely inside
-    // another closed body models a cavity, not another item on the BOM.
-    if comps.len()>1 {
-        let signed=|g:&Vec<[[f64;3];3]>|{
-            let c=g[0][0];
-            g.iter().map(|t|{
-                let [a,b,d]=t.map(|p|[p[0]-c[0],p[1]-c[1],p[2]-c[2]]);
-                a[0]*(b[1]*d[2]-b[2]*d[1])+a[1]*(b[2]*d[0]-b[0]*d[2])+a[2]*(b[0]*d[1]-b[1]*d[0])
-            }).sum::<f64>()
-        };
-        let vol=comps.iter().map(signed).collect::<Vec<_>>();
-        let mut attach=vec![];
-        for (i,&v) in vol.iter().enumerate().filter(|(_,v)|**v<0.){
-            let convert=|g:&Vec<[[f64;3];3]>|g.iter().map(|t|t.map(|p|p.map(|x|x as f32))).collect::<Vec<_>>();
-            let inner=convert(&comps[i]);
-            let enclosing=vol.iter().enumerate().filter(|(j,w)|**w> -v && solid_geometry::dfm::encloses_void(&convert(&comps[*j]),&inner))
-                .min_by(|a,b|a.1.total_cmp(b.1));
-            if let Some((j,_))=enclosing{attach.push((i,j));}
-        }
-        attach.sort_by_cached_key(|(i,_)|compute_tris_geometry_sha256(&comps[*i]));
-        for (i,j) in attach{let cavity=std::mem::take(&mut comps[i]);comps[j].extend(cavity);}
-        comps.retain(|v|!v.is_empty());
-    }
-    // P0-02: 100% deterministic component ordering invariant under HashMap seed & triangle reordering!
-    comps.sort_by_cached_key(|g| {
-        let mut lo = [f64::INFINITY; 3];
-        let mut hi = [f64::NEG_INFINITY; 3];
-        for t in g {
-            for p in t {
-                for k in 0..3 {
-                    lo[k] = lo[k].min(p[k]);
-                    hi[k] = hi[k].max(p[k]);
-                }
-            }
-        }
-        let c = [0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1]), 0.5 * (lo[2] + hi[2])];
-        let mut v6 = 0.0_f64;
-        for t in g {
-            let a = [t[0][0] - c[0], t[0][1] - c[1], t[0][2] - c[2]];
-            let b = [t[1][0] - c[0], t[1][1] - c[1], t[1][2] - c[2]];
-            let d = [t[2][0] - c[0], t[2][1] - c[1], t[2][2] - c[2]];
-            v6 += a[0] * (b[1] * d[2] - b[2] * d[1])
-                + a[1] * (b[2] * d[0] - b[0] * d[2])
-                + a[2] * (b[0] * d[1] - b[1] * d[0]);
-        }
-        let vol_q = ((v6.abs() / 6000.0) * 1000.0).round() as i64;
-        let lo_q = [(lo[0] * 100.0).round() as i64, (lo[1] * 100.0).round() as i64, (lo[2] * 100.0).round() as i64];
-        let hi_q = [(hi[0] * 100.0).round() as i64, (hi[1] * 100.0).round() as i64, (hi[2] * 100.0).round() as i64];
-        let digest = compute_tris_geometry_sha256(g);
-        (lo_q, hi_q, vol_q, g.len(), digest)
-    });
-    comps
 }
 
 fn make_sphere_triangles(r:f64)->Vec<[[f64;3];3]>{
@@ -1976,27 +1665,8 @@ fn sanitize_id(raw: &str, fallback_idx: usize) -> String {
 }
 
 fn atomic_write(target: &Path, bytes: &[u8]) -> Result<()> {
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| IngestError::Io {
-            path: parent.display().to_string(),
-            source: e,
-        })?;
-    }
-    let fname = target
-        .file_name()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| "out.bin".to_string());
-    let tmp = target.with_file_name(format!(".{}.tmp", fname));
-    std::fs::write(&tmp, bytes).map_err(|e| IngestError::Io {
-        path: tmp.display().to_string(),
-        source: e,
-    })?;
-    std::fs::rename(&tmp, target).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        IngestError::Io {
-            path: target.display().to_string(),
-            source: e,
-        }
+    solid_domain::storage::atomic_write(target, bytes).map_err(|source| IngestError::Io {
+        path: target.display().to_string(), source,
     })
 }
 

@@ -289,7 +289,7 @@ impl App {
                 self.ui.widget(cx,ids!(sheet_pdf)).set_visible(cx,op.is_none());
                 self.ui.widget(cx,ids!(sheet_turn)).set_visible(cx,guide && pages>1 && op.is_none());
                 self.ui.label(cx,ids!(sheet_index)).set_text(cx,&if let Some(op)=op{
-                    format!("装配顺序 {}/{} · {} 项 · {}",op.index+1,op.total,op.rows.len(),&op.sequence[..8])
+                    format!("装配顺序 {}/{} · {} 项 · {}",op.index+1,op.total,op.rows.len(),solid_domain::prefix(&op.sequence, 8))
                 }else if guide{
                     format!("零件 {i}/{n} · 检查页 {}/{pages}",page+1)
                 }else{format!("零件 {i}/{n}")});

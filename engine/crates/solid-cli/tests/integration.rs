@@ -588,7 +588,11 @@ fn v21_six_new_universal_tools_40_to_45_stdio_jsonrpc_roundtrip() {
     for opt in sla["options"].as_array().unwrap() {
         let h = opt["tilted_height_mm"].as_f64().unwrap();
         let layers = opt["total_layers"].as_u64().unwrap();
-        assert_eq!(layers, (h / 0.05).round().max(1.0) as u64);
+        assert_eq!(layers, (h / 0.05 - 1e-7).ceil().max(1.0) as u64);
+        if opt["recommended"] == true {
+            assert_eq!(opt["drain_holes_mm"],sla["drain_holes_mm"]);
+            assert_eq!(opt["trapped_sections"],0);
+        }
     }
 
     // Tool 44: assembly_optimize_process_mix (Pareto 100% closure)
@@ -714,7 +718,7 @@ fn v22_four_physics_tools_46_to_49_stdio_jsonrpc_roundtrip() {
     assert!(pc["cycle_time_saved_s"].as_f64().unwrap() > 0.5);
     assert!(std::path::Path::new(pc["openfoam_cht_case_dir"].as_str().unwrap()).join("system/controlDict").is_file());
 
-    // Tool 48: 3D Hex8 Warpage FEA + PCG convergence + CalculiX C3D8 .inp
+    // Tool 48: 3D Hex8 Warpage FEA + PCG convergence + CalculiX C3D8I .inp
     let wp = &lines[6]["result"]["structuredContent"];
     assert_eq!(lines[6]["result"]["isError"], false);
     assert!(wp["hex_element_count"].as_u64().unwrap() >= 16);
@@ -953,16 +957,12 @@ fn v24_four_production_tools_54_to_57_stdio_jsonrpc_roundtrip() {
     assert!(ex["total_files"].as_u64().unwrap() >= 4);
     assert!(std::path::Path::new(ex["bom_csv_path"].as_str().unwrap()).is_file());
 
-    // Tool 55: printer_dispatch_job
-    // An unsliced STL cannot be queued on an FDM printer.
-    assert_eq!(lines[3]["result"]["isError"], true);
-    assert!(lines[3]["result"]["content"][0]["text"].as_str().unwrap().contains("cannot accept .stl"));
-    let dj = &lines[8]["result"]["structuredContent"];
-    assert_eq!(lines[8]["result"]["isError"], false);
-    assert_eq!(dj["queue_depth"], 1);
-    assert_eq!(dj["status"], "queued");
-    assert_eq!(dj["effective_mode"], "virtual_queue");
-    assert_eq!(dj["fits_build_volume"], true);
+    // Both raw STL and otherwise valid G-code require an issued manifest.
+    for i in [3,8] {
+        assert_eq!(lines[i]["result"]["isError"], true);
+        assert!(lines[i]["result"]["content"][0]["text"].as_str().unwrap().contains("Missing package manifest"));
+    }
+    assert!(!jobs_db.exists());
 
     // Tool 56: octos_optimize_design
     let opt = &lines[4]["result"]["structuredContent"];

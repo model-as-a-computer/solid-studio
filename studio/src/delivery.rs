@@ -307,8 +307,8 @@ fn verify_cnc(payload: &Path, p: &Pending, gate: &Value, files: &[Value]) -> Res
                 serde_json::from_value(data["projection"].clone()).map_err(|e| e.to_string())?;
             let marker = format!(
                 "OCCT HLR + SECTION {} / STEP {}",
-                &plan.linework_sha256[..16],
-                &plan.step_sha256[..16]
+                solid_domain::prefix(&plan.linework_sha256, 16),
+                solid_domain::prefix(&plan.step_sha256, 16)
             );
             let bytes =
                 std::fs::read(payload.join(format!("{base}_iso_drawing.pdf"))).map_err(|e| e.to_string())?;
@@ -616,6 +616,9 @@ fn check(p: Pending, report: Value) -> Result<Checked, String> {
                 .issues
                 .push(format!("{invalid} 件实体未通过 · 仅检查，无生产文件"));
         }
+        if gates[0]["passed"] != true {
+            summary.issues.push(format!("采购规格待核 · {}",names(&gates[0]["missing_purchase_specs"])));
+        }
         if gates[2]["passed"] != true {
             summary.issues.push(format!(
                 "基准待复测 · {}",
@@ -690,7 +693,7 @@ fn check(p: Pending, report: Value) -> Result<Checked, String> {
         format!("草稿 · {passed}/8 通过 · 未通过 {}", failed.join("、"))
     };
     if validated {
-        let name = format!("studio-{}-{}.zip", &p.revision[..16], m["batch_qty"]);
+        let name = format!("studio-{}-{}.zip", solid_domain::delivery_slug(solid_domain::prefix(&p.revision, 16)), m["batch_qty"]);
         let digest = crate::pack::write(&payload, &p.stage.join(&name), files, &sha)?;
         summary.archive = Some((out.with_file_name(name), digest));
     }
@@ -791,7 +794,20 @@ impl StudioState {
         self.push_receipt(self.status_toast.clone());
     }
 
+    pub(super) fn clear_project_release(&mut self) {
+        self.delivery = Delivery::default();
+        self.exported_fingerprint.clear();
+        self.last_delivery = None;
+        self.exporting_in_progress = false;
+        self.printer_job = PrinterJobState::default();
+        self.printer_dispatch_ack = "待下发".into();
+    }
+
     pub fn export_atomic_units(&mut self) {
+        if self.saving() {
+            self.push_receipt("请等待保存确认后再生成交付包");
+            return;
+        }
         if self.printer_job.active {
             self.push_receipt("请先结束当前虚拟演练，再生成新的交付包");
             return;
@@ -868,7 +884,7 @@ impl StudioState {
             .as_nanos();
         let stage = base.join(format!(
             ".stage-{}-{}-{nonce}",
-            &revision[..16],
+            solid_domain::delivery_slug(solid_domain::prefix(&revision, 16)),
             std::process::id()
         ));
         let mut fdm = json!(self.slice_params);
@@ -877,6 +893,7 @@ impl StudioState {
         settings["quotes"] = self.quotes();
         settings["mechanical_by_part"] = json!(self.mechanical_programs());
         settings["powder_materials"] = json!({});
+        settings["purchase_specs"]=json!({});
         settings["step_matches"] = json!({});
         settings["mold_methods"] = json!({});
         settings["fdm_previews"] = json!({});
@@ -890,6 +907,9 @@ impl StudioState {
                         settings["step_matches"][&engine_id] = json!(link);
                     }
                 }
+            }
+            if let Some(spec)=self.engineering.purchases.get(&p.part_id){
+                settings["purchase_specs"][&engine_id]=json!(spec);
             }
             settings["mold_methods"][&engine_id] = json!(self.mold_method(&p.part_id));
             settings["powder_materials"][&engine_id] = json!(self.sls.grade(&p.part_id));
@@ -1133,6 +1153,7 @@ impl StudioState {
     }
 
     pub fn dispatch_to_printer_queue(&mut self) -> Result<(), String> {
+        if self.saving() { return Err("请等待保存确认后再下发".into()); }
         if self.printer_job.active {
             return Err("请先结束当前虚拟演练".into());
         }
@@ -1206,16 +1227,7 @@ impl StudioState {
                     .part_map
                     .get(&self.selected_part_id)
                     .ok_or("请选择匹配的打印件")?;
-                let slug = part
-                    .chars()
-                    .map(|c| {
-                        if c.is_ascii_alphanumeric() || c == '-' {
-                            c.to_ascii_lowercase()
-                        } else {
-                            '_'
-                        }
-                    })
-                    .collect::<String>();
+                let slug = solid_domain::delivery_slug(part);
                 let name = format!("{slug}.gcode");
                 many.iter()
                     .find(|f| {

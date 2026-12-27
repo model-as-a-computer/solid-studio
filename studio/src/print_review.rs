@@ -172,7 +172,7 @@ impl StudioState {
                             q.rationale = format!("分层估算 · 树脂 {resin_cm3:.2} cm³ · 含支撑")
                         }
                     }
-                } else if !part.metrics.is_tiny_hardware {
+                } else {
                     // Always restore the geometric estimate after undo or a settings change.
                     let (cost, mass, minutes) = crate::cad_loader::print_estimate(q.process, vol, area);
                     q.unit_cost_cny = cost;
@@ -299,7 +299,7 @@ impl StudioState {
         let mut next = self.graph.clone().ok_or("请先载入模型")?;
         let mut ids = Vec::new();
         let message = if let Some((id, k, whole)) = member {
-            let n = next.assign_member(id, k, DecisionState::Committed, whole)?;
+            let n = next.assign_member(id, k, DecisionState::Committed, whole, self.assignment_rules())?;
             let part = next.part_by_id(id).ok_or("零件缺失")?;
             let unit = next
                 .units
@@ -313,6 +313,8 @@ impl StudioState {
             }
             format!("已确认 {n} 件工艺 · {}", k.display_label())
         } else {
+            let current=next.parts.iter().map(|p|(p.part_id.clone(),p.assigned_process)).collect::<Vec<_>>();
+            next.apply_plan(&current,self.assignment_rules())?;
             for p in &mut next.parts {
                 p.decision_state = DecisionState::Committed;
                 ids.push(p.part_id.clone());
@@ -325,6 +327,9 @@ impl StudioState {
         for p in &next.parts {
             if !ids.contains(&p.part_id) {
                 continue;
+            }
+            if p.is_purchased() && !self.engineering.purchases.contains_key(&p.part_id) {
+                return Err(format!("{} · 请在导入目标页确认采购规格或改为自制",p.display_name));
             }
             if p.assigned_process != ProcessKind::StandardHardware
                 && !p.metrics.printable_solid()

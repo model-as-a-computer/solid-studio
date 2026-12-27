@@ -98,6 +98,9 @@ pub fn extract_m02_shell_from_stl(stl_path: &Path) -> Result<ShellMesh, String> 
         let p0 = [read_f32(3), read_f32(4), read_f32(5)];
         let p1 = [read_f32(6), read_f32(7), read_f32(8)];
         let p2 = [read_f32(9), read_f32(10), read_f32(11)];
+        if [p0,p1,p2].iter().flatten().any(|v| !v.is_finite()) {
+            return Err(format!("Non-finite coordinate in STL triangle {i}"));
+        }
         raw_tris.push([p0, p1, p2]);
         for p in [p0, p1, p2] {
             let key = (
@@ -129,7 +132,7 @@ pub fn extract_m02_shell_from_stl(stl_path: &Path) -> Result<ShellMesh, String> 
         }
         let (bmin, bmax) = bounds_for_indices(&raw_tris, &tris_idx);
         let mut dims = [bmax[0] - bmin[0], bmax[1] - bmin[1], bmax[2] - bmin[2]];
-        dims.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        dims.sort_by(f64::total_cmp);
         // Target M02 sorted dims: [194.0, 380.7, 617.1]
         let err = (dims[0] - 194.0).abs() + (dims[1] - 380.7).abs() + (dims[2] - 617.1).abs();
         if err < best_score {

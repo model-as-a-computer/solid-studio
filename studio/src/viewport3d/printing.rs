@@ -141,7 +141,6 @@ impl SolidViewport3D {
         self.cam.pan_x = cam_pan_x;
         self.cam.pan_y = cam_pan_y;
         self.active_part_name=part_display_name.into();
-        self.sls_hit=false;
         let Some(job)=&sls.preview else{self.area.redraw(cx);return;};
         let key=format!("sls:{}",job.key);
         if self.active_part_sig!=key{
@@ -151,18 +150,24 @@ impl SolidViewport3D {
             self.active_part_sig=key;
         }
         let y=sls.phase_t.clamp(0.,1.)*job.height;
+        // Both buffers are camera independent and persist when hidden.
+        let section=(job.key.clone(),y.to_bits());
+        if self.sls_section_key.as_ref()==Some(&section){
+            self.area.redraw(cx);
+            return;
+        }
+        self.sls_section_key=Some(section);
+        self.sls_hit=false;
         if let Some(g)=&self.sls_bed_geom{
             let (mut v,mut i)=build_sls_bed_mesh(y+0.06,job.bed_xz);
             sls_section_cap(&job.triangles,y,&mut v,&mut i);
             g.update(cx,i,v);
         }
-        if sls.show_laser {
-            if let Some(g)=&self.sls_laser_geom{
-                if let Some(spot)=sls_section_hit(&job.triangles,y){
-                    let (v,i)=build_sls_laser_mesh(spot);
-                    g.update(cx,i,v);
-                    self.sls_hit=true;
-                }
+        if let Some(g)=&self.sls_laser_geom{
+            if let Some(spot)=sls_section_hit(&job.triangles,y){
+                let (v,i)=build_sls_laser_mesh(spot);
+                g.update(cx,i,v);
+                self.sls_hit=true;
             }
         }
         self.area.redraw(cx);
@@ -197,7 +202,7 @@ impl SolidViewport3D {
 
         }
         // The marker follows a real edge of the section, not a machine toolpath.
-        if self.sls_hit {
+        if self.sls_state.show_laser && self.sls_hit {
             if let Some(laser) = &self.sls_laser_geom {
                 self.draw_solid.model = Mat4f::identity();
                 self.draw_solid.u_color = vec4(0.20, 0.94, 0.92, 1.0);

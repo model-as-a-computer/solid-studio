@@ -1,6 +1,23 @@
 use serde::{Deserialize, Serialize};
 
+/// A short label of at most this many Unicode scalar values. Keep the full
+/// identifier for equality checks and evidence verification.
+pub fn prefix(value: &str, count: usize) -> &str {
+    value.char_indices().nth(count).map_or(value, |(n, _)| &value[..n])
+}
+
+#[test]
+fn id_labels_handle_empty_short_and_multibyte_input() {
+    assert_eq!(prefix("𐐀零一", 2), "𐐀零");
+    assert_eq!(prefix("", 12), "");
+    assert_eq!(prefix("abcd", 10), "abcd");
+    assert_eq!(prefix("0ab1234", 3), "0ab");
+}
+
+pub mod chat;
 pub mod drawing;
+pub mod procurement;
+pub mod storage;
 pub mod layer_strength;
 
 /// Shared spelling of component filenames in the issued inventory. The producer
@@ -500,6 +517,13 @@ pub struct GateCheck {
     pub passed: bool,
     pub detail: String,
     pub remediation_stage: Stage,
+}
+
+/// Release requires one successful verdict for each distinct control.
+pub fn passed_all_gates(gates: &[GateCheck]) -> bool {
+    const EXPECTED: [&str; 8] = ["G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8"];
+    gates.len() == EXPECTED.len()
+        && EXPECTED.iter().all(|id| gates.iter().any(|g| g.id == *id && g.passed))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1442,6 +1466,12 @@ pub struct PartNode {
 }
 
 impl PartNode {
+    /// Size is a procurement suggestion only. Manufacturing studies,
+    /// assignment constraints and release all follow the selected role.
+    pub fn is_purchased(&self) -> bool {
+        self.assigned_process == ProcessKind::StandardHardware
+    }
+
     pub fn refresh_colors(&mut self) {
         self.rgba_process = self.assigned_process.rgba();
         self.rgba_progress = self.decision_state.rgba();
@@ -1914,6 +1944,12 @@ pub struct SlaOrientationOption {
     pub support_count: usize,
     pub support_tip_mm: f64,
     pub hollow_savings_pct: f64,
+    #[serde(default)]
+    pub drain_holes_mm: Vec<[f32;3]>,
+    #[serde(default)]
+    pub trapped_sections: usize,
+    #[serde(default)]
+    pub flat_comparison_available: bool,
     pub resin_ml: f64,
     pub print_time_min: f64,
     pub unit_cost_cny: f64,
@@ -1934,6 +1970,8 @@ pub struct SlaOrientationReport {
     pub part_vol_cm3: f64,
     pub surface_area_cm2: f64,
     pub recommended_option_id: String,
+    #[serde(default)]
+    pub excluded_orientations: Vec<String>,
     pub drain_holes_mm: Vec<[f32; 3]>,
     pub drain_hole_diameter_mm: f64,
     pub options: Vec<SlaOrientationOption>,
@@ -2235,9 +2273,16 @@ pub struct WarpageSamplePoint {
     pub mag_mm: f32,
 }
 
-/// Independent static displacement solve using the identical HEX8 loading.
+/// Identical mesh, constraints, occupancy and nodal loads in both solvers.
+/// The comparison is limited to numerical equilibrium and displacement.
+pub const CALCULIX_SCOPE:&str="same_discretization_nodal_displacements";
+pub const WARP_BACKEND:&str="thermoelastic_c3d8i_ssor_pcg";
+pub const WARP_CCX_BACKEND:&str="thermoelastic_c3d8i_ssor_pcg_and_calculix";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CalculixComparison {
+    #[serde(default)]
+    pub scope:String,
     pub version:String,
     pub nodes_checked:usize,
     pub max_vector_error_mm:f64,
@@ -2729,6 +2774,8 @@ pub struct SlaSliceTilesReport {
     pub solve_time_ms: u64,
     pub tilt_deg: f64,
     pub layer_height_mm: f64,
+    #[serde(default)]
+    pub oriented_height_mm: f64,
     pub physical_layer_count: u32,
     pub sliced_layer_count: u32,
     pub grid_nx: u16,
@@ -2759,6 +2806,15 @@ pub struct SlaSliceTilesReport {
     pub sld_path: Option<String>,
     pub sld_size_bytes: u64,
     pub sld_sha256: Option<String>,
+}
+
+impl SlaSliceTilesReport {
+    /// All cured mask pixels including support structures, in cubic cm.
+    /// Net model resin and hollowing savings remain separate fields.
+    pub fn cured_resin_cm3(&self) -> f64 {
+        let pixels = self.wall_tile_count as f64 + self.lattice_tile_count as f64 + self.support_pixels as f64;
+        (pixels * self.tile_pitch_mm.powi(2) * self.layer_height_mm).round() / 1000.
+    }
 }
 
 // =============================================================================

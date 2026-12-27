@@ -5,6 +5,27 @@ use crate::{IngestError, Result};
 use std::{collections::HashMap, io::Read, path::Path};
 use xml::{attribute::OwnedAttribute, reader::XmlEvent as Event, EventReader as Reader};
 
+const MAX_MODEL_BYTES: u64 = 128 * 1024 * 1024;
+const MAX_ARCHIVE_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_INSTANCES: usize = 100_000;
+const MAX_DEPTH: usize = 64;
+const MAX_TRIANGLES: usize = 12_000_000;
+
+fn bounded_xml(reader: impl Read, limit: u64) -> Result<String> {
+    let mut data = String::new();
+    reader
+        .take(limit + 1)
+        .read_to_string(&mut data)
+        .map_err(invalid)?;
+    if data.len() as u64 > limit {
+        return Err(invalid("expanded XML exceeds the byte limit"));
+    }
+    if data.contains("<!DOCTYPE") {
+        return Err(invalid("document types are not supported"));
+    }
+    Ok(data)
+}
+
 type Id = (String, u32);
 struct Instance {
     id: Id,
@@ -129,7 +150,9 @@ fn parse_model(xml: &str, file: &str, root: bool, m: &mut Model) -> Result<()> {
                 b"basematerials" => {
                     let id = number::<u32>(e, "id")?;
                     if material_id.is_some()
-                        || m.base_materials.insert((file.to_owned(), id), vec![]).is_some()
+                        || m.base_materials
+                            .insert((file.to_owned(), id), vec![])
+                            .is_some()
                     {
                         return Err(invalid("duplicate base material resource"));
                     }
@@ -150,10 +173,14 @@ fn parse_model(xml: &str, file: &str, root: bool, m: &mut Model) -> Result<()> {
                         return Err(invalid("nested object"));
                     }
                     let id = number(e, "id")?;
+                    let name = get_attr(e, "name").unwrap_or_else(|| format!("Object {id}"));
+                    if name.len() > 1024 || m.objects.len() >= MAX_INSTANCES {
+                        return Err(invalid("excessive object resource"));
+                    }
                     current = Some((
                         id,
                         Object {
-                            name: get_attr(e, "name").unwrap_or_else(|| format!("Object {id}")),
+                            name,
                             base_ref: get_attr(e, "pid")
                                 .and_then(|v| v.parse().ok())
                                 .zip(get_attr(e, "pindex").and_then(|v| v.parse().ok())),
@@ -170,7 +197,10 @@ fn parse_model(xml: &str, file: &str, root: bool, m: &mut Model) -> Result<()> {
                     o.vertices.push(xyz.map(|x| x * scale));
                 }
                 b"triangle" => {
-                    let o = &mut current.as_mut().ok_or_else(|| invalid("unbound triangle"))?.1;
+                    let o = &mut current
+                        .as_mut()
+                        .ok_or_else(|| invalid("unbound triangle"))?
+                        .1;
                     let tri = [number(e, "v1")?, number(e, "v2")?, number(e, "v3")?];
                     if tri.iter().any(|i| *i >= o.vertices.len()) {
                         return Err(invalid("triangle index out of bounds"));
@@ -181,12 +211,24 @@ fn parse_model(xml: &str, file: &str, root: bool, m: &mut Model) -> Result<()> {
                     o.triangles.push(tri);
                 }
                 b"component" => {
-                    let o = &mut current.as_mut().ok_or_else(|| invalid("unbound component"))?.1;
+                    let o = &mut current
+                        .as_mut()
+                        .ok_or_else(|| invalid("unbound component"))?
+                        .1;
+                    if o.components.len() >= MAX_INSTANCES {
+                        return Err(invalid("too many components"));
+                    }
                     o.components.push(instance(e, file, scale)?);
                 }
                 b"build" => build = true,
                 b"item" if root && build => {
-                    if !matches!(get_attr(e, "printable").as_deref(), Some("0") | Some("false")) {
+                    if !matches!(
+                        get_attr(e, "printable").as_deref(),
+                        Some("0") | Some("false")
+                    ) {
+                        if m.build.len() >= MAX_INSTANCES {
+                            return Err(invalid("too many placements"));
+                        }
                         m.build.push(instance(e, file, scale)?);
                     }
                 }
@@ -216,12 +258,80 @@ fn parse_model(xml: &str, file: &str, root: bool, m: &mut Model) -> Result<()> {
     Ok(())
 }
 
+/// Preflight the expansion before allocating any world-space mesh. Memoizing
+/// resource costs keeps repeated subassemblies linear in the input graph.
+fn check_build(m: &Model) -> Result<()> {
+    #[derive(Clone, Copy, Default)]
+    struct Cost {
+        nodes: usize,
+        triangles: usize,
+        depth: usize,
+    }
+    impl Cost {
+        fn add(&mut self, child: Cost) -> Result<()> {
+            self.nodes = self.nodes.saturating_add(child.nodes);
+            self.triangles = self.triangles.saturating_add(child.triangles);
+            self.depth = self.depth.max(child.depth + 1);
+            if self.nodes > MAX_INSTANCES
+                || self.triangles > MAX_TRIANGLES
+                || self.depth > MAX_DEPTH
+            {
+                return Err(invalid(
+                    "expanded build exceeds the instance, triangle or nesting limit",
+                ));
+            }
+            Ok(())
+        }
+    }
+    fn cost(
+        m: &Model,
+        id: &Id,
+        memo: &mut HashMap<Id, Option<Cost>>,
+        depth: usize,
+    ) -> Result<Cost> {
+        if depth >= MAX_DEPTH {
+            return Err(invalid("component graph is too deep"));
+        }
+        if let Some(found) = memo.get(id) {
+            return found.ok_or_else(|| invalid("cyclic component graph"));
+        }
+        let object = m
+            .objects
+            .get(id)
+            .ok_or_else(|| invalid("unresolved component"))?;
+        memo.insert(id.clone(), None);
+        let mut c = Cost {
+            nodes: 1,
+            triangles: object.triangles.len(),
+            depth: 0,
+        };
+        for child in &object.components {
+            c.add(cost(m, &child.id, memo, depth + 1)?)?;
+        }
+        memo.insert(id.clone(), Some(c));
+        Ok(c)
+    }
+    let mut memo = HashMap::new();
+    let mut total = Cost::default();
+    for item in &m.build {
+        total.add(cost(m, &item.id, &mut memo, 0)?)?;
+    }
+    Ok(())
+}
+
 fn expand(m: &Model, path: &Path) -> Result<Vec<RawPartMesh>> {
+    check_build(m)?;
     let mut out = Vec::new();
     let mut active = std::collections::HashSet::new();
     let mut stack = Vec::new();
     for (i, item) in m.build.iter().enumerate().rev() {
-        stack.push((item, Mat4::identity(), format!("item_{}", i + 1), None, false))
+        stack.push((
+            item,
+            Mat4::identity(),
+            format!("item_{}", i + 1),
+            None,
+            false,
+        ))
     }
     let mut count = 0usize;
     while let Some((item, world, label, parent, leaving)) = stack.pop() {
@@ -256,7 +366,7 @@ fn expand(m: &Model, path: &Path) -> Result<Vec<RawPartMesh>> {
             count = count
                 .checked_add(o.triangles.len())
                 .ok_or_else(|| invalid("triangle count overflow"))?;
-            if count > 12_000_000 {
+            if count > MAX_TRIANGLES {
                 return Err(invalid("expanded build exceeds 12 million triangles"));
             }
             let mirrored = determinant(&world) < 0.;
@@ -300,13 +410,14 @@ fn load_model(path: &Path) -> Result<Model> {
         source,
     })?;
     let mut zip = zip::ZipArchive::new(file).map_err(invalid)?;
+    if zip.len() > 8192 {
+        return Err(invalid("too many archive entries"));
+    }
+    let mut remaining = MAX_ARCHIVE_BYTES;
     let mut root = "3D/3dmodel.model".to_owned();
     if let Ok(mut rels) = zip.by_name("_rels/.rels") {
-        let mut xml = String::new();
-        (&mut rels)
-            .take(1 << 20)
-            .read_to_string(&mut xml)
-            .map_err(invalid)?;
+        let xml = bounded_xml(&mut rels, 1 << 20)?;
+        remaining -= xml.len() as u64;
         let mut reader = Reader::from_str(&xml);
         loop {
             match reader.next().map_err(invalid)? {
@@ -342,9 +453,12 @@ fn load_model(path: &Path) -> Result<Model> {
     }
     let mut model = Model::default();
     for name in files {
-        let mut entry = zip.by_name(&name).map_err(invalid)?;
-        let mut xml = String::new();
-        entry.read_to_string(&mut xml).map_err(invalid)?;
+        if name.len() > 1024 {
+            return Err(invalid("oversized model path"));
+        }
+        let entry = zip.by_name(&name).map_err(invalid)?;
+        let xml = bounded_xml(entry, remaining.min(MAX_MODEL_BYTES))?;
+        remaining -= xml.len() as u64;
         parse_model(&xml, &name, name == root, &mut model)?;
     }
     Ok(model)
@@ -384,7 +498,9 @@ pub fn read_powder_objects(path: &Path) -> Result<Vec<PowderObject>> {
                 "expected one placement and one material per powder object",
             ));
         }
-        let (pid, n) = o.base_ref.ok_or_else(|| invalid("missing object material"))?;
+        let (pid, n) = o
+            .base_ref
+            .ok_or_else(|| invalid("missing object material"))?;
         let key = (item.id.0.clone(), pid);
         if model.objects.contains_key(&key) || pid == 0 || item.id.1 == 0 {
             return Err(invalid("invalid resource ID"));
@@ -457,6 +573,21 @@ mod tests {
         assert!((p[0][1] - 127.).abs() < 1e-9 && (p[1][1] - 152.4).abs() < 1e-9);
         assert_eq!(parts[1].triangles_mm[0][2], [-25.4, 0., 0.]);
     }
+    #[test]
+    fn limited_xml_and_shared_graph_cost_are_checked_before_expanding() {
+        assert_eq!(bounded_xml(&b"<x/>"[..], 4).unwrap(), "<x/>");
+        assert!(bounded_xml(&b"<x/> "[..], 4).is_err());
+        let mut m = Model::default();
+        let mut xml = format!("<model><resources>{TRI}");
+        for i in 2..=22 {
+            let j = i - 1;
+            xml.push_str(&format!(r#"<object id="{i}"><components><component objectid="{j}"/><component objectid="{j}"/></components></object>"#));
+        }
+        xml.push_str(r#"</resources><build><item objectid="22"/></build></model>"#);
+        parse_model(&xml, "main", true, &mut m).unwrap();
+        assert!(check_build(&m).is_err());
+    }
+
     #[test]
     fn reject_cyclic_or_missing_geometry() {
         for id in [1, 2] {

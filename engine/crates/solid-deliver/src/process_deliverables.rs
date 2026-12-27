@@ -182,7 +182,12 @@ pub fn export_revision(req:&ExportProcessDeliverablesRequest<'_>, revision:Optio
     // 1. 01_bom/procurement_bom.csv (UTF-8 BOM Excel-ready multi-batch BOM)
     // =========================================================================
     let bom_csv_path = dir_bom.join(if inspect_only {"inspection_only.csv"} else {"procurement_bom.csv"});
-    let bom_rows = write_procurement_bom_csv(&asm, &mat.grade_code, &profile.filament, revision, rates, inspect_only, &bom_csv_path)?;
+    let specs=revision.map(|r| solid_domain::procurement::read(&r.settings))
+        .transpose()?.unwrap_or_default();
+    let mut missing_specs=asm.parts.iter().filter(|p|p.is_purchased() && !specs.contains_key(&p.part_id))
+        .map(|p|p.part_id.clone()).collect::<Vec<_>>();
+    missing_specs.sort();
+    let bom_rows = write_procurement_bom_csv(&asm, &specs, &mat.grade_code, &profile.filament, revision, rates, inspect_only, &bom_csv_path)?;
     files.push(record_validated_file(
         &out_dir,
         &bom_csv_path,
@@ -543,8 +548,8 @@ pub fn export_revision(req:&ExportProcessDeliverablesRequest<'_>, revision:Optio
                 mat.material_id,if layout=="straight"{"直钻"}else{"随形"},pc_rep.max_sink_mark_mm,active.max_warpage_mm,
                 uc_rep.whitening_risk_count,uc_rep.punching_risk_count,if passed {"估算符合限值"} else {"需复核"});
             let balance=cycle.thermal.as_ref().ok_or("Missing heat balance")?;
-            let structural=active.calculix_comparison.as_ref().map_or_else(||"HEX8 · 未运行独立校核".to_owned(),
-                |c|format!("HEX8 与 CalculiX {} 对照 {} 个节点，最大位移差 {:.3e} mm",c.version,c.nodes_checked,c.max_vector_error_mm));
+            let structural=active.calculix_comparison.as_ref().map_or_else(||"C3D8I · 未运行位移数值对照".to_owned(),
+                |c|format!("C3D8I 与 CalculiX {} 同网格同载荷对照 {} 个节点，最大位移差 {:.3e} mm，实物翘曲仍需测量",c.version,c.nodes_checked,c.max_vector_error_mm));
             let details=format!("充模 {:.2} s · 保压 {:.2} s · 保压后冷却 {:.2} s · 开合模和顶出 {:.2} s，共 {:.2} s。热模型 {} 个单元，热平衡相对误差 {:.2e}。{}。顶针座 {}/{}，{}，{}。{feed}。单周期估算采用{}（{} 穴）的局部导热路径与串联水路。未验证三域流固耦合、模具寿命或工厂量产能力。",
                 pc_rep.fill_time_s,pc_rep.gate_freeze_time_s,cycle.after_pack_s,pc_rep.open_close_s,cycle.total_cycle_s,
                 balance.active_cells,balance.relative_energy_error,structural,uc_rep.ejector_pins.len(),uc_rep.requested_pin_count,
@@ -771,7 +776,7 @@ pub fn export_revision(req:&ExportProcessDeliverablesRequest<'_>, revision:Optio
             let sld_rep=job.report;
             let reread=read_sld1(&sld_path)?;
             if p.decision_state==DecisionState::Committed && resin_previews.is_some_and(|m|m.contains_key(&p.part_id)){
-                release::check_print_quote(rates,p,solid_geometry::printing::Usage::Sla{resin_cm3:sld_rep.hollow_volume_cm3})?;
+                release::check_print_quote(rates,p,solid_geometry::printing::Usage::Sla{resin_cm3:sld_rep.cured_resin_cm3()})?;
             }
             let matches_preview=match resin_previews.and_then(|v|v.get(&p.part_id)){
                 Some(e)=>e["sha256"]==job.stream_sha256 && e["layers"]==sld_rep.physical_layer_count,
@@ -846,6 +851,7 @@ pub fn export_revision(req:&ExportProcessDeliverablesRequest<'_>, revision:Optio
                 "tile_pitch_mm": sld_rep.tile_pitch_mm,
                 "solid_volume_cm3": sld_rep.solid_volume_cm3,
                 "hollow_volume_cm3": sld_rep.hollow_volume_cm3,
+                "cured_resin_cm3": sld_rep.cured_resin_cm3(),
                 "resin_savings_pct": sld_rep.resin_savings_pct,
                 "wall_tile_count": sld_rep.wall_tile_count,
                 "lattice_tile_count": sld_rep.lattice_tile_count,
@@ -1099,11 +1105,11 @@ pub fn export_revision(req:&ExportProcessDeliverablesRequest<'_>, revision:Optio
     // A predicted compensation cannot substitute for a measurement on the finished part.
     let edits_pending=revision.is_some_and(|r|r.settings["wall_recipes"].as_object().is_some_and(|m|!m.is_empty()));
     let datums_ok = !inspect_only && !edits_pending && audit["passed"]==true && datum_rep.deleted_part_residue_count == 0;
-    let closure = bom_rows==asm.units.len() && bom_rows>0 &&
+    let closure = missing_specs.is_empty() && bom_rows==asm.units.len() && bom_rows>0 &&
         asm.units.iter().map(|u|u.part_ids.len()).sum::<usize>() == asm.parts.len();
     let measured_yield=proof.measured_yield();
     let release_gates = vec![
-        serde_json::json!({"id":"G1","name":"bom_closed_sum","passed":closure}),
+        serde_json::json!({"id":"G1","name":"bom_closed_sum","passed":closure,"missing_purchase_specs":missing_specs}),
         serde_json::json!({"id":"G2","name":"parts_committed","passed":all_parts_committed,"pending_parts":pending_part_count}),
         serde_json::json!({"id":"G3","name":"datum_locks_verified","passed":datums_ok,"features_measured":audit["measured"],"details":audit["errors"],"wall_changes_pending":edits_pending}),
         serde_json::json!(proof.release_gate()),
@@ -1237,6 +1243,7 @@ fn unit_quote(unit_parts:&[&PartNode],process:ProcessKind,rates:&serde_json::Val
 
 fn write_procurement_bom_csv(
     asm: &AssemblyGraph,
+    specs:&solid_domain::procurement::Specifications,
     mold_resin: &str,
     filament: &str,
     revision:Option<&Revision>,
@@ -1269,13 +1276,17 @@ fn write_procurement_bom_csv(
         let (c200, _, lead_days) = quote_at(200);
         let (c1000, _, _) = quote_at(1000);
         let (c5000, _, _) = quote_at(5000);
+        let hardware;
         let material = match unit.process {
             ProcessKind::Mold => mold_resin,
             ProcessKind::Cnc => "Al 6061-T6",
             ProcessKind::SlsMjf => release::powder_grade(revision,&unit.part_ids[0]),
             ProcessKind::Fdm => filament,
             ProcessKind::Sla => "Tough 2000 Resin",
-            ProcessKind::StandardHardware => "Catalog item, verify specification",
+            ProcessKind::StandardHardware => {
+                hardware=solid_domain::procurement::description(&unit.part_ids,specs);
+                &hardware
+            },
         };
         let safe_name = unit.display_name.replace('"',"\"\"");
         let ids=unit.part_ids.join("|").replace('"',"\"\"");
@@ -1288,7 +1299,7 @@ fn write_procurement_bom_csv(
             unit.locked_indivisible,
             unit_parts.len(),
             unit.process.as_str(),
-            material,
+            material.replace('"',"\"\""),
             c50,
             c200,
             c1000,

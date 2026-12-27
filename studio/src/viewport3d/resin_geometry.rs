@@ -461,10 +461,15 @@ pub(super) fn sla_local(p:[f32;3],bottom:bool)->[f32;3]{
 }
 
 pub(super) fn sla_model(tris:&[[[f32;3];3]],bottom:bool,tag:f32)->(Vec<f32>,Vec<u32>){
+    faceted_mesh(tris.iter().map(|t|t.map(|p|sla_local(p,bottom))),tag)
+}
+
+/// Face normals must follow each facet, including when CAD shares vertices
+/// between opposite faces. Smoothing those normals changes a draft heatmap.
+pub(super) fn faceted_mesh(tris:impl ExactSizeIterator<Item=[[f32;3];3]>,tag:f32)->(Vec<f32>,Vec<u32>){
     let mut v=Vec::with_capacity(24*tris.len());
     let mut idx=Vec::with_capacity(3*tris.len());
-    for t in tris{
-        let [a,b,c]=t.map(|p|sla_local(p,bottom));
+    for [a,b,c] in tris{
         let cr=cross3([b[0]-a[0],b[1]-a[1],b[2]-a[2]],[c[0]-a[0],c[1]-a[1],c[2]-a[2]]);
         let n=cr.map(|x|x/vec3_len(cr).max(1e-12));
         for p in [a,b,c]{

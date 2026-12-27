@@ -385,16 +385,19 @@ fn run() -> Result<(), String> {
         client.close();
         result
     });
-    for _ in 0..60 {
-        if child.try_wait().ok().flatten().is_some() {
-            break;
+    let until = Instant::now() + Duration::from_secs(15);
+    let exit = loop {
+        if let Some(status) = child.try_wait().map_err(|e|e.to_string())? {
+            break if status.success() { Ok(()) } else { Err(format!("Studio exited with {status}")) };
+        }
+        if Instant::now() >= until {
+            let _ = child.kill();
+            let _ = child.wait();
+            break Err("Studio did not exit after quit".to_string());
         }
         sleep(Duration::from_millis(50));
-    }
-    if child.try_wait().ok().flatten().is_none() {
-        let _ = child.kill();
-    }
-    let _ = child.wait();
+    };
+    let result = result.and(exit);
     let result = result.and_then(|()| {
         let data = fs::read_to_string(&log).map_err(|e| e.to_string())?;
         match data.lines().find(|s| jit_failure(s)) {

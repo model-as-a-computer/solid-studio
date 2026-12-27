@@ -13,7 +13,7 @@
 
 use solid_domain::{CncToolpathOption,CncToolpathReport,MoldCavityOption,MoldDemoldOption,
     MoldDemoldReport,MoldDfmMorphReport,MoldSteelOption,PartGeometryMetrics,
-    SlaOrientationOption,SlaOrientationReport,SliderCluster};
+    SliderCluster};
 use solid_ingest::assembly::compute_part_metrics;
 #[cfg(test)]
 use std::collections::HashSet;
@@ -656,268 +656,9 @@ pub fn analyze_cnc_toolpath(
 // Tool 43: `sla_analyze_orientation` (ADR-17 Standalone SLA Vat Orientation)
 // =============================================================================
 
-/// Tool 43: `sla_analyze_orientation` — Real 3D mesh tilt rotation (35° / 45° / 0°),
-/// strictly closed layer count (`round(tilted_height_mm / layer_thickness_mm)`),
-/// peel area, needle supports, hollowing resin savings, and Ø4 mm drain holes.
-pub fn analyze_sla_orientation(
-    mesh_path: &Path,
-    batch_qty: u32,
-    layer_thickness_mm: f64,
-    wall_thickness_mm: f64,
-    resin_type: &str,
-) -> Result<SlaOrientationReport, String> {
-    let tris = load_triangles_mm(mesh_path)?;
-    let stem = mesh_path
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| "part".to_string());
-    let metrics = compute_part_metrics(&tris, &stem, &mesh_path.display().to_string());
-
-    let batch = batch_qty.clamp(1, 1_000_000);
-    let lh = layer_thickness_mm.clamp(0.025, 0.15);
-    let wall = wall_thickness_mm.clamp(1.0, 5.0);
-    let resin = if resin_type.trim().is_empty() {
-        "tough_engineering"
-    } else {
-        resin_type.trim()
-    };
-    let resin_cny_per_ml = match resin.to_ascii_lowercase().as_str() {
-        "high_temp" | "ceramic" => 1.45,
-        "clear" | "cosmetic" => 1.15,
-        _ => 1.05,
-    };
-
-    let part_vol = metrics.volume_cm3.max(0.1);
-    let area_cm2 = metrics.surface_area_cm2.max(0.5);
-    let shell_vol = (area_cm2 * (wall / 10.0)).min(part_vol * 0.88);
-    let hollow_savings_pct = if part_vol > 1.5 {
-        round1((((part_vol - shell_vol) / part_vol) * 100.0).clamp(15.0, 58.0))
-    } else {
-        // Very tiny parts cannot be hollowed meaningfully
-        0.0
-    };
-
-    let eval_tilt = |tilt_deg: f64, hollowed: bool| -> (f64, u32, f64, usize, f64, f64, f64, String) {
-        let rad = tilt_deg.to_radians();
-        let (st, ct) = rad.sin_cos();
-        let rot = |p: [f64; 3]| -> [f64; 3] {
-            // Rotate around X by tilt_deg, plus subtle 12° Y rotation when tilted to break flat peel lines
-            let y1 = p[1] * ct - p[2] * st;
-            let z1 = p[1] * st + p[2] * ct;
-            if tilt_deg > 1.0 {
-                let (sy, cy) = (12.0_f64.to_radians()).sin_cos();
-                [p[0] * cy + z1 * sy, y1, -p[0] * sy + z1 * cy]
-            } else {
-                [p[0], y1, z1]
-            }
-        };
-
-        let mut bmin = [f64::MAX; 3];
-        let mut bmax = [f64::MIN; 3];
-        let mut rot_tris = Vec::with_capacity(tris.len());
-        for &[a, b, c] in &tris {
-            let ra = rot(a);
-            let rb = rot(b);
-            let rc = rot(c);
-            for p in [ra, rb, rc] {
-                for k in 0..3 {
-                    bmin[k] = bmin[k].min(p[k]);
-                    bmax[k] = bmax[k].max(p[k]);
-                }
-            }
-            rot_tris.push([ra, rb, rc]);
-        }
-
-        let tilted_height_mm = round2((bmax[2] - bmin[2]).max(lh));
-        // STRICTLY physically closed layer count!
-        let total_layers = (tilted_height_mm / lh).round().max(1.0) as u32;
-
-        // Peak cross-section peel area across 20 Z-slabs
-        const SLABS: usize = 20;
-        let mut slab_xy = vec![[f64::MAX, f64::MIN, f64::MAX, f64::MIN]; SLABS];
-        let mut overhang_mm2 = 0.0_f64;
-        let z_floor = bmin[2] + 0.5;
-        for &[a, b, c] in &rot_tris {
-            let cen_z = (a[2] + b[2] + c[2]) / 3.0;
-            let si = (((cen_z - bmin[2]) / tilted_height_mm.max(1e-3)) * (SLABS as f64))
-                .floor()
-                .clamp(0.0, (SLABS - 1) as f64) as usize;
-            for p in [a, b, c] {
-                slab_xy[si][0] = slab_xy[si][0].min(p[0]);
-                slab_xy[si][1] = slab_xy[si][1].max(p[0]);
-                slab_xy[si][2] = slab_xy[si][2].min(p[1]);
-                slab_xy[si][3] = slab_xy[si][3].max(p[1]);
-            }
-            let min_z = a[2].min(b[2]).min(c[2]);
-            if min_z > z_floor {
-                let cr = cross3([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
-                let l = norm3(cr);
-                if l > 1e-12 && (cr[2] / l) < -0.55 {
-                    overhang_mm2 += 0.5 * l;
-                }
-            }
-        }
-        let mut max_slice_area_cm2 = 0.0_f64;
-        for sb in &slab_xy {
-            if sb[1] > sb[0] && sb[3] > sb[2] {
-                let a = ((sb[1] - sb[0]) * (sb[3] - sb[2]) * 0.62) / 100.0;
-                max_slice_area_cm2 = max_slice_area_cm2.max(a);
-            }
-        }
-        max_slice_area_cm2 = round2(max_slice_area_cm2.max(0.4));
-
-        let support_count = if tilt_deg < 1.0 {
-            ((overhang_mm2 / 100.0 * 0.8).round() as usize).clamp(4, 48)
-        } else {
-            ((overhang_mm2 / 100.0 * 1.45).round() as usize).clamp(8, 120)
-        };
-
-        let eff_savings = if hollowed { hollow_savings_pct } else { 0.0 };
-        let support_resin_ml = support_count as f64 * 0.08;
-        let resin_ml = round2(part_vol * (1.0 - eff_savings / 100.0) + support_resin_ml);
-        // SLA exposure + peel lift ~ 5.8 s per layer + post-cure/wash amortized
-        let print_time_min = round1(((total_layers as f64) * 5.8 / 60.0 + 12.0).max(15.0));
-        let vol_disc = if batch >= 500 {
-            0.78
-        } else if batch >= 100 {
-            0.88
-        } else {
-            1.0
-        };
-        let suction_scrap_factor = if tilt_deg < 1.0 && max_slice_area_cm2 > 12.0 {
-            1.14
-        } else {
-            1.0
-        };
-        let unit_cost_cny = round2(
-            (resin_ml * resin_cny_per_ml + print_time_min * 0.095 + (support_count as f64) * 0.12 + 4.5)
-                * suction_scrap_factor
-                * vol_disc,
-        );
-        let suction_risk = if tilt_deg < 1.0 && max_slice_area_cm2 > 8.0 {
-            "high".to_string()
-        } else if max_slice_area_cm2 > 22.0 {
-            "medium".to_string()
-        } else {
-            "low".to_string()
-        };
-
-        (
-            tilted_height_mm,
-            total_layers,
-            max_slice_area_cm2,
-            support_count,
-            resin_ml,
-            print_time_min,
-            unit_cost_cny,
-            suction_risk,
-        )
-    };
-
-    let (h_a, l_a, p_a, sup_a, res_a, t_a, cost_a, risk_a) = eval_tilt(35.0, true);
-    let (h_b, l_b, p_b, sup_b, res_b, t_b, cost_b, risk_b) = eval_tilt(45.0, true);
-    let (h_c, l_c, p_c, sup_c, res_c, t_c, cost_c, risk_c) = eval_tilt(0.0, false);
-
-    let options = vec![
-        SlaOrientationOption {
-            option_id: "S-A".to_string(),
-            label: format!("35° 防翘曲 + {:.1}mm 抽壳 (推荐)", wall),
-            tilt_deg: 35.0,
-            hollowed: true,
-            recommended: true,
-            tilted_height_mm: h_a,
-            total_layers: l_a,
-            max_slice_area_cm2: p_a,
-            support_count: sup_a,
-            support_tip_mm: 0.3,
-            hollow_savings_pct,
-            resin_ml: res_a,
-            print_time_min: t_a,
-            unit_cost_cny: cost_a,
-            savings_vs_flat_cny: round2(cost_c - cost_a),
-            batch_savings_cny: round2((cost_c - cost_a) * (batch as f64)),
-            suction_risk: risk_a,
-            rationale: format!(
-                "35° 倾角降低离型膜剥离面积至 {:.1} cm²，抽壳省树脂 {:.1}%，{} 台比实心贴底省 ¥{:.0}",
-                p_a,
-                hollow_savings_pct,
-                batch,
-                round2((cost_c - cost_a) * (batch as f64))
-            ),
-        },
-        SlaOrientationOption {
-            option_id: "S-B".to_string(),
-            label: format!("45° 极致正面光洁 + {:.1}mm 抽壳", wall),
-            tilt_deg: 45.0,
-            hollowed: true,
-            recommended: false,
-            tilted_height_mm: h_b,
-            total_layers: l_b,
-            max_slice_area_cm2: p_b,
-            support_count: sup_b,
-            support_tip_mm: 0.3,
-            hollow_savings_pct,
-            resin_ml: res_b,
-            print_time_min: t_b,
-            unit_cost_cny: cost_b,
-            savings_vs_flat_cny: round2(cost_c - cost_b),
-            batch_savings_cny: round2((cost_c - cost_b) * (batch as f64)),
-            suction_risk: risk_b,
-            rationale: format!(
-                "外观 A 面完全零支撑痕迹，层数 {} 层（耗时 {:.0} min）",
-                l_b, t_b
-            ),
-        },
-        SlaOrientationOption {
-            option_id: "S-C".to_string(),
-            label: "0° 贴底实心平打 (高真空剥离风险)".to_string(),
-            tilt_deg: 0.0,
-            hollowed: false,
-            recommended: false,
-            tilted_height_mm: h_c,
-            total_layers: l_c,
-            max_slice_area_cm2: p_c,
-            support_count: sup_c,
-            support_tip_mm: 0.3,
-            hollow_savings_pct: 0.0,
-            resin_ml: res_c,
-            print_time_min: t_c,
-            unit_cost_cny: cost_c,
-            savings_vs_flat_cny: 0.0,
-            batch_savings_cny: 0.0,
-            suction_risk: risk_c,
-            rationale: format!(
-                "单层剥离面积达 {:.1} cm² 且实心耗树脂 {:.1} mL，易产生真空拉裂与翘曲",
-                p_c, res_c
-            ),
-        },
-    ];
-
-    // 2 hidden bottom-face Ø4 mm anti-suction drain holes derived from real part bbox
-    let cx = metrics.centroid_mm[0];
-    let cy = metrics.centroid_mm[1];
-    let dx = (metrics.bbox_size_mm[0] * 0.24).max(3.0);
-    let dy = (metrics.bbox_size_mm[1] * 0.18).max(3.0);
-    let z_drain = metrics.bbox_min_mm[2] + (metrics.bbox_size_mm[2] * 0.08).clamp(1.0, 4.0);
-    let drain_holes_mm = vec![
-        [round2((cx - dx) as f64) as f32, round2((cy - dy) as f64) as f32, round2(z_drain as f64) as f32],
-        [round2((cx + dx) as f64) as f32, round2((cy + dy) as f64) as f32, round2(z_drain as f64) as f32],
-    ];
-
-    Ok(SlaOrientationReport {
-        mesh_path: mesh_path.display().to_string(),
-        batch_qty: batch,
-        resin_type: resin.to_string(),
-        layer_thickness_mm: lh,
-        wall_thickness_mm: wall,
-        part_vol_cm3: part_vol,
-        surface_area_cm2: area_cm2,
-        recommended_option_id: "S-A".to_string(),
-        drain_holes_mm,
-        drain_hole_diameter_mm: 4.0,
-        options,
-    })
-}
+#[path = "orientation.rs"]
+mod orientation;
+pub use orientation::analyze_sla_orientation;
 
 // =============================================================================
 // Tool 44: `assembly_optimize_process_mix` & Tool 45: `assembly_evaluate_dfm_delta` (ADR-18)
@@ -1023,10 +764,25 @@ mod tests {
         // Tool 43: sla_analyze_orientation
         let sla = analyze_sla_orientation(&mb, 200, 0.05, 2.0, "tough_engineering").unwrap();
         assert_eq!(sla.options.len(), 3);
-        assert_eq!(sla.drain_holes_mm.len(), 2);
+        // The overlapping shells above leave trapped sections on all
+        // three poses. Unsafe options remain available for inspection.
+        assert!(sla.options.iter().all(|o|o.trapped_sections>0 && !o.recommended));
+        assert!(sla.drain_holes_mm.is_empty() && sla.recommended_option_id.is_empty());
+        let plain=analyze_sla_orientation(&plate,200,0.05,2.0,"tough_engineering").unwrap();
+        let selected=plain.options.iter().find(|o|o.recommended).unwrap();
+        assert_eq!(plain.drain_holes_mm,selected.drain_holes_mm);
+        assert_eq!(selected.trapped_sections,0);
+        assert!(plain.options.iter().any(|o|o.hollowed && !o.drain_holes_mm.is_empty()));
+        let long=tmp.join("oversize.meshbin");
+        export_sm3d_v2_mm(&make_box_triangles([230.,42.,20.]),&long).unwrap();
+        assert!(analyze_sla_orientation(&long,200,0.05,2.0,"").unwrap_err().contains("No sliceable"));
         for opt in &sla.options {
-            let expected_layers = (opt.tilted_height_mm / 0.05).round().max(1.0) as u32;
+            let expected_layers = (opt.tilted_height_mm / 0.05 - 1e-7).ceil().max(1.0) as u32;
             assert_eq!(opt.total_layers, expected_layers);
+            assert_eq!(opt.unit_cost_cny,solid_geometry::printing::Usage::Sla{resin_cm3:opt.resin_ml}
+                .unit_cny(sla.surface_area_cm2,200));
+            assert!(opt.drain_holes_mm.len()<=2);
+            assert!(opt.hollowed || (opt.hollow_savings_pct==0. && opt.drain_holes_mm.is_empty()));
         }
 
         // Tools 44 & 45 on a 3-part synthetic STL assembly

@@ -1,8 +1,12 @@
 //! Read saved sheet values. Don't execute macros, evaluate formulas, follow
 //! workbook links, infer a missing quantity or merge rows from different tabs.
 use super::Row;
-use calamine::{open_workbook, Data, Reader, Xls, Xlsx};
-use std::{fs::File, io::BufReader, path::Path};
+use calamine::{Data, Reader, Xls, Xlsx};
+use std::{
+    fs::File,
+    io::{Cursor, Read},
+    path::Path,
+};
 
 #[derive(Default)]
 struct Columns {
@@ -19,7 +23,10 @@ fn cell(row: &[Data], index: Option<usize>) -> String {
     if matches!(item, Data::Empty | Data::Error(_)) {
         return String::new();
     }
-    item.to_string().split_whitespace().collect::<Vec<_>>().join(" ")
+    item.to_string()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn header(row: &[Data]) -> Option<Columns> {
@@ -29,7 +36,9 @@ fn header(row: &[Data]) -> Option<Columns> {
             value
                 .to_string()
                 .chars()
-                .filter(|c| !c.is_whitespace() && !matches!(c, '.' | '-' | '_' | '(' | ')' | '（' | '）'))
+                .filter(|c| {
+                    !c.is_whitespace() && !matches!(c, '.' | '-' | '_' | '(' | ')' | '（' | '）')
+                })
                 .collect::<String>()
                 .to_lowercase()
         })
@@ -110,7 +119,9 @@ fn header(row: &[Data]) -> Option<Columns> {
     })
 }
 
-fn read_sheets<B: Reader<BufReader<File>>>(book: &mut B) -> Result<(Vec<Row>, Vec<String>), String> {
+fn read_sheets<B: Reader<Cursor<Vec<u8>>>>(
+    book: &mut B,
+) -> Result<(Vec<Row>, Vec<String>), String> {
     let sheets = book.sheet_names();
     if sheets.len() > 128 {
         return Err("工作表数量超过 128".into());
@@ -121,7 +132,9 @@ fn read_sheets<B: Reader<BufReader<File>>>(book: &mut B) -> Result<(Vec<Row>, Ve
         let data = book
             .worksheet_range(sheet)
             .map_err(|e| format!("{sheet} · {e:?}"))?;
-        let Some((start, _)) = data.start() else { continue };
+        let Some((start, _)) = data.start() else {
+            continue;
+        };
         let mut columns = None;
         let first = rows.len();
         for (i, row) in data.rows().enumerate() {
@@ -149,7 +162,8 @@ fn read_sheets<B: Reader<BufReader<File>>>(book: &mut B) -> Result<(Vec<Row>, Ve
             let material = cell(row, h.material);
             let mention = comment.to_lowercase();
             let attention = [
-                "破损", "断裂", "开裂", "破裂", "薄弱", "裂纹", "failure", "crack", "fracture", "broken",
+                "破损", "断裂", "开裂", "破裂", "薄弱", "裂纹", "failure", "crack", "fracture",
+                "broken",
             ]
             .iter()
             .any(|s| mention.contains(s));
@@ -177,24 +191,40 @@ fn read_sheets<B: Reader<BufReader<File>>>(book: &mut B) -> Result<(Vec<Row>, Ve
 }
 
 pub(super) fn read(path: &Path, kind: &str) -> Result<(Vec<Row>, Vec<String>), String> {
-    let file = File::open(path).map_err(|e| e.to_string())?;
-    if file.metadata().map_err(|e| e.to_string())?.len() > 32 * 1024 * 1024 {
+    // Preflight the exact compressed bytes parsed below. Count decompressed
+    // bytes, including a sentinel byte, independently of central directory sizes.
+    let mut data = Vec::new();
+    File::open(path)
+        .and_then(|f| f.take(32 * 1024 * 1024 + 1).read_to_end(&mut data))
+        .map_err(|e| e.to_string())?;
+    if data.len() > 32 * 1024 * 1024 {
         return Err("参考表超过 32 MiB，请先精简工作簿".into());
     }
     if kind == "xls" {
-        let mut book: Xls<_> = open_workbook(path).map_err(|e| format!("无法打开 XLS · {e}"))?;
+        let mut book = Xls::new(Cursor::new(data)).map_err(|e| format!("无法打开 XLS · {e}"))?;
         return read_sheets(&mut book);
     }
-    let mut zip = zip::ZipArchive::new(file).map_err(|e| format!("无效 XLSX · {e}"))?;
-    let mut total = 0u64;
+    let mut zip =
+        zip::ZipArchive::new(Cursor::new(&data)).map_err(|e| format!("无效 XLSX · {e}"))?;
+    if zip.len() > 4096 {
+        return Err("工作簿包含过多条目".into());
+    }
+    let mut left = 96 * 1024 * 1024u64;
     for i in 0..zip.len() {
         let member = zip.by_index(i).map_err(|e| e.to_string())?;
-        total = total.saturating_add(member.size());
-        if total > 96 * 1024 * 1024 {
+        let header = member.size();
+        let n = std::io::copy(&mut member.take(left + 1), &mut std::io::sink())
+            .map_err(|e| e.to_string())?;
+        if n > left {
             return Err("工作簿解压后超过 96 MiB".into());
         }
+        if n != header {
+            return Err("工作簿条目长度与目录不匹配".into());
+        }
+        left -= n;
     }
-    let mut book: Xlsx<_> = open_workbook(path).map_err(|e| format!("无法打开 XLSX · {e}"))?;
+    drop(zip);
+    let mut book = Xlsx::new(Cursor::new(data)).map_err(|e| format!("无法打开 XLSX · {e}"))?;
     read_sheets(&mut book)
 }
 

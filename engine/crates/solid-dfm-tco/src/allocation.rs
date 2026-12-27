@@ -55,7 +55,7 @@ pub(crate) fn validate(asm: &AssemblyGraph, batch: u32) -> Result<(), String> {
     for p in &asm.parts {
         if !parts.insert(&p.part_id)
             || !units.contains(&p.unit_id)
-            || p.metrics.is_tiny_hardware != (p.assigned_process == ProcessKind::StandardHardware)
+            || p.is_purchased() && !p.metrics.is_tiny_hardware
         {
             return Err(format!("Invalid or unmapped assembly member {}", p.part_id));
         }
@@ -85,7 +85,7 @@ fn groups(asm: &AssemblyGraph, study: &Study) -> Vec<Group> {
     membership
         .into_iter()
         .map(|((locked, _), members)| {
-            let allowed = if members.iter().all(|&i| asm.parts[i].metrics.is_tiny_hardware) {
+            let allowed = if members.iter().all(|&i| asm.parts[i].is_purchased()) {
                 vec![ProcessKind::StandardHardware]
             } else {
                 MANUFACTURED
@@ -304,7 +304,7 @@ pub fn optimize(
         .collect::<BTreeMap<_, _>>();
     let safety_guardrail_pass = reasons.is_empty()
         && candidate.parts.iter().all(|p| {
-            p.metrics.is_tiny_hardware
+            p.is_purchased()
                 || member_studies
                     .get(&p.part_id)
                     .is_some_and(|r| r.verdict == "PASS")

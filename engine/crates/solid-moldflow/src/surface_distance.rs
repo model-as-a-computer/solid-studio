@@ -128,14 +128,13 @@ fn children(i: usize, j: usize, a: &BvhNode, b: &BvhNode) -> [(usize, usize); 2]
     if !a.is_leaf
         && (b.is_leaf || norm2(sub3(a.bounds.max, a.bounds.min)) >= norm2(sub3(b.bounds.max, b.bounds.min)))
     {
-        [(a.left as usize, j), (a.right_or_count as usize, j)]
+        [(a.left, j), (a.right_or_count, j)]
     } else {
-        [(i, b.left as usize), (i, b.right_or_count as usize)]
+        [(i, b.left), (i, b.right_or_count)]
     }
 }
 fn ids<'a>(tree: &'a MeshBvh<'_>, n: &BvhNode) -> &'a [usize] {
-    let start = n.left as usize;
-    &tree.tri_indices[start..start + n.right_or_count as usize]
+    n.faces(&tree.tri_indices)
 }
 pub(crate) fn closest_to_point(tree: &MeshBvh<'_>, p: P) -> Distance {
     let mut hit = Distance {
@@ -155,8 +154,8 @@ pub(crate) fn closest_to_point(tree: &MeshBvh<'_>, p: P) -> Distance {
                 hit.update(p, project(p, tree.mesh.tris[j]));
             }
         } else {
-            stack.push(node.left as usize);
-            stack.push(node.right_or_count as usize);
+            stack.push(node.left);
+            stack.push(node.right_or_count);
         }
     }
     hit

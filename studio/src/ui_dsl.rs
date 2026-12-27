@@ -644,6 +644,16 @@ script_mod! {
                         spacing:6
                         SLabelBold{text:"02    不可改变的条件"}
                         imp_selection := SWrapMuted{text:""}
+                        imp_sourcing := View{
+                            width:Fill height:Fit flow:Down spacing:4 visible:false
+                            imp_sourcing_hint := SWrapMuted{text:""}
+                            imp_sku := TextInputFlat{width:Fill height:27 empty_text:"采购料号或标准、尺寸、材质"}
+                            View{
+                                width:Fill height:Fit flow:Right spacing:5
+                                imp_make := SChipBtn{width:Fill text:"改为自制"}
+                                imp_buy := SChipBtn{width:Fill text:"确认采购规格"}
+                            }
+                        }
                         View{
                             width:Fill height:Fit flow:Right spacing:5
                             imp_form := SChipBtn{width:Fill text:"锁定外形"}
@@ -676,7 +686,7 @@ script_mod! {
                             pool_cnc := SChipBtn{width:Fill text:"CNC"}
                             pool_mold := SChipBtn{width:Fill text:"注塑"}
                         }
-                        SWrapMuted{text:"仅对自动推荐与寻优生效，外购件保持不变。"}
+                        SWrapMuted{text:"确认后，工艺池同时约束手动分配与自动推荐。"}
                     }
                     imp_warning := SWrapMuted{text:"" draw_text +: {color:#xffb47b}}
                     imp_solve := SEmeraldBtn{width:Fill text:"确认目标并生成多工艺方案"}

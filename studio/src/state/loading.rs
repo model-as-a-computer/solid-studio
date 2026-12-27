@@ -42,6 +42,14 @@ impl StudioState {
         if !dir.is_dir() {
             return Err(format!("工程目录不存在: {}", dir.display()));
         }
+        solid_domain::storage::check_tree(&dir)?;
+        if std::env::var_os("SOLID_PRIVATE_PROJECTS_ONLY").is_some() {
+            let root = std::fs::canonicalize(paths::projects_root()).map_err(|e| e.to_string())?;
+            let project = std::fs::canonicalize(&dir).map_err(|e| e.to_string())?;
+            if project == root || !project.starts_with(&root) {
+                return Err("自动演示只能打开隔离工作区中的工程副本".into());
+            }
+        }
         if self.discovered_cad_files.is_empty() {
             self.discovered_cad_files = paths::discover_local_cad_files(12);
         }
@@ -62,6 +70,10 @@ impl StudioState {
         self.load_cad_file_inner(&resolved_src, Some(&dir))
     }
 
+    fn opening_batch(&self) -> u32 {
+        self.deferred_cli.as_ref().and_then(|c|c.batch).unwrap_or(200)
+    }
+
     pub fn confirm_stl_units(&mut self,scale:Option<f64>){
         let Some(prompt)=self.stl_confirmation.take() else{return};
         let create=self.creating_after_step.take();
@@ -70,7 +82,7 @@ impl StudioState {
             if crate::cad_loader::source_digest(&prompt.path)?!=prompt.digest{
                 return Err("确认期间源文件已更改，请重新载入".into())
             }
-            let graph=crate::cad_loader::load_assembly_scaled(&prompt.path,self.batch_qty,scale)?;
+            let graph=crate::cad_loader::load_assembly_scaled(&prompt.path,self.opening_batch(),scale)?;
             self.install_scaled_graph(graph,&prompt.path,None,Some(scale))?;
             if let Some(args)=self.deferred_cli.take(){self.apply_loaded_cli(&args);}
             if let Some(target)=create {self.queue_new_project(target)?;}
@@ -98,7 +110,7 @@ impl StudioState {
         self.stl_confirmation=None;
         // v2.3 Native `.stp` / `.step` support: instant cache hit OR non-blocking background OCCT tessellation!
         if is_step_path(path) {
-            if let Some(cached_res) = try_load_cached_step_assembly(path, self.batch_qty) {
+            if let Some(cached_res) = try_load_cached_step_assembly(path, self.opening_batch()) {
                 let graph = cached_res?;
                 return self.install_loaded_graph(graph, path, project_dir);
             }
@@ -107,7 +119,7 @@ impl StudioState {
                 .map(|s| s.to_string_lossy().to_string())
                 .unwrap_or_else(|| path.display().to_string());
             let gen = self.step_gen;
-            let batch = self.batch_qty;
+            let batch = self.opening_batch();
             let src = path.to_path_buf();
             let pdir = project_dir.map(Path::to_path_buf);
             let (tx, rx) = mpsc::channel();
@@ -138,7 +150,7 @@ impl StudioState {
                 Some(manifest["workspace_revision"]["stl_unit_mm"].as_f64().unwrap_or(1.))
             }else{self.deferred_cli.as_ref().and_then(|cli|cli.scale)}
         }else{None};
-        let graph=crate::cad_loader::load_assembly_scaled(path,self.batch_qty,scale.unwrap_or(1.))?;
+        let graph=crate::cad_loader::load_assembly_scaled(path,self.opening_batch(),scale.unwrap_or(1.))?;
         if (is_stl_path(path) || path.is_dir()) && scale.is_none(){
             let dimensions=std::array::from_fn(|i|graph.bbox_max_mm[i]-graph.bbox_min_mm[i]);
             let span=dimensions.iter().copied().fold(0f32,f32::max);
@@ -163,12 +175,12 @@ impl StudioState {
         let initial_part = graph
             .parts
             .iter()
-            .find(|p| p.decision_state == DecisionState::Exploring && !p.metrics.is_tiny_hardware)
+            .find(|p| p.decision_state == DecisionState::Exploring && !p.is_purchased())
             .or_else(|| {
                 graph
                     .parts
                     .iter()
-                    .find(|p| p.assigned_process == ProcessKind::Fdm && !p.metrics.is_tiny_hardware)
+                    .find(|p| p.assigned_process == ProcessKind::Fdm && !p.is_purchased())
             })
             .or_else(|| graph.parts.first())
             .map(|p| p.part_id.clone())
@@ -182,10 +194,7 @@ impl StudioState {
 
         let is_step = graph.source_format == "step";
         let parts_n = graph.parts.len();
-        self.delivery = delivery::Delivery::default();
-        self.printer_dispatch_ack = "待下发".into();
-        self.printer_job = PrinterJobState::default();
-        self.exporting_in_progress = false;
+        self.clear_project_release();
         self.octos_bridge.cancel_and_bump_epoch();
         self.graph = Some(graph);
         self.selected_part_id = initial_part;
@@ -203,7 +212,6 @@ impl StudioState {
         self.clear_fdm_preview();
         self.sla_slice_cache.clear();
         self.active_sla_stack = None;
-        self.last_delivery = None;
         self.datum_lock.pins.clear();
         self.physical_fit.compensated = false;
         self.undo_stack.clear();
@@ -212,7 +220,6 @@ impl StudioState {
         self.pending_close_action = PendingCloseAction::None;
         self.last_save_error.clear();
         self.prompt_proposal=None;
-        self.exported_fingerprint.clear();
         self.fullscreen = false;
         self.ai_follow = true;
         self.cam_yaw = -0.58;

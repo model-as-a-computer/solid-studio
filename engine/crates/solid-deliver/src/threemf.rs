@@ -195,6 +195,13 @@ pub struct PlateItem {
     pub height_z_mm: f64,
 }
 
+#[test]
+fn packing_rejects_invalid_or_oversized_z() {
+    for height in [0.,-1.,f64::NAN,f64::INFINITY,300.] {
+        assert!(pack_brackets_on_256_plate(&[("bad",10.,12.,height)]).is_err());
+    }
+}
+
 /// Deterministic MaxRects 2D shelf packing onto a 256×256 mm build plate with zero overlap.
 pub fn pack_brackets_on_256_plate(specs: &[(&str, f64, f64, f64)]) -> Result<Vec<PlateItem>, String> {
     let plate_w = 256.0_f64;
@@ -202,16 +209,21 @@ pub fn pack_brackets_on_256_plate(specs: &[(&str, f64, f64, f64)]) -> Result<Vec
     let margin = 5.0_f64;
     let gap = 4.0_f64;
 
-    // Orient each part with its two smallest dimensions on XY so Z <= 164 mm (well under 256 mm)
+    for &(name,a,b,c) in specs {
+        if [a,b,c].into_iter().any(|d| !d.is_finite() || d <= 0. || d > 256.) {
+            return Err(format!("Invalid or oversized bracket dimensions for {name}"));
+        }
+    }
+    // Orient each part with its two smallest dimensions on XY.
     let mut oriented: Vec<(&str, f64, f64, f64)> = specs
         .iter()
         .map(|&(name, a, b, c)| {
             let mut d = [a, b, c];
-            d.sort_by(|x, y| x.partial_cmp(y).unwrap());
+            d.sort_by(f64::total_cmp);
             (name, d[1], d[0], d[2])
         })
         .collect();
-    oriented.sort_by(|a, b| (b.1 * b.2).partial_cmp(&(a.1 * a.2)).unwrap());
+    oriented.sort_by(|a, b| (b.1 * b.2).total_cmp(&(a.1 * a.2)));
 
     let mut free: Vec<(f64, f64, f64, f64)> =
         vec![(margin, margin, plate_w - 2.0 * margin, plate_h - 2.0 * margin)];

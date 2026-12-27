@@ -19,7 +19,7 @@ use crate::model::{
     find_project_source_hint,
     format_cny, format_wan, resin_catalog_50, resin_index_by_id,
     scan_existing_projects, AdaptProcess, AdaptScopeMode, AdaptSubTab, AssemblyGraph,
-    AtomicDeliverySummary, BeadColorMode, BeadsFile, ChatHistoryFile, ChatTurnRecord,
+    AtomicDeliverySummary, BeadColorMode, BeadsFile,
     CncStageState, CncVariant, ColorCodeMode, CoolingChannelKind, DecisionState,
     DiscoveredProject, FabSliceSummary, FdmFilament, FdmLayerVisibility, FdmVariant,
     FeaAssemblySummary, GlobalStrategy, ManufacturingUnit, MoldStageState, MoldSubMode,
@@ -48,6 +48,7 @@ mod loading;
 mod slicing;
 mod print_preview;
 mod process_availability;
+mod sourcing;
 mod playback;
 
 struct StepLoadEvent {
@@ -402,6 +403,13 @@ impl StudioState {
     }
 
     pub fn refresh_tco(&mut self) {
+        if let Some(g) = &mut self.graph {
+            if g.batch_qty != self.batch_qty {
+                for part in &mut g.parts {
+                    part.refresh_recommendation(self.batch_qty);
+                }
+            }
+        }
         self.drop_obsolete_proofs();
         self.refresh_print_prices();
         self.refresh_powder();
@@ -409,7 +417,9 @@ impl StudioState {
         if let Some(g) = &mut self.graph {
             g.batch_qty = self.batch_qty;
             g.recompute_rollup();
-            self.tco_cache = g.compute_tco_analysis(self.strategy,&self.advisor_goal.locked_part_ids);
+            self.tco_cache = g.compute_tco_analysis(self.strategy,crate::model::eligibility::AssignmentRules{
+                pool:&self.brief.intent.pool,pinned:&self.advisor_goal.locked_part_ids,
+            });
             self.tco_cache.target_budget_cny=self.advisor_goal.budget_cap_cny;
         }
         self.refresh_load_status();
@@ -433,7 +443,7 @@ impl StudioState {
 
         let hero_part = g
             .part_by_id(&self.selected_part_id)
-            .or_else(|| g.parts.iter().find(|p| !p.metrics.is_tiny_hardware))
+            .or_else(|| g.parts.iter().find(|p| !p.is_purchased()))
             .or_else(|| g.parts.first());
         if let Some(p) = hero_part {
             let prev_idx = self.wall_sizing.selected_idx;
@@ -565,7 +575,7 @@ impl StudioState {
     pub fn cycle_advisor_scenario(&mut self) {
         self.push_undo_snapshot();
         self.advisor_goal.scenario = self.advisor_goal.scenario.next_cycle();
-        self.fea_load_kg = self.advisor_goal.scenario.default_load_kg();
+        self.change_load(self.advisor_goal.scenario.default_load_kg());
         self.refresh_tco();
         self.push_receipt(format!(
             "✓ 工况模板切换：{}（{} kg）",
@@ -629,10 +639,34 @@ impl StudioState {
         self.sls.show_laser = !self.sls.show_laser;
     }
 
+    pub(super) fn change_load(&mut self, kg: f32) {
+        if self.fea_load_kg == kg { return; }
+        self.fea_load_kg = kg;
+        self.invalidate_manufacturing();
+    }
+
+    pub(super) fn change_safety(&mut self,target:f32) {
+        if self.advisor_goal.target_safety!=target {
+            self.advisor_goal.target_safety=target;
+            self.invalidate_manufacturing();
+        }
+    }
+
+    fn invalidate_manufacturing(&mut self) {
+        if let Some(g) = &mut self.graph {
+            for p in &mut g.parts {
+                if !p.is_purchased() && p.decision_state == DecisionState::Committed {
+                    p.decision_state = DecisionState::Exploring;
+                    p.refresh_colors();
+                }
+            }
+        }
+    }
+
     pub fn set_fea_load_kg(&mut self, load_kg: f32) {
         if !load_kg.is_finite(){return;}
         if self.fea_load_kg!=load_kg.clamp(0.01,20.0) {self.push_undo_snapshot();}
-        self.fea_load_kg = load_kg.clamp(0.01, 20.0);
+        self.change_load(load_kg.clamp(0.01, 20.0));
         if let Some(g) = &mut self.graph {
             g.color_mode = ColorCodeMode::StressHeatmap;
         }
@@ -647,7 +681,7 @@ impl StudioState {
         self.set_color_mode(ColorCodeMode::Process);
         self.set_panel(brief::Panel::Goals);
         self.zoom_to(3,part);
-        self.push_receipt(format!("{part} · 外购标准件，保留原尺寸并核对采购规格"));
+        self.push_receipt(format!("{part} · 核对采购规格或改为自制"));
     }
 
     pub fn show_smallest_hardware(&mut self){
@@ -668,7 +702,7 @@ impl StudioState {
         if let Some(hw) = g
             .parts
             .iter()
-            .filter(|p| p.metrics.is_tiny_hardware)
+            .filter(|p| p.is_purchased())
             .min_by(|a, b| {
                 a.metrics
                     .volume_cm3
@@ -708,7 +742,7 @@ impl StudioState {
         };
         g.parts
             .iter()
-            .filter(|p| p.unit_id == unit_id && !p.metrics.is_tiny_hardware)
+            .filter(|p| p.unit_id == unit_id && !p.is_purchased())
             .max_by(|a, b| {
                 bbox_vol(a)
                     .partial_cmp(&bbox_vol(b))
@@ -724,8 +758,8 @@ impl StudioState {
         let target_kind = proc.to_process_kind();
         g.parts
             .iter()
-            .find(|p| p.assigned_process == target_kind && !p.metrics.is_tiny_hardware)
-            .or_else(|| g.parts.iter().find(|p| !p.metrics.is_tiny_hardware))
+            .find(|p| p.assigned_process == target_kind && !p.is_purchased())
+            .or_else(|| g.parts.iter().find(|p| !p.is_purchased()))
             .or_else(|| g.parts.first())
             .map(|p| p.part_id.clone())
     }
@@ -793,12 +827,12 @@ impl StudioState {
 
     pub fn adapt_assigned_part(&mut self){
         let Some(graph)=&self.graph else{return;};
-        if let Some(id)=self.active_part().filter(|p|p.metrics.is_tiny_hardware).map(|p|p.part_id.clone()){
+        if let Some(id)=self.active_part().filter(|p|p.is_purchased()).map(|p|p.part_id.clone()){
             self.inspect_hardware(&id);
             return
         }
         let part=self.active_part()
-            .or_else(||graph.parts.iter().filter(|p|!p.metrics.is_tiny_hardware)
+            .or_else(||graph.parts.iter().filter(|p|!p.is_purchased())
                 .max_by(|a,b|a.active_unit_cost().total_cmp(&b.active_unit_cost())));
         let Some(p)=part else{self.push_receipt("没有可改模的自制件");return;};
         let (id,proc)=(p.part_id.clone(),AdaptProcess::from_process_kind(p.assigned_process));
@@ -807,10 +841,8 @@ impl StudioState {
 
     pub fn apply_global_strategy(&mut self, strat: GlobalStrategy) {
         let Some(mut graph)=self.graph.clone() else {return;};
-        let mut plan=graph.parts.iter().map(|p|(p.part_id.clone(),graph.strategy_assignment(p,strat)))
-            .collect::<Vec<_>>();
-        graph.atomic_plan(&mut plan,&self.advisor_goal.locked_part_ids);
-        if let Err(e)=graph.apply_plan(&plan,&self.advisor_goal.locked_part_ids){
+        let rules=self.assignment_rules();
+        if let Err(e)=graph.strategy_plan(strat,rules).and_then(|plan|graph.apply_plan(&plan,rules)){
             self.push_receipt(e);return;
         }
         self.push_undo_snapshot();
@@ -849,7 +881,7 @@ impl StudioState {
 
     fn assign(&mut self,id:&str,process:ProcessKind,decision:DecisionState,whole:bool)->Option<usize>{
         let mut graph=self.graph.clone()?;
-        let count=match graph.assign_member(id,process,decision,whole) {
+        let count=match graph.assign_member(id,process,decision,whole,self.assignment_rules()) {
             Ok(count)=>count,
             Err(e)=>{self.push_receipt(e);return None;}
         };
@@ -1062,7 +1094,7 @@ impl StudioState {
         if self.adapt_sub_tab!=AdaptSubTab::ProcessSim {return;}
         // Hardware keeps its separate procurement path. A stale UI action
         // must not confirm a manufacturing route that has since disappeared.
-        if !self.active_part().is_some_and(|p| p.metrics.is_tiny_hardware) {
+        if !self.active_part().is_some_and(|p| p.is_purchased()) {
             if matches!(self.adapt_process, AdaptProcess::Fdm | AdaptProcess::Sla)
                 && !self.require_printable_mesh()
             {
@@ -1086,7 +1118,7 @@ impl StudioState {
             self.push_receipt("未通过冷却、翘曲与顶出复核，无法确认");return;
         }
         let pid=self.selected_part_id.clone();
-        let target=if self.active_part().is_some_and(|p|p.metrics.is_tiny_hardware){
+        let target=if self.active_part().is_some_and(|p|p.is_purchased()){
             ProcessKind::StandardHardware
         } else {self.adapt_process.to_process_kind()};
         if target==ProcessKind::Fdm{
@@ -1161,6 +1193,14 @@ impl StudioState {
     }
 
     pub fn push_chat(&mut self, from_user: bool, text: String) {
+        if self.graph.is_some() || self.active_project_dir.is_some() {
+            self.workspace.pending_chat.push(solid_domain::ChatHistoryTurn {
+                turn_id: 0,
+                timestamp_unix: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs(),
+                role: if from_user { "user" } else { "assistant" }.into(),
+                content: text.clone(),
+            });
+        }
         self.chat.push(ChatMessage { from_user, text });
         if self.chat.len() > 24 {
             let drain = self.chat.len() - 24;
@@ -1229,11 +1269,7 @@ impl StudioState {
         changed |= self.poll_comparison();
         changed |= self.poll_fill();
         changed |= self.poll_fdm_preview();
-        while let Some(ev) = self.sla_worker.try_recv() {
-            if self.handle_sla_event(ev) {
-                changed = true;
-            }
-        }
+        changed |= self.poll_sla_preview();
         let events = self.octos_bridge.poll_events();
         if !events.is_empty() {
             changed = true;

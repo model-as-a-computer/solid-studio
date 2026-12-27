@@ -111,7 +111,10 @@ fn key(bin: &Path, input: &Path, root: &Path, deflection: f64) -> Result<Key, St
         exe.update(runtime);
     }
     let converter = format!("{:x}", exe.finalize());
-    let id = format!("step-v7/{}/{source}/{converter}/{tolerance:.4}", input.display());
+    let id = format!(
+        "step-v7/{}/{source}/{converter}/{tolerance:.4}",
+        input.display()
+    );
     let root = root.join(format!("{:x}", Sha256::digest(id.as_bytes())));
     Ok(Key {
         root,
@@ -176,7 +179,8 @@ fn read_cached(k: &Key) -> Option<Tessellation> {
         }
         match (&b.brep_path, &b.brep_sha256) {
             (Some(p), Some(digest))
-                if Path::new(p).parent()? == k.root.join("bodies") && sha(Path::new(p)).ok()? == *digest =>
+                if Path::new(p).parent()? == k.root.join("bodies")
+                    && sha(Path::new(p)).ok()? == *digest =>
             {
                 ()
             }
@@ -218,10 +222,16 @@ fn run(bin: &Path, input: &Path, dir: &Path, tol: f64) -> Result<Manifest, Strin
     validate(&m, tol)?;
     for b in &mut m.parts {
         let p = Path::new(&b.stl_path);
-        let local = dir.join("stl").join(p.file_name().ok_or("Missing STL filename")?);
+        let local = dir
+            .join("stl")
+            .join(p.file_name().ok_or("Missing STL filename")?);
         let data = fs::read(&local).map_err(err)?;
         if data.len() < 84
-            || data.len() != 84 + b.triangle_count.checked_mul(50).ok_or("STL size overflow")?
+            || data.len()
+                != 84
+                    + b.triangle_count
+                        .checked_mul(50)
+                        .ok_or("STL size overflow")?
             || u32::from_le_bytes(data[80..84].try_into().unwrap()) as usize != b.triangle_count
         {
             return Err(format!("Incomplete tessellation for {}", b.part_id));
@@ -463,7 +473,12 @@ impl<'a> StepGraph<'a> {
                 }
             }
         }
-        if !keep.contains(&item.solid) || self.solids.iter().any(|i| *i != item.solid && keep.contains(i)) {
+        if !keep.contains(&item.solid)
+            || self
+                .solids
+                .iter()
+                .any(|i| *i != item.solid && keep.contains(i))
+        {
             return None;
         }
         let mut body = self.header.to_owned();
@@ -473,7 +488,12 @@ impl<'a> StepGraph<'a> {
             }
             if *id == item.rep {
                 let masked = code_only(record)?;
-                let lo = masked.iter().enumerate().filter(|(_, c)| **c == b'(').nth(1)?.0;
+                let lo = masked
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, c)| **c == b'(')
+                    .nth(1)?
+                    .0;
                 let hi = lo + 1 + masked[lo + 1..].iter().position(|c| *c == b')')?;
                 let list = refs[..refs.len().checked_sub(1)?]
                     .iter()
@@ -494,14 +514,21 @@ impl<'a> StepGraph<'a> {
 }
 
 type FacePoint = [f64; 3];
-type PatchEdge = ([u64; 3], [u64; 3], [u64; 3]);
+type PatchEdge = ([u64; 3], [u64; 3]);
+type Incidence = (bool, FacePoint);
+
+fn same_orientation(a: FacePoint, b: FacePoint) -> bool {
+    // Bound angular error from rounding OCCT coordinates to STL float32.
+    // Test normals directly, avoiding quantization-bin boundary artifacts.
+    (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>() <= (2.0e-6_f64).powi(2)
+}
 
 /// OCCT can select different diagonals of the same planar polygon when
 /// tessellating placed instances. Cancel only opposing edges on the same
 /// oriented plane. Every remaining boundary vertex must coincide at STL
 /// precision. A hole or an inverted face changes the signature.
 pub fn equivalent_surfaces(a: &[[FacePoint; 3]], b: &[[FacePoint; 3]]) -> bool {
-    fn signature(mesh: &[[FacePoint; 3]]) -> Option<HashMap<PatchEdge, i32>> {
+    fn signature(mesh: &[[FacePoint; 3]]) -> Option<HashMap<PatchEdge, Vec<Incidence>>> {
         let bits = |v: FacePoint| v.map(|x| if x == 0.0 { 0 } else { x.to_bits() });
         let mut edges = HashMap::new();
         for face in mesh {
@@ -522,27 +549,39 @@ pub fn equivalent_surfaces(a: &[[FacePoint; 3]], b: &[[FacePoint; 3]]) -> bool {
                 u[2] * v[0] - u[0] * v[2],
                 u[0] * v[1] - u[1] * v[0],
             ];
-            let scale = normal.iter().map(|x| x.abs()).fold(0f64, f64::max);
+            let scale = normal.iter().map(|x| x * x).sum::<f64>().sqrt();
             if scale == 0.0 {
                 return None;
             }
-            // Edges lie in exactly the same plane if they share their two
-            // endpoints and their oriented face normals are parallel.
-            let direction = bits(normal.map(|c| c / scale));
+            let direction = normal.map(|c| c / scale);
             let [x, y, z] = vertices.map(bits);
             for (from, to) in [(x, y), (y, z), (z, x)] {
-                let edge = (direction, from.min(to), from.max(to));
-                let v = edges.entry(edge).or_insert(0);
-                *v += if from < to { 1 } else { -1 };
+                let edge = (from.min(to), from.max(to));
+                let sides = edges.entry(edge).or_insert_with(Vec::<Incidence>::new);
+                if sides.len() == 2 || sides.iter().any(|&(forward, _)| forward == (from < to)) {
+                    return None;
+                }
+                sides.push((from < to, direction));
             }
         }
-        edges.retain(|_, count| *count != 0);
-        if edges.is_empty() || edges.values().any(|n| *n != 1 && *n != -1) {
-            return None;
-        }
-        Some(edges)
+        edges.retain(|_, sides| {
+            sides.sort_unstable_by_key(|v| v.0);
+            sides.len() != 2 || !same_orientation(sides[0].1, sides[1].1)
+        });
+        (!edges.is_empty()).then_some(edges)
     }
-    signature(a).is_some_and(|left| signature(b).is_some_and(|right| left == right))
+    let (Some(left), Some(right)) = (signature(a), signature(b)) else {
+        return false;
+    };
+    left.len() == right.len()
+        && left.iter().all(|(key, x)| {
+            right.get(key).is_some_and(|y| {
+                x.len() == y.len()
+                    && x.iter()
+                        .zip(y)
+                        .all(|(p, q)| p.0 == q.0 && same_orientation(p.1, q.1))
+            })
+        })
 }
 
 fn binary_faces(data: &[u8]) -> Option<Vec<[FacePoint; 3]>> {
@@ -567,7 +606,11 @@ fn binary_faces(data: &[u8]) -> Option<Vec<[FacePoint; 3]>> {
 
 /// Compare the delivered boundary against the desktop's exact part. Use a
 /// separate decode directory from the one that created the export.
-pub fn matches_mesh(bin: &Path, input: &Path, approved: &[crate::Triangle]) -> Result<bool, String> {
+pub fn matches_mesh(
+    bin: &Path,
+    input: &Path,
+    approved: &[crate::Triangle],
+) -> Result<bool, String> {
     let root = std::env::temp_dir().join("solid-verify-issued");
     let expected = approved
         .iter()
@@ -588,7 +631,8 @@ pub fn matches_boundary(
     let [body] = decoded.manifest.parts.as_slice() else {
         return Ok(false);
     };
-    let triangles = binary_faces(&fs::read(&body.stl_path).map_err(err)?).ok_or("STEP inspection mesh")?;
+    let triangles =
+        binary_faces(&fs::read(&body.stl_path).map_err(err)?).ok_or("STEP inspection mesh")?;
     Ok(body.brep_valid
         && !expected.is_empty()
         && (triangles == expected || equivalent_surfaces(expected, &triangles)))
@@ -625,7 +669,10 @@ fn same_solid(b: &Body, m: &Manifest) -> bool {
 
 fn complete_with_kernel(bin: &Path, k: &Key, stage: &Path, m: &mut Manifest) -> Result<(), String> {
     if m.part_count < 2
-        || !m.parts.iter().any(|b| b.brep_valid && b.brep_path.is_none())
+        || !m
+            .parts
+            .iter()
+            .any(|b| b.brep_valid && b.brep_path.is_none())
         || !crate::draw::available()
     {
         return Ok(());
@@ -682,7 +729,9 @@ fn build(bin: &Path, k: &Key, stage: &Path) -> Result<(), String> {
     } else {
         None
     };
-    let graph = data.as_deref().and_then(|s| StepGraph::parse(s, m.part_count));
+    let graph = data
+        .as_deref()
+        .and_then(|s| StepGraph::parse(s, m.part_count));
     fs::create_dir_all(stage.join("bodies")).map_err(err)?;
     if m.part_count == 1 && m.parts[0].brep_valid {
         let rel = PathBuf::from("bodies").join(format!("{}.step", m.parts[0].part_id));
@@ -745,7 +794,12 @@ fn build(bin: &Path, k: &Key, stage: &Path) -> Result<(), String> {
     fs::write(stage.join("manifest.sha256"), sha(&path)?).map_err(err)
 }
 
-pub fn tessellate(bin: &Path, input: &Path, root: &Path, deflection: f64) -> Result<Tessellation, String> {
+pub fn tessellate(
+    bin: &Path,
+    input: &Path,
+    root: &Path,
+    deflection: f64,
+) -> Result<Tessellation, String> {
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let k = key(bin, input, root, deflection)?;
     if let Some(c) = read_cached(&k) {
@@ -801,12 +855,30 @@ mod tests {
         assert!(equivalent_surfaces(&p, &q));
         assert!(!equivalent_surfaces(&p, &[[b, d, c], [d, a, b]]));
         assert!(!equivalent_surfaces(&p, &q[..1]));
-        assert!(!equivalent_surfaces(&p, &[[a, b, c], [c, [0., 3., 0.000_01], a]]));
+        assert!(!equivalent_surfaces(
+            &p,
+            &[[a, b, c], [c, [0., 3., 0.000_01], a]]
+        ));
         assert!(!equivalent_surfaces(&[], &[]));
         let near = [0., 5.995204332975845e-15, 0.];
         assert!(equivalent_surfaces(&[[near, b, c]], &[[c, near, b]]));
         assert!(!equivalent_surfaces(&[[near, b, c]], &[[c, a, b]]));
         assert!(!equivalent_surfaces(&[[near, b, c]], &[[near, c, b]]));
+    }
+
+    #[test]
+    fn tilted_float32_patch_can_flip_its_diagonal_but_a_crease_cannot() {
+        let lift = |x: f64, y: f64| [x + 0.135, y - 0.021, 0.37 * x + 0.721 * y + 0.413];
+        let (a, b, mut c, d) = (lift(0., 0.), lift(7., 0.), lift(7., 5.), lift(0., 5.));
+        assert!(equivalent_surfaces(
+            &[[a, b, c], [a, c, d]],
+            &[[b, c, d], [b, d, a]]
+        ));
+        c[2] += 0.0005;
+        assert!(!equivalent_surfaces(
+            &[[a, b, c], [a, c, d]],
+            &[[b, c, d], [b, d, a]]
+        ));
     }
 
     #[test]
@@ -823,7 +895,11 @@ mod tests {
             let body = g.select(instance).unwrap();
             assert_eq!(body.matches("MANIFOLD_SOLID_BREP").count(), 1);
             assert_eq!(body.matches("NEXT_ASSEMBLY_USAGE_OCCURRENCE").count(), 2);
-            assert_eq!(body.matches("CONTEXT_DEPENDENT_SHAPE_REPRESENTATION").count(), 2);
+            assert_eq!(
+                body.matches("CONTEXT_DEPENDENT_SHAPE_REPRESENTATION")
+                    .count(),
+                2
+            );
         }
         assert!(StepGraph::parse(SOURCE, 3).is_none());
     }
@@ -883,7 +959,12 @@ mod tests {
         fs::write(&file, SOURCE).unwrap();
         let original = tessellate(bin, &file, &root, DEFAULT_DEFLECTION).unwrap();
         let bodies = original.manifest.parts;
-        let expected = [[18., 10., 5.], [86., 10., 5.], [18., 85., 20.], [86., 85., 20.]];
+        let expected = [
+            [18., 10., 5.],
+            [86., 10., 5.],
+            [18., 85., 20.],
+            [86., 85., 20.],
+        ];
         assert_eq!(bodies.len(), 4);
         let mut occurrences = HashSet::new();
         for (body, lo) in bodies.iter().zip(expected) {
@@ -891,7 +972,8 @@ mod tests {
             assert!(occurrences.insert(body.step_instance_path.clone()));
             assert_eq!(body.bbox_min_mm, lo);
             let isolated = Path::new(body.brep_path.as_ref().unwrap());
-            let check = tessellate(bin, isolated, &dir.join("readback"), DEFAULT_DEFLECTION).unwrap();
+            let check =
+                tessellate(bin, isolated, &dir.join("readback"), DEFAULT_DEFLECTION).unwrap();
             assert!(same_solid(body, &check.manifest));
         }
         assert!(

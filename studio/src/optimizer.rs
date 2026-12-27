@@ -79,7 +79,7 @@ impl StudioState {
                     return Err("候选工艺不在求解池内".into());
                 }
                 assignments.push((p.part_id.clone(), kind));
-                if !p.metrics.is_tiny_hardware && !row["stress"][id].is_null() {
+                if !p.is_purchased() && !row["stress"][id].is_null() {
                     let values: [f32; 4] =
                         serde_json::from_value(row["stress"][id].clone()).map_err(|e| e.to_string())?;
                     stress.insert(p.part_id.clone(), values);
@@ -87,7 +87,7 @@ impl StudioState {
             }
             let mut candidate = graph.clone();
             candidate.batch_qty = qty;
-            candidate.apply_plan(&assignments, &self.advisor_goal.locked_part_ids)?;
+            candidate.apply_plan(&assignments, self.assignment_rules())?;
             let cost = candidate.rollup.total_unit_cost_cny;
             let tool = candidate.rollup.total_tooling_cny;
             if (cost - row["unit_tco_cny"].as_f64().ok_or("缺少报价")?).abs() > 0.005 {
@@ -185,7 +185,7 @@ impl StudioState {
         let mut candidate = current.clone();
         candidate.batch_qty = qty;
         candidate
-            .apply_plan(&plan.part_assignments, &self.advisor_goal.locked_part_ids)
+            .apply_plan(&plan.part_assignments, self.assignment_rules())
             .ok()?;
         candidate.color_mode = if self.top_stage == TopStage::Allocate {
             current.color_mode
@@ -278,7 +278,7 @@ impl StudioState {
             return false;
         };
         g.batch_qty = result.batch_qty;
-        if g.apply_plan(&plan.part_assignments, &self.advisor_goal.locked_part_ids)
+        if g.apply_plan(&plan.part_assignments, self.assignment_rules())
             .is_err()
             || (g.rollup.total_unit_cost_cny - plan.unit_tco_cny).abs() > 0.01
         {
@@ -299,9 +299,9 @@ impl StudioState {
         }
         self.push_undo_snapshot();
         self.batch_qty = qty;
-        self.fea_load_kg = load;
         self.advisor_goal.scale_batch = self.advisor_goal.scale_batch.max(qty);
         self.graph = Some(g);
+        self.change_load(load);
         let revision = self.engineering_fingerprint();
         let res = self.optimizer_result.as_mut().unwrap();
         res.applied_idx = Some(idx);

@@ -3,7 +3,6 @@ use super::*;
 
 impl SolidViewport3D {
     /// Synchronize `Mold3D` (`LD-17` Demold + `LD-17A` DFM Morph + Moldflow + `LD-19` Cooling & 5x Warpage)!
-    /// Runs fast `< 15 ms` pure-Rust AABB-BVH dual-raycast undercut + ejector stress analysis and returns live telemetry.
     #[allow(clippy::too_many_arguments)]
     pub fn sync_mold_stage(
         &mut self,
@@ -39,16 +38,20 @@ impl SolidViewport3D {
         let hz = self.active_part_half[2];
         let hy = self.active_part_height;
 
-        if self.mold_geom_sig != part.meshbin_path {
+        let signature=format!("{}:{}{}",part.meshbin_path.len(),part.meshbin_path,original_mesh);
+        if self.mold_geom_sig != signature {
             self.original_mold_geom=None;
             if original_mesh!=part.meshbin_path {
                 if let Some(old)=TriMesh::read_meshbin(Path::new(original_mesh)){
                     let [x,y,z]=self.active_origin_mm;
                     let k=self.active_part_mm_per_unit;
-                    let verts=old.positions.iter().flat_map(|p|
-                        [(p[0]-x)/k,(p[2]-z)/k,(y-p[1])/k,0.,0.,1.,0.,0.]).collect::<Vec<_>>();
+                    let tris=old.indices.as_chunks::<3>().0.iter().map(|t| t.map(|idx| {
+                        let p=old.positions[idx as usize];
+                        [(p[0]-x)/k,(p[2]-z)/k,(y-p[1])/k]
+                    }));
+                    let (verts,indices)=faceted_mesh(tris,0.);
                     let geom=Geometry::new(cx);
-                    geom.update(cx,old.indices,verts);
+                    geom.update(cx,indices,verts);
                     self.original_mold_geom=Some(geom);
                 }
             }
@@ -104,7 +107,7 @@ impl SolidViewport3D {
                 g.update(cx, s2i, s2v);
             }
 
-            self.mold_geom_sig = part.meshbin_path.clone();
+            self.mold_geom_sig = signature;
             self.mold_cooling_sig.clear();
             self.mold_warp_sig.clear();
             self.mold_bvh_sig.clear();
@@ -342,6 +345,8 @@ impl SolidViewport3D {
             self.draw_solid.draw(cx, part_g);
         }
 
+        // Mode 3 interprets the morph progress and draft flag as a clip plane.
+        self.draw_solid.u_extra = vec4(0.0, 0.0, 0.0, 0.0);
         // 4. Two Animated Violet Side-Action Sliders (in Demold when variant != PassThrough; ghost receding in DfmMorph!)
         let has_solid_sliders = self.mold_state.sub_mode == MoldSubMode::Demold
             && self.mold_state.show_sliders

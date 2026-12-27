@@ -201,7 +201,7 @@ impl App {
         let notice=if picker.is_some(){"在原实体上点选面，拖动可旋转。".to_string()}
             else if self.state.engineering_pending("fea_size_wall_anisotropic"){"正在逐档重建几何并求解…".into()}
             else if checked && live.is_some(){format!("原厚 {:.2} mm · 0.2 mm 步进 · {}\n{} · 仅等效静载，工艺可行性另核",
-                ws.orig_wall_mm,&ws.revision[..6],match live.unwrap().verified.geometry.form{
+                ws.orig_wall_mm,solid_domain::prefix(&ws.revision, 6),match live.unwrap().verified.geometry.form{
                     solid_geometry::dfm::wall::Form::Plate=>"保留下表面，改变板厚",
                     solid_geometry::dfm::wall::Form::OpenPocket=>"保留外形，顶部开腔",
                     solid_geometry::dfm::wall::Form::BasePanel=>"保留外形，移动底板内表面",

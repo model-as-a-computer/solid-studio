@@ -39,6 +39,7 @@ pub fn resolve_sandboxed_path(project_root: &Path, rel_path: &str) -> Result<San
     }
 
     let normalized = rel_path.replace('\\', "/");
+    solid_domain::storage::check_directory(project_root)?;
     let canonical_root = fs::canonicalize(project_root)
         .map_err(|e| format!("sandbox_error: cannot canonicalize project root: {}", e))?;
 
@@ -66,68 +67,9 @@ pub fn resolve_sandboxed_path(project_root: &Path, rel_path: &str) -> Result<San
         return Err("sandbox_violation: path resolves to project root itself".into());
     }
 
-    // Walk component-by-component checking every existing path segment for symlink escape
-    let mut cur = canonical_root.clone();
-    for part in &clean_parts {
-        cur.push(part);
-        if let Ok(meta) = fs::symlink_metadata(&cur) {
-            if meta.file_type().is_symlink() {
-                // Check both canonicalize (existing target) and read_link (dangling symlink)
-                match fs::canonicalize(&cur) {
-                    Ok(real) => {
-                        if !real.starts_with(&canonical_root) {
-                            return Err(format!(
-                                "sandbox_violation: symlink '{}' escapes project root to '{}'",
-                                rel_path,
-                                real.display()
-                            ));
-                        }
-                    }
-                    Err(_) => {
-                        let target = fs::read_link(&cur).unwrap_or_default();
-                        let resolved = if target.is_absolute() {
-                            target
-                        } else {
-                            cur.parent().unwrap_or(&canonical_root).join(target)
-                        };
-                        if !resolved.starts_with(&canonical_root) {
-                            return Err(format!(
-                                "sandbox_violation: dangling symlink '{}' escapes project root",
-                                rel_path
-                            ));
-                        }
-                    }
-                }
-            } else {
-                let real = fs::canonicalize(&cur)
-                    .map_err(|e| format!("sandbox_error: canonicalize failed: {}", e))?;
-                if !real.starts_with(&canonical_root) {
-                    return Err(format!(
-                        "sandbox_violation: path '{}' escapes project root",
-                        rel_path
-                    ));
-                }
-            }
-        }
-    }
-
-    // Final check on deepest existing ancestor
-    let mut anc = cur.as_path();
-    while let Some(parent) = anc.parent() {
-        if parent.exists() {
-            let real_parent = fs::canonicalize(parent)
-                .map_err(|e| format!("sandbox_error: ancestor canonicalize failed: {}", e))?;
-            if !real_parent.starts_with(&canonical_root) {
-                return Err(format!(
-                    "sandbox_violation: ancestor of '{}' escapes project root",
-                    rel_path
-                ));
-            }
-            break;
-        }
-        anc = parent;
-    }
-
+    let cur =
+        solid_domain::storage::checked_child(&canonical_root, Path::new(&clean_parts.join("/")))
+            .map_err(|e| format!("sandbox_violation: {e}"))?;
     Ok(SandboxPath {
         canonical_root,
         rel_posix: clean_parts.join("/"),
@@ -137,7 +79,8 @@ pub fn resolve_sandboxed_path(project_root: &Path, rel_path: &str) -> Result<San
 
 /// Validate a sandboxed directory (allowing empty string = project root).
 pub fn resolve_sandboxed_dir(project_root: &Path, rel_dir: &str) -> Result<PathBuf, String> {
-    let trimmed = rel_dir.trim().trim_matches('/');
+    let trimmed = rel_dir.trim();
+    solid_domain::storage::check_directory(project_root)?;
     if trimmed.is_empty() || trimmed == "." {
         return fs::canonicalize(project_root)
             .map_err(|e| format!("sandbox_error: cannot canonicalize project root: {}", e));
@@ -147,31 +90,13 @@ pub fn resolve_sandboxed_dir(project_root: &Path, rel_dir: &str) -> Result<PathB
 
 /// Crash-safe atomic write (`temp file in same dir -> flush/sync -> rename`).
 pub fn atomic_write_bytes(target: &Path, bytes: &[u8]) -> Result<(), String> {
-    let parent = target
-        .parent()
-        .ok_or_else(|| format!("Invalid write path '{}'", target.display()))?;
-    fs::create_dir_all(parent).map_err(|e| format!("Failed creating {}: {}", parent.display(), e))?;
-
-    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let tmp_path = parent.join(format!(".solid.tmp.{}.{}", std::process::id(), seq));
-    let mut f = File::create_new(&tmp_path)
-        .map_err(|e| format!("Failed creating temp file {}: {}", tmp_path.display(), e))?;
-    let write = f.write_all(bytes).and_then(|_| f.sync_all());
-    drop(f);
-    write.and_then(|_| fs::rename(&tmp_path, target)).map_err(|e| {
-        let _ = fs::remove_file(&tmp_path);
-        format!("Failed to replace {}: {}", target.display(), e)
-    })
+    solid_domain::storage::atomic_write(target, bytes)
+        .map_err(|e| format!("Failed to replace {}: {e}", target.display()))
 }
 
-/// Only publish the in-memory manifest after both the file and its audit
-/// receipt have succeeded. Keep a sibling backup for failed receipts. A hard
-/// link costs no extra copy even for large fields, with a portable fallback.
-pub(crate) fn write_with_receipt(
-    target: &Path,
-    bytes: &[u8],
-    receipt: impl FnOnce() -> Result<(), String>,
-) -> Result<(), String> {
+pub(crate) use solid_domain::storage::lock_project;
+
+fn backup(target: &Path) -> Result<Option<PathBuf>, String> {
     let parent = target.parent().ok_or("No parent for project entry")?;
     let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     let backup = parent.join(format!(".solid.rollback.{}.{}", std::process::id(), seq));
@@ -190,10 +115,29 @@ pub(crate) fn write_with_receipt(
             }
             true
         }
-        Ok(_) => return Err(format!("Expected a regular project file at {}", target.display())),
+        Ok(_) => {
+            return Err(format!(
+                "Expected a regular project file at {}",
+                target.display()
+            ))
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
         Err(e) => return Err(e.to_string()),
     };
+    Ok(replaced.then_some(backup))
+}
+
+/// Only publish the in-memory manifest after both the file and its audit
+/// receipt have succeeded. Keep a sibling backup for failed receipts. A hard
+/// link costs no extra copy even for large fields, with a portable fallback.
+pub(crate) fn write_with_receipt(
+    target: &Path,
+    bytes: &[u8],
+    receipt: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let prior = backup(target)?;
+    let replaced = prior.is_some();
+    let backup = prior.unwrap_or_default();
     let result = atomic_write_bytes(target, bytes);
     if result.is_ok() {
         if let Err(reason) = receipt() {
@@ -255,5 +199,72 @@ pub fn sanitize_project_stem(name: &str) -> String {
         "Untitled_Project".to_string()
     } else {
         trimmed
+    }
+}
+
+/// Reject self-copy before any directory is created. Resolve the deepest
+/// existing ancestor as a missing child can also be inside the source.
+pub(crate) fn separate_destination(src: &Path, dest: &Path) -> Result<(), String> {
+    let root = fs::canonicalize(src).map_err(|e| e.to_string())?;
+    let absolute = std::env::current_dir()
+        .map_err(|e| e.to_string())?
+        .join(dest);
+    if absolute
+        .components()
+        .any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err("Parent segments are not permitted in a branch destination".into());
+    }
+    for parent in absolute.ancestors() {
+        match parent.symlink_metadata() {
+            Ok(meta) => {
+                if !meta.is_dir()
+                    || fs::canonicalize(parent)
+                        .map_err(|e| e.to_string())?
+                        .starts_with(&root)
+                {
+                    return Err("Choose a new directory outside the source project".into());
+                }
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Ok(())
+}
+
+/// Keep rollback copies until the authoritative manifest and its receipt
+/// succeed. An ordinary I/O failure must preserve the previous revision.
+#[derive(Default)]
+pub(crate) struct FileBatch {
+    saved: Vec<(PathBuf, Option<PathBuf>)>,
+}
+impl FileBatch {
+    pub fn put(&mut self, target: &Path, bytes: &[u8]) -> Result<(), String> {
+        let prior = backup(target)?;
+        self.saved.push((target.to_owned(), prior));
+        atomic_write_bytes(target, bytes)
+    }
+    pub fn commit(mut self) {
+        for (_, path) in self.saved.drain(..) {
+            if let Some(p) = path {
+                let _ = fs::remove_file(p);
+            }
+        }
+    }
+}
+impl Drop for FileBatch {
+    fn drop(&mut self) {
+        for (target, prior) in self.saved.drain(..).rev() {
+            match prior {
+                Some(p) => {
+                    let _ = fs::rename(p, target);
+                }
+                None => {
+                    let _ = fs::remove_file(target);
+                }
+            }
+        }
     }
 }

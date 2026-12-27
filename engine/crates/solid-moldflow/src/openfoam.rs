@@ -281,7 +281,7 @@ mergeTolerance 1e-6;
         ),
     )?;
 
-    // 5. constant/thermophysicalProperties (exact Cross-WLF + 2-domain Tait PVT for CHI-MEI PC-345K)
+    // 5. Reference coefficients for the derived fields only.
     write_file(
         "constant/thermophysicalProperties",
         format!(
@@ -294,6 +294,7 @@ mergeTolerance 1e-6;
     object      thermophysicalProperties;
 }}
 // Polymer: {} {} ({}, {}) — Native OpenFOAM-v2612 compressibleInterFoam
+// Diagnostic coefficients only. No transport or equation-of-state coupling.
 phases          (polymer air);
 pMin            10000;
 sigma           0.035;
@@ -561,7 +562,7 @@ boundaryField
         candidate_id: cfg.id.clone(),
         case_dir: case_dir.display().to_string(),
         files_generated: files,
-        solver: "compressibleInterFoam + libsolidCrossWLFTait.dylib (zero-Docker)".to_string(),
+        solver: "compressibleInterFoam input template · fixed polymer properties · Cross-WLF and Tait diagnostics only".to_string(),
         docker_available: false,
         zero_docker: true,
         native_openfoam_available: native_env.available,

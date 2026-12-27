@@ -30,6 +30,24 @@ fn valid_label(s: &str) -> bool {
         && !s.starts_with(['=', '+', '-', '@'])
 }
 
+/// Recover only the exact old generated spelling. The original serialized
+/// bytes still participate in revision verification before installation.
+fn restored_label(g: &AssemblyGraph, m: &Membership) -> Option<String> {
+    if valid_label(&m.name) { return Some(m.name.clone()); }
+    if !matches!(m.id.as_str(),"unit_mold"|"unit_cnc"|"unit_fdm"|"unit_sla"|"unit_sls") { return None; }
+    let first = &g.part_by_id(m.parts.first()?)?.display_name;
+    let old = first.chars().take(13).collect::<String>();
+    let number = (1..=5).find(|i|m.name == format!("组 {i} · {old}"))?;
+    Some(crate::cad_loader::group_label(number,first))
+}
+
+pub(super) fn validate_save(g:&AssemblyGraph, saved:&[Membership]) -> Result<(), String> {
+    if saved.is_empty() || saved.iter().any(|m|!valid_label(&m.name)) {
+        return Err("制造单元名称无效，请更正后再保存".into());
+    }
+    restore(g,saved).map(|_|())
+}
+
 pub(super) fn restore(g: &AssemblyGraph, saved: &[Membership]) -> Result<Vec<ManufacturingUnit>, String> {
     if saved.is_empty() {
         return Ok(g.units.clone());
@@ -44,7 +62,6 @@ pub(super) fn restore(g: &AssemblyGraph, saved: &[Membership]) -> Result<Vec<Man
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
             || !unit_ids.insert(m.id.as_str())
-            || !valid_label(&m.name)
             || m.parts.is_empty()
         {
             return Err("制造单元标识、名称或成员无效".into());
@@ -56,15 +73,15 @@ pub(super) fn restore(g: &AssemblyGraph, saved: &[Membership]) -> Result<Vec<Man
                 return Err(format!("零件 {id} 重复编组"));
             }
             if hardware
-                .replace(p.metrics.is_tiny_hardware)
-                .is_some_and(|v| v != p.metrics.is_tiny_hardware)
+                .replace(p.is_purchased())
+                .is_some_and(|v| v != p.is_purchased())
             {
                 return Err("外购标准件与自制件须分开编组".into());
             }
         }
         units.push(ManufacturingUnit {
             unit_id: m.id.clone(),
-            display_name: m.name.clone(),
+            display_name: restored_label(g,m).ok_or("制造单元名称无效")?,
             part_ids: m.parts.clone(),
             ..Default::default()
         });
@@ -140,9 +157,9 @@ impl StudioState {
         let mut add = |parts: Vec<String>, label: String| {
             let digest =
                 crate::cad_loader::digest_bytes(&serde_json::to_vec(&parts).expect("text member IDs"));
-            let id = format!("group_{}", &digest[..20]);
+            let id = format!("group_{}", solid_domain::prefix(&digest, 20));
             let name = if label.is_empty() {
-                format!("制造组 · {}", &digest[..6])
+                format!("制造组 · {}", solid_domain::prefix(&digest, 6))
             } else {
                 label
             };
@@ -152,7 +169,7 @@ impl StudioState {
             for p in &members {
                 add(
                     vec![p.part_id.clone()],
-                    format!("单件 · {}", p.part_id.chars().take(32).collect::<String>()),
+                    format!("单件 · {}", p.part_id.chars().filter(|c|!c.is_control()).take(32).collect::<String>()).trim().to_owned(),
                 );
             }
         } else {

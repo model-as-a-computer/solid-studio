@@ -177,12 +177,21 @@ impl Aabb {
     }
 
     #[inline]
-    fn intersect_ray(&self, orig: [f64; 3], inv_dir: [f64; 3], t_min: f64, t_max: f64) -> bool {
+    fn intersect_ray(&self, orig: [f64; 3], dir: [f64; 3], t_min: f64, t_max: f64) -> bool {
         let mut tmin = t_min;
         let mut tmax = t_max;
         for k in 0..3 {
-            let t0 = (self.min[k] - orig[k]) * inv_dir[k];
-            let t1 = (self.max[k] - orig[k]) * inv_dir[k];
+            // A parallel ray on either face lies inside the closed slab for
+            // its entire length. Multiplying by a surrogate reciprocal loses
+            // that case at the upper face. Divide directly for tiny slopes.
+            if dir[k] == 0.0 {
+                if orig[k] < self.min[k] || orig[k] > self.max[k] {
+                    return false;
+                }
+                continue;
+            }
+            let t0 = (self.min[k] - orig[k]) / dir[k];
+            let t1 = (self.max[k] - orig[k]) / dir[k];
             let (lo, hi) = if t0 <= t1 { (t0, t1) } else { (t1, t0) };
             tmin = tmin.max(lo);
             tmax = tmax.min(hi);
@@ -197,9 +206,22 @@ impl Aabb {
 #[derive(Debug, Clone)]
 struct BvhNode {
     bounds: Aabb,
-    left: u32,
-    right_or_count: u32,
+    // Preorder traversal: a hit advances to the next node, a miss skips
+    // this entire subtree. Traversal needs no per-ray stack or depth cap.
+    after: usize,
+    left: usize,
+    right_or_count: usize,
     is_leaf: bool,
+}
+
+impl BvhNode {
+    fn faces<'a>(&self, indices: &'a [usize]) -> &'a [usize] {
+        if self.is_leaf {
+            &indices[self.left..self.left + self.right_or_count]
+        } else {
+            &[]
+        }
+    }
 }
 
 /// Real median-split Axis-Aligned Bounding Box BVH over a `TriMeshMm`.
@@ -231,19 +253,16 @@ impl<'a> MeshBvh<'a> {
     pub(crate) fn near_triangle(&self,tri:&[[f64;3];3],pad:f64,mut visit:impl FnMut(usize)){
         let mut area=Aabb::empty();
         area.expand_tri(tri);
-        let mut stack=vec![0usize];
-        while let Some(i)=stack.pop(){
-            let node=&self.nodes[i];
-            if (0..3).any(|k|area.min[k]>node.bounds.max[k]+pad || node.bounds.min[k]>area.max[k]+pad){
+        let mut i = 0;
+        while let Some(node) = self.nodes.get(i) {
+            if (0..3).any(|k| area.min[k] > node.bounds.max[k] + pad || node.bounds.min[k] > area.max[k] + pad) {
+                i = node.after;
                 continue;
             }
-            if node.is_leaf {
-                let start=node.left as usize;
-                for &face in &self.tri_indices[start..start+node.right_or_count as usize]{visit(face);}
-            }else{
-                stack.push(node.left as usize);
-                stack.push(node.right_or_count as usize);
+            for &face in node.faces(&self.tri_indices) {
+                visit(face);
             }
+            i += 1;
         }
     }
 
@@ -256,44 +275,7 @@ impl<'a> MeshBvh<'a> {
         t_max: f64,
         ignore_tri: usize,
     ) -> bool {
-        if self.nodes.is_empty() {
-            return false;
-        }
-        let inv_dir = [
-            if dir[0].abs() > 1e-12 { 1.0 / dir[0] } else { 1e12 },
-            if dir[1].abs() > 1e-12 { 1.0 / dir[1] } else { 1e12 },
-            if dir[2].abs() > 1e-12 { 1.0 / dir[2] } else { 1e12 },
-        ];
-        let mut stack = [0usize; 96];
-        let mut sp = 1usize;
-        stack[0] = 0;
-
-        while sp > 0 {
-            sp -= 1;
-            let node = &self.nodes[stack[sp]];
-            if !node.bounds.intersect_ray(orig, inv_dir, t_min, t_max) {
-                continue;
-            }
-            if node.is_leaf {
-                let start = node.left as usize;
-                let end = start + node.right_or_count as usize;
-                for &ti in &self.tri_indices[start..end] {
-                    if ti == ignore_tri {
-                        continue;
-                    }
-                    if let Some(t) = moller_trumbore(orig, dir, &self.mesh.tris[ti]) {
-                        if t >= t_min && t <= t_max {
-                            return true;
-                        }
-                    }
-                }
-            } else if sp + 2 <= stack.len() {
-                stack[sp] = node.left as usize;
-                stack[sp + 1] = node.right_or_count as usize;
-                sp += 2;
-            }
-        }
-        false
+        self.trace(orig, dir, t_min, t_max, ignore_tri, true).is_some()
     }
 
     /// Returns the closest hit `(t, tri_idx)` along `dir` within `[t_min, t_max]` excluding `ignore_tri`.
@@ -305,47 +287,45 @@ impl<'a> MeshBvh<'a> {
         t_max: f64,
         ignore_tri: usize,
     ) -> Option<(f64, usize)> {
-        if self.nodes.is_empty() {
+        self.trace(orig, dir, t_min, t_max, ignore_tri, false)
+    }
+
+    fn trace(
+        &self,
+        orig: [f64; 3],
+        dir: [f64; 3],
+        t_min: f64,
+        mut t_max: f64,
+        ignore_tri: usize,
+        any: bool,
+    ) -> Option<(f64, usize)> {
+        if !(t_min <= t_max) || !orig.iter().chain(&dir).all(|a| a.is_finite()) {
             return None;
         }
-        let inv_dir = [
-            if dir[0].abs() > 1e-12 { 1.0 / dir[0] } else { 1e12 },
-            if dir[1].abs() > 1e-12 { 1.0 / dir[1] } else { 1e12 },
-            if dir[2].abs() > 1e-12 { 1.0 / dir[2] } else { 1e12 },
-        ];
-        let mut best_t = t_max;
-        let mut best_tri: Option<usize> = None;
-        let mut stack = [0usize; 96];
-        let mut sp = 1usize;
-        stack[0] = 0;
-
-        while sp > 0 {
-            sp -= 1;
-            let node = &self.nodes[stack[sp]];
-            if !node.bounds.intersect_ray(orig, inv_dir, t_min, best_t) {
+        let mut best = None;
+        let mut i = 0;
+        while let Some(node) = self.nodes.get(i) {
+            if !node.bounds.intersect_ray(orig, dir, t_min, t_max) {
+                i = node.after;
                 continue;
             }
-            if node.is_leaf {
-                let start = node.left as usize;
-                let end = start + node.right_or_count as usize;
-                for &ti in &self.tri_indices[start..end] {
-                    if ti == ignore_tri {
-                        continue;
-                    }
-                    if let Some(t) = moller_trumbore(orig, dir, &self.mesh.tris[ti]) {
-                        if t >= t_min && t < best_t {
-                            best_t = t;
-                            best_tri = Some(ti);
+            for &ti in node.faces(&self.tri_indices) {
+                if ti == ignore_tri {
+                    continue;
+                }
+                if let Some(t) = moller_trumbore(orig, dir, &self.mesh.tris[ti]) {
+                    if t.is_finite() && t >= t_min && t <= t_max && (best.is_none() || t < t_max) {
+                        best = Some((t, ti));
+                        if any {
+                            return best;
                         }
+                        t_max = t;
                     }
                 }
-            } else if sp + 2 <= stack.len() {
-                stack[sp] = node.left as usize;
-                stack[sp + 1] = node.right_or_count as usize;
-                sp += 2;
             }
+            i += 1;
         }
-        best_tri.map(|ti| (best_t, ti))
+        best
     }
 
     /// Measure local wall thickness at triangle `ti` by casting inward along `-normal[ti]`.
@@ -372,8 +352,8 @@ fn build_recursive(
     start: usize,
     end: usize,
     nodes: &mut Vec<BvhNode>,
-) -> u32 {
-    let node_idx = nodes.len() as u32;
+) {
+    let node_idx = nodes.len();
     let mut bounds = Aabb::empty();
     let mut cent_bounds = Aabb::empty();
     for &ti in &tri_indices[start..end] {
@@ -381,14 +361,15 @@ fn build_recursive(
         cent_bounds.expand_point(mesh.centroids[ti]);
     }
     let count = end - start;
+    nodes.push(BvhNode {
+        bounds,
+        after: node_idx + 1,
+        left: start,
+        right_or_count: count,
+        is_leaf: true,
+    });
     if count <= 8 {
-        nodes.push(BvhNode {
-            bounds,
-            left: start as u32,
-            right_or_count: count as u32,
-            is_leaf: true,
-        });
-        return node_idx;
+        return;
     }
 
     let ext = [
@@ -405,13 +386,7 @@ fn build_recursive(
     };
 
     if ext[axis] <= 1e-9 {
-        nodes.push(BvhNode {
-            bounds,
-            left: start as u32,
-            right_or_count: count as u32,
-            is_leaf: true,
-        });
-        return node_idx;
+        return;
     }
 
     let mid = start + count / 2;
@@ -421,17 +396,12 @@ fn build_recursive(
             .unwrap_or(std::cmp::Ordering::Equal)
     });
 
-    nodes.push(BvhNode {
-        bounds,
-        left: 0,
-        right_or_count: 0,
-        is_leaf: false,
-    });
-    let left_idx = build_recursive(mesh, tri_indices, start, mid, nodes);
-    let right_idx = build_recursive(mesh, tri_indices, mid, end, nodes);
-    nodes[node_idx as usize].left = left_idx;
-    nodes[node_idx as usize].right_or_count = right_idx;
-    node_idx
+    nodes[node_idx].is_leaf = false;
+    nodes[node_idx].left = node_idx + 1;
+    build_recursive(mesh, tri_indices, start, mid, nodes);
+    nodes[node_idx].right_or_count = nodes.len();
+    build_recursive(mesh, tri_indices, mid, end, nodes);
+    nodes[node_idx].after = nodes.len();
 }
 
 #[inline]
@@ -883,6 +853,41 @@ pub fn append_box_tris(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closed_slabs_match_brute_force_at_min_max_and_finite_range() {
+        let bounds = Aabb { min: [0.; 3], max: [1.; 3] };
+        assert!(bounds.intersect_ray([1., 0., -1.], [-0., 0., 1.], 0.1, 1.));
+        assert!(!bounds.intersect_ray([1.01, 0., -1.], [0., 0., 1.], 0.1, 2.));
+        assert!(bounds.intersect_ray([1. + 1e-14, 0., -1.], [-2e-14, 0., 1.], 0.1, 2.));
+        let mut tris = vec![];
+        for z in 0..48 {
+            let z = z as f64 * 3.;
+            append_box_tris(&mut tris, [0., 0., z], [1., 1., z + 1.]);
+        }
+        let mesh = TriMeshMm::from_tris(tris).unwrap();
+        let tree = MeshBvh::build(&mesh);
+        for x in [0., 0.5, 1.] {
+            for y in [0., 0.23, 1.] {
+                for (z, d) in [(-1., 1.), (143., -1.)] {
+                    let orig = [x, y, z];
+                    let dir = [0., 0., d];
+                    let mut skip = usize::MAX;
+                    for _ in 0..2 {
+                        let t = mesh.tris.iter().enumerate().filter(|(i,_)| *i != skip)
+                            .filter_map(|(_,tri)| moller_trumbore(orig,dir,tri))
+                            .min_by(f64::total_cmp).unwrap();
+                        assert!(tree.ray_any_hit(orig, dir, 0.1, t, skip));
+                        assert!(!tree.ray_any_hit(orig, dir, 0.1, t - 0.01, skip));
+                        let hit = tree.ray_closest_hit(orig, dir, 0.1, t, skip).unwrap();
+                        assert_eq!(hit.0, t);
+                        assert_ne!(hit.1, skip);
+                        skip = hit.1;
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn pin_disks_clear_coolant_and_balance_the_reactions(){

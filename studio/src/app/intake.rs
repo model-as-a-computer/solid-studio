@@ -123,8 +123,8 @@ impl App {
         ];
         for (i, id) in part_ids.iter().enumerate() {
             if let Some(p) = filtered.get(start + i) {
-                let badge = if p.metrics.is_tiny_hardware {
-                    "标准件"
+                let badge = if p.is_purchased() {
+                    if self.state.purchase_spec(&p.part_id).is_empty() {"规格待核"} else {"已核规格"}
                 } else {
                     p.decision_state.short_label()
                 };
@@ -346,7 +346,8 @@ impl App {
             (GlobalStrategy::HybridOptimal, ids!(btn_strat_hybrid), vec4(0.31, 0.80, 0.54, 1.0)),
             (GlobalStrategy::AllSteel, ids!(btn_strat_steel), vec4(0.34, 0.64, 0.98, 1.0)),
         ];
-        for (s, id, col) in strats {
+        for ((s,id,col),enabled) in strats.into_iter().zip(tco.available) {
+            self.ui.button(cx,id).set_enabled(cx,enabled);
             let w = self.ui.widget(cx, id);
             Self::style_variant_card(cx, &w, self.state.strategy == s, col);
         }

@@ -68,7 +68,7 @@ impl StudioState {
 
     fn set_case(&mut self, case: Case, load: f32, target: f32) -> Result<(), String> {
         let p = self.active_part().ok_or("请选择零件")?;
-        if p.metrics.is_tiny_hardware {
+        if p.is_purchased() {
             return Err("外购件需要额定载荷资料".into());
         }
         let id = p.part_id.clone();
@@ -92,8 +92,8 @@ impl StudioState {
             if case != old {
                 self.engineering.boundaries.insert(id, case);
             }
-            self.fea_load_kg = load;
-            self.advisor_goal.target_safety = target;
+            self.change_load(load);
+            self.change_safety(target);
             self.refresh_tco();
             if rotate && self.adapt_process == AdaptProcess::Fdm {
                 self.refresh_edited_slice();
@@ -162,7 +162,7 @@ impl StudioState {
         let Some(p) = self.active_part() else {
             return;
         };
-        if p.metrics.is_tiny_hardware {
+        if p.is_purchased() {
             self.push_receipt("请选择自制件进行反算");
             return;
         }
@@ -334,7 +334,7 @@ impl StudioState {
                 .is_some_and(|u| u.locked_indivisible && u.part_ids.len() > 1);
             o.unit_cost_cny = proposed.price_at(o.process, self.batch_qty as f64, combined).0;
             o.eliminated =
-                !row.passed || proposed.metrics.is_tiny_hardware || !proposed.metrics.is_watertight;
+                !row.passed || proposed.is_purchased() || !proposed.metrics.is_watertight;
             o.recommended = row.recommended && !o.eliminated;
             o.modeled = Some(Arc::new(WallPreview {
                 mesh,
@@ -400,6 +400,9 @@ impl StudioState {
         let id = self.selected_part_id.clone();
         let ws = &self.wall_sizing;
         let o = ws.active_option().ok_or("请选择反算工艺")?;
+        if let Some(why)=self.process_availability().reason(AdaptProcess::from_process_kind(o.process)) {
+            return Err(why.reason().into());
+        }
         let model = o.modeled.as_ref().ok_or("没有可复测的实体")?;
         let (_, _, sealed) = self.engineering.wall.as_ref().ok_or("反算已过期")?;
         let row = sealed.options.get(ws.selected_idx).ok_or("选择已过期")?;
@@ -445,7 +448,7 @@ impl StudioState {
         let base = self.workspace.base.as_ref().ok_or("缺少原始网格")?;
         spatial::rebuild(base, &mut g, &self.datum_lock.pins, self.batch_qty, &plans)?;
         let p = g.part_by_id_mut(&id).ok_or("零件已变更")?;
-        if spatial::triangles(p)? != model.mesh || !p.metrics.is_watertight || p.metrics.is_tiny_hardware {
+        if spatial::triangles(p)? != model.mesh || !p.metrics.is_watertight || p.is_purchased() {
             return Err("实体复测不一致或已改变零件类型".into());
         }
         self.mold.price_part(p, self.mold_method(&id), None);
@@ -453,7 +456,7 @@ impl StudioState {
         if (p.price_at(o.process, self.batch_qty as f64, false).0 - row.unit_cost_cny).abs() > 0.005 {
             return Err("报价已变化，请重新计算".into());
         }
-        g.assign_member(&id, o.process, DecisionState::Exploring, false)?;
+        g.assign_member(&id, o.process, DecisionState::Exploring, false, self.assignment_rules())?;
         let change = format!(
             "{} {:.2}→{:.2} mm · {} 条筋 · {:.2}× · {:.3} mm · 可撤销",
             measure.form.label(),

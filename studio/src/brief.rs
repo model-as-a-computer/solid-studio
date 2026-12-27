@@ -211,6 +211,7 @@ pub struct Brief {
     parse_error: String,
     pub reset_fields: bool,
     pub previous: Vec<String>,
+    pub purchase_view: Option<(String,String)>,
     pending: Option<Pending>,
 }
 impl Brief {
@@ -224,7 +225,7 @@ impl Brief {
 
 impl StudioState {
     /// Confirm all input fields in one transaction. Explicitly selected pool
-    /// restricts advisor/optimizer candidates, leaving manual edits available.
+    /// restricts both solver candidates and manual process assignments.
     pub fn confirm_intent(
         &mut self,
         purpose: &str,
@@ -302,13 +303,23 @@ impl StudioState {
             || self.advisor_goal.budget_cap_cny != price
         {
             self.push_undo_snapshot();
+            if self.brief.intent.pool != intent.pool {
+                if let Some(g)=&mut self.graph {
+                    for p in &mut g.parts {
+                        if !intent.allows(p.assigned_process) {
+                            p.decision_state=DecisionState::Exploring;
+                            p.refresh_colors();
+                        }
+                    }
+                }
+            }
             self.brief.intent = intent;
             self.advisor_goal.locked_part_ids = locks;
             if let Some(p) = pin {
                 self.datum_lock.pins.push(p);
             }
-            self.fea_load_kg = mass;
-            self.advisor_goal.target_safety = target;
+            self.change_load(mass);
+            self.change_safety(target);
             self.batch_qty = qty;
             self.advisor_goal.scale_batch = scale;
             self.advisor_goal.budget_cap_cny = price;

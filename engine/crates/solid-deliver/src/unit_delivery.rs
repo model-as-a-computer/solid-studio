@@ -297,7 +297,7 @@ pub fn export_deliverables_by_atomic_units(
                 for p in &unit_parts {
                     let cost = p.selected_quote().map(|q| q.unit_cost_cny).unwrap_or(0.5);
                     csv.push_str(&format!(
-                        "{},{},{:.1}x{:.1}x{:.1},{:.3},1,{},{:.2},Standard COTS hardware (zero tooling)\n",
+                        "{},{},{:.1}x{:.1}x{:.1},{:.3},1,{},{:.2},Draft purchase candidate - specification required\n",
                         p.part_id,
                         p.display_name.replace(',', " "),
                         p.metrics.bbox_size_mm[0],

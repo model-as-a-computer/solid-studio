@@ -169,7 +169,7 @@ pub fn recommend_with_pool(req:&MdoRecommendRequest<'_>, inputs:Option<&Programs
         let pinned=locked_set.contains(&p.part_id.to_ascii_lowercase());
         let (wall,feature)=extract_part_wall_and_feature_mm(p);
         let mut alternatives=Vec::new();
-        let procs=if p.metrics.is_tiny_hardware {vec![ProcessKind::StandardHardware]}
+        let procs=if p.is_purchased() {vec![ProcessKind::StandardHardware]}
             else if pinned {
                 if !allowed.contains(&p.assigned_process){return Err(format!("{} 的锁定工艺不在求解池内",p.part_id));}
                 vec![p.assigned_process]
@@ -409,7 +409,7 @@ fn evaluate_part_mdo(
     let opts_scale=offers(scale_batch);
 
     // Tiny standard hardware fast-path (pure geometric detection, zero name hardcoding!)
-    if m.is_tiny_hardware {
+    if p.is_purchased() {
         let q = opts_init
             .iter()
             .find(|o| o.process == ProcessKind::StandardHardware);
@@ -544,9 +544,6 @@ fn evaluate_part_mdo(
                 if margin<1.5 {
                     d -= 32.0; // Long-term creep risk
                 }
-                if max_dim > 240.0 {
-                    d -= 35.0;
-                }
                 d
             }
             ProcessKind::StandardHardware => 95.0,
@@ -571,11 +568,6 @@ fn evaluate_part_mdo(
             elim = Some(format!(
                 "小批量（{}/{} 台）下开模摊销过高（模费 ¥{:.0}，单价 ¥{:.1}）→ 淘汰",
                 initial_batch, scale_batch, tooling, unit_cost
-            ));
-        } else if pk == ProcessKind::Sla && max_dim > 240.0 {
-            elim = Some(format!(
-                "最大尺寸 {:.0} mm 超出常规桌面光固化料槽范围且翘曲风险高 → 淘汰",
-                max_dim
             ));
         }
 

@@ -335,6 +335,9 @@ fn import_message(error: &str) -> String {
             plain.push(c);
         }
     }
+    if plain.contains("Invalid STL:") {
+        return "STL 数据不完整或格式无效，请检查所有实体和三角面后重新导出".into();
+    }
     if plain.starts_with("OCCT tessellate") {
         let line = plain
             .split_once("Line ")
@@ -442,14 +445,16 @@ impl StudioState {
             }
             self.select_part(pid);
         }
-        if let Some(kg) = args.load {
-            self.fea_load_kg = kg;
+        if let Some(kg) = args.load.filter(|v|*v!=self.fea_load_kg) {
+            self.push_undo_snapshot();
+            self.change_load(kg);
+            self.refresh_tco();
         }
-        if let Some(material) = &args.material {
-            self.mold.material_id = material.clone();
+        if let Some(material) = args.material.as_ref().filter(|v|**v!=self.mold.material_id) {
+            self.set_mold_material(material);
         }
-        if let Some(cooling) = args.cooling {
-            self.mold.cooling_type = cooling;
+        if let Some(cooling) = args.cooling.filter(|v|*v!=self.mold.cooling_type) {
+            self.set_mold_cooling_type(cooling);
         }
         if let Some(beat) = args.beat {
             self.sla.sub_beat_t = beat.max(0.02);
@@ -493,7 +498,11 @@ impl StudioState {
                     };
                 }
                 Mode::Hollow => self.sla.sub_mode = SlaSubMode::HollowSection,
-                Mode::Vat(kind) => self.sla.printer_arch = kind,
+                Mode::Vat(kind) => if self.sla.printer_arch != kind {
+                    self.push_undo_snapshot();
+                    self.sla.printer_arch = kind;
+                    self.process_settings_changed(ProcessKind::Sla);
+                },
             }
         }
         match args.stage {

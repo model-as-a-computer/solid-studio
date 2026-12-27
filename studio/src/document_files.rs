@@ -25,7 +25,8 @@ pub struct Index {
     pub manifest_hash: String,
 }
 fn object(p: &Path) -> Option<Value> {
-    if fs::symlink_metadata(p).ok()?.len() > 64 * 1024 * 1024 {
+    let meta = fs::symlink_metadata(p).ok()?;
+    if !meta.is_file() || meta.len() > 64 * 1024 * 1024 {
         return None;
     }
     serde_json::from_slice(&fs::read(p).ok()?).ok()

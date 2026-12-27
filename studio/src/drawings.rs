@@ -139,7 +139,7 @@ impl StudioState {
         let pos = self.drawing_position().0;
         let file = paths::out_dir()
             .join("drawings")
-            .join(&rev[..16])
+            .join(solid_domain::delivery_slug(solid_domain::prefix(&rev, 16)))
             .join(format!("{}-{pos:03}-{nonce}.pdf", d.process.wire_key()));
         let material = match d.process {
             ProcessKind::Sla => "Photopolymer resin",

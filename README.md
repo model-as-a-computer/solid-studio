@@ -67,6 +67,12 @@ If the part fails the solid check, **检查截面** opens a temporary section of
 
 A launch can request `--optimize`, `--fix-fit`, `--commit-all`, `--export-units` and `--dispatch-print`. Confirming process choices does not approve manufacturing. Each export needs its own checks. Dispatch remains local and virtual.
 
+### What the molding results establish
+
+Studio uses a surface fill estimate and a separate finite-volume cooling model for the active part. The M02 OpenFOAM reference run uses fixed polymer viscosity and density. Its Cross-WLF and Tait function object writes diagnostic fields at output times. Those fields never feed back into momentum, energy or phase transport. A case template only passes file structure checks. A recorded study replays existing fields.
+
+The thermal distortion estimate uses C3D8I bricks with incompatible displacement modes. Cells inherit the volume fractions and averaged loads of the nested cooling grid. CalculiX compares node displacements for the same grid, constraints, stiffness weights and equivalent loads. Agreement measures numerical consistency. Predictive accuracy still needs mesh convergence studies, grade-specific data and measurements on molded parts.
+
 ### Compare an archived molding study
 
 Open `reconciliation_3d.json` with the accompanying mesh and field files in place. The MCP tool `moldflow_verify_3d_batch` accepts `recording_path`, an optional `tool_step` and `factory_pptx`, and unique `gate_candidates` selected from `G0` to `G3`. With no recording it exports reference input templates. See the [recording comparison](docs/verification/studio-v3/walkthrough.html#run-study) for observed discrepancies. A comparison cannot establish a fresh OpenFOAM result. For a separate native solver installation, the launcher recognizes `SOLID_FOAM_APP`, `SOLID_FOAM_CLI` and `SOLID_OPENFOAM_PLUGIN`.
@@ -106,7 +112,7 @@ python3 tools/solid-jit.py --offline --capture "$capture" --actions "$capture/ac
 - A runner from a Relax checkout can also use its sibling `libs/relax/compiler/std`. Studio, the shared crates and the engine share one logical Makepad root. The launcher maps it into a private directory. [Layout and transfer notes](docs/verification/studio-v3/HANDOFF.zh-CN.md) explain the separate DevHub preview.
 - The existing `bin/solid-occt-cli` needs compatible OCCT libraries. If this file is absent, the launcher can reuse a matching, checksum-verified copy in `out/bin/`. Use `--occt-libs` for an installed library directory and `SOLID_DRAW_EXE` for an existing DRAWEXE installation. Startup probes the converter. A separate shape and projection check is required for verified CAD outputs. `--no-step` is for workflows that do not use STEP.
 - Offline mode uses the installed source registry and verified cache at `~/.cache/solid-studio-jit/archives`. On a new machine, omit `--offline` once to allow retrieval of missing locked crates and the pinned macOS ARM64 runtime archives. See [dependency preparation](tools/jit_deps.py).
-- CalculiX is detected via `SOLID_CCX` or `ccx` on the path. `--no-ccx` disables that cross-check. Recorded OpenFOAM studies, current surface previews and freshly solved volume fields have different provenance.
+- CalculiX is detected via `SOLID_CCX` or `ccx` on the path. `--no-ccx` disables that cross-check. The default timeout is 120 seconds per solve. `SOLID_CCX_TIMEOUT_SECS` accepts an integer from 1 through 3600. Recorded OpenFOAM studies, current surface previews and freshly solved volume fields have different provenance.
 
 ## Review and implementation
 

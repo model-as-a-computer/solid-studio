@@ -442,7 +442,8 @@ pub fn prepare_sla_job(mesh:&TriMeshMm,part_id:&str,req:&SlaSliceTilesRequest)->
         solver_backend: "pure_rust_sld1_tile_laser_slicer".to_string(),
         solve_time_ms: t0.elapsed().as_millis() as u64,
         tilt_deg: round2(tilt_deg),
-        layer_height_mm: round3(layer_height_mm),
+        layer_height_mm,
+        oriented_height_mm: height_z,
         physical_layer_count,
         sliced_layer_count: sliced_layers as u32,
         grid_nx:raster::RES_X,
@@ -451,7 +452,7 @@ pub fn prepare_sla_job(mesh:&TriMeshMm,part_id:&str,req:&SlaSliceTilesRequest)->
         bbox_min_mm,
         bbox_max_mm,
         hollow_enabled: req.hollow_enabled,
-        wall_thickness_mm: round2(wall_thickness_mm),
+        wall_thickness_mm,
         lattice_infill: req.lattice_infill && req.hollow_enabled,
         drain_holes_enabled: req.drain_holes_enabled,
         drain_holes_mm,
@@ -478,6 +479,16 @@ pub fn prepare_sla_job(mesh:&TriMeshMm,part_id:&str,req:&SlaSliceTilesRequest)->
         pockets:after_suction.centers.iter().map(|&(layer,x,y,n)|(layer,[grid_min_x+x*tile_pitch_mm,
             grid_min_y+y*tile_pitch_mm,(layer as f64+0.5)*slice_dz],(n as f64/std::f64::consts::PI).sqrt()*tile_pitch_mm)).collect(),
         trapped_per_layer:after_suction.cups_per_layer})
+}
+
+pub const SUPPORTED_TILTS: [f64; 3] = [35., 45., 0.];
+
+/// One bit per Studio preset, in the same order used by the vat advisor.
+pub fn supported_poses(
+    points: impl Iterator<Item = [f64; 3]> + Clone,
+    center: [f64; 3],
+) -> [bool; 3] {
+    SUPPORTED_TILTS.map(|tilt| fits_at_tilt(points.clone(), center, tilt))
 }
 
 fn fits_envelope([x, y, z]: [f64; 3]) -> bool {
@@ -507,18 +518,20 @@ pub fn fits_at_tilt(
     center: [f64; 3],
     tilt_deg: f64,
 ) -> bool {
+    if !(0.0..=85.0).contains(&tilt_deg) {return false;}
     let rotate = tilt(tilt_deg);
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
     for p in points {
         let v = rotate(std::array::from_fn(|i| p[i] - center[i]));
+        if !v.iter().all(|x|x.is_finite()){return false;}
         for i in 0..3 {
             lo[i] = lo[i].min(v[i]);
             hi[i] = hi[i].max(v[i]);
         }
     }
     let span = std::array::from_fn(|i| hi[i] - lo[i]);
-    span.iter().all(|s| s.is_finite()) && fits_envelope(span)
+    span.iter().all(|s| s.is_finite() && *s>0.) && fits_envelope(span)
 }
 
 /// Center XY around the origin and seat the lowest vertex at z = 0.

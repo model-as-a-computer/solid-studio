@@ -4,9 +4,8 @@
 use serde::{Deserialize, Serialize};
 use solid_domain::PrinterDispatchJobReport;
 use solid_occt::dfm_mesh::{read_triangles_mm, summarize_tris};
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 fn round2(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
@@ -69,34 +68,6 @@ struct PersistedJobEntry {
     layer_count: u32,
     estimated_duration_min: f64,
     estimated_material_g: f64,
-}
-
-/// Probe a LAN printer endpoint (`host:port`) with a short non-blocking timeout (350 ms).
-fn probe_lan_endpoint(endpoint_url: &str) -> bool {
-    let trimmed = endpoint_url.trim();
-    if trimmed.is_empty() {
-        return false;
-    }
-    let without_scheme = trimmed
-        .strip_prefix("http://")
-        .or_else(|| trimmed.strip_prefix("https://"))
-        .unwrap_or(trimmed);
-    let host_port = without_scheme.split('/').next().unwrap_or(without_scheme);
-    let addr_str = if host_port.contains(':') {
-        host_port.to_string()
-    } else {
-        format!("{}:80", host_port)
-    };
-    let addrs: Vec<SocketAddr> = match addr_str.to_socket_addrs() {
-        Ok(it) => it.collect(),
-        Err(_) => return false,
-    };
-    for addr in addrs {
-        if TcpStream::connect_timeout(&addr, Duration::from_millis(350)).is_ok() {
-            return true;
-        }
-    }
-    false
 }
 
 /// P0-06: Strictly parse EVERY `G0`/`G1` move (supporting `G90`/`G91`, `M82`/`M83`, `G92`),
@@ -305,8 +276,8 @@ pub(crate) fn inspect_gcode_file(path: &Path) -> Result<GcodeAudit, String> {
     })
 }
 
-/// Tool 55 entry point: validate `.gcode`/`.stl`, verify build volume, probe LAN endpoint if
-/// requested, and persist job entry to `jobs.json` (default `out/print_bay/jobs.json`).
+/// Validate local artifacts for an offline print preview or virtual queue.
+/// MCP callers must additionally present a verified release receipt.
 pub fn printer_dispatch_job(
     file_path: &Path,
     printer_profile: &str,
@@ -408,14 +379,10 @@ pub fn dispatch_checked(
         _ => return Err(format!("Unknown queue mode: {mode}")),
     };
 
-    let endpoint_reachable = if req_mode == "lan_endpoint" {
-        endpoint_url.map(probe_lan_endpoint).unwrap_or(false)
-    } else {
-        false
-    };
-
-    // A TCP probe is not a printer acknowledgement. Until a protocol adapter
-    // exists there is no physical dispatch, even for reachable hosts.
+    // Legacy lan_endpoint requests are virtual. Do not resolve names or
+    // contact any host. No printer protocol acknowledgement is available.
+    let _ = endpoint_url;
+    let endpoint_reachable = false;
     let effective_mode = if req_mode == "dry_run" {
         "dry_run"
     } else {
@@ -596,7 +563,7 @@ mod tests {
         assert_eq!(rep.queue_depth, 1);
         assert!(db.is_file());
 
-        // Unreachable LAN endpoint falls back honestly to virtual_queue
+        // A legacy LAN request stays offline and virtual
         let rep2 = printer_dispatch_job(
             &gc,
             "klipper_voron",

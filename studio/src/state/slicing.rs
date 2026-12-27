@@ -47,7 +47,7 @@ impl StudioState {
                 p.part_id.clone(),
                 p.meshbin_path.clone(),
                 p.display_name.clone(),
-                p.metrics.is_tiny_hardware,
+                p.is_purchased(),
             )
         };
         if reset_view {
@@ -235,7 +235,7 @@ impl StudioState {
             return;
         }
         self.sla_slicing_in_progress = true;
-        self.sla_worker.request_slice(
+        if let Err(error) = self.sla_worker.request_slice(
             gen,
             cache_key,
             p.part_id.clone(),
@@ -244,7 +244,7 @@ impl StudioState {
             hollow,
             drains,
             layer_mm,
-        );
+        ) { self.fail_sla_preview(&error); }
     }
 
     pub(super) fn apply_completed_sla_stack(&mut self, stack: SlaSliceStack) {
@@ -390,7 +390,7 @@ impl StudioState {
                             .graph
                             .as_ref()
                             .and_then(|g| g.part_by_id(&part_id))
-                            .map(|p| (p.display_name.clone(), p.metrics.is_tiny_hardware))
+                            .map(|p| (p.display_name.clone(), p.is_purchased()))
                             .unwrap_or_else(|| (part_id.clone(), false));
                         self.apply_completed_slice(
                             &part_id, &pname, is_tiny, beads, summary, true,
@@ -407,6 +407,34 @@ impl StudioState {
             },
             _ => false,
         }
+    }
+
+    pub(super) fn poll_sla_preview(&mut self) -> bool {
+        let mut changed = false;
+        loop {
+            match self.sla_worker.try_recv() {
+                Ok(ev) => changed |= self.handle_sla_event(ev),
+                Err(mpsc::TryRecvError::Disconnected) if self.sla_slicing_in_progress => {
+                    self.fail_sla_preview("SLA 切片线程已退出，请重试");
+                    return true;
+                }
+                Err(_) => return changed,
+            }
+        }
+    }
+
+    fn fail_sla_preview(&mut self, error: &str) {
+        self.sla_slicing_in_progress = false;
+        self.active_sla_stack = None;
+        self.sla.slice_error = if error.contains("exceeds the selected profile") {
+            "超出打印范围 · 请更改朝向或工艺".into()
+        } else if error.contains("线程") {
+            error.into()
+        } else {
+            "切片失败 · 请检查网格".into()
+        };
+        self.print_preview_failed("sla", error);
+        self.push_receipt(format!("SLA 切片失败 · {error}"));
     }
 
     pub(super) fn handle_sla_event(&mut self, ev: SlaWorkEvent) -> bool {
@@ -435,12 +463,7 @@ impl StudioState {
                 }
                 Err(e) => {
                     if gen == self.sla_slice_gen {
-                        self.sla.slice_error=if e.contains("exceeds the selected profile"){
-                            "超出打印范围 · 请更改朝向或工艺".into()
-                        }else{"切片失败 · 请检查网格".into()};
-                        self.print_preview_failed("sla", &e);
-                        self.push_receipt(format!("SLA 切片失败 · {e}"));
-                        self.sla_slicing_in_progress = false;
+                        self.fail_sla_preview(&e);
                         return true;
                     }
                     false
@@ -462,9 +485,7 @@ impl StudioState {
             if let Some(ev) = self.sla_worker.recv_blocking() {
                 self.handle_sla_event(ev);
             } else {
-                self.sla_slicing_in_progress = false;
-                self.sla.slice_error = "SLA 切片线程已退出，请重试".into();
-                self.print_preview_failed("sla", &self.sla.slice_error.clone());
+                self.fail_sla_preview("SLA 切片线程已退出，请重试");
                 break;
             }
         }

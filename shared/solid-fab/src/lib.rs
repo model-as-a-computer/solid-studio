@@ -142,6 +142,13 @@ fn slice_controlled(
 ) -> Result<FabSliceBeadsReport, String> {
     let check = || if cancelled() { Err("切片已取消") } else { Ok(()) };
     check()?;
+    if !req.layer_height_mm.is_finite() || !req.nozzle_mm.is_finite() || !req.infill_pct.is_finite() {
+        return Err("Non-finite filament slice parameters".into());
+    }
+    if mesh.verts.iter().flatten().any(|v| !v.is_finite())
+        || mesh.tris.iter().flatten().any(|&i| i as usize >= mesh.verts.len()) {
+        return Err("Invalid filament mesh coordinates or indices".into());
+    }
     std::fs::create_dir_all(req.out_dir)
         .map_err(|e| format!("create_dir_all {}: {e}", req.out_dir.display()))?;
 
@@ -860,6 +867,25 @@ mod tests {
             ],
             paint: Vec::new(),
         }
+    }
+
+    #[test]
+    fn invalid_slice_inputs_fail_before_planning() {
+        let mut req = FabSliceRequest {
+            part_id:"invalid",input_mesh_path:Path::new("invalid.stl"),out_dir:Path::new("unused"),
+            layer_height_mm:0.2,nozzle_mm:0.4,infill_pct:20.,infill_pattern:"grid",wall_loops:2,support_enabled:false,
+        };
+        let mut mesh=block(12.);
+        mesh.verts[0][0]=f64::INFINITY;
+        assert!(slice(&req,mesh,"PLA+",true).is_err());
+        req.layer_height_mm=f32::NAN;
+        assert!(slice(&req,block(12.),"PLA+",true).is_err());
+        req.layer_height_mm=0.2;
+        req.infill_pct=f32::INFINITY;
+        assert!(slice(&req,block(12.),"PLA+",true).is_err());
+        req.infill_pct=20.;
+        req.nozzle_mm=f32::NAN;
+        assert!(slice(&req,block(12.),"PLA+",true).is_err());
     }
 
     #[test]

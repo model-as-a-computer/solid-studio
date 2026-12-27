@@ -105,7 +105,8 @@ pub(crate) fn solve_controlled(mesh:&TriMeshMm,mesh_path_label:&str,req:&Warpage
     let cooling_delta_t_c=cycle.mold_wall_delta_c;
 
     // 2. Voxelize part geometry into a structured 3D HEX8 mesh conforming to the real part triangles
-    let (nodes, elements, dx, dy, dz,fill) = build_conforming_hex8_mesh(mesh)?;
+    let dims=crate::hex_grid::warpage_dimensions(mesh.span_mm());
+    let (nodes, elements, dx, dy, dz,fill) = occupied_bricks(mesh,dims,fields.fill)?;
     let n_nodes = nodes.len();
     let n_elems = elements.len();
     let ndof = n_nodes * 3;
@@ -117,7 +118,7 @@ pub(crate) fn solve_controlled(mesh:&TriMeshMm,mesh_path_label:&str,req:&Warpage
 
     // Precompute identical brick element 24x24 stiffness matrix Ke & strain-displacement B matrices
     // at 2x2x2 Gauss points for uniform brick cell (dx, dy, dz).
-    let (ke_brick, b_gauss, det_j) = hex8_brick_stiffness_and_b(dx, dy, dz, &d_mat);
+    let (ke_brick, b_gauss, det_j) = brick(dx, dy, dz, &d_mat, true);
 
     let span=mesh.span_mm();
     let thick_axis = if span[2] <= span[0] && span[2] <= span[1] {
@@ -129,7 +130,6 @@ pub(crate) fn solve_controlled(mesh:&TriMeshMm,mesh_path_label:&str,req:&Warpage
     };
 
     let bmin = mesh.bbox_min;
-    let dims=crate::hex_grid::dimensions(span);
     let cte = mat.cte_ppm_k * 1e-6; // 1/K
     let s_flow = mat.shrink_flow_pct / 100.0;
     let s_trans = mat.shrink_trans_pct / 100.0;
@@ -215,7 +215,7 @@ pub(crate) fn solve_controlled(mesh:&TriMeshMm,mesh_path_label:&str,req:&Warpage
     let (u_disp, pcg_iterations, pcg_residual) =
         solve_ssor_pcg(&row_ptr, &col_idx, &values, &diag, &f_glob, 2500, 1e-7);
 
-    // 7. Compute true warpage & best-fit-plane flatness error
+    // 7. Estimate warpage & best-fit-plane flatness error
     let mut max_warpage_mm = 0.0_f64;
     let mut peak_disp = [0.0_f64; 3];
     // The constraint nodes suppress rigid modes, but their locations
@@ -296,11 +296,11 @@ pub(crate) fn solve_controlled(mesh:&TriMeshMm,mesh_path_label:&str,req:&Warpage
         material_id: mat.material_id,
         material_name_zh: mat.display_name_zh,
         cooling_layout: layout.to_string(),
-        solver_backend: if calculix_comparison.is_some(){"hex8_pcg_and_calculix_c3d8"}else{"pure_rust_hex8_thermoelastic_pcg"}.into(),
+        solver_backend: if calculix_comparison.is_some(){solid_domain::WARP_CCX_BACKEND}else{solid_domain::WARP_BACKEND}.into(),
         calculix_comparison,
         thermal:cycle.thermal.clone(),
         displacement_field:Some(field.clone()),
-        provenance: format!("HEX8 SSOR-PCG with volume-averaged ejection temperatures, projected packing and bulk allowance. {} · {}",if controls.mold_inputs.feed.is_some(){"Flow directions estimated from the selected gates and arrival gradient"}else{"Longest axis assumed for flow"},mat.summary_zh),
+        provenance: format!("C3D8I SSOR-PCG on {dims:?} cells with averaged ejection temperatures, projected packing and bulk allowance. CalculiX comparisons cover nodal displacements for identical discretized loads only. Physical warpage requires measured validation. {} · {}",if controls.mold_inputs.feed.is_some(){"Flow directions estimated from the selected gates and arrival gradient"}else{"Longest axis assumed for flow"},mat.summary_zh),
         solve_time_ms: load_elapsed_ms + t_solve.elapsed().as_millis() as u64,
         hex_element_count: n_elems,
         node_count: n_nodes,
@@ -321,19 +321,35 @@ pub(crate) fn solve_controlled(mesh:&TriMeshMm,mesh_path_label:&str,req:&Warpage
     },field))
 }
 
-/// Voxelize the part's real triangle mesh into a connected 3D structured HEX8 mesh (~120–420 elements)
-/// so the 3D FEM solves quickly (`< 250 ms`) while faithfully capturing aspect ratio & part shape.
+/// Coarse interactive structural grid. Warpage uses nested thermal volumes.
 pub(crate) fn build_conforming_hex8_mesh(
     mesh: &TriMeshMm,
 ) -> Result<(Vec<[f64; 3]>, Vec<[usize; 8]>, f64, f64, f64,Vec<f64>),String> {
+    let dims=crate::hex_grid::dimensions(mesh.span_mm());
+    occupied_bricks(mesh,dims,crate::hex_grid::fractions(mesh,dims)?)
+}
+
+fn occupied_bricks(mesh:&TriMeshMm, [nx,ny,nz]:[usize;3], mut fill:Vec<f64>)
+    -> Result<(Vec<[f64; 3]>, Vec<[usize; 8]>, f64, f64, f64,Vec<f64>),String> {
     let bmin = mesh.bbox_min;
     let span = mesh.span_mm();
-    let [nx,ny,nz]=crate::hex_grid::dimensions(span);
+    if fill.len()!=nx*ny*nz || fill.iter().any(|f|!(0.0..=1.00000001).contains(f)) {
+        return Err("Invalid material occupancy".into());
+    }
+    // Avoid nearly singular slivers. Never inflate a weak ligament into a
+    // solid cell. Bound the removed volume and test face connectivity below.
+    let volume=fill.iter().sum::<f64>();
+    let mut removed=0.;
+    for f in &mut fill {
+        if *f < 0.0001 {removed+=*f; *f=0.;}
+    }
+    if removed>volume*0.0001 {
+        return Err("Thin sections need a finer grid for structural analysis".into());
+    }
     let dx = span[0] / nx as f64;
     let dy = span[1] / ny as f64;
     let dz = span[2] / nz as f64;
 
-    let fill=crate::hex_grid::fractions(mesh,[nx,ny,nz])?;
     let active:Vec<_>=fill.iter().map(|f|*f>0.).collect();
     let cell_idx = |ix: usize, iy: usize, iz: usize| -> usize { (iz * ny + iy) * nx + ix };
     // Never drop disconnected material or replace a sparse part with stock.
@@ -447,16 +463,6 @@ fn mat6_vec6(m: &[[f64; 6]; 6], v: &[f64; 6]) -> [f64; 6] {
 
 pub(crate) type Ke24 = [[f64; 24]; 24];
 pub(crate) type BMat6x24 = [[f64; 24]; 6];
-
-/// Exact 2x2x2 Gauss quadrature for an orthogonal HEX8 brick element `(dx, dy, dz)`.
-pub(crate) fn hex8_brick_stiffness_and_b(
-    dx: f64,
-    dy: f64,
-    dz: f64,
-    d_mat: &[[f64; 6]; 6],
-) -> (Ke24, Vec<BMat6x24>, f64) {
-    brick(dx,dy,dz,d_mat,false)
-}
 
 /// Axis-aligned rectangular bricks with optional incompatible displacement
 /// modes. Static condensation of nine element-local amplitudes avoids locking
@@ -861,6 +867,28 @@ mod tests {
     use crate::bvh_undercut::append_box_tris;
 
     #[test]
+    fn thin_brick_reproduces_pure_bending_without_spurious_transverse_shear() {
+        let d=isotropic_d_matrix(1000.,0.);
+        let dims=crate::hex_grid::warpage_dimensions([160.,80.,4.]);
+        assert_eq!(dims,[16,8,4]);
+        assert_eq!(crate::hex_grid::warpage_dimensions([4.,160.,80.]),[4,16,8]);
+        // u_x = -x*z and u_z = x²/2. For a rectangular brick with
+        // Poisson's ratio zero, only epsilon_x = -z contributes energy.
+        let mut u=[0.;24];
+        for (i,x) in [-5.,5.,5.,-5.,-5.,5.,5.,-5.].into_iter().enumerate() {
+            u[3*i]=-x*if i<4 {-0.5} else {0.5};
+            u[3*i+2]=0.5*x*x;
+        }
+        let energy=|enhanced| {
+            let (k,_,_)=brick(10.,2.,1.,&d,enhanced);
+            k.iter().enumerate().map(|(i,row)|u[i]*row.iter().zip(u).map(|(k,x)|k*x).sum::<f64>()).sum::<f64>()*0.5
+        };
+        let exact=0.5*1000.*10.*2./12.;
+        assert!((energy(true)-exact).abs()<1e-8);
+        assert!(energy(false)>exact*10.);
+    }
+
+    #[test]
     fn rigid_rotation_translation_and_strain_are_separable(){
         let nodes=[[10.,5.,1.],[10.,7.,2.],[13.,5.,2.],[13.,7.,1.]];
         let mut raw=Vec::new();
@@ -905,7 +933,8 @@ mod tests {
         };
         let rep_str = simulate_warpage_fea_mesh(&mesh, "bracket.stl", &req_str, 0).unwrap();
 
-        assert!(rep_conf.hex_element_count >= 16);
+        assert!(rep_conf.complete());
+        assert_eq!(rep_conf.hex_element_count, 16*8*4);
         assert!(rep_conf.dof_count >= 81);
         assert!(rep_conf.pcg_residual < 1e-5, "PCG residual={}", rep_conf.pcg_residual);
         assert!(rep_conf.max_warpage_mm > 0.005);
@@ -937,7 +966,7 @@ mod tests {
         let inp = PathBuf::from(rep_conf.calculix_inp_path.as_ref().unwrap());
         assert!(inp.is_file());
         let txt = std::fs::read_to_string(&inp).unwrap();
-        assert!(txt.contains("*ELEMENT, TYPE=C3D8"));
+        assert!(txt.contains("*ELEMENT, TYPE=C3D8I,"));
         assert!(txt.contains("*END STEP"));
         assert!(txt.contains("*CLOAD"));
         assert!(rep_conf.displacement_field.as_ref().unwrap().valid());

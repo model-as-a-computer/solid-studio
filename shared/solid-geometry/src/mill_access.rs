@@ -121,117 +121,13 @@ impl Survey {
     }
 }
 
-fn v(p: Point) -> Vec3d {
-    dvec3(p[0] as f64, p[1] as f64, p[2] as f64)
-}
+#[cfg(test)]
+use crate::mesh_index::v;
+use crate::mesh_index::{Face, Index};
 fn point(p: Vec3d) -> Point {
     [p.x as f32, p.y as f32, p.z as f32]
 }
-fn components(p: Vec3d) -> [f64; 3] {
-    [p.x, p.y, p.z]
-}
-
-type Face = [Vec3d; 3];
-
-#[derive(Clone, Copy)]
-struct Box3 {
-    lo: Vec3d,
-    hi: Vec3d,
-}
-impl Box3 {
-    fn cover(&mut self, p: Vec3d) {
-        self.lo = self.lo.min(p);
-        self.hi = self.hi.max(p);
-    }
-    fn support(self, n: Vec3d) -> Vec3d {
-        dvec3(
-            if n.x > 0. { self.hi.x } else { self.lo.x },
-            if n.y > 0. { self.hi.y } else { self.lo.y },
-            if n.z > 0. { self.hi.z } else { self.lo.z },
-        )
-    }
-    fn meets(self, origin: Vec3d, dir: Vec3d, r: f64) -> bool {
-        let p = components(self.lo - origin);
-        let q = components(self.hi - origin);
-        let d = components(dir);
-        let mut near = 0.0_f64;
-        let mut far = f64::INFINITY;
-        for j in 0..3 {
-            if d[j].abs() < 1e-12 {
-                if p[j] > r || q[j] < -r {
-                    return false;
-                }
-            } else {
-                let a = (p[j] - r) / d[j];
-                let b = (q[j] + r) / d[j];
-                near = near.max(a.min(b));
-                far = far.min(a.max(b));
-                if near > far {
-                    return false;
-                }
-            }
-        }
-        true
-    }
-}
-struct Node {
-    bbox: Box3,
-    first: usize,
-    end: usize,
-    children: Option<[usize; 2]>,
-}
-struct Index {
-    faces: Vec<Face>,
-    order: Vec<usize>,
-    nodes: Vec<Node>,
-}
 impl Index {
-    fn new(mesh: &[Triangle]) -> Self {
-        let mut tree = Self {
-            faces: mesh.iter().map(|t| t.map(v)).collect(),
-            order: (0..mesh.len()).collect(),
-            nodes: vec![],
-        };
-        tree.build(0, mesh.len());
-        tree
-    }
-    fn build(&mut self, first: usize, end: usize) -> usize {
-        let p = self.faces[self.order[first]][0];
-        let mut bbox = Box3 { lo: p, hi: p };
-        for &i in &self.order[first..end] {
-            for p in self.faces[i] {
-                bbox.cover(p);
-            }
-        }
-        let node = self.nodes.len();
-        self.nodes.push(Node {
-            bbox,
-            first,
-            end,
-            children: None,
-        });
-        if end - first > 8 {
-            let s = bbox.hi - bbox.lo;
-            let k = if s.x >= s.y.max(s.z) {
-                0
-            } else if s.y >= s.z {
-                1
-            } else {
-                2
-            };
-            let mid = (first + end) / 2;
-            let center = |idx: usize| {
-                let [a, b, c] = self.faces[idx];
-                components(a + b + c)[k]
-            };
-            self.order[first..end].select_nth_unstable_by(mid - first, |&a, &b| {
-                center(a).total_cmp(&center(b)).then(a.cmp(&b))
-            });
-            let children = [self.build(first, mid), self.build(mid, end)];
-            self.nodes[node].children = Some(children);
-        }
-        node
-    }
     fn hit(&self, idx: usize, tool: &Stroke, holder: bool) -> Option<u32> {
         let node = &self.nodes[idx];
         let (origin, r) = if holder {
@@ -241,7 +137,9 @@ impl Index {
         };
         // With a tangent or outward stroke, a half-space on the material
         // side of the local tangent plane is clear of the swept ball.
-        if !holder && (node.bbox.support(tool.normal) - tool.ball).dot(tool.normal) <= -r + CONTACT_TOL {
+        if !holder
+            && (node.bbox.support(tool.normal) - tool.ball).dot(tool.normal) <= -r + CONTACT_TOL
+        {
             return None;
         }
         if !node.bbox.meets(origin, tool.direction, r) {
@@ -369,10 +267,18 @@ fn contact(tree: &Index, face: usize, site: Vec3d, n: Vec3d, method: Method, r: 
         attempt(-z);
     }
     if !clear && five {
-        'tilts: for angle in [limit, std::f64::consts::FRAC_PI_2, std::f64::consts::FRAC_PI_4] {
+        'tilts: for angle in [
+            limit,
+            std::f64::consts::FRAC_PI_2,
+            std::f64::consts::FRAC_PI_4,
+        ] {
             for k in 0..8 {
                 let phi = k as f64 * std::f64::consts::FRAC_PI_4;
-                let d = dvec3(angle.sin() * phi.cos(), angle.sin() * phi.sin(), angle.cos());
+                let d = dvec3(
+                    angle.sin() * phi.cos(),
+                    angle.sin() * phi.sin(),
+                    angle.cos(),
+                );
                 if attempt(d) {
                     break 'tilts;
                 }
@@ -498,7 +404,11 @@ pub fn survey(mesh: &[Triangle], method: Method, diameter: f32) -> Result<Survey
         }
     }
     for s in first.into_iter().flatten() {
-        if !survey.preview.iter().any(|q| q.obstruction == s.obstruction) {
+        if !survey
+            .preview
+            .iter()
+            .any(|q| q.obstruction == s.obstruction)
+        {
             survey.preview.push(s);
         }
     }
@@ -610,7 +520,10 @@ mod tests {
         assert_eq!(bore.holder_blocked, 128);
         assert_eq!(q.holder_blocked, 136);
         assert_eq!(
-            q.blocked_faces.iter().filter(|i| bore.faces.contains(i)).count(),
+            q.blocked_faces
+                .iter()
+                .filter(|i| bore.faces.contains(i))
+                .count(),
             128
         );
         assert!(q.blocked_faces.iter().any(|i| !bore.faces.contains(i)));
@@ -666,13 +579,23 @@ mod tests {
         let mut map = features::Features::new(&mesh).unwrap();
         let mut ids = vec![];
         map.associate(mesh[0], true, &mut ids);
-        assert!(map.finish(3.).iter().all(|f| f.status == Access::Incomplete));
+        assert!(map
+            .finish(3.)
+            .iter()
+            .all(|f| f.status == Access::Incomplete));
     }
     #[test]
     fn round_the_reentrant_corner_before_crediting_clearance() {
         let part = profile(
             Region {
-                outer: vec![[0., 0.], [50., 0.], [50., 15.], [20., 15.], [20., 40.], [0., 40.]],
+                outer: vec![
+                    [0., 0.],
+                    [50., 0.],
+                    [50., 15.],
+                    [20., 15.],
+                    [20., 40.],
+                    [0., 40.],
+                ],
                 holes: Vec::new(),
             },
             8.,
@@ -686,16 +609,21 @@ mod tests {
         assert_eq!(s.faces.len(), 2);
         assert_eq!(s.setup_sites.iter().sum::<usize>(), 8);
         assert!(s.cutter_blocked > 0);
-        let (revised, _) =
-            super::super::dfm::manufacture(&part, super::super::dfm::Recipe::cnc(Method::ThreeAxisR3))
-                .unwrap();
+        let (revised, _) = super::super::dfm::manufacture(
+            &part,
+            super::super::dfm::Recipe::cnc(Method::ThreeAxisR3),
+        )
+        .unwrap();
         let q = survey(&revised, Method::ThreeAxisR3, 6.).unwrap();
         assert_eq!(q.features.len(), 1);
         let feature = &q.features[0];
         assert_eq!(feature.status, Access::SampledClear);
         assert_eq!(feature.kind, FeatureKind::Fillet);
         assert!((feature.radius_mm - 3.).abs() < 1.0e-3);
-        assert_eq!(feature.required_segments, feature.radius_samples as usize - 1);
+        assert_eq!(
+            feature.required_segments,
+            feature.radius_samples as usize - 1
+        );
         assert_eq!(feature.covered_segments, feature.required_segments);
         assert_eq!(feature.faces.len(), feature.covered_segments * 2);
         assert_eq!(feature.setup_sites, [feature.faces.len() * 4, 0]);

@@ -14,6 +14,18 @@ pub(super) fn dimensions(span: [f64; 3]) -> [usize; 3] {
     [nx, ny, nz]
 }
 
+/// Give bending at least four elements through the short dimension,
+/// independent of the CAD axis order. Limit cost for nearly cubic solids.
+/// The thermal solver refines *these same* cells in all three directions.
+pub(super) fn warpage_dimensions(span: [f64; 3]) -> [usize; 3] {
+    let max = span.into_iter().fold(0.,f64::max);
+    for target in (12..=16).rev() {
+        let dims=span.map(|s| ((s/max*target as f64).round() as usize).clamp(4,target));
+        if dims.iter().product::<usize>()<=1728 { return dims; }
+    }
+    [12;3]
+}
+
 pub(super) fn fractions(mesh: &TriMeshMm, size: [usize; 3]) -> Result<Vec<f64>, String> {
     let [nx, ny, nz] = size;
     let dims = mesh.span_mm();

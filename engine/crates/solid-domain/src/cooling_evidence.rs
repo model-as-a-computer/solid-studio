@@ -114,6 +114,7 @@ impl WarpageFeaReport {
         let Some(t) = &self.thermal else { return false };
         if !t.valid()
             || !grid.valid()
+            || !self.max_warpage_mm.is_finite() || !self.flatness_error_mm.is_finite()
             || grid.cooling != self.cooling_layout
             || grid.residual != self.pcg_residual
             || self.node_count < 8
@@ -135,16 +136,17 @@ impl WarpageFeaReport {
             return false;
         }
         if let Some(proof) = &self.calculix_comparison {
-            self.solver_backend == "hex8_pcg_and_calculix_c3d8"
+            self.solver_backend == WARP_CCX_BACKEND
+                && proof.scope == CALCULIX_SCOPE
                 && self.calculix_native_available
                 && !proof.version.is_empty()
                 && proof.nodes_checked == self.node_count
                 && proof.input_sha256.len() == 64
                 && proof.input_sha256.bytes().all(|c| c.is_ascii_hexdigit())
-                && proof.comparison_limit_mm > 0.
+                && proof.comparison_limit_mm.is_finite() && proof.comparison_limit_mm > 0.
                 && (0.0..=proof.comparison_limit_mm).contains(&proof.max_vector_error_mm)
         } else {
-            self.solver_backend == "pure_rust_hex8_thermoelastic_pcg"
+            self.solver_backend == WARP_BACKEND
         }
     }
 }

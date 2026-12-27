@@ -28,7 +28,7 @@ pub fn release_study(
     g: &AssemblyGraph,
     revision: Option<&crate::release::Revision>,
 ) -> Result<(Programs, Value), String> {
-    let count = g.parts.iter().filter(|p| !p.metrics.is_tiny_hardware).count();
+    let count = g.parts.iter().filter(|p| !p.is_purchased()).count();
     if count == 0 {
         return Ok((
             Programs::new(),

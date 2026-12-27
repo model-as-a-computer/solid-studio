@@ -33,7 +33,7 @@ pub(super) fn trial(
             continue;
         };
         if p.assigned_process == ProcessKind::StandardHardware
-            || p.metrics.is_tiny_hardware
+            || p.is_purchased()
             || rules.iter().any(|r| r.kind == Kind::Insert)
             || !before
                 .pairs
@@ -51,7 +51,7 @@ pub(super) fn trial(
         let tris = output.into_iter().map(|t| t.map(|v| v.map(f64::from))).collect();
         *m = TriMeshMm::from_tris(tris)?;
         p.metrics = solid_ingest::assembly::compute_part_metrics(&m.tris, id, &p.meshbin_path);
-        if !p.metrics.is_watertight || p.metrics.is_tiny_hardware {
+        if !p.metrics.is_watertight || p.is_purchased() {
             return Err("候选几何未通过实体校验".into());
         }
         plans.insert(id.clone(), plan);

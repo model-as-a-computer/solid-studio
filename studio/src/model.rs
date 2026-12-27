@@ -402,6 +402,7 @@ pub struct TcoAnalysis {
     pub batch_qty: u32,
     pub strategy: GlobalStrategy,
     pub points: Vec<TcoBatchPoint>,
+    pub available: [bool; 3],
     pub active_unit_tco_cny: f64,
     pub active_tooling_cny: f64,
     pub zero_mold_tco_at_batch: f64,
@@ -908,11 +909,12 @@ impl SlaVariant {
     pub const ALL: [Self; 3] = [Self::Tilt35Hollow, Self::Tilt45Cosmetic, Self::Flat0Solid];
 
     pub fn tilt_deg(self) -> f32 {
-        match self {
-            Self::Tilt35Hollow => 35.,
-            Self::Tilt45Cosmetic => 45.,
-            Self::Flat0Solid => 0.,
-        }
+        let [a,b,c] = solid_moldflow::sla_slicer::SUPPORTED_TILTS;
+        (match self {
+            Self::Tilt35Hollow => a,
+            Self::Tilt45Cosmetic => b,
+            Self::Flat0Solid => c,
+        }) as f32
     }
 }
 
@@ -1142,6 +1144,21 @@ pub struct PartNode {
 }
 
 impl PartNode {
+    /// Size is a procurement suggestion only. Manufacturing studies,
+    /// assignment constraints and release all follow the selected role.
+    pub fn is_purchased(&self) -> bool {
+        self.assigned_process == ProcessKind::StandardHardware
+    }
+
+    // Update advice without replacing a reviewed quote, pin or chosen route.
+    pub(crate) fn refresh_recommendation(&mut self, batch: u32) {
+        let mut basis=self.metrics.clone();
+        basis.is_tiny_hardware=self.is_purchased();
+        let (recommended, _) = crate::cad_loader::compute_process_options(&basis, &self.part_id, batch);
+        self.recommended_process = recommended;
+        for q in &mut self.options { q.recommended = q.process == recommended; }
+    }
+
     pub fn active_quote(&self) -> Option<&ProcessOptionQuote> {
         self.options
             .iter()
@@ -1215,6 +1232,9 @@ pub struct AssemblyGraph {
     pub rollup: AssemblyRollup,
 }
 
+#[path="eligibility.rs"]
+pub(crate) mod eligibility;
+use eligibility::AssignmentRules;
 #[path="allocation.rs"]
 mod allocation;
 
@@ -1400,12 +1420,13 @@ impl AssemblyGraph {
     /// All three curves run exactly the plans that the strategy buttons would
     /// apply, including process exclusions and indivisible units. Pre-aggregate
     /// the three price terms so evaluating a quantity is constant-time.
-    pub fn compute_tco_analysis(&self, strategy: GlobalStrategy, locks:&[String]) -> TcoAnalysis {
+    pub fn compute_tco_analysis(&self, strategy: GlobalStrategy, rules:AssignmentRules) -> TcoAnalysis {
         let grouped=self.parts.iter().map(|p|self.units.iter().any(|u|
             u.unit_id==p.unit_id && u.locked_indivisible && u.part_ids.len()>1)).collect::<Vec<_>>();
         let quote=|s|{
-            let mut plan=self.parts.iter().map(|p|(p.part_id.clone(),self.strategy_assignment(p,s))).collect::<Vec<_>>();
-            self.atomic_plan(&mut plan,locks);
+            let plan=self.strategy_plan(s,rules);
+            let valid=plan.is_ok();
+            let plan=plan.unwrap_or_default();
             let mut rates=Vec::new();
             let (mut piece,mut mold,mut tool)=(0.,0.,0.);
             let mut capacities=std::collections::BTreeMap::<u32,f64>::new();
@@ -1428,11 +1449,11 @@ impl AssemblyGraph {
                     base*solid_domain::mold_inputs::sets(*capacity,q)).sum::<f64>();
                 piece*solid_geometry::machining::quantity_factor(q)+mold+batch_tools/q.max(1.)
             };
-            (exact,trend,tool)
+            (exact,trend,tool,valid)
         };
-        let (eval_zero,z_trend,_)=quote(GlobalStrategy::ZeroMold);
-        let (eval_hybrid,h_trend,_)=quote(GlobalStrategy::HybridOptimal);
-        let (eval_steel,s_trend,steel_tool)=quote(GlobalStrategy::AllSteel);
+        let (eval_zero,z_trend,_,zero_ok)=quote(GlobalStrategy::ZeroMold);
+        let (eval_hybrid,h_trend,_,hybrid_ok)=quote(GlobalStrategy::HybridOptimal);
+        let (eval_steel,s_trend,steel_tool,steel_ok)=quote(GlobalStrategy::AllSteel);
         // Only mark a crossover when a real ordering change occurs. Equality
         // for identical plans, and an advantage across the range, have none.
         let mut alu_beats_zero=0;
@@ -1441,8 +1462,8 @@ impl AssemblyGraph {
         for q in 50..=5000 {
             let n=q as f64;
             let next=[h_trend(n)-z_trend(n),s_trend(n)-h_trend(n)];
-            if prev[0]>1e-6 && next[0]<=0. && alu_beats_zero==0 {alu_beats_zero=q;}
-            if prev[1]>1e-6 && next[1]<=0. && steel_beats_alu==0 {steel_beats_alu=q;}
+            if zero_ok && hybrid_ok && prev[0]>1e-6 && next[0]<=0. && alu_beats_zero==0 {alu_beats_zero=q;}
+            if hybrid_ok && steel_ok && prev[1]>1e-6 && next[1]<=0. && steel_beats_alu==0 {steel_beats_alu=q;}
             prev=next;
         }
         let mut samples=vec![50,80,120,199,200,350,600,999,1000,1800,3000,3001,4999,5000];
@@ -1475,6 +1496,7 @@ impl AssemblyGraph {
             batch_qty: self.batch_qty,
             strategy,
             points,
+            available:[zero_ok,hybrid_ok,steel_ok],
             active_unit_tco_cny: active_tco,
             active_tooling_cny: active_tool,
             zero_mold_tco_at_batch: z_at,
@@ -1907,38 +1929,6 @@ pub struct AtomicDeliverySummary {
     pub all_validated: bool,
 }
 
-/// Persistent multi-turn Octos chat record saved strictly in `<proj>.solidproj/chat_history.json`
-/// (NEVER touches `project.json`!).
-#[derive(Clone, Debug, Default, SerJson, DeJson)]
-pub struct ChatTurnRecord {
-    pub turn_id: u32,
-    pub timestamp_unix: u64,
-    pub role: String,
-    pub content: String,
-}
-
-#[derive(Clone, Debug, Default, SerJson, DeJson)]
-pub struct ChatHistoryFile {
-    pub schema_version: String,
-    pub turns: Vec<ChatTurnRecord>,
-}
-
-impl ChatHistoryFile {
-    pub fn save_to_project_dir(&self, proj_dir: &Path) -> std::io::Result<PathBuf> {
-        let target = proj_dir.join("chat_history.json");
-        let tmp = proj_dir.join("chat_history.json.tmp");
-        let json = self.serialize_json();
-        std::fs::write(&tmp, json.as_bytes())?;
-        std::fs::rename(&tmp, &target)?;
-        Ok(target)
-    }
-
-    pub fn load_from_project_dir(proj_dir: &Path) -> Option<Self> {
-        let raw = std::fs::read_to_string(proj_dir.join("chat_history.json")).ok()?;
-        Self::deserialize_json(&raw).ok()
-    }
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct DiscoveredProject {
     pub dir_name: String,
@@ -1972,76 +1962,17 @@ pub struct StudioUiPrefs {
 
 impl StudioUiPrefs {
     pub fn save_to_project_dir(&self, proj_dir: &Path) -> std::io::Result<PathBuf> {
-        let target = proj_dir.join("studio_ui.json");
-        let tmp = proj_dir.join("studio_ui.json.tmp");
-        let json = self.serialize_json();
-        std::fs::write(&tmp, json.as_bytes())?;
-        std::fs::rename(&tmp, &target)?;
+        let _lock = solid_domain::storage::lock_project(proj_dir).map_err(std::io::Error::other)?;
+        let target = solid_domain::storage::checked_child(proj_dir, Path::new("studio_ui.json")).map_err(std::io::Error::other)?;
+        solid_domain::storage::atomic_write(&target, self.serialize_json().as_bytes())?;
         Ok(target)
     }
 
     pub fn load_from_project_dir(proj_dir: &Path) -> Option<Self> {
-        let raw = std::fs::read_to_string(proj_dir.join("studio_ui.json")).ok()?;
+        let path = solid_domain::storage::checked_child(proj_dir, Path::new("studio_ui.json")).ok()?;
+        let raw = std::fs::read_to_string(path).ok()?;
         Self::deserialize_json(&raw).ok()
     }
-}
-
-/// Extract a string field inside a named nested JSON object (e.g. `"urdf": { "path": "..." }`)
-/// without pulling same-named fields from unrelated objects (such as `step_files` or `xls_files`).
-pub fn extract_nested_json_str(raw: &str, object_key: &str, field_key: &str) -> Option<String> {
-    let needle = format!("\"{object_key}\"");
-    let mut search_from = 0usize;
-    while let Some(rel) = raw[search_from..].find(&needle) {
-        let pos = search_from + rel;
-        let rest = &raw[pos + needle.len()..];
-        let Some(colon) = rest.find(':') else {
-            break;
-        };
-        let after_colon = rest[colon + 1..].trim_start();
-        if !after_colon.starts_with('{') {
-            search_from = pos + needle.len();
-            continue;
-        }
-        let mut depth = 0usize;
-        let mut in_str = false;
-        let mut escaped = false;
-        let mut end_byte: Option<usize> = None;
-        for (bi, ch) in after_colon.char_indices() {
-            if in_str {
-                if escaped {
-                    escaped = false;
-                } else if ch == '\\' {
-                    escaped = true;
-                } else if ch == '"' {
-                    in_str = false;
-                }
-            } else {
-                match ch {
-                    '"' => in_str = true,
-                    '{' => depth += 1,
-                    '}' => {
-                        depth = depth.saturating_sub(1);
-                        if depth == 0 {
-                            end_byte = Some(bi + 1);
-                            break;
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-        let block = match end_byte {
-            Some(end) => &after_colon[..end],
-            None => after_colon,
-        };
-        if let Some(found) = extract_json_str(block, field_key) {
-            if !found.trim().is_empty() {
-                return Some(found);
-            }
-        }
-        search_from = pos + needle.len();
-    }
-    None
 }
 
 /// Extract the best stored assembly source hint from a `.solidproj` directory (preserving cross-machine
@@ -2121,61 +2052,6 @@ pub fn scan_existing_projects(projects_root: &Path) -> Vec<DiscoveredProject> {
     }
     out.sort_by(|a, b| a.dir_name.cmp(&b.dir_name));
     out
-}
-
-pub fn extract_json_str(raw: &str, key: &str) -> Option<String> {
-    let needle = format!("\"{key}\"");
-    let pos = raw.find(&needle)?;
-    let rest = &raw[pos + needle.len()..];
-    let colon = rest.find(':')?;
-    let val_start = rest[colon + 1..].trim_start();
-    if !val_start.starts_with('"') {
-        return None;
-    }
-    let mut out = String::new();
-    let mut escaped = false;
-    for ch in val_start[1..].chars() {
-        if escaped {
-            match ch {
-                'n' => out.push('\n'),
-                't' => out.push('\t'),
-                '"' => out.push('"'),
-                '\\' => out.push('\\'),
-                other => out.push(other),
-            }
-            escaped = false;
-        } else if ch == '\\' {
-            escaped = true;
-        } else if ch == '"' {
-            return Some(out);
-        } else {
-            out.push(ch);
-        }
-    }
-    None
-}
-
-pub fn extract_json_u32(raw: &str, key: &str) -> Option<u32> {
-    let needle = format!("\"{key}\"");
-    let pos = raw.find(&needle)?;
-    let rest = &raw[pos + needle.len()..];
-    let colon = rest.find(':')?;
-    let val = rest[colon + 1..].trim_start();
-    let digits: String = val.chars().take_while(|c| c.is_ascii_digit()).collect();
-    digits.parse().ok()
-}
-
-pub fn extract_json_f64(raw: &str, key: &str) -> Option<f64> {
-    let needle = format!("\"{key}\"");
-    let pos = raw.find(&needle)?;
-    let rest = &raw[pos + needle.len()..];
-    let colon = rest.find(':')?;
-    let val = rest[colon + 1..].trim_start();
-    let num: String = val
-        .chars()
-        .take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'))
-        .collect();
-    num.parse().ok()
 }
 
 pub fn format_cny(v: f64) -> String {

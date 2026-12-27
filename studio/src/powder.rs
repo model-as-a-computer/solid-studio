@@ -166,7 +166,7 @@ impl StudioState {
         let Some(p) = self.active_part() else {
             return vec![];
         };
-        if p.metrics.is_tiny_hardware {
+        if p.is_purchased() {
             return vec![];
         }
         if let Some(u) = self

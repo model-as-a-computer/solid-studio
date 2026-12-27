@@ -370,11 +370,7 @@ impl StudioState {
         let candidate = plan.layout.selected;
         self.engineering.layouts.insert(id.clone(), plan);
         if let Some(g) = self.graph.as_mut() {
-            if g.part_by_id(&id)
-                .is_some_and(|p| p.assigned_process == ProcessKind::Mold)
-            {
-                let _ = g.assign_member(&id, ProcessKind::Mold, DecisionState::Exploring, false);
-            }
+            g.reopen_members(&id,ProcessKind::Mold,false);
         }
         self.refresh_tco();
         self.push_receipt(format!(

@@ -1,5 +1,6 @@
 /*---------------------------------------------------------------------------*\
-  sw-engine v1.3 Native ARM64 OpenFOAM Polymer Rheology & PVT Plugin
+  Post-processing function object. Its output fields are diagnostics.
+  The constant-property solver never consumes these fields.
   Computes real 3D cell-wise Cross-WLF viscosity muCrossWLF [Pa.s],
   2-Domain Tait PVT density rhoTait [kg/m^3], and shear rate gammaDot [1/s]
   during native OpenFOAM VOF timesteps.

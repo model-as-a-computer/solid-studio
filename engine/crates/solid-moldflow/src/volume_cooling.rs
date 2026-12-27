@@ -102,12 +102,24 @@ fn path_segments(channels: &[CoolingChannelLoop]) -> Vec<Segment> {
 
 impl Grid {
     pub(super) fn new(m: &TriMeshMm, mat: &MaterialEntry50) -> Result<Self, String> {
-        let parent_dims = hex_grid::dimensions(m.span_mm());
+        let parent_dims = hex_grid::warpage_dimensions(m.span_mm());
         // At least six cells through the short dimension. Align boundaries
         // exactly with HEX8 elements so volume averaging preserves energy.
         let refine = parent_dims.map(|d| 6usize.div_ceil(d).max(2));
         let dims = std::array::from_fn(|i| parent_dims[i] * refine[i]);
         Self::with_dims(m, mat, dims, refine)
+    }
+    // Use the same material and void samples for pressure, temperature
+    // and stiffness. Sampling the mechanical grid a second time can put
+    // a loaded element in a void or discard a thin occupied section.
+    pub(super) fn mechanical_fill(&self) -> Vec<f64> {
+        let n = self.parent_dims.iter().product::<usize>();
+        let subcells = self.dims.iter().product::<usize>() / n;
+        let mut fill = vec![0.; n];
+        for cell in &self.cells {
+            fill[cell.parent] += cell.fraction / subcells as f64;
+        }
+        fill
     }
     fn with_dims(
         m: &TriMeshMm,

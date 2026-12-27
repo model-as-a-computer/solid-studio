@@ -38,8 +38,39 @@ pub enum BridgeEvent {
     },
 }
 
+use solid_domain::storage::DocumentScope;
+
+// The private child can read the selected document without exposing a tool
+// for remote callers to add paths. Each RPC receives its own epoch's scope.
+struct ScopeFile(PathBuf);
+impl ScopeFile {
+    fn create() -> std::io::Result<Self> {
+        let id = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default().as_nanos();
+        let folder = std::env::temp_dir().join(format!("studio-scope-{}-{id}",std::process::id()));
+        let mut dir = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            dir.mode(0o700);
+        }
+        dir.create(&folder)?;
+        Ok(Self(folder.join("document.json")))
+    }
+    fn set(&self, scope: &DocumentScope) -> std::io::Result<()> {
+        solid_domain::storage::atomic_write(&self.0,&serde_json::to_vec(scope)?)
+    }
+}
+impl Drop for ScopeFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+        if let Some(dir) = self.0.parent() { let _ = std::fs::remove_dir(dir); }
+    }
+}
+
 enum McpWorkerCmd {
     CallTool {
+        scope: DocumentScope,
         request_id: u64,
         tool: String,
         args_json: String,
@@ -49,6 +80,7 @@ enum McpWorkerCmd {
 }
 
 pub struct OctosBridge {
+    pub(crate) document: DocumentScope,
     mcp_tx: Option<Sender<McpWorkerCmd>>,
     worker: Option<std::thread::JoinHandle<()>>,
     generation:Generation,
@@ -103,6 +135,7 @@ impl OctosBridge {
         }
 
         Self {
+            document: Default::default(),
             generation,
             worker,
             mcp_tx,
@@ -128,6 +161,7 @@ impl OctosBridge {
     /// Increment monotonic `project_epoch` and cancel+reap any in-flight `octos` child process
     /// so late responses from an old project can NEVER mutate the newly opened project!
     pub fn cancel_and_bump_epoch(&mut self) -> u64 {
+        self.document = Default::default();
         self.project_epoch = self.project_epoch.wrapping_add(1).max(1);
         self.generation.store(self.project_epoch,Ordering::Release);
         self.active_req_id = self.active_req_id.wrapping_add(1);
@@ -148,6 +182,7 @@ impl OctosBridge {
         self.next_mcp_id.set(request_id.wrapping_add(1).max(3));
         if let Some(tx) = &self.mcp_tx {
             if tx.send(McpWorkerCmd::CallTool {
+                scope: self.document.clone(),
                 request_id,
                 tool: tool.to_string(),
                 args_json: args_json.to_string(),
@@ -400,10 +435,12 @@ fn run_mcp_worker(bin: PathBuf, cmd_rx: Receiver<McpWorkerCmd>, ev_tx: Sender<Br
         });
         SignalToUI::set_ui_signal();
     };
+    loop {
     let mut command=Command::new(&bin);
     // Navigation events belong to this desktop's journal. Opening another
     // person's project must work without write access to their archive.
-    command.env("SOLID_STUDIO_CLIENT","1");
+    let Ok(authority) = ScopeFile::create() else { disconnected(); return; };
+    command.env("SOLID_STUDIO_CLIENT","1").env("SOLID_MCP_DOCUMENT",&authority.0);
     let Ok(mut worker)=Worker::spawn(command,generation.clone())else{
         disconnected();
         return;
@@ -433,13 +470,15 @@ fn run_mcp_worker(bin: PathBuf, cmd_rx: Receiver<McpWorkerCmd>, ev_tx: Sender<Br
                     continue
                 }
             };
-            let McpWorkerCmd::CallTool{request_id,tool,args_json,project_epoch}=command else{break};
+            let McpWorkerCmd::CallTool{request_id,tool,args_json,project_epoch,scope}=command else{break};
             if project_epoch!=generation.load(Ordering::Acquire){continue}
+            authority.set(&scope)?;
             let req = format!(
                 "{{\"jsonrpc\":\"2.0\",\"id\":{},\"method\":\"tools/call\",\"params\":{{\"name\":\"{}\",\"arguments\":{}}}}}",
                 request_id, json_escape(&tool), if args_json.trim().is_empty() { "{}" } else { &args_json }
             );
-            let reply = worker.exchange(&req,budget(&tool));
+            let reply = worker.exchange_for(&req,budget(&tool),Some(project_epoch))
+                .and_then(|line| checked_reply(line, request_id));
             let (ok, payload_text) = match &reply {
                 Ok(line) => parse_response(line, request_id),
                 Err(e) => (false, format!("引擎连接中断：{e}")),
@@ -454,9 +493,24 @@ fn run_mcp_worker(bin: PathBuf, cmd_rx: Receiver<McpWorkerCmd>, ev_tx: Sender<Br
     };
     let result = { let mut run = run; run() };
     drop(worker);
-    if result.is_err() && generation.load(Ordering::Acquire)!=0 {
-        disconnected();
+    if generation.load(Ordering::Acquire) == 0 { return; }
+    if result.as_ref().is_err_and(|e|e.kind()==std::io::ErrorKind::Interrupted) {
+        // Preserve the queue for the new epoch, discard the old worker and
+        // perform a fresh handshake before consuming another command.
+        continue;
     }
+    if result.is_err(){ disconnected(); }
+    return;
+    }
+}
+
+fn checked_reply(line: String, expected: u64) -> std::io::Result<String> {
+    let reply: serde_json::Value = serde_json::from_str(&line)?;
+    if reply["jsonrpc"] != "2.0" || reply["id"].as_u64()!=Some(expected)
+        || reply.get("error").is_some()==reply.get("result").is_some() {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData,"引擎响应编号或格式不匹配"));
+    }
+    Ok(line)
 }
 
 fn strip_ansi(raw: &str) -> String {
@@ -499,8 +553,13 @@ fn run_octos_oneshot_cancellable(
         "你是通用硬件生成式设计工作台 Solid Studio v3.0 的内置工程副驾驶 Octos。请严格基于当前载入的真实 CAD 上下文用简洁中文（3~5 行以内）直接回答工程问题，严禁编造无关产品数据。\n当前工作台上下文：{studio_context}\n用户问题：{user_prompt}"
     );
 
-    let child = match Command::new(bin)
-        .arg("chat")
+    let mut cmd = Command::new(bin);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    let child = match cmd.arg("chat")
         .arg("--no-session-persistence")
         .arg("--max-iterations")
         .arg("3")
@@ -521,42 +580,11 @@ fn run_octos_oneshot_cancellable(
         }
     };
 
-    // Pure event-driven cancellation watcher (blocks on `cancel_rx.recv()` with zero polling):
-    // When cancelled by watchdog or project switch, terminates the child immediately so
-    // `child.wait_with_output()` below wakes up and reaps the OS process cleanly!
-    let pid = child.id();
-    let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let cancelled_bg = cancelled.clone();
-    let _ = std::thread::Builder::new()
-        .name("octos-cancel-watcher".into())
-        .spawn(move || {
-            if cancel_rx.recv().is_ok() {
-                cancelled_bg.store(true, std::sync::atomic::Ordering::SeqCst);
-                let _ = Command::new("kill")
-                    .args(["-9", &pid.to_string()])
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
-            }
-        });
-
-    let output = match child.wait_with_output() {
-        Ok(o) => o,
-        Err(e) => {
-            if cancelled.load(std::sync::atomic::Ordering::SeqCst) {
-                return None;
-            }
-            return Some((
-                format!("Octos 输出读取失败（{e}），已自动回退本地引擎直驱。"),
-                false,
-            ));
-        }
+    let output = match mcp_transport::chat_output(child, cancel_rx) {
+        Ok(Some(output)) => output,
+        Ok(None) => return None,
+        Err(e) => return Some((format!("Octos 输出读取失败（{e}），已自动回退本地引擎直驱。"),false)),
     };
-    if cancelled.load(std::sync::atomic::Ordering::SeqCst) {
-        return None;
-    }
-
     let stdout = strip_ansi(&String::from_utf8_lossy(&output.stdout));
     let trimmed = stdout.trim();
     if output.status.success() && !trimmed.is_empty() {
@@ -618,12 +646,16 @@ mod tests {
         let reply=r#"{"id":5,"result":{"isError":false,"structuredContent":{"batch_qty":315},"content":[{"text":"summary"}]}}"#;
         assert_eq!(parse_response(reply,5),(true,r#"{"batch_qty":315}"#.into()));
         assert!(!parse_response(reply,4).0);
+        assert!(checked_reply("out of band".into(),3).is_err());
+        assert!(checked_reply(call_resp.into(),4).is_err());
+        assert!(checked_reply(call_resp.into(),3).is_ok());
     }
 
     #[test]
     fn epoch_guard_drops_stale_mcp_and_llm_events_on_project_switch() {
         let (event_tx, event_rx) = mpsc::channel();
         let mut bridge = OctosBridge {
+            document: Default::default(),
             generation:Arc::new(AtomicU64::new(1)),
             worker:None,
             mcp_tx: None,

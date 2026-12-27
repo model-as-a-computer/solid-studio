@@ -8,6 +8,4 @@ license.workspace = true
 solid-geometry = { path = "../../../shared/solid-geometry" }
 serde.workspace = true
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
-
-[dev-dependencies]
 serde_json.workspace = true

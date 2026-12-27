@@ -151,7 +151,7 @@ impl FileMenu {
         };
         r.summary = format!(
             "{summary} · 单一匹配 {found} · 需核对 {concerns} · 版本 {}",
-            &a.digest[..10]
+            solid_domain::prefix(&a.digest, 10)
         );
     }
 }

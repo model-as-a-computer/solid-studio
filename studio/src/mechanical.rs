@@ -42,7 +42,7 @@ impl StudioState {
         };
         g.parts
             .iter()
-            .filter(|p| !p.metrics.is_tiny_hardware)
+            .filter(|p| !p.is_purchased())
             .filter_map(|p| {
                 Some((
                     self.workspace.part_map.get(&p.part_id)?.clone(),
@@ -111,7 +111,7 @@ impl StudioState {
         let g = self.graph.as_ref().ok_or("未载入工程")?;
         let force = self.fea_load_kg as f64 * 9.81;
         let target = self.advisor_goal.target_safety;
-        let bodies = g.parts.iter().filter(|p| !p.metrics.is_tiny_hardware);
+        let bodies = g.parts.iter().filter(|p| !p.is_purchased());
         if reply["complete"] != true || !reply["errors"].as_object().is_some_and(|m| m.is_empty()) {
             let problem = reply["errors"]
                 .as_object()
@@ -204,7 +204,7 @@ impl StudioState {
         let mut out = self.fresh_summary(self.engineering_fingerprint());
         let mut worst = 0.;
         let mut weakest = String::new();
-        for p in g.parts.iter().filter(|p| !p.metrics.is_tiny_hardware) {
+        for p in g.parts.iter().filter(|p| !p.is_purchased()) {
             let [factor, stress, strength, disp] = *values.get(&p.part_id).ok_or("受力结果缺项")?;
             if [factor, stress, strength, disp]
                 .iter()
@@ -294,7 +294,7 @@ impl StudioState {
             .zip(&plan)
             .filter(|(p, (_, k))| p.assigned_process != *k)
             .count();
-        if changed == 0 || graph.apply_plan(&plan, pinned).is_err() {
+        if changed == 0 || graph.apply_plan(&plan, self.assignment_rules()).is_err() {
             self.push_receipt("未达标零件已是 CNC 或受锁定约束，未修改");
             return 0;
         }

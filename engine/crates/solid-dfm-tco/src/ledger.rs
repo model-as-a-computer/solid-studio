@@ -58,7 +58,7 @@ pub fn evaluate(
     if applied.keys().chain(proposed.keys()).any(|id| {
         !asm.parts
             .iter()
-            .any(|p| p.part_id == *id && !p.metrics.is_tiny_hardware)
+            .any(|p| p.part_id == *id && !p.is_purchased())
     }) {
         return Err("Edited member is not a manufactured part in this assembly".into());
     }
@@ -94,7 +94,7 @@ pub fn evaluate(
         current += before.unit_cost_cny;
         tool += before.tooling_cost_cny;
         potential += before.unit_cost_cny;
-        if p.metrics.is_tiny_hardware {
+        if p.is_purchased() {
             continue;
         }
         let prior = study.get(p, kind);

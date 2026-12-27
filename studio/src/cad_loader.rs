@@ -86,7 +86,7 @@ impl TriMesh {
         for &idx in &self.indices {
             out.extend_from_slice(&idx.to_le_bytes());
         }
-        std::fs::write(path, out)
+        solid_domain::storage::atomic_write(path, &out)
     }
 
     /// Read `MSH1`, `SM2B`, or `SM3D` binary mesh cleanly into `TriMesh`.
@@ -290,12 +290,9 @@ fn studio_metrics(
     // the exact f32 positions provided to the slicer, including after edits.
     let sla_fits = (m.is_watertight && m.volume_cm3 > 0. && !triangles.is_empty()).then(|| {
         let center = std::array::from_fn(|i| (f64::from(bmin[i]) + f64::from(bmax[i])) * 0.5);
-        crate::model::SlaVariant::ALL.map(|variant| {
-            solid_moldflow::sla_slicer::fits_at_tilt(
-                triangles.iter().flatten().map(|point| point.map(f64::from)),
-                center, f64::from(variant.tilt_deg()),
-            )
-        })
+        solid_moldflow::sla_slicer::supported_poses(
+            triangles.iter().flatten().map(|point| point.map(f64::from)), center,
+        )
     });
 
     PartGeometryMetrics {
@@ -337,13 +334,20 @@ pub fn compute_process_options(
     let (recommended,options)=solid_ingest::assembly::base_options(&metrics,batch_qty,None);
     let convert=|k:solid_domain::ProcessKind| ProcessKind::from_str_loose(k.as_str());
     let rows=options.into_iter().filter(|q|
-        m.is_tiny_hardware==(q.process==solid_domain::ProcessKind::StandardHardware))
+        m.is_tiny_hardware || q.process!=solid_domain::ProcessKind::StandardHardware)
         .map(|q|ProcessOptionQuote{
             process:convert(q.process),label:q.label,recommended:q.recommended,
             unit_cost_cny:q.unit_cost_cny,tooling_cost_cny:q.tooling_cost_cny,
             lead_time_label:q.lead_time_label,print_time_min:q.print_time_min,mass_g:q.mass_g,rationale:q.rationale,
         }).collect();
     (convert(recommended),rows)
+}
+
+/// Truncation can expose an internal space at the end of a filename.
+pub(crate) fn group_label(number: usize, member: &str) -> String {
+    let name = member.split_whitespace().collect::<Vec<_>>().join(" ");
+    let short = name.chars().filter(|c| !c.is_control()).take(13).collect::<String>();
+    if short.trim().is_empty() {format!("组 {number}")} else {format!("组 {number} · {}",short.trim())}
 }
 
 /// Use the same source units, component IDs, assembly order and world
@@ -423,7 +427,13 @@ fn build_graph(source_path:&Path, batch:u32, assembly_name:String, source_format
         let meshbin_path = cache_dir.join(format!("{}.meshbin", rp.part_id));
         mesh.write_meshbin(&meshbin_path).map_err(|e| format!("无法写入网格 {}：{e}",meshbin_path.display()))?;
 
-        let (rec_proc, options) = compute_process_options(&metrics, &rp.part_id, batch);
+        let (mut rec_proc, mut options) = compute_process_options(&metrics, &rp.part_id, batch);
+        if part_count==1 && metrics.is_tiny_hardware {
+            let mut basis=metrics.clone();
+            basis.is_tiny_hardware=false;
+            rec_proc=compute_process_options(&basis,&rp.part_id,batch).0;
+            for q in &mut options {q.recommended=q.process==rec_proc;}
+        }
 
         // Compute geometric peel vector purely from part centroid vs assembly centroid:
         // Top covers lift strongly along +Z; side outer covers peel outward + slightly upward;
@@ -517,7 +527,7 @@ fn build_graph(source_path:&Path, batch:u32, assembly_name:String, source_format
         // about function, stock material, or manufacturing process.
         let first=parts.iter().find(|p|p.part_id==member_ids[0]).unwrap();
         let label=if proc==ProcessKind::StandardHardware { "外购件".into() }
-            else { format!("组 {} · {}",units.len()+1, first.display_name.chars().take(13).collect::<String>()) };
+            else { group_label(units.len()+1, &first.display_name) };
         units.push(ManufacturingUnit {
             unit_id: uid.to_string(),
             display_name: label,

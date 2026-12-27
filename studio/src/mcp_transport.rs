@@ -1,7 +1,7 @@
 //! One outstanding JSON-RPC request per worker. Keep blocking pipe IO on
 //! its own thread so a child that stops reading OR writing cannot strand
 //! the UI. A timed-out stream must be discarded, never reused or retried.
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::{
     atomic::{AtomicU64, Ordering},
@@ -66,7 +66,7 @@ impl Worker {
                         writeln!(input, "{command}")?;
                         input.flush()?;
                         let mut line = String::new();
-                        if output.read_line(&mut line)? == 0 || !line.ends_with('\n') {
+                        if (&mut output).take(64 * 1024 * 1024).read_line(&mut line)? == 0 || !line.ends_with('\n') {
                             return Err(io::Error::new(
                                 io::ErrorKind::UnexpectedEof,
                                 "引擎已退出或响应不完整",
@@ -86,16 +86,26 @@ impl Worker {
         Ok(self.child.try_wait()?.is_some())
     }
     pub fn exchange(&self, msg: &str, timeout: Duration) -> io::Result<String> {
+        self.exchange_for(msg, timeout, None)
+    }
+
+    pub fn exchange_for(&self, msg: &str, timeout: Duration, epoch: Option<u64>) -> io::Result<String> {
         let start = Instant::now();
+        let valid = || {
+            let actual = self.generation.load(Ordering::Acquire);
+            if actual == 0 || epoch.is_some_and(|expected| actual != expected) {
+                return Err(io::Error::new(io::ErrorKind::Interrupted, "工作区已切换"));
+            }
+            Ok(())
+        };
+        valid()?;
         self.request
             .as_ref()
             .ok_or_else(|| io::Error::other("引擎已关闭"))?
             .send(msg.to_owned())
             .map_err(|_| io::Error::other("引擎输入已中断"))?;
         loop {
-            if self.generation.load(Ordering::Acquire) == 0 {
-                return Err(io::Error::new(io::ErrorKind::Interrupted, "工作区已退出"));
-            }
+            valid()?;
             let left = timeout.saturating_sub(start.elapsed());
             if left.is_zero() {
                 return Err(io::Error::new(
@@ -104,7 +114,7 @@ impl Worker {
                 ));
             }
             match self.response.recv_timeout(left.min(Duration::from_millis(150))) {
-                Ok(reply) => return reply,
+                Ok(reply) => { valid()?; return reply; }
                 Err(mpsc::RecvTimeoutError::Disconnected) => return Err(io::Error::other("引擎输出已中断")),
                 Err(mpsc::RecvTimeoutError::Timeout) => continue,
             }
@@ -122,22 +132,64 @@ impl Drop for Worker {
             }
             std::thread::sleep(Duration::from_millis(15));
         }
-        // The process-group id is the unreaped child's id, and cannot be
-        // recycled while we own it. Never signal Studio's process group.
-        #[cfg(unix)]
-        {
-            let group = self.child.id();
-            if group > 1 {
-                let _ = Command::new("/bin/kill")
-                    .args(["-KILL", "--", &format!("-{group}")])
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
+        terminate(&mut self.child);
+    }
+}
+
+/// The owning thread is the only thread which waits or signals. Until it
+/// reaps the leader the process-group identifier cannot be recycled.
+pub(super) fn terminate(child: &mut Child) {
+    if !matches!(child.try_wait(), Ok(None)) { return; }
+    #[cfg(unix)]
+    if child.id() > 1 {
+        let _ = Command::new("/bin/kill")
+            .args(["-KILL", "--", &format!("-{}",child.id())])
+            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Drain pipes concurrently. Cancellation never signals a numeric PID from
+/// another thread and a child cannot block while filling stdout or stderr.
+pub(super) fn chat_output(mut child: Child, cancel: Receiver<()>) -> io::Result<Option<std::process::Output>> {
+    fn drain(mut reader: impl Read + Send + 'static) -> io::Result<Receiver<Vec<u8>>> {
+        let (tx,rx) = mpsc::channel();
+        std::thread::Builder::new().name("octos-output".into()).spawn(move || {
+            let mut bytes = Vec::new();
+            let mut buf = [0; 8192];
+            while let Ok(n) = reader.read(&mut buf) {
+                if n == 0 { break; }
+                bytes.extend_from_slice(&buf[..n.min((1024usize * 1024).saturating_sub(bytes.len()))]);
             }
+            let _ = tx.send(bytes);
+        })?;
+        Ok(rx)
+    }
+    let pipes = (|| -> io::Result<_> {
+        Ok((drain(child.stdout.take().ok_or_else(||io::Error::other("missing stdout"))?)?,
+            drain(child.stderr.take().ok_or_else(||io::Error::other("missing stderr"))?)?))
+    })();
+    let (out,err) = pipes.map_err(|e|{terminate(&mut child);e})?;
+    let started = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let read = |rx: Receiver<Vec<u8>>| rx.recv_timeout(Duration::from_secs(2))
+                    .map_err(|_|io::Error::other("incomplete Octos output"));
+                return Ok(Some(std::process::Output{status,stdout:read(out)?,stderr:read(err)?}));
+            }
+            Err(e) => { terminate(&mut child); return Err(e); }
+            Ok(None) => {}
         }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if started.elapsed() >= Duration::from_secs(45) {
+            terminate(&mut child);
+            return Err(io::Error::new(io::ErrorKind::TimedOut,"Octos timed out"));
+        }
+        if !matches!(cancel.recv_timeout(Duration::from_millis(50)),Err(mpsc::RecvTimeoutError::Timeout)) {
+            terminate(&mut child);
+            return Ok(None);
+        }
     }
 }
 
@@ -169,6 +221,21 @@ mod tests {
         cmd.args(["-c", script]);
         Worker::spawn(cmd, Arc::new(AtomicU64::new(1))).unwrap()
     }
+    #[test]
+    fn epoch_change_preempts_a_pending_call() {
+        let worker = fake("read line; exec /bin/sleep 12");
+        let generation = worker.generation.clone();
+        let advance = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(90));
+            generation.store(2,Ordering::Release);
+        });
+        let start = Instant::now();
+        let result = worker.exchange_for("old project", Duration::from_secs(1200), Some(1));
+        assert_eq!(result.unwrap_err().kind(),io::ErrorKind::Interrupted);
+        assert!(start.elapsed()<Duration::from_secs(3));
+        advance.join().unwrap();
+    }
+
     #[test]
     fn stuck_pipe_and_incomplete_reply_do_not_claim_a_receipt() {
         let start = Instant::now();

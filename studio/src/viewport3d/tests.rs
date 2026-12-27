@@ -195,3 +195,17 @@ fn pin_visuals_follow_the_physical_contacts_and_stresses(){
         }
     }
 }
+
+#[test]
+fn draft_facets_keep_their_own_surface_normals() {
+    let mesh = [
+        [[0.,0.,0.], [0.,1.,0.], [0.,0.,1.]],
+        [[0.,0.,0.], [0.,0.,1.], [1.,0.,0.]],
+        [[0.,0.,0.], [1.,0.,0.], [0.,0.,1.]],
+    ];
+    let (data,indices) = faceted_mesh(mesh.into_iter(),0.);
+    assert_eq!(indices.len(),9);
+    for (face,expected) in data.chunks_exact(24).zip([[1.,0.,0.], [0.,1.,0.], [0.,-1.,0.]]) {
+        for point in face.chunks_exact(8) { assert_eq!(&point[4..7], &expected); }
+    }
+}

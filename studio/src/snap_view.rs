@@ -11,6 +11,8 @@ pub(super) struct Flex {
     pub hi: P,
     pub tris: Vec<Tri>,
     lift_mm: f64,
+    shape: Option<Beam>,
+    rest: Vec<[Weighted; 3]>,
 }
 impl Flex {
     pub(super) fn new(cx: &mut Cx) -> Self {
@@ -20,6 +22,8 @@ impl Flex {
             lo: [0.; 3],
             hi: [0.; 3],
             lift_mm: -1.,
+            shape: None,
+            rest: Vec::new(),
         }
     }
 }
@@ -32,44 +36,172 @@ fn add(a: P, b: P) -> P {
 fn sub(a: P, b: P) -> P {
     std::array::from_fn(|k| a[k] - b[k])
 }
-fn mid(a: P, b: P) -> P {
-    std::array::from_fn(|k| (a[k] + b[k]) * 0.5)
-}
 fn origin(s: &Tab, center: P, scale: f32) -> P {
-    dir(std::array::from_fn(|k| s.root_mm[k] - center[k] as f64), scale)
+    dir(
+        std::array::from_fn(|k| s.root_mm[k] - center[k] as f64),
+        scale,
+    )
 }
-fn refine(tri: Tri, n: usize, warp: &impl Fn(P) -> P, out: &mut Vec<Tri>) {
-    if n == 0 {
-        out.push(tri.map(warp));
-        return;
-    }
-    let [a, b, c] = tri;
-    let (x, y, z) = (mid(a, b), mid(b, c), mid(c, a));
-    for t in [[a, x, z], [x, b, y], [y, c, z], [x, y, z]] {
-        refine(t, n - 1, warp, out);
-    }
+// Cut only at shared stations across the flexible length. Adjacent faces
+// then agree on the displaced edge. Rigid base and tip triangles stay intact.
+#[derive(Clone, Copy, PartialEq)]
+struct Beam {
+    root: P,
+    along: P,
+    lift: P,
 }
-pub(super) fn update_flex(cx: &mut Cx, gpu: &mut GpuPartMesh, s: &Tab, p: &SnapPose, center: P, scale: f32) {
-    if gpu.flex.as_ref().is_some_and(|f| f.lift_mm == p.flex_mm) {
-        return;
+type Weighted = (P, f32);
+
+fn beam(root: P, stroke: P, lift: P, run: f32) -> Option<Beam> {
+    if !run.is_finite()
+        || run <= 1e-9
+        || !root
+            .iter()
+            .chain(&lift)
+            .chain(&stroke)
+            .all(|n| n.is_finite())
+    {
+        return None;
     }
-    let flex = gpu.flex.get_or_insert_with(|| Flex::new(cx));
-    let root = origin(s, center, scale);
-    let axis = dir(s.stroke_axis, 1. / (s.hook_start_mm as f32 * scale));
-    let warp = |v: P| {
-        let q = dot3(sub(v, root), axis).clamp(0., 1.);
-        add(
-            v,
-            dir(s.flex_axis, p.flex_mm as f32 * scale * q * q * (3. - q) * 0.5),
-        )
+    let along = stroke.map(|x| x / run);
+    if along.iter().any(|n| !n.is_finite()) {
+        return None;
+    }
+    Some(Beam { root, along, lift })
+}
+
+fn prepare(tris: &[Tri], beam: Beam) -> Vec<[Weighted; 3]> {
+    let station = |v| dot3(sub(v, beam.root), beam.along);
+    let weight = |(v, q): Weighted| {
+        let q = q.clamp(0., 1.);
+        (v, q * q * (3. - q) * 0.5)
     };
-    flex.lift_mm = p.flex_mm;
-    flex.tris.clear();
-    for &tri in &gpu.tris_world {
-        refine(tri, 3, &warp, &mut flex.tris);
+    let mut out = Vec::with_capacity(tris.len());
+    let mut rest = Vec::with_capacity(6);
+    let mut left = Vec::with_capacity(6);
+    let mut right = Vec::with_capacity(6);
+    // Limit extra tessellation for dense scans. Two new triangles per
+    // plane intersection is an upper bound, independent of triangle area.
+    let mut cuts = [0usize; 9];
+    for &tri in tris {
+        let q = tri.map(station);
+        let lo = q[0].min(q[1]).min(q[2]);
+        let hi = q[0].max(q[1]).max(q[2]);
+        for (i, count) in cuts.iter_mut().enumerate() {
+            let t = i as f32 / 8.;
+            if lo < t && hi > t {
+                *count += 1;
+            }
+        }
     }
+    let step = [1usize, 2, 4, 8]
+        .into_iter()
+        .find(|&k| cuts.iter().step_by(k).sum::<usize>() <= 32_768);
+    for &tri in tris {
+        let tri = tri.map(|v| (v, station(v)));
+        let lo = tri[0].1.min(tri[1].1).min(tri[2].1);
+        let hi = tri[0].1.max(tri[1].1).max(tri[2].1);
+        if hi <= 0. || lo >= 1. || step.is_none() {
+            out.push(tri.map(weight));
+            continue;
+        }
+        rest.clear();
+        rest.extend(tri);
+        let mut emit = |poly: &[Weighted]| {
+            for i in 2..poly.len() {
+                out.push([poly[0], poly[i - 1], poly[i]].map(weight));
+            }
+        };
+        for i in (0..=8).step_by(step.unwrap_or(8)) {
+            let t = i as f32 / 8.;
+            if t <= lo || t >= hi {
+                continue;
+            }
+            left.clear();
+            right.clear();
+            for j in 0..rest.len() {
+                let (a, u) = rest[j];
+                let (b, v) = rest[(j + 1) % rest.len()];
+                if u <= t {
+                    left.push((a, u));
+                }
+                if u >= t {
+                    right.push((a, u));
+                }
+                if (u < t && v > t) || (u > t && v < t) {
+                    let f = (t - u) / (v - u);
+                    let cut = (std::array::from_fn(|k| a[k] + (b[k] - a[k]) * f), t);
+                    left.push(cut);
+                    right.push(cut);
+                }
+            }
+            emit(&left);
+            std::mem::swap(&mut rest, &mut right);
+        }
+        emit(&rest);
+    }
+    out
+}
+
+pub(super) fn update_flex(
+    cx: &mut Cx,
+    gpu: &mut GpuPartMesh,
+    s: &Tab,
+    p: &SnapPose,
+    center: P,
+    scale: f32,
+) {
+    let shape = beam(
+        origin(s, center, scale),
+        dir(s.stroke_axis, 1.),
+        dir(s.flex_axis, scale),
+        s.hook_start_mm as f32 * scale,
+    );
+    let Some(shape) = shape.filter(|_| (p.flex_mm as f32).is_finite()) else {
+        gpu.flex = None;
+        return;
+    };
+    let flex = gpu.flex.get_or_insert_with(|| Flex::new(cx));
+    if flex.shape != Some(shape) {
+        flex.rest = prepare(&gpu.tris_world, shape);
+        flex.shape = Some(shape);
+    } else if flex.lift_mm == p.flex_mm {
+        return;
+    }
+    flex.lift_mm = p.flex_mm;
+    let amount = shape.lift.map(|x| x * p.flex_mm as f32);
+    flex.tris.clear();
+    flex.tris.extend(
+        flex.rest
+            .iter()
+            .map(|tri| tri.map(|(v, w)| add(v, amount.map(|x| x * w)))),
+    );
     upload(cx, flex);
 }
+
+#[test]
+fn snap_view_refines_only_the_beam_and_preserves_face_area() {
+    let fixture = |run| beam([0.; 3], [1., 0., 0.], [0., 1., 0.], run);
+    assert!(fixture(0.).is_none() && fixture(f32::NAN).is_none());
+    let b = fixture(1.).unwrap();
+    let mut tris = vec![[[-2., 0., 0.], [-1., 1., 0.], [-1., 0., 0.]]; 1000];
+    tris.push([[1., 0., 0.], [1., 1., 0.], [2., 0., 0.]]);
+    tris.push([[-1., 0., 0.], [2., 0., 0.], [-1., 1., 0.]]);
+    let parts = prepare(&tris, b);
+    assert!((1003..=1020).contains(&parts.len()));
+    assert!(parts[..1000].iter().flatten().all(|v| v.1 == 0.));
+    assert!(parts[1000].iter().all(|v| v.1 == 1.));
+    let area = parts[1001..]
+        .iter()
+        .map(|t| {
+            let [a, b, c] = t.map(|p| p.0);
+            cross3(sub(b, a), sub(c, a))[2] / 2.
+        })
+        .sum::<f32>();
+    assert!((area - 1.5).abs() < 1e-5);
+    assert!(parts.iter().flatten().any(|v| (v.1 - 0.3125).abs() < 1e-6));
+}
+
 pub(super) fn upload(cx: &mut Cx, flex: &mut Flex) {
     let mut data = Vec::with_capacity(flex.tris.len() * 24);
     flex.lo = [f32::INFINITY; 3];
@@ -164,7 +296,8 @@ impl SolidViewport3D {
             } else {
                 0.
             };
-            let cost = (x - pos.x as f32).hypot(y - pos.y as f32) + penalty + (t - f.phase_t).abs() * 0.04;
+            let cost =
+                (x - pos.x as f32).hypot(y - pos.y as f32) + penalty + (t - f.phase_t).abs() * 0.04;
             if best.is_none_or(|(d, _)| cost < d) {
                 best = Some((cost, t));
             }
@@ -202,7 +335,11 @@ impl SolidViewport3D {
         } else {
             0xffc369
         };
-        let load = if p.force_n.abs() < 0.005 { 0. } else { p.force_n };
+        let load = if p.force_n.abs() < 0.005 {
+            0.
+        } else {
+            p.force_n
+        };
         let caption = if p.withdrawing { "拔出" } else { "压入" };
         if let Some((x, y, _)) = project_to_screen(pt, view, proj, rect) {
             draw_callout_card_left(
@@ -227,7 +364,10 @@ impl SolidViewport3D {
             );
         }
         let [x, y, tw] = motion_view::track(rect);
-        let peak = s.trace.iter().fold(1f32, |p, a| p.max(a.force_n.abs() as f32));
+        let peak = s
+            .trace
+            .iter()
+            .fold(1f32, |p, a| p.max(a.force_n.abs() as f32));
         let mid = y - 57.;
         draw_legend_box(v, x - 12., mid - 53., tw + 24., 91.);
         labels.push((

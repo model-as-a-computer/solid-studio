@@ -316,7 +316,10 @@ impl StudioState {
         Ok(match change {
             Batch(n) => format!("首批 {} → {n} 台 · 重算工艺报价", self.batch_qty),
             Load(v) => format!("载荷 {:.2} → {v:.2} kg · 重新求解", self.fea_load_kg),
-            Strategy(k) => format!("全机策略 {:?} → {k:?}", self.strategy),
+            Strategy(k) => {
+                self.graph.as_ref().ok_or("请先载入模型")?.strategy_plan(*k,self.assignment_rules())?;
+                format!("全机策略 {:?} → {k:?}", self.strategy)
+            },
             Cooling(material, kind) => format!(
                 "树脂 {} → {} · 水路 {} → {}",
                 self.mold.material_id,
@@ -329,11 +332,12 @@ impl StudioState {
                 "FDM 填充 {}% {} → {n}% {k}",
                 self.slice_params.infill_pct, self.slice_params.infill_pattern
             ),
-            Assign(k) => format!(
-                "{ids} · {} → {} · 需重新定型",
-                part.assigned_process.display_label(),
-                k.display_label()
-            ),
+            Assign(k) => {
+                let mut preview=self.graph.clone().ok_or("请先载入模型")?;
+                preview.assign_member(&self.selected_part_id,*k,DecisionState::Exploring,
+                    self.adapt_scope==AdaptScopeMode::IndivisibleUnit,self.assignment_rules())?;
+                format!("{ids} · {} → {} · 需重新定型",part.assigned_process.display_label(),k.display_label())
+            },
             Lock(b) => format!(
                 "{} · 锁定 {} → {}",
                 unit.display_name, unit.locked_indivisible, *b
@@ -362,8 +366,8 @@ impl StudioState {
                     job
                 )
             }
-            Queue => format!("版本 {} → {:?} 虚拟队列", &rev[..12], self.printer_profile),
-            Export => format!("生成版本 {} · {} 台 · 校验完成后发布", &rev[..12], self.batch_qty),
+            Queue => format!("版本 {} → {:?} 虚拟队列", solid_domain::prefix(&rev, 12), self.printer_profile),
+            Export => format!("生成版本 {} · {} 台 · 校验完成后发布", solid_domain::prefix(&rev, 12), self.batch_qty),
             Gate(edit) => edit.detail.clone(),
             Camera(view) => {
                 if !matches!(self.top_stage, TopStage::Import | TopStage::Allocate) {
@@ -474,9 +478,9 @@ impl StudioState {
             }
             Slice(n, pat) => self.reslice_active_node(n, pat),
             Assign(k) => {
-                let mut g = self.graph.as_ref().unwrap().clone();
+                let Some(mut g) = self.graph.clone() else {return;};
                 let group = self.adapt_scope == AdaptScopeMode::IndivisibleUnit;
-                if let Err(e) = g.assign_member(&self.selected_part_id, k, DecisionState::Exploring, group) {
+                if let Err(e) = g.assign_member(&self.selected_part_id, k, DecisionState::Exploring, group,self.assignment_rules()) {
                     self.push_chat(false, e);
                     return;
                 }

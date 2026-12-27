@@ -21,6 +21,8 @@ pub struct EngineeringUndoSnapshot {
     pub batch_qty: u32,
     pub strategy: GlobalStrategy,
     pub part_states: Vec<(String, ProcessKind, DecisionState)>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub purchase_specs: solid_domain::procurement::Specifications,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) unit_members: Vec<groups::Membership>,
     pub unit_processes: Vec<(String, ProcessKind, bool)>,
@@ -100,6 +102,7 @@ struct Saving {
 #[derive(Default)]
 pub(super) struct Workspace {
     pub base: Option<AssemblyGraph>,
+    pub pending_chat: Vec<solid_domain::ChatHistoryTurn>,
     pub stl_unit_mm: Option<f64>,
     pub source_sha256: String,
     pub criteria: Option<Profile>,
@@ -144,7 +147,7 @@ impl Restore {
         };
         let mut stage = TopStage::Import;
         let mut scope = AdaptScopeMode::SinglePart;
-        let mut batch = 200;
+        let mut batch = graph.batch_qty;
         let mut design = None;
         let prefs = dir.and_then(StudioUiPrefs::load_from_project_dir);
         if let Some(dir) = dir {
@@ -228,7 +231,7 @@ fn validate_design(session: &Workspace, graph: &AssemblyGraph, d: &Design) -> Re
         c.validate(Path::new(&graph.source_path), &session.source_sha256)?;
     }
     let part_ids: std::collections::HashSet<_> = settings.part_states.iter().map(|s| &s.0).collect();
-    let membership = groups::restore(graph, &settings.unit_members)?;
+    let membership = settings.restore_members(graph)?;
     let units: std::collections::HashSet<_> = settings.unit_processes.iter().map(|s| &s.0).collect();
     if part_ids.len() != graph.parts.len()
         || settings.part_states.len() != part_ids.len()
@@ -302,6 +305,20 @@ fn revision(geometry: &str, state: &EngineeringUndoSnapshot) -> String {
     digest_bytes(&serde_json::to_vec(&(geometry, state)).expect("finite engineering state"))
 }
 
+impl EngineeringUndoSnapshot {
+    fn restore_members(&self, base:&AssemblyGraph) -> Result<Vec<ManufacturingUnit>,String> {
+        let mut roles=base.clone();
+        for (id,k,_) in &self.part_states {
+            let p=roles.part_by_id_mut(id).ok_or("工程部件缺失")?;
+            p.assigned_process=*k;
+            if p.is_purchased() && !p.metrics.is_tiny_hardware {return Err("采购选择与源几何不符".into());}
+        }
+        solid_domain::procurement::validate(&self.purchase_specs,|id|
+            roles.part_by_id(id).is_some_and(PartNode::is_purchased))?;
+        groups::restore(&roles,&self.unit_members)
+    }
+}
+
 impl StudioState {
     pub(super) fn snapshot(&self) -> Option<EngineeringUndoSnapshot> {
         let g = self.graph.as_ref()?;
@@ -313,6 +330,7 @@ impl StudioState {
             criteria: self.workspace.criteria.clone(),
             batch_qty: self.batch_qty,
             strategy: self.strategy,
+            purchase_specs:self.engineering.purchases.clone(),
             part_states: g
                 .parts
                 .iter()
@@ -374,22 +392,17 @@ impl StudioState {
             || !(0.01..=20.).contains(&s.goal.load_kg)
             || s.boundaries.iter().any(|(id, b)| {
                 b.validate().is_err()
-                    || self
-                        .graph
-                        .as_ref()
-                        .and_then(|g| g.part_by_id(id))
-                        .is_none_or(|p| p.metrics.is_tiny_hardware)
+                    || !s.part_states.iter().any(|(pid,k,_)|pid==id && *k!=ProcessKind::StandardHardware)
             })
         {
             return Err("载荷或边界条件与当前零件不符".into());
         }
-        let units = groups::restore(
+        let units = s.restore_members(
             self.workspace
                 .base
                 .as_ref()
                 .or(self.graph.as_ref())
                 .ok_or("请先载入模型")?,
-            &s.unit_members,
         )?;
         if !s.pins.is_empty()
             || !self.datum_lock.pins.is_empty()
@@ -409,6 +422,7 @@ impl StudioState {
         self.clear_fdm_preview();
         self.active_sla_stack = None;
         self.engineering.wall_picker = None;
+        self.engineering.purchases = s.purchase_specs;
         self.engineering.boundaries = s.boundaries;
         self.engineering.recipes = s.wall_recipes;
         self.engineering.plans = s.process_plans;
@@ -462,7 +476,12 @@ impl StudioState {
             for (id, process, status) in s.part_states {
                 if let Some(p) = g.part_by_id_mut(&id) {
                     p.assigned_process = process;
-                    p.decision_state = status;
+                    p.refresh_recommendation(self.batch_qty);
+                    // Older saves could mark a suggested purchase approved
+                    // with neither a part number nor an acknowledged spec.
+                    p.decision_state = if status==DecisionState::Committed &&
+                        ((p.is_purchased() && !self.engineering.purchases.contains_key(&id)) ||
+                        !self.brief.intent.allows(process)) {DecisionState::Exploring} else {status};
                     p.refresh_colors();
                 }
             }
@@ -725,7 +744,11 @@ impl StudioState {
             Some(_) => "branch",
         };
         let g = self.graph.as_ref().ok_or("未载入模型")?;
+        if op!="save" && (self.delivery.busy() || self.printer_job.active || self.exporting_in_progress) {
+            return Err("请等待交付校验或结束虚拟演练后再另存工程".into());
+        }
         let engineering = self.snapshot().ok_or("未载入工程")?;
+        groups::validate_save(g, &engineering.unit_members)?;
         let revision = self.engineering_fingerprint();
         let design = Design {
             view: self.brief.view.clone(),
@@ -751,7 +774,14 @@ impl StudioState {
             "operation":op,"path":path,"project_id": self.workspace.project_id,
             "base_sha256": self.workspace.base_sha256, "design":design, "snapshot_label":label,
         }});
+        if std::env::var_os("SOLID_PRIVATE_PROJECTS_ONLY").is_some() {
+            let root = paths::projects_root();
+            let rel = path.strip_prefix(&root).map_err(|_|"只能保存到隔离工作区")?;
+            solid_domain::storage::checked_child(&root,rel)?;
+        }
+        self.octos_bridge.document.destination = Some(path.clone());
         let id = self.octos_bridge.call_mcp_tool("project_save", &args.to_string());
+        self.octos_bridge.document.destination = None;
         self.workspace.saving = Some(Saving {
             id,
             path,
@@ -800,7 +830,11 @@ impl StudioState {
             ));
             return;
         }
+        if self.workspace.project_id != pid {
+            self.clear_project_release();
+        }
         self.active_project_dir = Some(saved.path.clone());
+        self.octos_bridge.document.project = self.active_project_dir.clone();
         self.workspace.base_sha256 = actual.unwrap();
         self.workspace.project_id = pid.into();
         self.workspace.project_loaded = true;
@@ -811,8 +845,12 @@ impl StudioState {
         self.recompute_dirty_and_stale();
         self.last_save_error.clear();
         self.save_ui_prefs_only();
-        self.save_chat_history_only();
+        let chat_saved=self.save_chat_history_only();
         self.refresh_hub_discovery();
+        if !chat_saved {
+            self.last_save_error=self.status_toast.clone();
+            return;
+        }
         self.status_toast = format!(
             "✓ 已保存 {}",
             saved.path.file_name().unwrap_or_default().to_string_lossy()
@@ -829,6 +867,11 @@ impl StudioState {
     }
 
     pub(super) fn connect_model(&mut self) {
+        if self.graph.is_some() && !self.octos_bridge.mcp_connected && !self.octos_bridge.starting() {
+            self.workspace.engine_error = Self::DISCONNECT_WARNING.into();
+            self.workspace.loading = false;
+            return;
+        }
         if self.graph.is_none()
             || !self.octos_bridge.mcp_connected
             || self.workspace.loading
@@ -836,6 +879,8 @@ impl StudioState {
         {
             return;
         }
+        self.octos_bridge.document.project = self.active_project_dir.clone();
+        self.octos_bridge.document.source = self.graph.as_ref().map(|g|PathBuf::from(&g.source_path));
         self.workspace.loading = true;
         self.workspace.engine_error.clear();
         if let Some(dir) = &self.active_project_dir {

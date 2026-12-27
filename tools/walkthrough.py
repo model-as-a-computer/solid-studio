@@ -440,6 +440,9 @@ def validate_resin(workspace):
     expect(result["part"] == "vat" and result["layers"] == 240 and result["mode"] == "msla"
            and result["peak"] == 1 and abs(result["area_cm2"] - 18.56) < 0.02, "Flat resin job changed")
     proof = active["print_proofs"]["vat"]
+    pixels = sum(audit[k] for k in ("wall_tile_count", "lattice_tile_count", "support_pixels"))
+    resin = math.floor(pixels * audit["tile_pitch_mm"]**2 * audit["layer_height_mm"] + .5) / 1000.
+    expect(resin == audit["cured_resin_cm3"] == proof["usage"]["resin_cm3"], "Incomplete exposed volume")
     expect(proof["sha256"] == audit["sld_sha256"] == active["sla_previews"]["vat"]["sha256"]
            and proof["layers"] == spec["total_layers"] and proof["usage"]["resin_cm3"] == audit["hollow_volume_cm3"]
            and audit["tilt_deg"] == 0 and audit["suction_cups_after_drain"] == audit["island_count"] == 0,
@@ -886,7 +889,11 @@ def walkthrough(capture, root, workspace, output, scenario=None, env=None, asset
             frame = "200-mixed-inventory"
             label = control(output, frame, "lbl_ship_yield_cost")
             expect("¥"+checked["unit_cny"] in label and "无配合对" in label, "Yield or price disagrees with receipt")
-            expect("尚有 1 件待确认" in control(output, "198-mixed-ship", "lbl_ship_sub") and
+            expect("尚有 1 件待确认" in control(output, "197a-mixed-unconfirmed", "lbl_ship_sub") and
+                   "小件候选" in control(output, "197b-purchase-pending", "imp_sourcing_hint") and
+                   "自制件" in control(output, "197c-purchase-make", "imp_sourcing_hint") and
+                   "采购规格已确认" in control(output, "197d-purchase-confirmed", "imp_sourcing_hint") and
+                   "已确认工艺" in control(output, "198-mixed-ship", "lbl_ship_sub") and
                    "G4、G5" in control(output,frame,"lbl_ship_sub"), "Wrong approval count or release status")
             for i, process in enumerate(("mold","cnc","sls_mjf","fdm","sla","standard_hardware")):
                 row = control(output,frame,"ship_row_"+str(i))

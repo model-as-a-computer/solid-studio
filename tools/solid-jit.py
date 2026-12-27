@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import stat
 import shutil
 import subprocess
 import sys
@@ -102,7 +103,79 @@ def relax_std(relax):
     return installed.resolve()
 
 
+def normalize_load(studio):
+    result = []
+    args = iter(studio)
+    for option in args:
+        if option == "--load" or option.startswith("--load="):
+            raw = next(args, None) if option == "--load" else option.partition("=")[2]
+            if not raw or raw.startswith("--"):
+                raise RuntimeError("--load needs a file or directory")
+            result.extend(("--load", str(Path(raw).expanduser().absolute())))
+        else:
+            result.append(option)
+    return result
+
+
+def isolate_projects(studio, workspace):
+    """Match every project spelling accepted by the desktop before it can autosave."""
+    for i, option in enumerate(studio[:-1]):
+        if option != "--load":
+            continue
+        src = Path(studio[i + 1])
+        if src.is_symlink():
+            raise RuntimeError("Choose a regular model or project instead of a link")
+        if src.name.lower() == "project.json" and src.is_file():
+            src = src.parent
+        if not src.is_dir() or (src.suffix.lower() != ".solidproj" and not (src / "project.json").is_file()):
+            continue
+        if src.is_symlink() or workspace.resolve().is_relative_to(src.resolve()):
+            raise RuntimeError("Invalid project copy location")
+        # Keep links as links during copying so even a late change cannot
+        # cause copytree to follow one. Neither tree may contain a link.
+        def inspect(directory, names):
+            for name in names:
+                kind = (Path(directory) / name).lstat().st_mode
+                if not (stat.S_ISREG(kind) or stat.S_ISDIR(kind)):
+                    raise RuntimeError(f"Linked or special project entry {name}")
+            return set()
+        name = (src.stem if src.suffix.lower() == ".solidproj" else src.name) + ".solidproj"
+        copy = workspace / "projects" / name
+        shutil.copytree(src, copy, symlinks=True, ignore=inspect)
+        studio[i + 1] = str(copy)
+
+
+def check_strict(args):
+    if not getattr(args, "strict", False):
+        return
+    if args.no_step or args.no_ccx:
+        raise RuntimeError("--strict requires STEP and CalculiX")
+    if (args.test in ("all", "integration", "engine", "studio") or args.walkthrough) and not args.robot:
+        raise RuntimeError("--strict requires --robot for fixture coverage")
+    if args.walkthrough:
+        if not shutil.which("sips"):
+            raise RuntimeError("--strict requires sips for viewport checks")
+        try:
+            import fitz
+            if not hasattr(fitz, "open"):
+                raise ImportError
+        except ImportError as e:
+            raise RuntimeError("--strict requires PyMuPDF for PDF rendering checks") from e
+
+
+def filtered_empty(returncode, lines):
+    """Relax uses status 87 and a final diagnostic on an unmatched filter."""
+    errors = [line for line in lines if line.startswith(("error:", "error[", "relax: "))]
+    results = [line for line in lines if line.startswith("test result:")]
+    runs = [line for line in lines if line.startswith("running ")]
+    return (returncode == 87 and runs == ["running 0 tests"] and len(errors) == len(results) == 1
+            and errors[0].startswith("error: no test matched ") and lines[-1] == errors[0]
+            and results[0].startswith("test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured;"))
+
+
 def prepare(folder, args):
+    check_strict(args)
+    strict = getattr(args, "strict", False)
     relax = Path(os.environ.get("RELAX", shutil.which("relax") or HOME / ".local/bin/relax")).expanduser().absolute()
     std = relax_std(relax)
     if not relax.is_file() or not std.is_dir():
@@ -157,6 +230,14 @@ def prepare(folder, args):
         env["SOLID_INPUT_HOME"] = HOME
     if workspace == folder / "workspace":
         env["SOLID_ISOLATED_WORKSPACE"] = "1"
+    if args.test:
+        # Integration fixtures live in this private session's TMPDIR.
+        env["SOLID_MCP_ROOTS"] = folder / "tmp"
+    if strict:
+        env["SOLID_STRICT"] = "1"
+    for key in ("SOLID_CCX_TIMEOUT_SECS","SOLID_MCP_TIMEOUT_SECS"):
+        if key in os.environ:
+            env[key] = os.environ[key]
     # The private HOME and PATH intentionally exclude other workspaces.
     # Pass only the selected native runtime paths. The explicit path wins
     # even when it is invalid, so a different installation cannot take over.
@@ -182,6 +263,10 @@ def prepare(folder, args):
                 raise RuntimeError(f"Cannot execute CalculiX at {helper}")
             env["SOLID_CCX"] = helper
             info(f"CalculiX cross-check enabled with {helper}")
+        elif strict:
+            raise RuntimeError("--strict requires an installed CalculiX executable")
+        else:
+            info("SKIP CalculiX cross-check. Set SOLID_CCX to enable it.")
     if args.headless or args.capture or args.test or args.check:
         env.update(MAKEPAD_HIDE_WINDOWS="1", MAKEPAD_NO_FOCUS="1")
     if args.metal:
@@ -191,16 +276,8 @@ def prepare(folder, args):
             raise RuntimeError("Expected a directory containing adora_nano.urdf and its meshes")
         shutil.copytree(args.robot, workspace / "refs/adora-nano/adora_nano")
     if args.capture or (args.headless and not args.workspace):
-        # Opening a project can replay recovery records and write its autosave.
-        # Never operate on an original project in a private walkthrough.
-        for i, option in enumerate(args.studio[:-1]):
-            if option != "--load":
-                continue
-            src = Path(args.studio[i + 1])
-            if src.is_dir() and src.suffix.lower() == ".solidproj":
-                copy = workspace / "projects" / src.name
-                shutil.copytree(src, copy)
-                args.studio[i + 1] = str(copy)
+        env["SOLID_PRIVATE_PROJECTS_ONLY"] = "1"
+        isolate_projects(args.studio, workspace)
     if not args.no_step:
         try:
             env["SOLID_OCCT_CLI"], env["SOLID_OCCT_RUNTIME_ID"] = step_helper(ROOT, folder, cache, args.offline, args.occt_libs, env)
@@ -209,10 +286,12 @@ def prepare(folder, args):
             if draw:
                 env.update(SOLID_OCCT_DRAW=draw)
                 env["SOLID_OCCT_RUNTIME_ID"] += key
+            elif strict:
+                raise RuntimeError("--strict requires OCCT DRAW for exact STEP checks")
             else:
-                info("Set SOLID_DRAW_EXE for exact STEP validation and engineering projections.")
+                info("SKIP exact STEP validation and projections. Set SOLID_DRAW_EXE.")
         except (OSError, RuntimeError, subprocess.SubprocessError) as e:
-            if args.test or args.check or any(a.lower().endswith((".step", ".stp")) for a in args.studio):
+            if strict or args.test or args.check or any(a.lower().endswith((".step", ".stp")) for a in args.studio):
                 raise
             info(f"STEP unavailable. {e}")
     return relax, {k: str(v) for k, v in env.items()}, app, core
@@ -228,21 +307,20 @@ def run(folder, args):
             return True
         # Relax exits nonzero when a test filter selects nothing. A filter
         # can legitimately select some test targets and skip others.
-        empty = False
+        lines = []
         with subprocess.Popen([relax, *command], cwd=directory, env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True, errors="replace") as proc:
             for line in proc.stdout:
-                if line.strip()=="running 0 tests":
-                    empty = True
-                if line.startswith("error: no test matched "):
-                    empty = True
-                    continue
-                sys.stdout.write(line)
-                sys.stdout.flush()
-        if proc.returncode and not empty:
+                lines.append(line.rstrip())
+                if not line.startswith("error: no test matched "):
+                    sys.stdout.write(line)
+                    sys.stdout.flush()
+        if filtered_empty(proc.returncode, lines):
+            return False
+        if proc.returncode:
             raise subprocess.CalledProcessError(proc.returncode, proc.args)
-        return not empty
+        return True
 
     if args.headless or args.capture:
         env["SOLID_NO_NATIVE_DIALOGS"]="1"
@@ -333,6 +411,7 @@ def main():
     mode.add_argument("--capture", type=Path, metavar="DIRECTORY", help="drive the running desktop and save screenshots")
     mode.add_argument("--walkthrough", type=Path, metavar="DIRECTORY",
                       help="exercise the running app on synthetic inputs and verify the saved documents and job")
+    parser.add_argument("--strict", action="store_true", help="require all validation helpers and relevant reference fixtures")
     parser.add_argument("--metal", action="store_true", help="use the native Metal backend, keeping headless windows hidden")
     parser.add_argument("--actions", type=Path, help="input script for --capture")
     parser.add_argument("--headless", action="store_true", help="hide windows and enable Makepad Remote")
@@ -359,9 +438,7 @@ def main():
         parser.error("--robot requires a private workspace")
     if args.studio and args.studio[0] == "--":
         args.studio.pop(0)
-    for i, flag in enumerate(args.studio[:-1]):
-        if flag == "--load":
-            args.studio[i + 1] = str(Path(args.studio[i + 1]).expanduser().absolute())
+    args.studio = normalize_load(args.studio)
     if args.keep:
         session = contextlib.nullcontext(tempfile.mkdtemp(prefix="solid-jit-"))
     else:

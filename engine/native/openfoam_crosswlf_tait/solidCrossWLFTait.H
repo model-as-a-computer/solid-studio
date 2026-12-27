@@ -1,5 +1,6 @@
 /*---------------------------------------------------------------------------*\
-  sw-engine v1.3 Native ARM64 OpenFOAM Polymer Rheology & PVT Plugin
+  Post-processing function object. Its output fields are diagnostics.
+  The constant-property solver never consumes these fields.
   Implements CHI-MEI WONDERLOY PC-345K Cross-WLF Dynamic Viscosity mu(T,p,gDot)
   and 2-Domain Modified Tait PVT Density rho(T,p) as a runtime-loadable
   OpenFOAM fvMeshFunctionObject (`libsolidCrossWLFTait.dylib`).

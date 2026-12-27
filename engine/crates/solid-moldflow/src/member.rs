@@ -32,7 +32,11 @@ fn cnc_check(p: &PartNode) -> Result<(), String> {
         .collect::<Vec<_>>();
     let method = Method::FiveAxis;
     let (_, m) = dfm::manufacture(&mesh, Recipe::cnc(method))?;
-    let narrow = m.cnc_features.as_ref().ok_or("缺少机加特征报告")?.undersize(3.);
+    let narrow = m
+        .cnc_features
+        .as_ref()
+        .ok_or("缺少机加特征报告")?
+        .undersize(3.);
     if narrow > 0 {
         return Err(format!("Ø6 刀具 · {narrow} 处需小刀或清根"));
     }
@@ -48,6 +52,7 @@ fn cnc_check(p: &PartNode) -> Result<(), String> {
 
 pub struct Study {
     cnc_blocks: BTreeMap<String, String>,
+    sla_poses: BTreeMap<String, [bool; 3]>,
     pub rows: BTreeMap<String, Results>,
     pub errors: BTreeMap<String, String>,
     pub force: f64,
@@ -67,9 +72,10 @@ impl Study {
         let mut rows = BTreeMap::new();
         let mut errors = BTreeMap::new();
         let default = Spec::default();
-        let bodies = g.parts.iter().filter(|p| !p.metrics.is_tiny_hardware);
+        let bodies = g.parts.iter().filter(|p| !p.is_purchased());
         if inputs.is_some_and(|map| {
-            map.len() != bodies.clone().count() || bodies.clone().any(|p| !map.contains_key(&p.part_id))
+            map.len() != bodies.clone().count()
+                || bodies.clone().any(|p| !map.contains_key(&p.part_id))
         }) {
             return Err("Mechanical settings must match each manufactured part exactly".into());
         }
@@ -99,15 +105,40 @@ impl Study {
             }
         }
         let mut cnc_blocks = BTreeMap::new();
-        if all && errors.is_empty() {
-            for p in g.parts.iter().filter(|p| !p.metrics.is_tiny_hardware) {
+        if all {
+            for p in g.parts.iter().filter(|p| !p.is_purchased()) {
                 if let Err(e) = cnc_check(p) {
                     cnc_blocks.insert(p.part_id.clone(), e);
                 }
             }
         }
+        // A locked group has to share a single tilt. A union of
+        // individually fitting presets would advertise impossible groups.
+        let mut sla_poses: BTreeMap<_, _> = g
+            .parts
+            .iter()
+            .filter(|p| {
+                !p.is_purchased() && (all || p.assigned_process == ProcessKind::Sla)
+            })
+            .map(|p| (p.part_id.clone(), sla_fits(p)))
+            .collect();
+        for u in g.units.iter().filter(|u| u.locked_indivisible) {
+            let mut common = [true; 3];
+            for id in &u.part_ids {
+                let fits = sla_poses.get(id).copied().unwrap_or([false; 3]);
+                for i in 0..3 {
+                    common[i] &= fits[i];
+                }
+            }
+            for id in &u.part_ids {
+                if let Some(fits) = sla_poses.get_mut(id) {
+                    *fits = common;
+                }
+            }
+        }
         Ok(Self {
             cnc_blocks,
+            sla_poses,
             rows,
             errors,
             force,
@@ -117,6 +148,11 @@ impl Study {
     pub fn process_limit(&self, p: &PartNode, k: ProcessKind) -> Option<&str> {
         if k == ProcessKind::Cnc {
             return self.cnc_blocks.get(&p.part_id).map(String::as_str);
+        }
+        if k == ProcessKind::Sla {
+            if let Some(poses) = self.sla_poses.get(&p.part_id) {
+                return (!poses.contains(&true)).then_some(SLA_SIZE);
+            }
         }
         build_limit(p, k)
     }
@@ -128,7 +164,7 @@ impl Study {
         let mut pending = self.errors.clone();
         let mut risks = vec![];
         for p in &g.parts {
-            if p.metrics.is_tiny_hardware {
+            if p.is_purchased() {
                 continue;
             }
             let k = p.assigned_process;
@@ -150,9 +186,22 @@ impl Study {
     }
 }
 
+const SLA_SIZE: &str = "超出 SLA 成形范围，未找到适用的共同摆放角度";
+
+fn sla_fits(p: &PartNode) -> [bool; 3] {
+    let Ok(tris) = solid_ingest::indexed_mesh::read_part_mm(p) else {
+        return [false; 3];
+    };
+    let m = &p.metrics;
+    let center =
+        std::array::from_fn(|i| (f64::from(m.bbox_min_mm[i]) + f64::from(m.bbox_max_mm[i])) * 0.5);
+    crate::sla_slicer::supported_poses(tris.iter().flatten().copied(), center)
+}
+
 pub fn build_limit(p: &PartNode, k: ProcessKind) -> Option<&'static str> {
     let [x, y, z] = p.metrics.bbox_size_mm;
     match k {
+        ProcessKind::Sla if !sla_fits(p).contains(&true) => Some(SLA_SIZE),
         ProcessKind::Fdm if x > 256. || y > 256. || z > 256. => Some("超出 FDM 成形范围"),
         ProcessKind::SlsMjf if x > 340. || y > 340. || z > 340. => Some("超出粉箱净尺寸"),
         _ => None,

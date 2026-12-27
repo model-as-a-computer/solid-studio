@@ -76,9 +76,10 @@ fn prepare(
     k: ProcessKind,
     whole: bool,
     requested: Plan,
+    rules: crate::model::eligibility::AssignmentRules,
     stage: PathBuf,
 ) -> Result<Prepared, String> {
-    let n = g.assign_member(id, k, DecisionState::Committed, whole)?;
+    let n = g.assign_member(id, k, DecisionState::Committed, whole, rules)?;
     let item = g.part_by_id(id).ok_or("找不到零件")?;
     let unit = g
         .units
@@ -246,14 +247,7 @@ impl StudioState {
         let choice = self.active_plan();
         self.engineering.plans.insert(id.clone(), choice);
         if let Some(g) = self.graph.as_mut() {
-            if g.part_by_id(&id).is_some_and(|p| p.assigned_process == k) {
-                let _ = g.assign_member(
-                    &id,
-                    k,
-                    DecisionState::Exploring,
-                    self.adapt_scope == AdaptScopeMode::IndivisibleUnit,
-                );
-            }
+            g.reopen_members(&id,k,self.adapt_scope==AdaptScopeMode::IndivisibleUnit);
         }
         self.refresh_tco();
     }
@@ -471,6 +465,8 @@ impl StudioState {
         let stage = root.join(format!(".stage-{}-{stamp}", std::process::id()));
         let plans = self.engineering.plans.clone();
         let batch = self.batch_qty;
+        let pool=self.brief.intent.pool.clone();
+        let pinned=self.advisor_goal.locked_part_ids.clone();
         let pins = self.datum_lock.pins.clone();
         let (tx, rx) = mpsc::channel();
         let thread = std::thread::Builder::new()
@@ -486,6 +482,7 @@ impl StudioState {
                     target,
                     scope == AdaptScopeMode::IndivisibleUnit,
                     requested,
+                    crate::model::eligibility::AssignmentRules{pool:&pool,pinned:&pinned},
                     stage,
                 );
                 if let Err(e) = tx.send(DfmExportEvent {
@@ -537,7 +534,7 @@ impl StudioState {
         let result = event.result.and_then(|p| {
             let out = p.stage.with_file_name(format!(
                 "{}-{}",
-                &event.revision[..16],
+                solid_domain::delivery_slug(solid_domain::prefix(&event.revision, 16)),
                 p.stage
                     .file_name()
                     .unwrap()

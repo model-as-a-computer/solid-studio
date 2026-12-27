@@ -13,22 +13,7 @@ pub struct WorkspaceSave {
     pub snapshot_label: Option<String>,
 }
 
-struct WriteLock(PathBuf);
-impl Drop for WriteLock {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
-}
-
-fn lock_project(root: &Path) -> std::result::Result<WriteLock, String> {
-    let lock = root.join(".studio-saving");
-    fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(&lock)
-        .map_err(|e| format!("Cannot reserve project {}: {e}", root.display()))?;
-    Ok(WriteLock(lock))
-}
+use sandbox::lock_project;
 
 fn managed_attachment(path: &Path) -> bool {
     let digest = |s: &str| {
@@ -51,27 +36,26 @@ fn managed_attachment(path: &Path) -> bool {
 // Keep customer documents, even nested files named project.json. Releases
 // belong to the issuing project. Content-addressed attachments are installed
 // separately from the active design and its indexed checkpoints.
-fn copy_branch(src: &Path, dst: &Path, relative: &Path) -> std::result::Result<(), String> {
+pub(super) fn copy_branch(src: &Path, dst: &Path, relative: &Path, managed: bool) -> std::result::Result<(), String> {
     for item in fs::read_dir(src.join(relative)).map_err(|e| e.to_string())? {
         let entry = item.map_err(|e| e.to_string())?;
         let name = entry.file_name();
+        let key = name.to_string_lossy().to_ascii_lowercase();
         if relative.as_os_str().is_empty()
-            && (matches!(
-                name.to_str(),
-                Some(".trash" | ".studio-saving" | "project.json" | "studio_ui.json" | "04_ship")
-            ) || name.to_string_lossy().starts_with(".stage-"))
+            && (matches!(key.as_str(), ".trash" | ".studio-saving" | "project.json" | "studio_ui.json" | "04_ship" | "agent_log")
+                || key.starts_with(".stage-") || key.starts_with(".solid."))
         {
             continue;
         }
         let path = relative.join(&name);
-        if managed_attachment(&path) {
+        if managed && managed_attachment(&path) {
             continue;
         }
         let dest = dst.join(&path);
         let kind = entry.file_type().map_err(|e| e.to_string())?;
         if kind.is_dir() {
             fs::create_dir(&dest).map_err(|e| e.to_string())?;
-            copy_branch(src, dst, &path)?;
+            copy_branch(src, dst, &path, managed)?;
         } else if kind.is_file() {
             fs::copy(entry.path(), dest).map_err(|e| e.to_string())?;
         } else {
@@ -385,6 +369,9 @@ impl ProjectManager {
             return Err("Source changed or design is incomplete. Reopen the source.".into());
         }
         let fs_error = |e: std::io::Error| e.to_string();
+        if branch {
+            sandbox::separate_destination(self.active_root.as_deref().ok_or("No active project")?, &req.path)?;
+        }
         let parent = req.path.parent().ok_or("Missing project parent")?;
         fs::create_dir_all(parent).map_err(fs_error)?;
         let root = fs::canonicalize(parent)
@@ -403,6 +390,7 @@ impl ProjectManager {
                 return Err("Project path does not match active session".into());
             }
             base_lock = Some(lock_project(active)?);
+            solid_domain::storage::check_tree(active)?;
             let bytes = fs::read(active.join("project.json")).map_err(fs_error)?;
             if sha256_bytes(&bytes) != req.base_sha256 {
                 return Err("The project changed on disk. Reopen before saving.".into());
@@ -447,7 +435,7 @@ impl ProjectManager {
             if let Some(rows) = record["manifest_entries"].as_array_mut() {
                 rows.retain(|r| {
                     !r["path"].as_str().is_some_and(|p| {
-                        Path::new(p).starts_with("04_ship") || managed_attachment(Path::new(p))
+                        Path::new(&p.to_ascii_lowercase()).starts_with("04_ship") || managed_attachment(Path::new(p))
                     })
                 });
             }
@@ -574,7 +562,7 @@ impl ProjectManager {
         let write = |root: &Path| -> std::result::Result<(), String> {
             if branch {
                 let active = self.active_root.as_deref().ok_or("Missing parent")?;
-                copy_branch(active, root, Path::new(""))?;
+                copy_branch(active, root, Path::new(""), true)?;
             }
             if create || branch {
                 for sub in [

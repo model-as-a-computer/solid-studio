@@ -1,158 +1,40 @@
 //! The five tabs are stable navigation. A missing route cannot accept input,
 //! while a failed or unapproved trial may still be opened for adjustment.
 use super::*;
-use solid_moldflow::{powder, sla_slicer::raster};
-
-pub(crate) const ROUTES: [AdaptProcess; 5] = [
-    AdaptProcess::Fdm,
-    AdaptProcess::Mold,
-    AdaptProcess::Cnc,
-    AdaptProcess::Sla,
-    AdaptProcess::Sls,
-];
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Unavailable {
-    Selection,
-    Hardware,
-    Mesh,
-    Pool,
-    Missing,
-    Size,
-    Group,
-}
-
-impl Unavailable {
-    pub fn reason(self) -> &'static str {
-        match self {
-            Self::Selection => "请先选择零件",
-            Self::Hardware => "外购标准件，不参与自制分配",
-            Self::Mesh => "请先修复实体网格",
-            Self::Pool => "未纳入已确认的工艺池",
-            Self::Missing => "当前零件没有该工艺选项",
-            Self::Size => "超出设备成形范围",
-            Self::Group => "组内有不适用的零件",
-        }
-    }
-}
-
-#[derive(Debug)]
-pub(crate) struct ProcessAvailability {
-    blocked: [Option<Unavailable>; 5],
-    sla: [bool; 3],
-}
-
-impl ProcessAvailability {
-    fn none(reason: Unavailable) -> Self {
-        Self {
-            blocked: [Some(reason); 5],
-            sla: [false; 3],
-        }
-    }
-
-    fn single(p: &PartNode, intent: &brief::Intent) -> Self {
-        let m = &p.metrics;
-        if m.is_tiny_hardware || p.assigned_process == ProcessKind::StandardHardware {
-            return Self::none(Unavailable::Hardware);
-        }
-        let size = m.bbox_size_mm.map(f64::from);
-        if !m.printable_solid() || size.iter().any(|v| !v.is_finite() || *v <= 0.) {
-            return Self::none(Unavailable::Mesh);
-        }
-        let longest = size.into_iter().fold(0., f64::max);
-        // A legacy graph has no tilted measurements. Do not infer the tilted
-        // envelope from an axis-aligned box. Only rule out impossible spans.
-        let sla = m.sla_fits.unwrap_or_else(|| {
-            let bed = [raster::BED_X, raster::BED_Y, raster::HEIGHT];
-            let possible = longest <= bed.into_iter().map(|v| v * v).sum::<f64>().sqrt() + 1e-4;
-            SlaVariant::ALL.map(|variant| match variant {
-                SlaVariant::Flat0Solid => size.into_iter().zip(bed).all(|(s, b)| s <= b + 1e-4),
-                _ => possible,
-            })
-        });
-        let blocked = ROUTES.map(|route| {
-            let kind = route.to_process_kind();
-            if !intent.allows(kind) {
-                return Some(Unavailable::Pool);
-            }
-            if p.quote_for(kind).is_none() {
-                return Some(Unavailable::Missing);
-            }
-            let oversized = match route {
-                // Supported FDM orientations only permute the three spans.
-                AdaptProcess::Fdm => longest > solid_fab::BUILD_EDGE_MM,
-                AdaptProcess::Sls => longest > powder::BED - 2. * powder::GAP + 1e-7,
-                AdaptProcess::Sla => !sla.contains(&true),
-                AdaptProcess::Cnc | AdaptProcess::Mold => false,
-            };
-            oversized.then_some(Unavailable::Size)
-        });
-        Self { blocked, sla }
-    }
-
-    fn include_member(&mut self, other: &Self) {
-        for (blocked, member) in self.blocked.iter_mut().zip(other.blocked) {
-            if blocked.is_none() && member.is_some() {
-                *blocked = Some(Unavailable::Group);
-            }
-        }
-        for (fits, member) in self.sla.iter_mut().zip(other.sla) {
-            *fits &= member;
-        }
-        if !self.sla.contains(&true) {
-            self.blocked[Self::index(AdaptProcess::Sla)].get_or_insert(Unavailable::Group);
-        }
-    }
-
-    fn index(route: AdaptProcess) -> usize {
-        ROUTES
-            .iter()
-            .position(|&p| p == route)
-            .expect("all Adapt processes have a tab")
-    }
-
-    pub fn reason(&self, route: AdaptProcess) -> Option<Unavailable> {
-        self.blocked[Self::index(route)]
-    }
-
-    pub fn allows(&self, route: AdaptProcess) -> bool {
-        self.reason(route).is_none()
-    }
-
-    pub fn allows_sla(&self, variant: SlaVariant) -> bool {
-        self.allows(AdaptProcess::Sla)
-            && SlaVariant::ALL
-                .into_iter()
-                .zip(self.sla)
-                .any(|(v, fits)| v == variant && fits)
-    }
-
-    pub fn hint(&self) -> String {
-        let mut groups: Vec<(Unavailable, Vec<&str>)> = vec![];
-        for (route, reason) in ROUTES.into_iter().zip(self.blocked) {
-            let Some(reason) = reason else { continue };
-            let label = route.to_process_kind().short_tag();
-            match groups.iter_mut().find(|(key, _)| *key == reason) {
-                Some((_, labels)) => labels.push(label),
-                None => groups.push((reason, vec![label])),
-            }
-        }
-        groups
-            .into_iter()
-            .map(|(reason, labels)| {
-                let prefix = if labels.len() == ROUTES.len() {
-                    "暂无可用工艺".to_owned()
-                } else {
-                    labels.join(" / ")
-                };
-                format!("{prefix} · {}", reason.reason())
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-}
+#[cfg(test)]
+use crate::model::eligibility::ROUTES;
+use crate::model::eligibility::{AssignmentRules, ProcessAvailability, Unavailable};
 
 impl StudioState {
+    pub(super) fn assignment_rules(&self) -> AssignmentRules<'_> {
+        AssignmentRules {
+            pool: &self.brief.intent.pool,
+            pinned: &self.advisor_goal.locked_part_ids,
+        }
+    }
+
+    /// Double-click is a navigation shortcut, so it follows the same rules
+    /// as opening the corresponding process tab for this selection.
+    pub(crate) fn open_part_process(&mut self, id: &str, route: Option<AdaptProcess>) -> bool {
+        let Some(p) = self.graph.as_ref().and_then(|g| g.part_by_id(id)) else {
+            return false;
+        };
+        if p.is_purchased() {
+            self.inspect_hardware(id);
+            return false;
+        }
+        let route = route.unwrap_or_else(|| AdaptProcess::from_process_kind(p.assigned_process));
+        let prior = self.adapt_scope;
+        self.adapt_scope = AdaptScopeMode::SinglePart;
+        if let Some(why) = self.availability_for(p).reason(route) {
+            self.adapt_scope = prior;
+            self.push_receipt(why.reason());
+            return false;
+        }
+        self.enter_adapt_process(route, Some(id));
+        true
+    }
+
     fn unit_availability(
         &self,
         unit: &ManufacturingUnit,
@@ -161,12 +43,12 @@ impl StudioState {
         let Some(g) = &self.graph else {
             return ProcessAvailability::none(Unavailable::Selection);
         };
-        let mut available = ProcessAvailability::single(active, &self.brief.intent);
+        let mut available = ProcessAvailability::single(active, &self.brief.intent.pool);
         let mut members = 0;
         for p in g.parts.iter().filter(|p| p.unit_id == unit.unit_id) {
             members += 1;
             if p.part_id != active.part_id {
-                available.include_member(&ProcessAvailability::single(p, &self.brief.intent));
+                available.include_member(&ProcessAvailability::single(p, &self.brief.intent.pool));
             }
         }
         if members == 0 || members != unit.part_ids.len() {
@@ -251,7 +133,7 @@ impl StudioState {
                 return self.unit_availability(unit, active);
             }
         }
-        ProcessAvailability::single(active, &self.brief.intent)
+        ProcessAvailability::single(active, &self.brief.intent.pool)
     }
 
     /// Guard queued actions as well as pointer/keyboard events. Opening a
@@ -299,24 +181,29 @@ mod tests {
     fn missing_route_and_confirmed_pool_are_independent_of_cost() {
         let mut p = part("sheet");
         let mut intent = brief::Intent::default();
-        assert!(ProcessAvailability::single(&p, &intent).hint().is_empty());
+        assert!(ProcessAvailability::single(&p, &intent.pool)
+            .hint()
+            .is_empty());
         p.options.retain(|q| q.process != ProcessKind::Cnc);
         intent.pool.retain(|k| *k != ProcessKind::Mold);
-        let a = ProcessAvailability::single(&p, &intent);
+        let a = ProcessAvailability::single(&p, &intent.pool);
         assert_eq!(a.reason(AdaptProcess::Cnc), Some(Unavailable::Missing));
         assert_eq!(a.reason(AdaptProcess::Mold), Some(Unavailable::Pool));
         assert!(a.allows(AdaptProcess::Fdm) && a.allows(AdaptProcess::Sla));
         assert!(a.hint().contains("CNC") && a.hint().contains("注塑"));
         p.metrics.is_tiny_hardware = true;
+        assert!(ProcessAvailability::single(&p,&intent.pool).allows(AdaptProcess::Fdm));
+        p.assigned_process=ProcessKind::StandardHardware;
         assert_eq!(
-            ProcessAvailability::single(&p, &intent).blocked,
+            ProcessAvailability::single(&p, &intent.pool).blocked,
             [Some(Unavailable::Hardware); 5]
         );
         p.metrics.is_tiny_hardware = false;
+        p.assigned_process=ProcessKind::Fdm;
         for volume in [0., -1., f64::NAN, f64::INFINITY] {
             p.metrics.volume_cm3 = volume;
             assert_eq!(
-                ProcessAvailability::single(&p, &intent).blocked,
+                ProcessAvailability::single(&p, &intent.pool).blocked,
                 [Some(Unavailable::Mesh); 5]
             );
         }
@@ -337,17 +224,17 @@ mod tests {
             (340.2, false, false),
         ] {
             p.metrics.bbox_size_mm[0] = x;
-            let routes = ProcessAvailability::single(&p, &brief::Intent::default());
+            let routes = ProcessAvailability::single(&p, &brief::Intent::default().pool);
             assert_eq!(routes.allows(AdaptProcess::Fdm), fdm);
             assert_eq!(routes.allows(AdaptProcess::Sls), powder);
             assert!(!routes.allows_sla(SlaVariant::Flat0Solid));
             assert!(
-                routes.allows(AdaptProcess::Sla),
-                "do not guess unknown rotated spans"
+                !routes.allows(AdaptProcess::Sla),
+                "no bounding-box pose fits"
             );
         }
         p.metrics.bbox_size_mm = [617., 33., 8.];
-        let routes = ProcessAvailability::single(&p, &brief::Intent::default());
+        let routes = ProcessAvailability::single(&p, &brief::Intent::default().pool);
         assert!(!routes.allows(AdaptProcess::Sla));
         assert!(routes.allows(AdaptProcess::Cnc) && routes.allows(AdaptProcess::Mold));
     }
@@ -408,8 +295,8 @@ mod tests {
         let mut b = part("b");
         a.metrics.sla_fits = Some([true, false, false]);
         b.metrics.sla_fits = Some([false, true, true]);
-        let mut options = ProcessAvailability::single(&a, &brief::Intent::default());
-        let other = ProcessAvailability::single(&b, &brief::Intent::default());
+        let mut options = ProcessAvailability::single(&a, &brief::Intent::default().pool);
+        let other = ProcessAvailability::single(&b, &brief::Intent::default().pool);
         assert!(options.allows(AdaptProcess::Sla) && other.allows(AdaptProcess::Sla));
         options.include_member(&other);
         assert_eq!(options.reason(AdaptProcess::Sla), Some(Unavailable::Group));

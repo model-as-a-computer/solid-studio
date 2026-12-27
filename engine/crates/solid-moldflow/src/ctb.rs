@@ -48,6 +48,8 @@ fn check_profile(s: &Sld1FileData) -> Result<(), String> {
         return Err("Laser vectors require a laser handoff, not a CTB mask".into());
     }
     if h.layer_count == 0
+        || h.layer_count as usize != s.layers.len()
+        || h.total_rects as usize != s.rects.len()
         || h.physical_layer_count != h.layer_count
         || h.grid_nx != raster::RES_X
         || h.grid_ny != raster::RES_Y
@@ -56,7 +58,23 @@ fn check_profile(s: &Sld1FileData) -> Result<(), String> {
     {
         return Err("Incomplete SLD1 stack or incompatible MSLA profile".into());
     }
+    // write_masks also accepts an in-memory job. Validate it before
+    // selecting the peak layer or rasterizing either thumbnail.
+    let mut end = 0usize;
+    for layer in &s.layers {
+        if layer.rect_offset as usize != end || !layer.area_cm2.is_finite() || layer.area_cm2 < 0. {
+            return Err("Invalid SLD1 layer range or area".into());
+        }
+        end = end.checked_add(layer.rect_count as usize).ok_or("SLD1 exposure overflow")?;
+    }
+    if end != s.rects.len() || s.rects.iter().any(|r| !valid_rect(r)) {
+        return Err("Invalid SLD1 exposure rectangles".into());
+    }
     Ok(())
+}
+
+fn valid_rect(r: &Sld1Rect) -> bool {
+    r.x0 < r.x1 && r.y0 < r.y1 && r.x1 as u32 <= WIDTH && r.y1 as u32 <= HEIGHT
 }
 
 fn run(buf: &mut Vec<u8>, light: bool, len: u32) {
@@ -82,7 +100,7 @@ fn layer_pixels(rects: &[Sld1Rect], output: &mut Vec<u8>) -> Result<u64, String>
     // pixel before and after the component. All roles cure at full intensity.
     let mut rows = vec![Vec::<(u16, u16)>::new(); HEIGHT as usize];
     for r in rects {
-        if r.x0 >= r.x1 || r.y0 >= r.y1 || r.x1 as u32 > WIDTH || r.y1 as u32 > HEIGHT {
+        if !valid_rect(r) {
             return Err("Invalid exposure rectangle".into());
         }
         for y in r.y0..r.y1 {
@@ -191,7 +209,7 @@ pub fn write_masks(s: &Sld1FileData, out: &Path) -> Result<CheckedMasks, String>
         .iter()
         .enumerate()
         .max_by(|(_, a), (_, b)| a.area_cm2.total_cmp(&b.area_cm2))
-        .unwrap()
+        .ok_or("Missing exposure layer")?
         .0;
     let large = thumbnail(&mut b, 400, 300, img(s, peak));
     let small = thumbnail(&mut b, 200, 125, img(s, peak));
@@ -406,6 +424,15 @@ mod tests {
         assert_eq!(report.sliced_layer_count, 240);
         assert_eq!(report.physical_layer_count, 240);
         let mut data = read_sld1(&path).unwrap();
+        let x = data.rects[0].x1;
+        data.rects[0].x1 = 0;
+        assert!(write_masks(&data, &out).is_err());
+        data.rects[0].x1 = u16::MAX;
+        assert!(write_masks(&data, &out).is_err());
+        data.rects[0].x1 = x;
+        data.layers[0].rect_offset = u32::MAX;
+        assert!(write_masks(&data, &out).is_err());
+        data.layers[0].rect_offset = 0;
         let summary = write_masks(&data, &out).unwrap();
         assert_eq!(summary.layer_count, 240);
         assert_eq!(summary.resolution, [7680, 4320]);

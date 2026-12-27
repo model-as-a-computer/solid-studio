@@ -67,7 +67,7 @@ impl StudioState {
             .graph
             .iter()
             .flat_map(|g| &g.parts)
-            .filter(|p| !p.metrics.is_tiny_hardware)
+            .filter(|p| !p.is_purchased())
             .map(|p| self.load_case(&p.part_id).max_deflection_mm);
         let limit_mm = limits.next().filter(|v| limits.all(|x| (x - v).abs() < 1e-6));
         TradePlot {
@@ -209,7 +209,7 @@ impl StudioState {
         for x in &mut dimensions {
             *x /= members.len() as f64;
         }
-        candidate.apply_plan(&assignments, &self.advisor_goal.locked_part_ids)?;
+        candidate.apply_plan(&assignments, self.assignment_rules())?;
         let cost = candidate.rollup.total_unit_cost_cny;
         if (total - cost).abs() > 0.005
             || (cost - points[index][0]).abs() > 0.005
@@ -336,7 +336,7 @@ impl StudioState {
         let Some(mut graph) = self.graph.clone() else {
             return;
         };
-        if let Err(reason) = graph.apply_plan(&plan.part_assignments, &self.advisor_goal.locked_part_ids) {
+        if let Err(reason) = graph.apply_plan(&plan.part_assignments, self.assignment_rules()) {
             self.push_receipt(reason);
             return;
         }

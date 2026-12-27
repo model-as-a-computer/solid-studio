@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+mod mesh_index;
 pub mod regions;
 
 pub type Point = [f32; 3];

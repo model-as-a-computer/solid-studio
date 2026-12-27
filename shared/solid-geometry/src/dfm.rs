@@ -33,7 +33,11 @@ impl Recipe {
     pub fn cnc(method: Method) -> Self {
         Self {
             method,
-            radius_mm: if method == Method::ThreeAxisR3 { 3. } else { 0. },
+            radius_mm: if method == Method::ThreeAxisR3 {
+                3.
+            } else {
+                0.
+            },
             draft_deg: 0.,
             shell_mm: 0.,
             through: false,
@@ -142,28 +146,11 @@ pub fn encloses_void(outer: &[Triangle], inner: &[Triangle]) -> bool {
     if cad::signed_volume(&a) <= 0. || cad::signed_volume(&b) >= 0. {
         return false;
     }
+    // The contact test includes edge/edge contacts, coplanar overlap
+    // and endpoints. A positive-distance ray alone excludes all three.
     let outer_tree = Bvh::build(&a);
-    if !outer_tree.inside(b.vertices[0]) {
-        return false;
-    }
-    let inner_tree = Bvh::build(&b);
-    for (m, other) in [(&a, &inner_tree), (&b, &outer_tree)] {
-        for t in &m.triangles {
-            for i in 0..3 {
-                let u = t[i];
-                let v = t[(i + 1) % 3];
-                if u >= v {
-                    continue;
-                }
-                let p = m.vertices[u as usize];
-                let d = m.vertices[v as usize] - p;
-                if other.ray(p, d, 1.00000001, None).is_some() {
-                    return false;
-                }
-            }
-        }
-    }
-    true
+    b.vertices.iter().all(|&p| outer_tree.inside(p))
+        && !super::mesh_index::Index::new(outer).touches(inner)
 }
 
 pub fn volume_mm3(mesh: &[Triangle]) -> Result<f64, String> {
@@ -472,7 +459,9 @@ pub(crate) fn corner_chains(mesh: &[Triangle]) -> Result<(Corners, Chains), Stri
                     .iter()
                     .all(|&p| (length(diff(p, center)) - rad).abs() < 0.002)
                 {
-                    chains.holes.push((0..=n).map(|j| cap(ring[j % n])).collect());
+                    chains
+                        .holes
+                        .push((0..=n).map(|j| cap(ring[j % n])).collect());
                     survey.holes.push(Radius {
                         center_mm: [center[0] as f32, center[1] as f32, lo[2]],
                         radius_mm: rad as f32,
@@ -516,7 +505,8 @@ fn round(r: &mut Region, radius: f64, z: f64, internal_only: bool) -> Result<Vec
             if arc.len() < 4 {
                 return Err("圆角采样不足".into());
             }
-            let (ctr, rad) = circle(arc[0], arc[arc.len() / 2], arc[arc.len() - 1]).ok_or("圆角拟合失败")?;
+            let (ctr, rad) =
+                circle(arc[0], arc[arc.len() / 2], arc[arc.len() - 1]).ok_or("圆角拟合失败")?;
             if (rad - radius).abs() > 0.001 {
                 return Err("圆角半径与所选值不符".into());
             }
@@ -589,7 +579,8 @@ fn slot_center(
     hi: Point,
 ) -> Result<P2, String> {
     if let Some(p) = target {
-        if !p.iter().all(|x| x.is_finite()) || bvh.closest(vec3(p)).is_none_or(|(d, _, _)| d > 0.01) {
+        if !p.iter().all(|x| x.is_finite()) || bvh.closest(vec3(p)).is_none_or(|(d, _, _)| d > 0.01)
+        {
             return Err("插穿定位点已不在零件上".into());
         }
         return Ok(xy(p));
@@ -639,7 +630,8 @@ fn accessibility(m: &TriMesh, method: Method) -> Vec<u32> {
         // Float32 STL export splits vertical strips into slivers. Treat
         // deviations below 0.001 mm over the local edge as tangent.
         let slack = (0.001 / a.distance(b).max(b.distance(c)).max(c.distance(a)).max(1.)).max(1e-7);
-        let clear = |dir: Vec3d| n.dot(dir) >= -slack && bvh.ray(mid, dir, 1e8, Some(idx as u32)).is_none();
+        let clear =
+            |dir: Vec3d| n.dot(dir) >= -slack && bvh.ray(mid, dir, 1e8, Some(idx as u32)).is_none();
         if clear(dvec3(0., 0., 1.)) || clear(dvec3(0., 0., -1.)) {
             continue;
         }
@@ -661,7 +653,10 @@ fn accessibility(m: &TriMesh, method: Method) -> Vec<u32> {
     blocked
 }
 
-pub fn manufacture(input: &[Triangle], recipe: Recipe) -> Result<(Vec<Triangle>, Measurement), String> {
+pub fn manufacture(
+    input: &[Triangle],
+    recipe: Recipe,
+) -> Result<(Vec<Triangle>, Measurement), String> {
     let (lo, hi) = bounds(input)?;
     let m = indexed(input)?;
     let before = volume_mm3(input)?;
@@ -733,7 +728,8 @@ pub fn manufacture(input: &[Triangle], recipe: Recipe) -> Result<(Vec<Triangle>,
         let p = slot_center(&base, &m, recipe.target, cavity.as_ref(), lo, hi)?;
         let pre = Bvh::build(&model);
         if slot_probes(p).any(|q| {
-            cavity.as_ref().is_some_and(|r| !r.contains(q)) || z_intervals(&pre, q, lo, hi).is_empty()
+            cavity.as_ref().is_some_and(|r| !r.contains(q))
+                || z_intervals(&pre, q, lo, hi).is_empty()
         }) {
             return Err("6 × 3 mm 插穿槽与边界或已有开口冲突".into());
         }
@@ -798,10 +794,29 @@ pub fn manufacture(input: &[Triangle], recipe: Recipe) -> Result<(Vec<Triangle>,
     Ok((out, report))
 }
 
+// Start immediately after the largest empty angular interval. Sorting
+// raw atan2 values places the endpoints next to one another at ±π.
+fn order_arc(pts: &mut [P2], center: P2) {
+    let angle = |p: P2| (p[1] - center[1]).atan2(p[0] - center[0]);
+    pts.sort_by(|a, b| angle(*a).total_cmp(&angle(*b)));
+    let mut start = 0;
+    let mut gap = angle(pts[0]) + std::f64::consts::TAU - angle(pts[pts.len() - 1]);
+    for i in 1..pts.len() {
+        let step = angle(pts[i]) - angle(pts[i - 1]);
+        if step > gap {
+            gap = step;
+            start = i;
+        }
+    }
+    pts.rotate_left(start);
+}
+
 /// Independently inspect the triangles read from the written file.
 pub fn verify(mesh: &[Triangle], report: &Measurement) -> Result<(), String> {
     let (lo, hi) = bounds(mesh)?;
-    if digest(mesh) != report.finished_sha256 || (volume_mm3(mesh)? - report.volume_after_mm3).abs() > 0.001 {
+    if digest(mesh) != report.finished_sha256
+        || (volume_mm3(mesh)? - report.volume_after_mm3).abs() > 0.001
+    {
         return Err("写入后复测的体积或三角面不匹配".into());
     }
     let m = indexed(mesh)?;
@@ -830,19 +845,21 @@ pub fn verify(mesh: &[Triangle], report: &Measurement) -> Result<(), String> {
             .iter()
             .filter(|p| {
                 (p.z - lo[2] as f64).abs() < 0.002
-                    && ((p.x - center[0]).hypot(p.y - center[1]) - arc.radius_mm as f64).abs() < 0.002
+                    && ((p.x - center[0]).hypot(p.y - center[1]) - arc.radius_mm as f64).abs()
+                        < 0.002
             })
             .map(|p| [p.x, p.y])
             .collect();
-        if pts.len() < arc.samples as usize {
+        if arc.samples < 3
+            || pts.len() < arc.samples as usize
+            || !arc.radius_mm.is_finite()
+            || (arc.radius_mm - report.recipe.radius_mm).abs() > 0.01
+        {
             return Err("回读后未找到足够的圆角采样点".into());
         }
-        pts.sort_by(|a, b| {
-            (a[1] - center[1])
-                .atan2(a[0] - center[0])
-                .total_cmp(&(b[1] - center[1]).atan2(b[0] - center[0]))
-        });
-        let (_, rad) = circle(pts[0], pts[pts.len() / 2], pts[pts.len() - 1]).ok_or("回读圆角拟合失败")?;
+        order_arc(&mut pts, center);
+        let (_, rad) =
+            circle(pts[0], pts[pts.len() / 2], pts[pts.len() - 1]).ok_or("回读圆角拟合失败")?;
         if (rad - report.recipe.radius_mm as f64).abs() > 0.01 {
             return Err("回读圆角超差".into());
         }
@@ -861,18 +878,35 @@ pub fn verify(mesh: &[Triangle], report: &Measurement) -> Result<(), String> {
             return Err("受测插穿区域尚未贯通".into());
         }
     }
+    if !(0.0..=10.0).contains(&report.recipe.draft_deg)
+        || report.draft_deg != report.recipe.draft_deg
+    {
+        return Err("回读拔模角与方案不符".into());
+    }
     if report.recipe.draft_deg > 0. {
-        let heights = (hi[2] - lo[2]) as f64;
-        let ext = |z: f32| {
-            m.vertices
-                .iter()
-                .filter(|p| (p.z - z as f64).abs() < 0.001)
-                .map(|p| p.x)
-                .fold(f64::NEG_INFINITY, f64::max)
-        };
-        let measured = (ext(lo[2]) - ext(hi[2])).atan2(heights).to_degrees();
-        if (measured - report.recipe.draft_deg as f64).abs() > 0.03 {
-            return Err("回读拔模角与方案不符".into());
+        // Side-face normals measure the perpendicular taper even at a
+        // mitred corner. Select walls meeting the original bottom rim,
+        // excluding horizontal caps and the separately cut through slot.
+        let mut walls = 0;
+        for (i, t) in mesh.iter().enumerate() {
+            if !t.iter().any(|p| (p[2] - lo[2]).abs() < 1e-5)
+                || t.iter().all(|p| (p[2] - lo[2]).abs() < 1e-5)
+                || report.slot_probe.is_some_and(|c| {
+                    t.iter()
+                        .all(|p| (p[0] - c[0]).abs() <= 3.0001 && (p[1] - c[1]).abs() <= 1.5001)
+                })
+            {
+                continue;
+            }
+            let n = m.triangle_normal_unnormalized(i);
+            let measured = n.z.atan2(n.x.hypot(n.y)).to_degrees();
+            if !measured.is_finite() || (measured - report.recipe.draft_deg as f64).abs() > 0.03 {
+                return Err("回读拔模角与方案不符".into());
+            }
+            walls += 1;
+        }
+        if walls < 3 {
+            return Err("没有足够的拔模侧壁证据".into());
         }
     }
     Ok(())
@@ -886,11 +920,57 @@ mod tests {
     }
     fn l_shape() -> Vec<Triangle> {
         let r = Region {
-            outer: vec![[0., 0.], [50., 0.], [50., 15.], [20., 15.], [20., 40.], [0., 40.]],
+            outer: vec![
+                [0., 0.],
+                [50., 0.],
+                [50., 15.],
+                [20., 15.],
+                [20., 40.],
+                [0., 40.],
+            ],
             holes: Vec::new(),
         };
         triangles(&extrude(&r, 0., 8., 0.).unwrap())
     }
+    #[test]
+    fn rotated_draft_and_fillet_across_pi_are_measured_on_the_surface() {
+        let a = std::f64::consts::FRAC_PI_4;
+        let r = Region::rect(35., 35.)
+            .transformed(|[x, y]| [a.cos() * x - a.sin() * y, a.sin() * x + a.cos() * y]);
+        let input = triangles(&extrude(&r, 0., 12., 0.).unwrap());
+        let mut recipe = Recipe::cnc(Method::Mold);
+        recipe.draft_deg = 1.5;
+        for radius in [0., 2.] {
+            recipe.radius_mm = radius;
+            let (out, mut report) = manufacture(&input, recipe).unwrap();
+            verify(&out, &report).unwrap();
+            report.draft_deg = 2.12;
+            report.recipe.draft_deg = 2.12;
+            assert!(verify(&out, &report).is_err());
+        }
+        let mut pts =
+            [150_f64, 165., 180., 195., 210.].map(|v| [v.to_radians().cos(), v.to_radians().sin()]);
+        order_arc(&mut pts, [0.; 2]);
+        assert!(pts[0][1] > 0.49 && pts[4][1] < -0.49);
+    }
+
+    #[test]
+    fn inward_shell_must_be_strictly_separated_on_all_sides() {
+        let body = block();
+        let cavity = |x: f64, z: f64| {
+            let r = Region::rect(8., 8.).transformed(|[u, v]| [u + x, v]);
+            let mut t = triangles(&extrude(&r, 2., z, 0.).unwrap());
+            for f in &mut t {
+                f.swap(0, 1);
+            }
+            t
+        };
+        assert!(encloses_void(&body, &cavity(24.99, 11.99)));
+        assert!(!encloses_void(&body, &cavity(25., 11.99)));
+        assert!(!encloses_void(&body, &cavity(0., 12.)));
+        assert!(!encloses_void(&body, &cavity(0., 12.01)));
+    }
+
     #[test]
     fn cnc_real_radius_and_preserve() {
         let input = l_shape();

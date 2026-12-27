@@ -44,15 +44,7 @@ impl App {
                             && self.state.brief.view.level<3{
                             self.state.zoom_to(self.state.brief.view.level+1,&part_id);
                         } else if double_click {
-                            let proc = self
-                                .state
-                                .graph
-                                .as_ref()
-                                .and_then(|g| g.part_by_id(&part_id))
-                                .map(|p| AdaptProcess::from_process_kind(p.assigned_process))
-                                .unwrap_or(AdaptProcess::Fdm);
-                            self.state.adapt_scope = AdaptScopeMode::SinglePart;
-                            self.state.enter_adapt_process(proc, Some(&part_id));
+                            self.state.open_part_process(&part_id,None);
                         } else {
                             self.state.select_part(&part_id);
                             if self.state.top_stage==TopStage::Import && !double_click{

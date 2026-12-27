@@ -119,7 +119,7 @@ pub(super) fn solve(
     if !matches!(cooling, "straight" | "conformal") {
         return Err("Invalid cooling configuration".into());
     }
-    let manufactured = asm.parts.iter().filter(|p| !p.metrics.is_tiny_hardware);
+    let manufactured = asm.parts.iter().filter(|p| !p.is_purchased());
     if programs.is_some_and(|s| {
         s.len() != manufactured.clone().count() || manufactured.clone().any(|p| !s.contains_key(&p.part_id))
     }) {

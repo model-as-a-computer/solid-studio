@@ -249,6 +249,14 @@ pub fn bind_assignments(
             }
         }
     }
+    let specs=revision.map(|r| solid_domain::procurement::read(&r.settings))
+        .transpose()?.unwrap_or_default();
+    solid_domain::procurement::validate(&specs,|id|asm.parts.iter().any(|p|p.part_id==id && p.is_purchased()))?;
+    for p in &asm.parts {
+        if p.is_purchased() && (!p.metrics.is_tiny_hardware || !p.metrics.is_watertight) {
+            return Err(format!("Invalid purchase candidate {}",p.part_id));
+        }
+    }
     asm.recompute_rollup();
     Ok(())
 }

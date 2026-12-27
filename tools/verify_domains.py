@@ -380,7 +380,9 @@ def mixed(workspace):
             "Molded and milled parts or tooling costs disagree")
     with (folder / "01_bom/procurement_bom.csv").open(encoding="utf-8-sig") as file:
         order = {row["process"]:row for row in csv.DictReader(file)}
-    require(order[kinds[-1]]["part_ids"] == names[-1] and order[kinds[-1]]["material"].startswith("Catalog") and
+    require(order[kinds[-1]]["part_ids"] == names[-1] and
+            order[kinds[-1]]["material"] == "Item part_006 · QA spacer 6x6x3 POM" and
+            settings["purchase_specs"] == {names[-1]: "QA spacer 6x6x3 POM"} and
             float(order["mold"]["qty_5000_cny"]) > 1.9*g["tooling_cny"]/5000 and
             settings["quotes"][names[1]]["mold_capacity"] == 3000, "Purchase or mold replacement omitted")
     results.update(purchased=names[-1], prices={k:v["current_unit_cny"] for k,v in order.items()},

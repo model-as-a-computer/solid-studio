@@ -143,7 +143,7 @@ pub fn optimize_with_pool(req:&OctosOptimizeRequest<'_>, settings:Option<&Progra
                 .chain([ProcessKind::StandardHardware])
             {
                 if parts.iter().any(|p| {
-                    p.metrics.is_tiny_hardware != (k == ProcessKind::StandardHardware)
+                    p.is_purchased() != (k == ProcessKind::StandardHardware)
                         || (locks.contains(p.part_id.as_str()) && p.assigned_process != k)
                 }) {
                     continue;
@@ -262,7 +262,7 @@ pub fn optimize_with_pool(req:&OctosOptimizeRequest<'_>, settings:Option<&Progra
             && stress.len()
                 == g.parts
                     .iter()
-                    .filter(|p| !p.metrics.is_tiny_hardware)
+                    .filter(|p| !p.is_purchased())
                     .count();
         let meets = price <= cap;
         let explanation=format!("{title} · 首批 {batch} 台 ¥{price:.2}/台 · 放量 {scale} 台 ¥{scaled:.2}/台 · 最低安全 {min_fos:.2}× · {}",

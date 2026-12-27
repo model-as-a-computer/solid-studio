@@ -2,7 +2,9 @@
 //! pixel centres. The internal lattice and hollowing use a separately
 //! reported engineering grid. Emit spans instead of allocating an 8K bitmap
 //! for every physical layer.
-use super::{Sld1Rect, CELL_EMPTY, CELL_LATTICE, RECT_ROLE_LATTICE, RECT_ROLE_SUPPORT, RECT_ROLE_WALL};
+use super::{
+    Sld1Rect, CELL_EMPTY, CELL_LATTICE, RECT_ROLE_LATTICE, RECT_ROLE_SUPPORT, RECT_ROLE_WALL,
+};
 
 pub const RES_X: u16 = 7680;
 pub const RES_Y: u16 = 4320;
@@ -11,9 +13,14 @@ pub const BED_X: f64 = RES_X as f64 * PITCH;
 pub const BED_Y: f64 = RES_Y as f64 * PITCH;
 pub const HEIGHT: f64 = 260.;
 pub type Triangle = [[f64; 3]; 3];
-type Section = Vec<([f64; 2], [f64; 2])>;
+pub(crate) type Section = Vec<([f64; 2], [f64; 2])>;
 
-pub fn sections(tris: &[Triangle], layers: usize, dz: f64, height: f64) -> Result<Vec<Section>, String> {
+pub fn sections(
+    tris: &[Triangle],
+    layers: usize,
+    dz: f64,
+    height: f64,
+) -> Result<Vec<Section>, String> {
     let mut bins = vec![Section::new(); layers];
     let mut count = 0;
     for tri in tris {
@@ -60,7 +67,13 @@ fn pixel(mm: f64, origin: f64, pitch: f64) -> usize {
     ((mm - origin) / pitch - 0.5).ceil().max(0.) as usize
 }
 
-fn crossings(section: &Section, origin: [f64; 2], pitch: f64, ny: usize) -> Vec<Vec<f64>> {
+fn crossings(
+    section: &Section,
+    origin: [f64; 2],
+    pitch: f64,
+    ny: usize,
+) -> Result<Vec<Vec<f64>>, String> {
+    let mut remaining = 4_000_000usize;
     let mut rows = vec![Vec::new(); ny];
     for &(mut a, mut b) in section {
         if a[1] > b[1] {
@@ -68,13 +81,16 @@ fn crossings(section: &Section, origin: [f64; 2], pitch: f64, ny: usize) -> Vec<
         }
         let first = pixel(a[1], origin[1], pitch);
         let last = pixel(b[1], origin[1], pitch).min(ny);
+        remaining = remaining
+            .checked_sub(last.saturating_sub(first))
+            .ok_or("Section crossing budget exceeded")?;
         let slope = (b[0] - a[0]) / (b[1] - a[1]);
         for row in first..last {
             let y = origin[1] + (row as f64 + 0.5) * pitch;
             rows[row].push(a[0] + (y - a[1]) * slope);
         }
     }
-    rows
+    Ok(rows)
 }
 
 pub struct Grid {
@@ -85,28 +101,58 @@ pub struct Grid {
 }
 
 impl Grid {
-    pub fn masks(&self, bins: &[Section]) -> Result<Vec<Vec<u8>>, String> {
-        let mut out = Vec::with_capacity(bins.len());
+    // Emit one row of disjoint, half-open intervals at a time. The SLS
+    // probe consumes these directly. SLA needs the corresponding masks.
+    pub(crate) fn scan(
+        &self,
+        bins: &[Section],
+        mut visit: impl FnMut(usize, usize, &[(usize, usize)]) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut runs: Vec<(usize, usize)> = Vec::new();
         for (i, bin) in bins.iter().enumerate() {
-            let mut grid = vec![0; self.nx * self.ny];
-            let rows = crossings(bin, self.origin, self.pitch, self.ny);
+            let rows = crossings(bin, self.origin, self.pitch, self.ny)?;
             for (y, mut row) in rows.into_iter().enumerate() {
                 if row.len() % 2 != 0 {
-                    return Err(format!("Open SLA cross-section on layer {}", i + 1));
+                    return Err(format!("Open cross-section on layer {}", i + 1));
                 }
                 row.sort_unstable_by(f64::total_cmp);
+                runs.clear();
                 for span in row.chunks_exact(2) {
                     let x0 = pixel(span[0], self.origin[0], self.pitch);
                     let x1 = pixel(span[1], self.origin[0], self.pitch);
                     if x1 > self.nx {
-                        return Err("Section outside SLA processing grid".into());
+                        return Err("Section outside processing grid".into());
                     }
-                    let start = y * self.nx;
-                    grid[start + x0..start + x1].fill(1);
+                    if x1 <= x0 {
+                        continue;
+                    }
+                    if let Some(last) = runs.last_mut() {
+                        if last.1 == x0 {
+                            last.1 = x1;
+                            continue;
+                        }
+                    }
+                    runs.push((x0, x1));
                 }
+                visit(i, y, &runs)?;
             }
-            out.push(grid);
         }
+        Ok(())
+    }
+
+    pub fn masks(&self, bins: &[Section]) -> Result<Vec<Vec<u8>>, String> {
+        let area = self
+            .nx
+            .checked_mul(self.ny)
+            .ok_or("Invalid processing grid")?;
+        let mut out = vec![vec![0; area]; bins.len()];
+        self.scan(bins, |z, y, runs| {
+            let start = y * self.nx;
+            for &(x0, x1) in runs {
+                out[z][start + x0..start + x1].fill(1);
+            }
+            Ok(())
+        })?;
         Ok(out)
     }
 }
@@ -214,11 +260,11 @@ pub fn layer(
     actual: &[u8],
 ) -> Result<Exposure, String> {
     let origin = [-BED_X / 2., -BED_Y / 2.];
-    let mut rows = crossings(section, origin, PITCH, RES_Y as usize);
+    let mut rows = crossings(section, origin, PITCH, RES_Y as usize)?;
     let mut support_rows = if supports.is_empty() {
         Vec::new()
     } else {
-        crossings(supports, origin, PITCH, RES_Y as usize)
+        crossings(supports, origin, PITCH, RES_Y as usize)?
     };
     let mut out = Exposure {
         rects: Vec::new(),
@@ -319,7 +365,11 @@ pub fn supports(
             let Some((z, i)) = hit(x, y) else {
                 continue;
             };
-            if z < 2. || m.normals[i][2] > -0.35 || x.abs() + 1.6 > BED_X / 2. || y.abs() + 1.6 > BED_Y / 2. {
+            if z < 2.
+                || m.normals[i][2] > -0.35
+                || x.abs() + 1.6 > BED_X / 2.
+                || y.abs() + 1.6 > BED_Y / 2.
+            {
                 continue;
             }
             if tips.iter().any(|p| (x - p[0]).hypot(y - p[1]) < 3.2)

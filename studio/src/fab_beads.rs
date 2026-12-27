@@ -304,7 +304,7 @@ mod tests {
         let bracket = graph
             .parts
             .iter()
-            .find(|p| !p.metrics.is_tiny_hardware)
+            .find(|p| !p.is_purchased())
             .expect("should have non-hardware part");
         let trimesh = TriMesh::read_meshbin(Path::new(&bracket.meshbin_path))
             .expect("meshbin should exist");

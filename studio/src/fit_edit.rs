@@ -69,7 +69,7 @@ impl StudioState {
                 .ok_or("补偿零件标识不符")?;
             let p = graph.part_by_id(id).ok_or("找不到补偿对象")?;
             if p.assigned_process.wire_key() != plan.process
-                || p.metrics.is_tiny_hardware
+                || p.is_purchased()
                 || p.decision_state == DecisionState::Committed
                 || self.advisor_goal.locked_part_ids.contains(id)
             {
@@ -190,7 +190,7 @@ impl StudioState {
             if plan.process != p.assigned_process.wire_key()
                 || p.decision_state == DecisionState::Committed
                 || self.advisor_goal.locked_part_ids.contains(id)
-                || p.metrics.is_tiny_hardware
+                || p.is_purchased()
                 || solid_geometry::dfm::digest(&spatial::triangles(p)?) != plan.input_sha256
             {
                 return Err(format!("{id} 已变更或受保护"));
@@ -208,7 +208,7 @@ impl StudioState {
         for (id, plan) in &edit.plans {
             let p = next.part_by_id(id).ok_or("补偿对象缺失")?;
             if !p.metrics.is_watertight
-                || p.metrics.is_tiny_hardware
+                || p.is_purchased()
                 || solid_geometry::dfm::digest(&spatial::triangles(p)?) != plan.output_sha256
             {
                 return Err(format!("{id} 补偿后复测失败，保留原设计"));

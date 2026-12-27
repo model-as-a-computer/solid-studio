@@ -592,7 +592,7 @@ impl App {
             .set_text(cx, &format_wan(tool));
         self.ui.label(cx, ids!(lbl_kpi_tool_sub)).set_text(
             cx,
-            &if preview.is_some(){format!("当前 {}",format_wan(tco.active_tooling_cny))}else{format!("注塑优先需 {}", format_wan(tco.steel_tooling_cny))},
+            &if preview.is_some(){format!("当前 {}",format_wan(tco.active_tooling_cny))}else if !tco.available[2]{"工艺受限".to_string()}else{format!("注塑优先需 {}", format_wan(tco.steel_tooling_cny))},
         );
 
         let unknown=crate::model::FeaAssemblySummary::default();

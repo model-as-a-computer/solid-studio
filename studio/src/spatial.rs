@@ -66,7 +66,7 @@ pub(super) fn rebuild(
         p.metrics = original.metrics.clone();
         p.meshbin_path = original.meshbin_path.clone();
         p.options = original.options.clone();
-        p.recommended_process = original.recommended_process;
+        p.refresh_recommendation(batch);
         let Some(recipes) = grouped.get(&p.part_id) else {
             continue;
         };
@@ -135,11 +135,9 @@ pub(super) fn rebuild(
             let dir = paths::v2_cache_dir().join("edits");
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let file = dir.join(format!("{key}.meshbin"));
-            let tmp = file.with_extension(format!("{}.tmp", std::process::id()));
             triangles_to_trimesh(&live)
-                .write_meshbin(&tmp)
+                .write_meshbin(&file)
                 .map_err(|e| e.to_string())?;
-            std::fs::rename(tmp, &file).map_err(|e| e.to_string())?;
             p.meshbin_path = file.to_string_lossy().into_owned();
             let saved = triangles(p)?;
             if saved != live {
@@ -438,7 +436,7 @@ impl StudioState {
         let id = self.selected_part_id.clone();
         let mut next = self.graph.clone().ok_or("请先加载模型")?;
         let p = next.part_by_id_mut(&id).ok_or("请选择自制件")?;
-        if p.metrics.is_tiny_hardware {
+        if p.is_purchased() {
             return Err("外购件不可修改".into());
         }
         let mut plans = self.engineering.plans.clone();
@@ -476,7 +474,7 @@ impl StudioState {
         rebuild(base, &mut next, &self.datum_lock.pins, self.batch_qty, &plans)?;
         let edited = next.part_by_id(&id).ok_or("未找到补偿零件")?;
         if !edited.metrics.is_watertight
-            || edited.metrics.is_tiny_hardware
+            || edited.is_purchased()
             || solid_geometry::dfm::digest(&triangles(edited)?) != expected
         {
             return Err("补偿后复测不符".into());

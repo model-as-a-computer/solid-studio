@@ -120,7 +120,7 @@ pub(super) fn solve(
     if groups.is_empty() || candidates.len() != asm.parts.len() {
         return Err("Incomplete part list".into());
     }
-    let has_members = asm.parts.iter().any(|p| !p.metrics.is_tiny_hardware);
+    let has_members = asm.parts.iter().any(|p| !p.is_purchased());
     let mut scores = vec![State::default()];
     let mut deflections = scores.clone();
     let mut catalog = Vec::new();

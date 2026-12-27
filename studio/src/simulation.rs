@@ -101,7 +101,7 @@ fn prepare(
     } else {
         "inspection"
     };
-    let slug = format!("{status}-{}-{}-{nonce}", &revision[..16], std::process::id());
+    let slug = format!("{status}-{}-{}-{nonce}", solid_domain::delivery_slug(solid_domain::prefix(&revision, 16)), std::process::id());
     let mut copy = Prepared {
         dir: parent.join(format!(".stage-{slug}")),
         dest: parent.join(&slug),

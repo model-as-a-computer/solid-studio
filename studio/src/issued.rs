@@ -31,7 +31,7 @@ fn material<'a>(process: &str, id: &str, w: &'a Value) -> Result<(&'a str, u32),
             w["settings"]["powder_materials"][id].as_str().ok_or("缺少粉材")?,
             4,
         ),
-        "standard_hardware" => ("Catalog item, verify specification", 2),
+        "standard_hardware" => ("", 2),
         _ => return Err("交付存在未知工艺".into()),
     })
 }
@@ -68,6 +68,10 @@ fn bom(payload: &Path, p: &Pending, m: &Value, gates: &[Value], file: &str) -> R
         .filter(|n| *n > 0)
         .ok_or("未指定订单数量")?;
     let w = &p.input["workspace"];
+    let specs=solid_domain::procurement::read(&w["settings"])?;
+    solid_domain::procurement::validate(&specs,|id|p.approved.get(id).is_some_and(PartNode::is_purchased))?;
+    let missing_specs=p.approved.iter().filter(|(id,part)|part.is_purchased() && !specs.contains_key(*id))
+        .map(|(id,_)|id).collect::<Vec<_>>();
     let units: Vec<ManufacturingUnit> =
         serde_json::from_value(m["units"].clone()).map_err(|e| e.to_string())?;
     let n = units.len();
@@ -133,6 +137,11 @@ fn bom(payload: &Path, p: &Pending, m: &Value, gates: &[Value], file: &str) -> R
                 return Err(format!("{key} · 采购单元、数量或确认状态不符"));
             }
             let (mat, lead) = material(process, &u.part_ids[0], w)?;
+            let hardware;
+            let mat=if process=="standard_hardware" {
+                hardware=solid_domain::procurement::description(&u.part_ids,&specs);
+                hardware.as_str()
+            }else{mat};
             let quote = |q| amount(&u.part_ids, &p.approved, locked && count > 1, q);
             let (current, capex) = quote(qty)?;
             if (u.unit_cost_cny - current).abs() > 1e-6 || (u.tooling_cost_cny - capex).abs() > 1e-6 {
@@ -167,7 +176,8 @@ fn bom(payload: &Path, p: &Pending, m: &Value, gates: &[Value], file: &str) -> R
     let bytes = fs::read(payload.join(file)).map_err(|e| e.to_string())?;
     if !issued.is_empty()
         || all.len() != p.approved.len()
-        || gates[0]["passed"] != true
+        || gates[0]["passed"] != missing_specs.is_empty()
+        || gates[0]["missing_purchase_specs"] != json!(missing_specs)
         || bytes != format!("{}\n", rows.join("\n")).as_bytes()
     {
         return Err("采购清单、档位单价、材料或合计与当前版本不符".into());

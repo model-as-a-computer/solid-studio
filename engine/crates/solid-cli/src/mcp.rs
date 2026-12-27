@@ -1,3 +1,4 @@
+mod access;
 mod load;
 mod study;
 use crate::EngineSession;
@@ -487,7 +488,7 @@ impl McpServer {
             },
             {
                 "name": "moldflow_solve_native_3d",
-                "description": "M02 / PC-345K reference only. Load locally checked projection files or create a surface preview. Set force_rerun for a fresh native run. Does not modify the active project.",
+                "description": "M02 / PC-345K reference only. Load locally checked projection files or create a surface preview. Set force_rerun for a new constant-property VOF run. Cross-WLF and Tait fields are post-processing diagnostics. Does not modify the active project.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -728,7 +729,7 @@ impl McpServer {
             },
             {
                 "name": "sla_analyze_orientation",
-                "description": "ADR-17 Standalone SLA inverted vat orientation analysis: real 3D mesh tilt rotation (35°/45°/0°), strictly closed physical layer count, peel area, needle supports, hollowing resin savings, Ø4 mm drain holes, and 3 closed-math options (S-A/S-B/S-C).",
+                "description": "Compare S-A/S-B/S-C with the production mask slicer. Reports actual layers, contact tips, measured resin and drains for each sliceable pose, excluded poses, and any residual suction. Estimates use the common engineering-resin planning rate.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -810,7 +811,7 @@ impl McpServer {
             },
             {
                 "name": "mold_simulate_warpage_fea",
-                "description": "ADR-19 HEX8 thermal warpage and flatness, full displacement field, and optional CalculiX C3D8 deck. If configured, compare every solved node with CalculiX. An explicit run_calculix requires the helper.",
+                "description": "ADR-19 C3D8I warpage and flatness estimates with a same-load numerical comparison, full displacement field, and optional CalculiX C3D8I deck. If configured, compare every solved node with CalculiX. An explicit run_calculix requires the helper.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -885,7 +886,7 @@ impl McpServer {
             },
             {
                 "name": "fea_analyze_load",
-                "description": "Pure-Rust 3D Hex8 linear elastic structural load FEA solver (SSOR-PCG) computing nodal max displacement, element Cauchy/Von Mises stress, minimum Factor of Safety (FoS), fracture risk verdict, 3D hotspot coordinates, mass, stress heatmap samples, and optional CalculiX C3D8 .inp deck.",
+                "description": "Pure-Rust 3D Hex8 linear elastic structural load FEA solver (SSOR-PCG) computing nodal max displacement, element Cauchy/Von Mises stress, minimum Factor of Safety (FoS), fracture risk verdict, 3D hotspot coordinates, mass, stress heatmap samples, and optional CalculiX C3D8I .inp deck.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -935,7 +936,7 @@ impl McpServer {
             },
             {
                 "name": "printer_dispatch_job",
-                "description": "Validate .gcode/.stl build-volume fit, estimate print time & material grams across Bambu X1C / Klipper Voron / Formlabs Form 4 / UnionTech SLA profiles, probe optional LAN endpoint honestly, and persist job entry in out/print_bay/jobs.json.",
+                "description": "Verify an issued artifact, profile and revision against the package manifest. Dispatch is virtual only. No network connection is made.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -948,7 +949,7 @@ impl McpServer {
                         "manifest_sha256": {"type":"string"},
                         "revision": {"type":"string"}
                     },
-                    "required": ["file_path"]
+                    "required": ["file_path", "manifest_path", "manifest_sha256", "revision"]
                 }
             },
             {
@@ -1272,6 +1273,7 @@ impl McpServer {
     }
 
     fn dispatch_tool(&mut self, name:&str,args:&Value)->Result<Value,ToolError>{
+        access::validate(name, args).map_err(ProjectError::SandboxViolation)?;
         // Validate at the shared boundary before conversion to u32. A bad
         // quantity must never wrap around or silently use another schedule.
         for key in ["batch_qty","batch_volume","initial_batch","scale_batch"]{
@@ -2618,20 +2620,18 @@ impl McpServer {
                     .get("jobs_db_path")
                     .and_then(|v| v.as_str())
                     .map(PathBuf::from);
-                let approved = if ["manifest_path","manifest_sha256","revision"].iter().any(|k|args.get(*k).is_some()) {
-                    Some(solid_deliver::release::verify_job(
-                        Path::new(args["manifest_path"].as_str().ok_or("Missing package manifest")?),
-                        args["manifest_sha256"].as_str().ok_or("Missing manifest hash")?,
-                        args["revision"].as_str().ok_or("Missing revision")?,
-                        Path::new(file_path),printer_profile)?)
-                } else {None};
+                let approved = solid_deliver::release::verify_job(
+                    Path::new(args["manifest_path"].as_str().ok_or("Missing package manifest")?),
+                    args["manifest_sha256"].as_str().ok_or("Missing manifest hash")?,
+                    args["revision"].as_str().ok_or("Missing revision")?,
+                    Path::new(file_path), printer_profile)?;
                 let rep = solid_deliver::printer_dispatch::dispatch_checked(
                     Path::new(file_path),
                     printer_profile,
                     mode,
                     endpoint_url,
                     jobs_db.as_deref(),
-                    approved.as_deref(),
+                    Some(&approved),
                 )?;
                 Ok(serde_json::to_value(&rep).map_err(|e| e.to_string())?)
             }

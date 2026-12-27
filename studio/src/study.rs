@@ -101,6 +101,19 @@ impl Playback {
     }
 }
 
+fn frame_progress(seconds: f64, total: f64, last: bool) -> f32 {
+    if !seconds.is_finite() || !total.is_finite() || total <= 0. { return 0.; }
+    if last { 1. } else { (seconds/total).clamp(0.,1.) as f32 }
+}
+
+#[test]
+fn playback_progress_remains_finite_for_empty_or_invalid_timelines() {
+    assert_eq!(frame_progress(0.,0.,false),0.);
+    assert_eq!(frame_progress(f64::NAN,1.,true),0.);
+    assert_eq!(frame_progress(1.,2.,false),0.5);
+    assert_eq!(frame_progress(1.,2.,true),1.);
+}
+
 fn metric(value: Option<f64>, unit: &str) -> String {
     value.map_or_else(|| "无记录".to_owned(), |v| format!("{v:.2} {unit}"))
 }
@@ -235,11 +248,7 @@ impl App {
         let preview = p.local_preview();
         let n = p.frames();
         let (seconds, coverage) = preview.map_or_else(|| data.time(i, p.frame), |s| s.time(i, p.frame));
-        let paint = if p.frame == n {
-            1.
-        } else {
-            (seconds / p.at(n)).clamp(0., 1.) as f32
-        };
+        let paint = frame_progress(seconds, p.at(n), p.frame == n);
         if let Some(mut view) = self
             .ui
             .widget(cx, ids!(study_view))
@@ -267,7 +276,7 @@ impl App {
                 "表面预演   /   估算件费",
                 format!(
                     "STEP {}   ·   {} cm³   ·   单腔，全部浇口同时开启",
-                    &model.tool.hash[..12],
+                    solid_domain::prefix(&model.tool.hash, 12),
                     model.tool.volume_cm3
                 ),
             )
@@ -291,8 +300,8 @@ impl App {
                 },
                 format!(
                     "模型 {}    ·    场 {}    ·    左右键逐帧   空格播放",
-                    &r.meshbin_sha256[..12],
-                    &c.mfield_sha256[..12]
+                    solid_domain::prefix(&r.meshbin_sha256, 12),
+                    solid_domain::prefix(&c.mfield_sha256, 12)
                 ),
             )
         };

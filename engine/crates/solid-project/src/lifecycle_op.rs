@@ -43,33 +43,10 @@ fn now_unix() -> u64 {
         .unwrap_or(0)
 }
 
-fn read_chat_turns(chat_path: &Path) -> Vec<ChatHistoryTurn> {
-    if !chat_path.is_file() {
-        return Vec::new();
-    }
-    std::fs::read(chat_path)
-        .ok()
-        .and_then(|b| serde_json::from_slice::<Vec<ChatHistoryTurn>>(&b).ok())
-        .unwrap_or_default()
-}
-
-fn copy_dir_excluding_trash(src: &Path, dst: &Path) -> Result<(), String> {
-    std::fs::create_dir_all(dst).map_err(|e| format!("create_dir_all {}: {}", dst.display(), e))?;
-    let entries =
-        std::fs::read_dir(src).map_err(|e| format!("read_dir {}: {}", src.display(), e))?;
-    for ent in entries.flatten() {
-        let name = ent.file_name();
-        if name == ".trash" {
-            continue;
-        }
-        let sp = ent.path();
-        let dp = dst.join(&name);
-        if sp.is_dir() {
-            copy_dir_excluding_trash(&sp, &dp)?;
-        } else if sp.is_file() {
-            std::fs::copy(&sp, &dp)
-                .map_err(|e| format!("copy {} -> {}: {}", sp.display(), dp.display(), e))?;
-        }
+fn check_chat_project(project: &Path) -> Result<(), String> {
+    solid_domain::storage::check_tree(project)?;
+    if !project.join("project.json").is_file() {
+        return Err("Missing project manifest".into());
     }
     Ok(())
 }
@@ -100,13 +77,16 @@ pub fn project_lifecycle_op(
             } else {
                 root.join(format!("{}.solidproj", slug))
             };
-            // NEVER overwrite an existing project directory!
-            if target_dir.exists() {
-                return Err(format!(
-                    "Project directory already exists (refusing to overwrite): {}",
-                    target_dir.display()
-                ));
+            if let Some(src) = req.source_path {
+                if !src.symlink_metadata().is_ok_and(|m|m.is_file()) {
+                    return Err("Expected a regular source file".into());
+                }
             }
+            if let Some(parent) = target_dir.parent() {
+                std::fs::create_dir_all(parent).map_err(|e|e.to_string())?;
+            }
+            std::fs::create_dir(&target_dir).map_err(|e| format!("Cannot create project: {e}"))?;
+            let write = || -> Result<(),String> {
             for sub in ["01_brief", "02_explore", "03_tune", "03_adapt", "04_ship", "snapshots", "agent_log", ".trash"] {
                 std::fs::create_dir_all(target_dir.join(sub)).map_err(|e| e.to_string())?;
             }
@@ -123,7 +103,7 @@ pub fn project_lifecycle_op(
             let ts = now_unix();
             let pj = serde_json::json!({
                 "schema_version": "3.0",
-                "project_id": format!("proj_{}_{}", slug.to_ascii_lowercase(), ts),
+                "project_id": crate::fresh_project_id(&slug),
                 "name": name,
                 "template": "blank",
                 "created_at_utc": format!("{}", ts),
@@ -133,20 +113,23 @@ pub fn project_lifecycle_op(
                 "zoom_target_id": slug.to_ascii_lowercase(),
                 "fullscreen": false,
                 "dirty": false,
-                "delivery_stale": false,
+                "delivery_stale": true,
+                "signed_off": false,
                 "unsaved_summary": [],
                 "created_unix": ts,
                 "source_cad_relpath": imported_rel,
                 "manifest_entries": []
             });
-            std::fs::write(
-                target_dir.join("project.json"),
-                serde_json::to_vec_pretty(&pj).map_err(|e| e.to_string())?,
-            )
-            .map_err(|e| e.to_string())?;
+            crate::sandbox::atomic_write_bytes(&target_dir.join("project.json"),
+                &serde_json::to_vec_pretty(&pj).map_err(|e|e.to_string())?)?;
+            solid_domain::chat::append(&target_dir, &[])?;
+            Ok(())
+            };
+            if let Err(e) = write() {
+                let _ = std::fs::remove_dir_all(&target_dir);
+                return Err(e);
+            }
             let chat_path = target_dir.join("chat_history.json");
-            std::fs::write(&chat_path, b"[]\n").map_err(|e| e.to_string())?;
-
             Ok(ProjectLifecycleOpReport {
                 action: "create".to_string(),
                 project_dir: Some(target_dir.display().to_string()),
@@ -195,29 +178,11 @@ pub fn project_lifecycle_op(
                 ));
             }
 
-            copy_dir_excluding_trash(src_dir, &dst_dir)?;
-
-            // Update ONLY the cloned destination project.json name (NEVER touch source project!)
-            let dst_pj_path = dst_dir.join("project.json");
-            if dst_pj_path.is_file() {
-                if let Ok(bytes) = std::fs::read(&dst_pj_path) {
-                    if let Ok(mut v) = serde_json::from_slice::<serde_json::Value>(&bytes) {
-                        if let Some(obj) = v.as_object_mut() {
-                            obj.insert("name".to_string(), serde_json::json!(new_name));
-                            obj.insert(
-                                "project_id".to_string(),
-                                serde_json::json!(format!("proj_{}_{}", slug.to_ascii_lowercase(), now_unix())),
-                            );
-                        }
-                        if let Ok(out_b) = serde_json::to_vec_pretty(&v) {
-                            let _ = std::fs::write(&dst_pj_path, out_b);
-                        }
-                    }
-                }
-            }
-
+            let mut project = crate::ProjectManager::default();
+            project.load_project(src_dir, false, false).map_err(|e|e.to_string())?;
+            let turns = solid_domain::chat::read(src_dir)?;
+            project.project_save_as(&dst_dir, new_name).map_err(|e|e.to_string())?;
             let chat_path = dst_dir.join("chat_history.json");
-            let turns = read_chat_turns(&chat_path);
             Ok(ProjectLifecycleOpReport {
                 action: "save_as".to_string(),
                 project_dir: Some(dst_dir.display().to_string()),
@@ -238,13 +203,13 @@ pub fn project_lifecycle_op(
             if let Ok(entries) = std::fs::read_dir(&root) {
                 for ent in entries.flatten() {
                     let p = ent.path();
-                    if p.is_dir()
+                    if ent.file_type().is_ok_and(|t|t.is_dir())
                         && p.extension()
                             .map(|e| e.eq_ignore_ascii_case("solidproj"))
                             .unwrap_or(false)
                     {
                         let pj_path = p.join("project.json");
-                        let has_pj = pj_path.is_file();
+                        let has_pj = pj_path.symlink_metadata().is_ok_and(|m|m.is_file());
                         let pname = if has_pj {
                             std::fs::read(&pj_path)
                                 .ok()
@@ -260,7 +225,7 @@ pub fn project_lifecycle_op(
                                 .map(|s| s.to_string_lossy().to_string())
                                 .unwrap_or_default()
                         };
-                        let turns = read_chat_turns(&p.join("chat_history.json"));
+                        let turns = solid_domain::chat::read(&p)?;
                         list.push(LifecycleProjectSummary {
                             project_name: pname,
                             project_dir: p.display().to_string(),
@@ -301,18 +266,13 @@ pub fn project_lifecycle_op(
             };
             // STRICT ISOLATION: writes ONLY `<proj_dir>/chat_history.json` — NEVER touches `project.json`!
             let chat_path = proj_dir.join("chat_history.json");
-            let mut turns = read_chat_turns(&chat_path);
-            turns.push(ChatHistoryTurn {
-                turn_id: turns.len() + 1,
+            check_chat_project(proj_dir)?;
+            let turns=solid_domain::chat::append(proj_dir,&[ChatHistoryTurn {
+                turn_id: 0,
                 timestamp_unix: now_unix(),
                 role: role.to_string(),
                 content: content.to_string(),
-            });
-            let bytes = serde_json::to_vec_pretty(&turns).map_err(|e| e.to_string())?;
-            let tmp = chat_path.with_extension(format!("json.tmp.{}", std::process::id()));
-            std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
-            std::fs::rename(&tmp, &chat_path).map_err(|e| e.to_string())?;
-
+            }])?;
             let pname = proj_dir
                 .file_stem()
                 .map(|s| s.to_string_lossy().to_string());
@@ -335,7 +295,8 @@ pub fn project_lifecycle_op(
                 return Err(format!("Project directory does not exist: {}", proj_dir.display()));
             }
             let chat_path = proj_dir.join("chat_history.json");
-            let turns = read_chat_turns(&chat_path);
+            check_chat_project(proj_dir)?;
+            let turns = solid_domain::chat::read(proj_dir)?;
             let pname = proj_dir
                 .file_stem()
                 .map(|s| s.to_string_lossy().to_string());
@@ -418,7 +379,10 @@ mod tests {
         assert_eq!(rd.chat_turns.len(), 2);
 
         let (_, sha_after) = sha256_file(&pj).unwrap();
-        assert_eq!(sha_before, sha_after, "chat_history ops MUST NEVER modify project.json!");
+        assert_eq!(
+            sha_before, sha_after,
+            "chat_history ops MUST NEVER modify project.json!"
+        );
 
         // save_as clone + list
         let cloned = project_lifecycle_op(&ProjectLifecycleOpRequest {

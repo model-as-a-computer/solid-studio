@@ -337,7 +337,7 @@ fn solve_structural_fea_on_grid(
 
     let mass_g = round2((grid.vol_mesh_mm3 / 1000.0) * mat.density_g_cm3);
 
-    // Optional CalculiX C3D8 static load .inp export
+    // Optional CalculiX C3D8I static load .inp export
     let mut displacement_check=None;
     let calculix_inp_path = if export_calculix_inp {
         let base_dir = out_dir

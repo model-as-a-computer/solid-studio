@@ -3385,3 +3385,6 @@ fn robot_requirements_are_reproducible_and_simulation_is_a_fresh_local_copy() {
     assert_eq!(fs::read(new).unwrap(), original);
     assert_eq!(fs::read_dir(&destination).unwrap().count(), 2);
 }
+
+#[path = "regression/review.rs"]
+mod review;

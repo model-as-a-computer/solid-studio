@@ -65,6 +65,7 @@ pub fn simulate_packing_and_cooling_mesh(
 }
 
 pub(super) struct Fields{
+    pub fill:Vec<f64>,
     pub load:Vec<Option<PointLoad>>,
     pub straight:Vec<Option<f64>>,
     pub conformal:Vec<Option<f64>>,
@@ -170,7 +171,7 @@ pub(super) fn solve_bound(mesh:&TriMeshMm,mesh_path_label:&str,req:&PackingCooli
     let sink_mark_spots=conformal.sink_mark_spots.clone();
     let max_sink_mark_mm=sink_mark_spots.first().ok_or("Missing hot-core screening data")?.sink_depth_mm;
     let sink_mark_pass=max_sink_mark_mm<=0.08;
-    let fields=Fields{conformal:c,straight:s,load:charge.parent};
+    let fields=Fields{fill:grid.mechanical_fill(),conformal:c,straight:s,load:charge.parent};
     let cycle_time_saved_s = round2(straight.total_cycle_s - conformal.total_cycle_s);
     let cycle_reduction_pct = if straight.total_cycle_s > 0.1 {
         round2(100.0 * cycle_time_saved_s / straight.total_cycle_s)

@@ -263,7 +263,7 @@ impl Study<'_> {
             || "未执行独立位移校核".into(),
             |r| {
                 format!(
-                    "CalculiX {}    {} 个节点    最大位移差 {:.2e} mm",
+                    "CalculiX {} 同网格同载荷 · {} 节点 · 位移差 {:.2e} mm",
                     r.version, r.nodes_checked, r.max_vector_error_mm
                 )
             },
@@ -297,7 +297,7 @@ impl Study<'_> {
             (
                 "结构计算",
                 format!(
-                    "HEX8    {} 个单元    {} 个自由度    PCG 残差 {:.2e}",
+                    "C3D8I    {} 个单元    {} 个自由度    PCG 残差 {:.2e}",
                     w.hex_element_count, w.dof_count, w.pcg_residual
                 ),
             ),

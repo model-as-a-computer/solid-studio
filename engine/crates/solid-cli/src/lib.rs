@@ -252,13 +252,14 @@ impl EngineSession {
             }
         }
 
-        // Restore DFM signoff booleans
-        model.m02_confirmed = !st
-            .dfm
-            .action_required
-            .iter()
-            .any(|f| f.id == "m02_sliders");
-        model.m04_draft_fixed = !st.dfm.action_required.iter().any(|f| f.id == "m04_draft");
+        // An absent report does not certify any decision.
+        let approved = |id: &str| {
+            !st.dfm.action_required.iter().any(|f| f.id == id)
+                && st.dfm.passed.iter().any(|f| f.id == id && f.resolved && !f.action_required
+                    && f.selected_option.as_deref().is_some_and(|s| !s.is_empty()))
+        };
+        model.m02_confirmed = approved("m02_sliders");
+        model.m04_draft_fixed = approved("m04_draft");
 
         // A reference budget can be selected before G7 signoff. Older
         // manifests only recorded the runner name in the signed G7 text.
@@ -413,7 +414,12 @@ impl EngineSession {
             self.projects.sync_studio_state(st);
             self.projects.active_assembly = self.assembly.clone();
         }
-        self.projects.project_save_as(dest_path, new_name)
+        let saved = self.projects.project_save_as(dest_path, new_name)?;
+        self.last_delivery = None;
+        self.issued_edits.clear();
+        self.assembly = self.projects.active_assembly.clone();
+        self.assembly_out_dir = self.projects.active_root.as_ref().map(|r| r.join("01_brief/assembly_cache"));
+        Ok(saved)
     }
 
     pub fn project_close(
@@ -2535,7 +2541,11 @@ impl EngineSession {
         self.last_delivery = Some(manifest.clone());
         if self.projects.is_open() {
             let st = self.snapshot_state();
-            self.projects.mark_delivery_fresh(st);
+            if manifest.all_gates_passed && solid_domain::passed_all_gates(&manifest.gates) {
+                self.projects.mark_delivery_fresh(st);
+            } else {
+                self.projects.mark_state_mutated("Delivery gates incomplete", true, st);
+            }
         }
         Ok(manifest)
     }

@@ -199,7 +199,7 @@ fn seed_three_workspace_projects_into(
         "tune",
         Some("m02_moldflow_reconciliation.json"),
         Some("M02 双层模流对账 JSON (.json)"),
-        Some("PC-345K Cross-WLF + Tait PVT · G0–G3 对比"),
+        Some("PC-345K 常物性 · Cross-WLF 与 Tait 后处理 · G0–G3"),
     )?;
 
     // Import exact 44 OpenFOAM FoamFile dicts (4 cases × 11 dicts: system/4 + constant/3 + 0/4)
@@ -263,7 +263,7 @@ fn seed_three_workspace_projects_into(
         (
             "reconciliation_3d.json",
             "零 Docker 原生 OpenFOAM 3D 三方对账 (.json)",
-            "OpenFOAM-v2612 + libsolidCrossWLFTait.dylib",
+            "OpenFOAM-v2612 常物性 · 诊断插件 libsolidCrossWLFTait.dylib",
         ),
     ];
     for (fname, title, sub) in mf3d_assets {

@@ -17,7 +17,7 @@ pub fn solve(asm: &AssemblyGraph, programs: Option<&Programs>, load: f64) -> Res
     if asm.parts.len() < 2 {
         return Ok(measured);
     }
-    let manufactured = asm.parts.iter().filter(|p| !p.metrics.is_tiny_hardware);
+    let manufactured = asm.parts.iter().filter(|p| !p.is_purchased());
     if programs.is_some_and(|map| {
         map.len() != manufactured.clone().count()
             || manufactured.clone().any(|p| !map.contains_key(&p.part_id))
@@ -77,7 +77,7 @@ pub(super) fn screen(g: &AssemblyGraph, measured: &Measures) -> Screen {
     for member in p {
         let span = member.metrics.bbox_size_mm.into_iter().fold(0.0_f32, f32::max) as f64;
         let (tol, _) = process_tolerance_3sigma_and_warp_mm(member.assigned_process, span);
-        let elastic = if member.metrics.is_tiny_hardware {
+        let elastic = if member.is_purchased() {
             0.
         } else {
             let value = measured

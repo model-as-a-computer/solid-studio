@@ -114,55 +114,30 @@ impl StudioState {
         self.refresh_hub_discovery();
     }
 
-    /// Persist multi-turn Octos conversation strictly to `<proj>/chat_history.json`
-    /// (NEVER modifies `project.json`!).
-    pub fn save_chat_history_only(&self) {
-        if self.legacy_preview(){return;}
-        let Some(proj_dir) = &self.active_project_dir else {
-            return;
-        };
-        if !proj_dir.is_dir() {
-            return;
+    // The display keeps 24 messages. Only locally authored, unflushed
+    // messages are appended, so an MCP append cannot be erased on close.
+    pub fn save_chat_history_only(&mut self) -> bool {
+        if self.legacy_preview() || self.workspace.pending_chat.is_empty() { return true; }
+        let Some(dir)=&self.active_project_dir else { return true; };
+        match solid_domain::chat::append(dir,&self.workspace.pending_chat) {
+            Ok(_) => { self.workspace.pending_chat.clear(); true }
+            Err(e) => {
+                self.status_toast=format!("对话未保存 · {e}");
+                self.push_receipt(self.status_toast.clone());
+                false
+            }
         }
-        let now_unix = makepad_widgets::Cx::time_now().max(0.0) as u64;
-        let turns: Vec<ChatTurnRecord> = self
-            .chat
-            .iter()
-            .enumerate()
-            .map(|(idx, m)| ChatTurnRecord {
-                turn_id: (idx + 1) as u32,
-                timestamp_unix: now_unix,
-                role: if m.from_user {
-                    "user".to_string()
-                } else {
-                    "assistant".to_string()
-                },
-                content: m.text.clone(),
-            })
-            .collect();
-        let file = ChatHistoryFile {
-            schema_version: "2.4".to_string(),
-            turns,
-        };
-        let _ = file.save_to_project_dir(proj_dir);
     }
 
     pub(super) fn load_chat_history_from_project(&mut self, proj_dir: &Path) {
-        if let Some(hist) = ChatHistoryFile::load_from_project_dir(proj_dir) {
-            if !hist.turns.is_empty() {
-                self.chat = hist
-                    .turns
-                    .into_iter()
-                    .map(|t| ChatMessage {
-                        from_user: t.role == "user",
-                        text: t.content,
-                    })
-                    .collect();
-                if self.chat.len() > 24 {
-                    let drop_n = self.chat.len() - 24;
-                    self.chat.drain(0..drop_n);
-                }
+        match solid_domain::chat::read(proj_dir) {
+            Ok(turns) => {
+                let skip=turns.len().saturating_sub(24);
+                self.chat=turns.into_iter().skip(skip).map(|t| ChatMessage {
+                    from_user:t.role=="user", text:t.content
+                }).collect();
             }
+            Err(e) => self.push_receipt(format!("无法读取对话 · 已保留原文件 · {e}")),
         }
     }
 
@@ -212,12 +187,13 @@ impl StudioState {
         if self.saving() { self.status_toast = "请等待保存结果".into(); return; }
         if self.reviewing_prints() { self.status_toast="正在复核打印成员，请稍后关闭".into();return; }
         self.recompute_dirty_and_stale();
-        if !self.engineering_dirty {
+        let chat_saved=self.save_chat_history_only();
+        if !self.engineering_dirty && chat_saved {
             self.execute_pending_close_action(action);
         } else {
             self.pending_close_action = action;
             self.close_guard_open = true;
-            self.last_save_error.clear();
+            self.last_save_error=if chat_saved {String::new()} else {self.status_toast.clone()};
         }
     }
 
@@ -236,6 +212,7 @@ impl StudioState {
 
     pub fn discard_and_proceed(&mut self) {
         if self.saving() { return; }
+        self.workspace.pending_chat.clear();
         let act = std::mem::take(&mut self.pending_close_action);
         self.close_guard_open = false;
         self.last_save_error.clear();
@@ -282,7 +259,7 @@ impl StudioState {
     /// Flush `studio_ui.json` + `chat_history.json` (NEVER `project.json`), cleanly close project & return to Hub.
     pub fn close_active_project(&mut self) {
         self.save_ui_prefs_only();
-        self.save_chat_history_only();
+        if !self.save_chat_history_only(){return;}
         let closed_name = self
             .active_project_dir
             .as_ref()

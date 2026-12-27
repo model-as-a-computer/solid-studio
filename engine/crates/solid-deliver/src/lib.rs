@@ -58,7 +58,7 @@ pub fn export_delivery_pack(
     let bom = signed_model.compute_bom_ledger();
     let dfm = signed_model.dfm_inspect("plan_b");
     let gates = signed_model.evaluate_8_gates();
-    let all_gates_passed = gates.iter().all(|g| g.passed);
+    let all_gates_passed = solid_domain::passed_all_gates(&gates);
     let phys_b = solve_variant_physics("plan_b", signed_model.constraints.min_payload_g, &signed_model.constraints);
     let phys_orig = solve_variant_physics("orig_10_31", signed_model.constraints.min_payload_g, &signed_model.constraints);
 
@@ -484,7 +484,7 @@ pub fn export_delivery_pack(
                 "03_MOLD_ALU_STEEL",
                 "OpenFOAM Dict",
                 &format!(
-                    "OpenFOAM/openInjMoldSim Cross-WLF + Tait PVT thermophysicalProperties ({})",
+                    "OpenFOAM reference template, Cross-WLF / Tait diagnostics only ({})",
                     of.candidate_id
                 ),
             )?);
