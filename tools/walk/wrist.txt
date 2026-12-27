@@ -7,7 +7,7 @@ until failure fdm
 !btn_adapt_next_part
 until failure fdm
 ~480
-@619a-wrist-roll
+@619b-shoulder
 !btn_adapt_prev_part
 until failure fdm
 ~430

@@ -804,6 +804,10 @@ def walkthrough(capture, root, workspace, output, scenario=None, env=None, asset
         else:
             capture(["--load", qa / model, *options.split()], script)
         actions = script.read_text().splitlines()
+        if name == "wrist":
+            script = root / "tools/walk/wrist_roll.txt"
+            capture(["--load", qa / model, *options.replace("left_wrist_pitch", "left_wrist_roll").split()], script)
+            actions.extend(script.read_text().splitlines())
         if name in ("camera","section"):
             script = root / "tools/walk" / f"{name}_reopen.txt"
             path = workspace / "projects" / (Path(model).stem+".solidproj")

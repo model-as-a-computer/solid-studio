@@ -148,11 +148,16 @@ def fdm_wrist(workspace, output):
         if index != 627:
             require(screen["lbl_adapt_part_name"] == "left_wrist_pitch" and "9991" in screen["lbl_fdm_reason"]
                     and "left_finger_a" in screen["btn_fdm_alternative"], "Unexpected wrist or alternate selection")
+    shoulder = view(output, "619b-shoulder")
+    no_fdm_paths(shoulder)
+    require(shoulder["lbl_adapt_part_name"] == "right_shoulder" and "839" in shoulder["lbl_fdm_reason"]
+            and shoulder["lbl_review_pill"] == "未切片",
+            "Next part lost the shoulder warning or inherited a wrist toolpath")
     roll = view(output, "619a-wrist-roll")
     no_fdm_paths(roll)
     require(roll["lbl_adapt_part_name"] == "left_wrist_roll" and "7543" in roll["lbl_fdm_reason"]
             and roll["lbl_review_pill"] == "未切片",
-            "Precision or topology warning changed when stepping onto the wrist roll")
+            "Precision or topology warning changed when selecting the wrist roll")
     # These positions are in assembly coordinates. A peeled offset must not
     # shift the inspection plane or move the selected part off screen.
     for index, center in ((621, 98.48), (622, 230.005)):
@@ -180,6 +185,7 @@ def fdm_wrist(workspace, output):
     cache = workspace / "out/v2_cache"
     require(not list(cache.glob("*/*/left_wrist_pitch.beads")), "Produced a toolpath for the open shell")
     require(not list(cache.glob("*/*/left_wrist_roll.beads")), "Produced a toolpath for a second open shell")
+    require(not list(cache.glob("*/*/right_shoulder.beads")), "Produced a toolpath for an open shoulder")
     streams = list(cache.glob("beads/*/left_finger_a.beads"))
     require(len(streams) == 1, "Expected one completed quick preview")
     data = streams[0].read_bytes()
