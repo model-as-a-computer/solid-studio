@@ -232,7 +232,10 @@ async function checkMcp(page, url) {
    }
  }
  await page.check("#refusals")
- assert.equal(await page.locator("#tools a").count(),4)
+ assert.equal(await page.locator("#tools a").count(),9)
+ assert.equal(report.exchanges.filter(row=>row.rejected).length,20)
+ assert.equal(report.protection.before,report.protection.after)
+ assert.equal(report.protection.corrupt_history_unchanged,true)
  await page.fill("#search","max_bytes")
  assert.equal(await page.locator("#tools a").count(),1)
  await page.press("#search","Enter")
@@ -248,13 +251,14 @@ async function checkMcp(page, url) {
  await page.click("details summary")
  for(const width of [320,390,768,900,1440]){
    await page.setViewportSize({width,height:830})
-   for(const key of ["printer_send_and_start/1","mold_simulate_warpage_fea","assembly_monte_carlo_yield"]){
+   for(const key of ["printer_send_and_start/1","mold_simulate_warpage_fea","assembly_monte_carlo_yield","fs_write/8","project_lifecycle_op/4"]){
      await page.goto(audit.href+"#"+key)
      await page.waitForFunction(name=>document.querySelector("#name").textContent===name,key.split("/")[0])
      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),key+" at "+width)
    }
  }
- console.log("Verified all 65 MCP tools and 76 requests and replies")
+ assert.match(await page.textContent("#integrity"),/preserved the damaged file/)
+ console.log("Verified all "+report.tools.length+" MCP tools and "+report.exchanges.length+" requests and replies")
 }
 
 async function checkViewportColors(page, url){

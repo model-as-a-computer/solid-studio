@@ -13,7 +13,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools"))
-from review_evidence import digest, require, run_hashes
+from review_evidence import digest, fingerprint, require, run_hashes
 
 
 def session(log):
@@ -28,6 +28,43 @@ def ordinary_tree(path):
     require(path.is_dir() and not path.is_symlink() and all(
         not item.is_symlink() and (item.is_file() or item.is_dir())
         for item in path.rglob("*")), "Unexpected file in local review package")
+
+
+def snapshot(root):
+    """Only used on fresh, disposable audit fixtures."""
+    ordinary_tree(root)
+    return {p.relative_to(root).as_posix(): digest(p) if p.is_file() else None
+            for p in sorted(root.rglob("*"))}
+
+
+def check_protection(tool, sample, outside):
+    """A denied request must not write a file, create a directory or advance project history."""
+    outside.mkdir()
+    (outside / "note.txt").write_text("private fixture")
+    (outside / "Separate.solidproj").mkdir()
+    before = [snapshot(folder) for folder in (sample, outside)]
+    for path in ("Project.json", "Agent_Log/review.jsonl", ".Trash/review.txt", "Snapshots/review.txt",
+                 ".Studio-Saving", "Chat_History.json", "Studio_UI.json", "04_Ship/Signoff_8gates.json"):
+        tool("fs_write", rel_path=path, content="guard check", rejected=True)
+    tool("fs_import_asset", stage="brief", source_abs_path=outside / "note.txt", rejected=True)
+    tool("deliver_export_pack", output_dir=outside / "output", rejected=True)
+    tool("project_lifecycle_op", action="list", project_dir=outside, rejected=True)
+    tool("project_lifecycle_op", action="append_chat", project_dir=outside / "Separate.solidproj",
+         role="user", content="guard check", rejected=True)
+    tool("project_save_as", dest_path=sample / "Nested.solidproj", new_name="Nested", rejected=True)
+    link = sample / "01_brief" / "missing.txt"
+    link.symlink_to("../absent.txt")
+    try:
+        tool("fs_write", rel_path="01_brief/missing.txt", content="guard check", rejected=True)
+        require(link.is_symlink() and os.readlink(link) == "../absent.txt" and not link.exists(),
+                "A rejected request changed the dangling link")
+    finally:
+        if link.is_symlink():
+            link.unlink()
+    after = [snapshot(folder) for folder in (sample, outside)]
+    require(before == after, "A rejected request modified the test project or the ungranted folder")
+    return {"checked_paths": sum(len(row) for row in before),
+            "before": fingerprint(before), "after": fingerprint(after)}
 
 
 def exercise(proc, log, released):
@@ -108,6 +145,8 @@ def exercise(proc, log, released):
     tool('project_save', snapshot_label='first')
     tool('project_save', snapshot_label='second')
     original = next(docs.glob('*.solidproj'))
+    outside = log.parent.resolve() / "ungranted"
+    protection = check_protection(tool, original, outside)
     target = docs / 'Copy.solidproj'
     tool('project_save_as', dest_path=target, new_name='Copy')
     # This legacy template always writes a fresh, empty gate record on save.
@@ -121,6 +160,15 @@ def exercise(proc, log, released):
     tool('project_load', project_path=original)
     tool('project_close')
     tool('project_lifecycle_op', action='append_chat', project_dir=target, role='user', content=text)
+    history = target / "chat_history.json"
+    good = history.read_bytes()
+    history.write_text('{"incomplete":', encoding="utf-8")
+    damaged = digest(history)
+    tool("project_lifecycle_op", action="append_chat", project_dir=target, role="user",
+         content="guard check", rejected=True)
+    require(digest(history) == damaged, "Append replaced malformed chat history")
+    protection["corrupt_history_unchanged"] = True
+    history.write_bytes(good)
     tool('project_lifecycle_op', action='read_chat', project_dir=target)
     require(digest(target / 'project.json') == saved, 'Chat changed the manifest')
 
@@ -185,10 +233,10 @@ def exercise(proc, log, released):
     for order in ['pause', 'resume', 'advance_sim', 'status']:
         tool('printer_control_status', printer_id=printer, action=order)
 
-    report = dict(server=server, tools=tools, exchanges=exchanges)
+    report = dict(server=server, tools=tools, exchanges=exchanges, protection=protection)
     raw = json.dumps(report, default=str, ensure_ascii=False, allow_nan=False)
     raw = raw.replace(str(workspace), "$WORKSPACE").replace(str(workspace.parent), "$SESSION")
-    raw = raw.replace(str(ROOT), "$SOURCE")
+    raw = raw.replace(str(ROOT), "$SOURCE").replace(str(outside), "$UNGRANTED")
     require(not any(t in raw for t in ["/Users/", "/private/", "/tmp/"]), "Unexpected machine path in report")
     return json.loads(raw)
 

@@ -27,6 +27,7 @@ h2{font-size:16px;letter-spacing:-.1px}p{max-width:88ch;color:#d1dce7}#scope,sma
 nav{gap:6px;margin:18px 0 12px}nav a{font-family:inherit;background:#1d232c;align-items:center;font-size:14px;padding:7px 12px}nav a.rejected{color:var(--gold)}
 .mint{color:var(--mint)}.gold{color:var(--gold)}
 .cell{border:1px solid var(--line);background:var(--panel);padding:16px 20px;border-radius:10px;justify-content:space-between}
+#integrity{font-size:14px;background:#192e2c;border:1px solid #39645b;color:#b6e6d2;padding:12px 15px;border-radius:9px;margin-top:10px}
 #result{font:16px/1.5 ui-monospace,Menlo,monospace;color:#fff}
 pre{font:13px/1.6 ui-monospace,Menlo,monospace;overflow:auto;max-height:32rem;background:#101419;color:#c8dbe9;border-radius:9px;padding:15px 18px;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #303b49;tab-size:2}
 pre:focus{outline:2px solid #5d84ae}.row{justify-content:space-between;margin:18px 0 8px}
@@ -48,20 +49,21 @@ footer a{margin-left:auto}#note{font-size:14px;color:var(--muted)}
 <p id="description"></p>
 <nav id="calls" aria-label="Recorded calls"></nav>
 <div class="cell"><div><small id="status"></small><h2 id="field"></h2></div><span id="result"></span></div>
+<p id="integrity" hidden></p>
 <div class="row"><h2>Arguments</h2><small id="call"></small></div>
 <pre id="arguments" tabindex="0"></pre>
 <details><summary>Input schema</summary><pre id="schema" tabindex="0"></pre></details>
 <div class="row"><h2 id="replyTitle">Structured response</h2><small id="bytes"></small></div>
 <pre id="reply" tabindex="0"></pre>
 <footer><span id="tally"></span><a href="mcp.json">All requests and results</a></footer>
-<p id="note">Each tool ran on local test data. Local path prefixes appear as $WORKSPACE, $SESSION and $SOURCE. OpenFOAM used its preview path. The bore job ran in the virtual printer. A successful call can return a draft or an unresolved check.</p>
+<p id="note">Each tool ran on local test data. Local path prefixes appear as $WORKSPACE, $SESSION and $SOURCE. $UNGRANTED is a separate test folder outside the workspace. OpenFOAM used its preview path. The bore job ran in the virtual printer. A successful call can return a draft or an unresolved check.</p>
 </article>
 </main>
 <script type="application/json" id="data">/*MCP*/</script>
 <script>
 "use strict"
 const $=id=>document.getElementById(id)
-const {tools,exchanges,observations}=JSON.parse($("data").textContent)
+const {tools,exchanges,observations,protection}=JSON.parse($("data").textContent)
 const groups=new Map(tools.map(t=>[t.name,[]]))
 exchanges.forEach((x,i)=>groups.get(x.tool).push({...x,probe:observations[i]}))
 const refused=exchanges.filter(x=>x.rejected).length
@@ -117,10 +119,19 @@ function show(){
  display("description",t.description)
  $("calls").replaceChildren()
  rows.forEach((c,i)=>{
-   const label=c.arguments.action||c.arguments.snapshot_label||(c.rejected?"Refusal":"Result")
+   const detail=c.arguments.rel_path||c.arguments.snapshot_label||c.arguments.action
+   const label=(c.rejected?"Refused":"Result")+(detail?" · "+detail:"")
    const a=link("calls",t.name+"/"+(i+1),"#"+c.id+"   "+label,c===current)
    if(c.rejected)a.classList.add("rejected")
  })
+ const boundary=current.rejected&&["fs_write","fs_import_asset","deliver_export_pack","project_lifecycle_op","project_save_as"].includes(t.name)
+ $("integrity").hidden=!boundary
+ if(boundary){
+    const corrupt=t.name==="project_lifecycle_op"&&!current.arguments.project_dir.startsWith("$UNGRANTED")
+    display("integrity",corrupt?
+      "Studio refused the append and preserved the damaged file byte for byte. Restoring the original bytes returned the original message.":
+      "The audit compared "+protection.checked_paths+" fixture paths before and after the file and directory refusals. Every filename, folder and file digest was unchanged.")
+ }
  display("status",current.rejected?"EXPECTED REFUSAL":"CHECKED RESULT")
  $("status").className=current.rejected?"gold":"mint"
  display("field",current.probe[0].replace(/\.#$/," · count"))

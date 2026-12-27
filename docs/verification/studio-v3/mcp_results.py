@@ -110,8 +110,30 @@ def check(data, manifest, manifest_digest):
         "project_save": 2, "project_close": 2, "project_lifecycle_op": 2, "printer_control_status": 4},
         "Unexpected tool count")
     require({k: len(rows) for k, rows in refused.items()} == {
-        "fs_read": 1, "moldflow_drag_gate": 1, "printer_dispatch_job": 2, "printer_send_and_start": 1},
-        "Missing refusal checks")
+        "fs_read": 1, "moldflow_drag_gate": 1, "printer_dispatch_job": 2, "printer_send_and_start": 1,
+        "fs_write": 9, "fs_import_asset": 1, "deliver_export_pack": 1, "project_lifecycle_op": 3,
+        "project_save_as": 1}, "Missing refusal checks")
+    protection = data["protection"]
+    require(protection["checked_paths"] > 0 and protection["before"] == protection["after"]
+            and len(protection["before"]) == 64 and protection["corrupt_history_unchanged"] is True,
+            "The denied calls changed the isolated project or adjacent directory")
+    protected = ["Project.json", "Agent_Log/review.jsonl", ".Trash/review.txt", "Snapshots/review.txt",
+                 ".Studio-Saving", "Chat_History.json", "Studio_UI.json", "04_Ship/Signoff_8gates.json"]
+    writes = [item["arguments"]["rel_path"] for item in calls if item["tool"] == "fs_write" and item["rejected"]]
+    require(writes == protected + ["01_brief/missing.txt"], "Missing managed names or dangling link")
+    for path, result in zip(protected, refused["fs_write"]):
+        require(result["error_code"] == "sandbox_violation" and "internal control path" in result["message"]
+                and path in result["message"], f"Wrong refusal for {path}")
+    require("Linked or special entry" in refused["fs_write"][-1]["message"]
+            and "files inside a project" in refused["project_save_as"][0]["message"]
+            and "Cannot parse chat history" in refused["project_lifecycle_op"][-1], "Wrong project error")
+    ungranted = [item for item in calls if item["rejected"] and any(
+        isinstance(arg, str) and arg.startswith("$UNGRANTED") for arg in item["arguments"].values())]
+    require([item["tool"] for item in ungranted] ==
+            ["fs_import_asset", "deliver_export_pack", "project_lifecycle_op", "project_lifecycle_op"]
+            and all(item["result"]["error_code"] == "sandbox_violation" and
+                    "outside the configured workspace" in item["result"]["message"] for item in ungranted),
+            "The read, output or lifecycle request reached an unapproved folder")
 
     require("max_bytes" in refused["fs_read"][0] and "gate_index" in refused["moldflow_drag_gate"][0]
             and "Missing package manifest" in refused["printer_dispatch_job"][0]
