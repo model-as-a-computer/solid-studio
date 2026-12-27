@@ -1,6 +1,6 @@
 # MISSION_ENGINE_V2_0 — ADR-15 Universal Zero-Hardcoding Assembly Engine + Real Makepad Fab Slicer/Beads (`solid-mcp` v0.6.0, 39 Tools)
 
-> **Target Pane**: `w4:p1` (`/Users/yuechen/solidworks`)
+> **Target Pane**: `w4:p1` (`$SOURCE_HOME/solidworks`)
 > **Spec Authority**: `docs/product/PRD_AND_ADR.md` (`R15.1–R15.5`, `ADR-15`) & `docs/ux/HD_DESIGN_SPEC.md` (Section 八 `v2.0`)
 > **5-Machine DevHub Guardrails**: Run CPU builds/tests cleanly across `ms001–ms003` (`<=6c / 10GB RAM`, `nice -n 19`, `CARGO_PROFILE_RELEASE_LTO=false`, `slots.gpu=0`) and M3 Max (`-j 8`, `LTO=false`). NEVER install packages on `ms001–ms004`; NEVER use Docker; NEVER touch `dsv41-serve`.
 
@@ -10,7 +10,7 @@
 
 User tested `v1.4` live and mandated two core upgrades:
 1. **Zero Hardcoding — Universal Assembly Engine**: Load **ANY** `.urdf`, `.stp`/`.step`, or `.stl` (single part OR multi-part assembly) and dynamically extract its real hierarchy down to the **smallest washer/spacer**, compute real geometry metrics & multi-process quotes (`FDM / SLA / CNC / Mold / Standard`), support animated **Click-to-Peel / Explode**, user-defined **Indivisible Atomic Units (`不可分整体`)**, 5-color process / 3-color progress live rollup, and **deliver outputs strictly packaged by Manufacturing / Atomic Units**.
-2. **Real Makepad Fab Extruded-Bead Slicing (`SBD1`)**: Link the **REAL pure-Rust Makepad Fab slicing crates** right here on M3 (`/Users/yuechen/devhub/tree/apps/apps/fab/{slicer,toolpath,gcode,settings,package}`) to slice ANY part's real STL mesh into genuine 3D extruded filament beads (outer/inner walls, Gyroid infill, overhang supports, rapid travel lines, nozzle XYZ per move, layer index, move index) and emit compact binary `*.beads` (`SBD1`) + `.gcode.3mf`!
+2. **Real Makepad Fab Extruded-Bead Slicing (`SBD1`)**: Link the **REAL pure-Rust Makepad Fab slicing crates** right here on M3 (`$SOURCE_HOME/devhub/tree/apps/apps/fab/{slicer,toolpath,gcode,settings,package}`) to slice ANY part's real STL mesh into genuine 3D extruded filament beads (outer/inner walls, Gyroid infill, overhang supports, rapid travel lines, nozzle XYZ per move, layer index, move index) and emit compact binary `*.beads` (`SBD1`) + `.gcode.3mf`!
 
 ---
 
@@ -75,12 +75,12 @@ Add universal types in `solid-domain` (`#[derive(Clone, Debug, Serialize, Deseri
 - Check `solid-studio/src/viewport3d.rs`'s existing `.meshbin` parser (`u32 tri_count` + `f32` pos3/norm3 or `v2` header) and stay 100% compatible with the EXACT binary layout `viewport3d.rs` already reads (or document exact bytes in `out/V2_WIRE_CONTRACT.md` so `w4:p2` matches byte-for-byte!). Write `out/V2_WIRE_CONTRACT.md` immediately after finalizing structs!
 
 ### 1.2 Real Makepad Fab Slicer + 3D Extruded-Bead Binary (`SBD1`)
-Link the **REAL pure-Rust Makepad Fab crates** from `/Users/yuechen/devhub/tree/apps/apps/fab/`:
-- `makepad-fab-slicer = { path = "/Users/yuechen/devhub/tree/apps/apps/fab/slicer" }`
-- `makepad-fab-toolpath = { path = "/Users/yuechen/devhub/tree/apps/apps/fab/toolpath" }`
-- `makepad-fab-gcode = { path = "/Users/yuechen/devhub/tree/apps/apps/fab/gcode" }`
-- `makepad-fab-settings = { path = "/Users/yuechen/devhub/tree/apps/apps/fab/settings" }`
-- `makepad-fab-package = { path = "/Users/yuechen/devhub/tree/apps/apps/fab/package" }` *(optional if needed for `.gcode.3mf`)*
+Link the **REAL pure-Rust Makepad Fab crates** from `$SOURCE_HOME/devhub/tree/apps/apps/fab/`:
+- `makepad-fab-slicer = { path = "$SOURCE_HOME/devhub/tree/apps/apps/fab/slicer" }`
+- `makepad-fab-toolpath = { path = "$SOURCE_HOME/devhub/tree/apps/apps/fab/toolpath" }`
+- `makepad-fab-gcode = { path = "$SOURCE_HOME/devhub/tree/apps/apps/fab/gcode" }`
+- `makepad-fab-settings = { path = "$SOURCE_HOME/devhub/tree/apps/apps/fab/settings" }`
+- `makepad-fab-package = { path = "$SOURCE_HOME/devhub/tree/apps/apps/fab/package" }` *(optional if needed for `.gcode.3mf`)*
 
 Implement `fab_slice_beads` in a dedicated pure-Rust module (e.g. `crates/solid-deliver/src/fab_beads.rs`):
 1. Load ANY target part's `.stl` (or `.meshbin` triangles → `makepad_fab_slicer::mesh::Mesh`), center & seat cleanly on `z = 0` in millimeters (`mm`).
@@ -131,10 +131,10 @@ Keep ALL 31 existing tools working cleanly (backward-compatible), and add these 
    - `solid-gen`
    Verify `otool -L` depends ONLY on Apple macOS system libs (`/usr/lib/libSystem.B.dylib`, etc. — 100% portable to any arm64 Mac!).
 2. Run **DUAL-CAD Zero-Hardcoding Integration Tests** (`cargo test --workspace`):
-   - **Model A**: Real `/Users/yuechen/dorobot/aisle-studio/data/adora_nano/adora_nano.urdf` (or wherever `adora_nano.urdf` lives on M3 — locate dynamically!) → real multi-part hierarchy, real `.meshbin` per part, atomic grouping, peel offsets, real Fab `SBD1` bead slicing of a real bracket STL, and 5-unit output packaging!
+   - **Model A**: Real `$SOURCE_HOME/dorobot/aisle-studio/data/adora_nano/adora_nano.urdf` (or wherever `adora_nano.urdf` lives on M3 — locate dynamically!) → real multi-part hierarchy, real `.meshbin` per part, atomic grouping, peel offsets, real Fab `SBD1` bead slicing of a real bracket STL, and 5-unit output packaging!
    - **Model B**: A **brand-new synthetic non-Adora 3-part mechanical assembly** (e.g. `test_drone_gimbal.stl` with a housing + motor mount + tiny 10mm×1.5mm M3 washer generated in test) → prove `cad_load_assembly` auto-detects the tiny washer as `StandardHardware`, computes realistic 4-process quotes from real geometry, slices the mount with real `makepad-fab-slicer` into `SBD1` beads (`outer_wall > 0`, `infill > 0`, `travel > 0`), locks an atomic unit, commits decisions with 100% exact rollup math, and exports packaged unit deliverables with **ZERO references to Adora Nano**!
 3. Update `out/ENGINE_V2_0_REPORT.md` and `out/V2_WIRE_CONTRACT.md` with exact schemas, test counts, binary paths, and `otool -L` verification.
-4. Update the `octos` skill file (`/Users/yuechen/.octos/skills/solid-gen/SKILL.md` and local copy in `docs/mcp/solid-gen-SKILL.md`) to document all **39 tools**.
+4. Update the `octos` skill file (`$SOURCE_HOME/.octos/skills/solid-gen/SKILL.md` and local copy in `docs/mcp/solid-gen-SKILL.md`) to document all **39 tools**.
 
 ---
 

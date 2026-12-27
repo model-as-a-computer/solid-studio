@@ -1,0 +1,13 @@
+# Preserve fixture and evidence bytes across platforms.
+*.pdf binary
+*.png binary
+*.jpg binary
+*.xls binary
+*.xlsx binary
+*.pptx binary
+*.zip binary
+*.3mf binary
+*.stl -text
+*.step -text
+*.stp -text
+*.gcode -text

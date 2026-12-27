@@ -1,11 +1,11 @@
 # Mission D.1 — `sw-engine` v1.1: Semantic Zoom (ADR-09) + OCCT Real B-Rep & Dual-Layer Moldflow (ADR-10)
 
-> **Execution Topology**: Runs natively on M3 Max (`mb-m3-pro`, `/Users/yuechen/solidworks/engine/`), leveraging **all 4 Mac Studios (`ms001`–`ms004`)** via `devhub job submit --batch` for concurrent 4-gate moldflow + crate testing while strictly respecting RAM/CPU/0-GPU guardrails.
+> **Execution Topology**: Runs natively on M3 Max (`mb-m3-pro`, `$SOURCE_HOME/solidworks/engine/`), leveraging **all 4 Mac Studios (`ms001`–`ms004`)** via `devhub job submit --batch` for concurrent 4-gate moldflow + crate testing while strictly respecting RAM/CPU/0-GPU guardrails.
 > **Authoritative Specs (already synced on M3)**:
-> - `/Users/yuechen/solidworks/docs/product/PRD_AND_ADR.md` (`R9.1–R9.4`, `ADR-09`, `R10.1–R10.3`, `ADR-10`)
-> - `/Users/yuechen/solidworks/docs/ux/HD_DESIGN_SPEC.md` (Section III & IV v1.1)
-> - Real Factory Moldflow Baseline: `/Users/yuechen/solidworks/refs/adora-nano/主体模流分析-prt0001.pptx` (33 slides, Shenzhen PTC Creo Mold Analysis on real Adora Nano M02 shell)
-> - Real CAD & Mesh Assets: `/Users/yuechen/solidworks/refs/adora-nano/jxbdz-wk-a_2026-12-4.stp`, `机械臂底座塑胶3D-1202.stp`, `adora_nano/meshes/visual/base_body.stl`
+> - `$SOURCE_HOME/solidworks/docs/product/PRD_AND_ADR.md` (`R9.1–R9.4`, `ADR-09`, `R10.1–R10.3`, `ADR-10`)
+> - `$SOURCE_HOME/solidworks/docs/ux/HD_DESIGN_SPEC.md` (Section III & IV v1.1)
+> - Real Factory Moldflow Baseline: `$SOURCE_HOME/solidworks/refs/adora-nano/主体模流分析-prt0001.pptx` (33 slides, Shenzhen PTC Creo Mold Analysis on real Adora Nano M02 shell)
+> - Real CAD & Mesh Assets: `$SOURCE_HOME/solidworks/refs/adora-nano/jxbdz-wk-a_2026-12-4.stp`, `机械臂底座塑胶3D-1202.stp`, `adora_nano/meshes/visual/base_body.stl`
 
 ---
 
@@ -42,7 +42,7 @@
 Implement the exact user-mandated **"Dual-Layer Moldflow Backend"** (do NOT try to rewrite commercial Moldex3D from scratch!):
 
 ### A. Real External Factory Report Ingest (Pure Rust ZIP+XML `.pptx` Parser)
-- Parse `/Users/yuechen/solidworks/refs/adora-nano/主体模流分析-prt0001.pptx` directly in Rust (no Python required!), extracting:
+- Parse `$SOURCE_HOME/solidworks/refs/adora-nano/主体模流分析-prt0001.pptx` directly in Rust (no Python required!), extracting:
   - Mesh/part dimensions (`616.92 × 380.50 × 205.00 mm`, `539,936` elements)
   - Material (`PC+ABS`, `CHI-MEI WONDERLOY PC-345K`, `MFI(260,5)=24`, melt `220–250°C`, mold `50–100°C`, eject `105°C`, freeze `125°C`)
   - Process & Results (`fill 3.25s`, `pack 9.55s`, `max pressure 149.66 MPa / 158 MPa`, `clamping force 401.75 Ton`, `max temp 312.19 °C`, `max shear rate 8.83e4 1/s`, `max cooling 105.43 s`)
@@ -70,4 +70,4 @@ Implement the exact user-mandated **"Dual-Layer Moldflow Backend"** (do NOT try 
   - `Allrun` script targeting `openInjMoldSim` / `compressibleInterFoam`
 - Check if Docker/OpenFOAM is available on M3 (if `docker info` succeeds and an image is available or quick, validate syntax; if Docker daemon is stopped, clearly report `case_generated_and_validated_syntax_only` — NEVER fabricate solver logs!).
 - Execute a **real 5-Machine Makepad DevHub parallel verification batch (`devhub job submit --batch`)** running the 4 gate candidates + Cross-WLF/Tait PVT verification + unit tests **simultaneously across ALL 4 Mac Studios (`G0@ms001`, `G1@ms002`, `G2@ms003`, `G3@ms004` + M3 running OCCT B-Rep & full pack export!)** with strict guardrails (`NI=19`, `LTO=false`, `ms004 <= 4 cores / 6 GB RAM`, `0 GPU`)!
-- Generate factory reconciliation card `out/adora_nano_delivery_pack/03_MOLD_ALU_STEEL/m02_moldflow_gate_vent_spec.md` + `m02_moldflow_reconciliation.json`, expose MCP tool **`moldflow_verify_3d_batch`** (12 MCP tools total!), update `~/.octos/skills/solid-gen/SKILL.md`, regenerate `adora_nano_delivery_pack.zip`, and write your verified report to **`/Users/yuechen/solidworks/out/ENGINE_V1_1_REPORT.md`**.
+- Generate factory reconciliation card `out/adora_nano_delivery_pack/03_MOLD_ALU_STEEL/m02_moldflow_gate_vent_spec.md` + `m02_moldflow_reconciliation.json`, expose MCP tool **`moldflow_verify_3d_batch`** (12 MCP tools total!), update `~/.octos/skills/solid-gen/SKILL.md`, regenerate `adora_nano_delivery_pack.zip`, and write your verified report to **`$SOURCE_HOME/solidworks/out/ENGINE_V1_1_REPORT.md`**.

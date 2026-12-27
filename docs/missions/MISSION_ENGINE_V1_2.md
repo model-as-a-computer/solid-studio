@@ -1,10 +1,10 @@
 # Mission E.1 — `sw-engine` v1.2: `.solidproj` Project Lifecycle, Cross-Stage Asset Manifest & Sandboxed Agent File-Ops MCP (ADR-11)
 
-> **Execution Topology**: Runs natively on M3 Max (`mb-m3-pro`, `/Users/yuechen/solidworks/engine/`), leveraging **all 4 Mac Studios (`ms001`–`ms004`)** via `devhub job submit --batch` with strict RAM/CPU/NI=19/0-GPU guardrails.
+> **Execution Topology**: Runs natively on M3 Max (`mb-m3-pro`, `$SOURCE_HOME/solidworks/engine/`), leveraging **all 4 Mac Studios (`ms001`–`ms004`)** via `devhub job submit --batch` with strict RAM/CPU/NI=19/0-GPU guardrails.
 > **Authoritative Specs (already synced on M3)**:
-> - `/Users/yuechen/solidworks/docs/product/PRD_AND_ADR.md` (`R11.1–R11.3`, `ADR-11`)
-> - `/Users/yuechen/solidworks/docs/ux/HD_DESIGN_SPEC.md` (Section III & Section V v1.2)
-> - `/Users/yuechen/solidworks/docs/ux/ld/LD-11_project_hub_lifecycle.png` & `LD-11B_project_menu_assets.png`
+> - `$SOURCE_HOME/solidworks/docs/product/PRD_AND_ADR.md` (`R11.1–R11.3`, `ADR-11`)
+> - `$SOURCE_HOME/solidworks/docs/ux/HD_DESIGN_SPEC.md` (Section III & Section V v1.2)
+> - `$SOURCE_HOME/solidworks/docs/ux/ld/LD-11_project_hub_lifecycle.png` & `LD-11B_project_menu_assets.png`
 
 ---
 
@@ -65,11 +65,11 @@ Every `fs_*` operation MUST enforce strict project-root sandboxing:
    - CLI subcommands: `solid-gen project {new|load|save|save-as|close|status|list}` and `solid-gen fs {list|read|write|import|move|copy|delete|restore}`.
    - **`solid-mcp`** (upgraded from 12 → **24 tools** total): expose all 12 v1.0/v1.1 tools + `project_new`, `project_load`, `project_save`, `project_save_as`, `project_close`, `project_status`, `fs_list`, `fs_read`, `fs_write`, `fs_import_asset`, `fs_move_or_copy`, `fs_delete`.
    - Maintain stateful active project inside the `solid-mcp` session so existing tools (`dfm_apply_decision`, `bom_switch_process`, `zoom_navigate`, `moldflow_run_fast`, `deliver_export_pack`) automatically mark the active project `dirty` / update `delivery_stale` and write artifacts into the active project's stage folders when a project is open!
-2. Seed **3 real verified `.solidproj/` projects** under `/Users/yuechen/solidworks/projects/`:
+2. Seed **3 real verified `.solidproj/` projects** under `$SOURCE_HOME/solidworks/projects/`:
    - `AdoraNano_SO102.solidproj` (matching `LD-11` & `LD-11B`: real linked stage files totaling exact **61** tracked entries: `4` Brief + `4` Explore + `49` Tune [OCCT STEP + Moldflow + 48 OpenFOAM files? Ensure exact `4+4+49+4 = 61` manifest reconciliation!] + `4` Ship, 200-unit TCO `¥1,666` with G1 adopted, `8/8 Gates PASS`)
    - `AdoraNano_5k_Steel.solidproj` (created via REAL `project_save_as` from `AdoraNano_SO102.solidproj`, switched to `5,000` units `¥576 / 台` & `718H` steel mold!)
    - `SO-102_Shoulder_Proto.solidproj` (20-unit L2 shoulder prototype `¥148 / side`, `19` linked files, `Tune` active)
-3. Update `/Users/yuechen/.octos/skills/solid-gen/SKILL.md` documenting all **24 MCP tools**, `.solidproj/` workflow, and security rules.
+3. Update `$SOURCE_HOME/.octos/skills/solid-gen/SKILL.md` documenting all **24 MCP tools**, `.solidproj/` workflow, and security rules.
 
 ---
 
@@ -79,4 +79,4 @@ Every `fs_*` operation MUST enforce strict project-root sandboxing:
    - **Sandbox security tests**: explicitly test and assert rejection of `../etc/passwd`, `/etc/hosts`, symlink pointing outside `.solidproj/`, and `fs_write` with no open project.
    - Live release `solid-mcp` stdio JSON-RPC 2.0 round-trip asserting `tools/list` returns **24 tools** and exercising `project_*` + `fs_*` live!
 2. Run a real **5-machine Makepad DevHub parallel verification batch (`devhub job submit --batch`)** across **`ms001`–`ms004` + M3** with exact RAM/core/NI=19/LTO=false/0-GPU guardrails (`cargo test`, `cargo clippy --workspace --all-targets -- -D warnings`, `solid-project` security suite).
-3. Write your final verified report to **`/Users/yuechen/solidworks/out/ENGINE_V1_2_REPORT.md`**.
+3. Write your final verified report to **`$SOURCE_HOME/solidworks/out/ENGINE_V1_2_REPORT.md`**.

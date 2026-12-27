@@ -1,11 +1,11 @@
 # Mission F.2 — `sw-ui` v1.3: Native Makepad Metal Interactive 3D Viewport, Real 3D VOF Playback & Always-On Agent-First Octos Chat Panel (ADR-12 & ADR-13)
 
-> **Execution Topology**: Runs in `/Users/yuechen/devhub/tree/apps/solid_studio/` on **M3 Max (`mb-m3-pro`)** for Metal GPU rendering/live E2E, with 4-node CPU parallel tests/clippy/check fanned out across **`ms001`–`ms004`** via `devhub job submit --batch`.
+> **Execution Topology**: Runs in `$SOURCE_HOME/devhub/tree/apps/solid_studio/` on **M3 Max (`mb-m3-pro`)** for Metal GPU rendering/live E2E, with 4-node CPU parallel tests/clippy/check fanned out across **`ms001`–`ms004`** via `devhub job submit --batch`.
 > **Authoritative Specs & Pixel-Exact Visual References (synced on M3)**:
-> - `/Users/yuechen/solidworks/docs/product/PRD_AND_ADR.md` (`R12.1–R12.4`, `R13.1–R13.3`, `ADR-12`, `ADR-13`)
-> - `/Users/yuechen/solidworks/docs/ux/HD_DESIGN_SPEC.md` (Section VI v1.3)
-> - `/Users/yuechen/solidworks/docs/ux/ld/LD-12_interactive_3d_viewport.png` (**98/100** — Agent-First 3D Viewport + Always-On Octos Chat!)
-> - `/Users/yuechen/solidworks/docs/ux/ld/LD-13_native_3d_moldflow_playback.png` (**99/100** — Native 3D VOF Playback + Embedded 3-Way Reconciliation in Octos Chat!)
+> - `$SOURCE_HOME/solidworks/docs/product/PRD_AND_ADR.md` (`R12.1–R12.4`, `R13.1–R13.3`, `ADR-12`, `ADR-13`)
+> - `$SOURCE_HOME/solidworks/docs/ux/HD_DESIGN_SPEC.md` (Section VI v1.3)
+> - `$SOURCE_HOME/solidworks/docs/ux/ld/LD-12_interactive_3d_viewport.png` (**98/100** — Agent-First 3D Viewport + Always-On Octos Chat!)
+> - `$SOURCE_HOME/solidworks/docs/ux/ld/LD-13_native_3d_moldflow_playback.png` (**99/100** — Native 3D VOF Playback + Embedded 3-Way Reconciliation in Octos Chat!)
 
 ---
 
@@ -18,11 +18,11 @@
 ---
 
 ## Deliverable 1: Real Native Makepad Metal 3D Viewport Widget (`src/viewport3d.rs`)
-Study `/Users/yuechen/devhub/tree/examples/hello_3d/src/main.rs` and implement a genuine, smooth 60fps native Makepad Metal 3D CAD/Moldflow viewport (`SolidViewport3D`) inside `apps/solid_studio/`:
+Study `$SOURCE_HOME/devhub/tree/examples/hello_3d/src/main.rs` and implement a genuine, smooth 60fps native Makepad Metal 3D CAD/Moldflow viewport (`SolidViewport3D`) inside `apps/solid_studio/`:
 
 1. **Real 30,082-Triangle Pure M02 Shell Loading (No Fake Cubes/Quads!)**:
-   - Load `/Users/yuechen/solidworks/out/moldflow_3d/m02_pure_shell.meshbin` (or directly parse `/Users/yuechen/solidworks/refs/adora-nano/adora_nano/meshes/visual/base_body.stl` and extract the `30,082`-tri M02 shell connected component if `.meshbin` isn't ready yet — support BOTH seamlessly so you never block on `sw-engine`!).
-   - Also load `/Users/yuechen/solidworks/out/moldflow_3d/m02_g{0,1,2,3}_field.mfield` + `reconciliation_3d.json` when present on disk, with a deterministic pure-Rust real-geometry fallback computation on the exact 30,082-tri M02 mesh (`solve_fast_flow_vertices`) so dragging gates works live in `< 50 ms`!
+   - Load `$SOURCE_HOME/solidworks/out/moldflow_3d/m02_pure_shell.meshbin` (or directly parse `$SOURCE_HOME/solidworks/refs/adora-nano/adora_nano/meshes/visual/base_body.stl` and extract the `30,082`-tri M02 shell connected component if `.meshbin` isn't ready yet — support BOTH seamlessly so you never block on `sw-engine`!).
+   - Also load `$SOURCE_HOME/solidworks/out/moldflow_3d/m02_g{0,1,2,3}_field.mfield` + `reconciliation_3d.json` when present on disk, with a deterministic pure-Rust real-geometry fallback computation on the exact 30,082-tri M02 mesh (`solve_fast_flow_vertices`) so dragging gates works live in `< 50 ms`!
 2. **Custom Metal PBR + Section-Cut + VOF Wavefront Shader (`DrawSolidMesh`)**:
    - Per-vertex attributes: `pos (vec3)`, `normal (vec3)`, `fill_t (float)`, `temp_norm (float)`.
    - Real hardware `Depth` pass + `Mat4f` Orbit/Pan/Zoom camera supporting BOTH **Perspective (`透视`)** and **Orthographic (`正交`)** projection matrices!
@@ -82,9 +82,9 @@ Study `/Users/yuechen/devhub/tree/examples/hello_3d/src/main.rs` and implement a
 
 ## Deliverable 3: Verification, Live Metal GPU E2E & Report
 1. Unit tests (`cargo test -p solid-studio`), `cargo clippy -p solid-studio --no-deps --all-targets -- -D warnings` (0 warnings), and 4-node DevHub parallel CPU batch (`ms001`–`ms004`, `NI=19`, `LTO=false`, `GPU=0`).
-2. Launch real release `solid-studio` on M3 Metal GPU and capture 3 new Retina screenshots (`2880×1800`, 0 log errors, 0 CJK tofu, 0 clipping/overlap) into `/Users/yuechen/solidworks/out/screenshots/`:
+2. Launch real release `solid-studio` on M3 Metal GPU and capture 3 new Retina screenshots (`2880×1800`, 0 log errors, 0 CJK tofu, 0 clipping/overlap) into `$SOURCE_HOME/solidworks/out/screenshots/`:
    - `16_3d_section_gate_drag.png` (`--stage viewport_3d`)
    - `17_native_3d_moldflow_playback.png` (`--stage moldflow_3d`)
    - `18_3d_chat_driven_orbit_temp.png` (captured LIVE via `makepad-remote` AFTER executing a real mouse Orbit drag + sending a real Octos chat command like `"关闭剖切并切到三维温度场"`, proving BOTH live 3D Metal rotation AND Agent chat replacing direct UX!)
 3. Visually inspect every screenshot (`16`–`18`) yourself to verify real 3D M02 Metal rendering, zero tofu, zero clipping, exact LD-12/LD-13 polish!
-4. Sync source cleanly to `/Users/yuechen/solidworks/studio/` (excluding `target/`) and write `/Users/yuechen/solidworks/out/UI_V1_3_REPORT.md`.
+4. Sync source cleanly to `$SOURCE_HOME/solidworks/studio/` (excluding `target/`) and write `$SOURCE_HOME/solidworks/out/UI_V1_3_REPORT.md`.

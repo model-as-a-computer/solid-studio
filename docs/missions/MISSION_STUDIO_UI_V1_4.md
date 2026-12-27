@@ -1,18 +1,18 @@
 # Mission G.2 — `sw-ui` v1.4: Direct 3D Print Bay (Reusing `fab-printer-link` Virtual Printer), Live `Octos` + `solid-mcp` Bridge & Portable Local-Mac Release Binary (ADR-14)
 
-> **Execution Topology**: Runs in `/Users/yuechen/devhub/tree/apps/solid_studio/` on **M3 Max (`mb-m3-pro`)** for Metal GPU rendering/live E2E, with 4-node CPU parallel tests/clippy/check fanned out across **`ms001`–`ms004`** via `devhub job submit --batch`.
+> **Execution Topology**: Runs in `$SOURCE_HOME/devhub/tree/apps/solid_studio/` on **M3 Max (`mb-m3-pro`)** for Metal GPU rendering/live E2E, with 4-node CPU parallel tests/clippy/check fanned out across **`ms001`–`ms004`** via `devhub job submit --batch`.
 > **Authoritative Specs & Visual Reference (synced on M3)**:
-> - `/Users/yuechen/solidworks/docs/product/PRD_AND_ADR.md` (`R14.1–R14.4`, `ADR-14`)
-> - `/Users/yuechen/solidworks/docs/ux/HD_DESIGN_SPEC.md` (Section VII v1.4)
-> - `/Users/yuechen/solidworks/docs/ux/ld/LD-14_direct_3d_printer_bay.png` (**98/100** — pixel-exact target for Direct Print Bay!)
+> - `$SOURCE_HOME/solidworks/docs/product/PRD_AND_ADR.md` (`R14.1–R14.4`, `ADR-14`)
+> - `$SOURCE_HOME/solidworks/docs/ux/HD_DESIGN_SPEC.md` (Section VII v1.4)
+> - `$SOURCE_HOME/solidworks/docs/ux/ld/LD-14_direct_3d_printer_bay.png` (**98/100** — pixel-exact target for Direct Print Bay!)
 
 ---
 
 ## Mandatory Guardrails
 - **`ms001`–`ms003`**: `--cores 6 --ram-gb 10`, `nice -n 19`, `CARGO_PROFILE_RELEASE_LTO=false`, `slots.gpu=0`.
 - **`ms004` (elastic Qwen4 co-host)**: `--cores 4 --ram-gb 6`, `nice -n 19`, `CARGO_PROFILE_RELEASE_LTO=false`, `slots.gpu=0`.
-- **Portable Binary Requirement (CRITICAL!)**: The user will copy the M3-compiled `arm64` release binary (`solid-studio`) to their own local Apple Silicon Mac (`/Users/ychen/home/solidworks/bin/solid-studio`) and run it natively!
-  - Create `src/paths.rs` so **ZERO** paths hardcode `/Users/yuechen/...`! Resolve root in order: `SOLIDWORKS_HOME` env → `<exe_dir>/..` (if `projects/` or `docs/` exists) → `$HOME/home/solidworks` → `$HOME/solidworks`.
+- **Portable Binary Requirement (CRITICAL!)**: The user will copy the M3-compiled `arm64` release binary (`solid-studio`) to their own local Apple Silicon Mac (`$DEST_HOME/home/solidworks/bin/solid-studio`) and run it natively!
+  - Create `src/paths.rs` so **ZERO** paths hardcode `$SOURCE_HOME/...`! Resolve root in order: `SOLIDWORKS_HOME` env → `<exe_dir>/..` (if `projects/` or `docs/` exists) → `$HOME/home/solidworks` → `$HOME/solidworks`.
   - Resolve Adora Nano visual STL meshes across `$SOLIDWORKS_HOME/refs/adora-nano/adora_nano/meshes/visual`, `$HOME/home/dorobot/aisle-studio/data/adora_nano/meshes/visual`, `$HOME/solidworks/refs/adora-nano/adora_nano/meshes/visual`, AND pre-baked `.meshbin` files in `$SOLIDWORKS_HOME/out/moldflow_3d/` and `$SOLIDWORKS_HOME/out/print_bay/`.
   - Resolve static UI images/assets cleanly from `$SOLIDWORKS_HOME/docs/ux/ld/assets/` (or embedded fallback) so launching on the user's local Mac displays every image, project card, and real 3D mesh with ZERO missing files!
   - Verify `otool -L target/release/solid-studio` links ONLY macOS system frameworks (`/System/Library/*`, `/usr/lib/*`)!
@@ -34,7 +34,7 @@ No physical 3D printer is present yet — demonstrate the **entire real slicing 
        - Remaining layers (`z > z_cut`): translucent smoked frosted-glass upper preview!
      - Full 60fps Orbit / Pan / Zoom + interactive **Right-Edge Vertical Layer Scrubber (`1..142`, default `84 层 · 16.8 mm · 59%`)**!
 3. **Pixel-Faithful `LD-14` Screen (`--stage print_bay` AND Clickable From Stage `4 Ship · 交付`)**:
-   - Match [LD-14_direct_3d_printer_bay.png](file:///Users/yuechen/solidworks/docs/ux/ld/LD-14_direct_3d_printer_bay.png) (**98/100**):
+   - Match [LD-14_direct_3d_printer_bay.png](file://$SOURCE_HOME/solidworks/docs/ux/ld/LD-14_direct_3d_printer_bay.png) (**98/100**):
      - TopBar on `4 Ship · 交付` (`8/8 门禁全绿 · 打印机已就绪`), `✦ Octos` lit active blue, calm emerald-outlined `Deliver`.
      - Stage top-left: breadcrumb `4 Ship · 交付 › 01 3D 打印（14 件） › 直连打印仓` + emerald pill `● Bambu X1C · 工作室 #1（虚拟演示机）`.
      - Stage top-right: `切片路径 | 热床排盘 | 首层体检` + `⛶ 全屏 (F)`.
@@ -73,7 +73,7 @@ Connect the always-on right-dock **`Octos · 联动中`** chat box to the real `
 ## Deliverable 3: Verification, Live Metal GPU Screenshots (`19`, `20`), Portable Binary & Report
 1. Unit tests (`cargo test -p solid-studio`), `clippy -p solid-studio --no-deps --all-targets -- -D warnings` (`0` warnings), and 4-node DevHub parallel CPU batch (`ms001–ms004`, `NI=19`, `LTO=false`, `GPU=0`).
 2. Verify `otool -L target/release/solid-studio` links ONLY macOS system libraries (`/System/Library/*`, `/usr/lib/*`).
-3. Capture & visually inspect 2 new M3 Metal GPU Retina screenshots (`2880×1800`, 0 log errors, 0 CJK tofu, 0 clipping/overlap) into `/Users/yuechen/solidworks/out/screenshots/`:
+3. Capture & visually inspect 2 new M3 Metal GPU Retina screenshots (`2880×1800`, 0 log errors, 0 CJK tofu, 0 clipping/overlap) into `$SOURCE_HOME/solidworks/out/screenshots/`:
    - `19_direct_print_bay_sliced.png` (`--stage print_bay`, matching `LD-14` 98/100 with real Metal 3D 14-part PEI plate!)
    - `20_virtual_printer_live_printing.png` (live `makepad-remote` E2E AFTER sending `"确认开始打印"` in the Octos chat box / clicking **`上传并立即开始打印`**, proving real `fab-printer-link` Virtual Printer heating/printing progress `245°C / 80°C`, active layer advancement, Pause/Stop controls, AND live Octos reply!)
-4. Sync source cleanly to `/Users/yuechen/solidworks/studio/`, copy the compiled `arm64` release binary to `/Users/yuechen/solidworks/out/bin/solid-studio`, and write `/Users/yuechen/solidworks/out/UI_V1_4_REPORT.md`.
+4. Sync source cleanly to `$SOURCE_HOME/solidworks/studio/`, copy the compiled `arm64` release binary to `$SOURCE_HOME/solidworks/out/bin/solid-studio`, and write `$SOURCE_HOME/solidworks/out/UI_V1_4_REPORT.md`.

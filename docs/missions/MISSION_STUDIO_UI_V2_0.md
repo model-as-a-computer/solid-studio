@@ -1,12 +1,12 @@
 # MISSION_STUDIO_UI_V2_0 — ADR-15 Zero-Hardcoding Universal Studio UI + Real Metal 3D Peel/Color-Code + Real Fab Extruded-Bead Viewport (`LD-15` & `LD-15B`)
 
-> **Target Pane**: `w4:p2` (`/Users/yuechen/devhub/tree`, app crate `apps/solid_studio`)
+> **Target Pane**: `w4:p2` (`$SOURCE_HOME/devhub/tree`, app crate `apps/solid_studio`)
 > **Spec Authority**:
-> - `/Users/yuechen/solidworks/docs/product/PRD_AND_ADR.md` (`R15.1–R15.5`, `ADR-15`)
-> - `/Users/yuechen/solidworks/docs/ux/HD_DESIGN_SPEC.md` (Section 八 `v2.0`)
-> - `/Users/yuechen/solidworks/docs/ux/ld/LD-15_universal_assembly_peel_colorcode.png` (99/100 PASS)
-> - `/Users/yuechen/solidworks/docs/ux/ld/LD-15B_node_explore_fab_beads_output.png` (99/100 PASS)
-> - Wire contract from `w4:p1`: `/Users/yuechen/solidworks/out/V2_WIRE_CONTRACT.md`
+> - `$SOURCE_HOME/solidworks/docs/product/PRD_AND_ADR.md` (`R15.1–R15.5`, `ADR-15`)
+> - `$SOURCE_HOME/solidworks/docs/ux/HD_DESIGN_SPEC.md` (Section 八 `v2.0`)
+> - `$SOURCE_HOME/solidworks/docs/ux/ld/LD-15_universal_assembly_peel_colorcode.png` (99/100 PASS)
+> - `$SOURCE_HOME/solidworks/docs/ux/ld/LD-15B_node_explore_fab_beads_output.png` (99/100 PASS)
+> - Wire contract from `w4:p1`: `$SOURCE_HOME/solidworks/out/V2_WIRE_CONTRACT.md`
 > **5-Machine DevHub Guardrails**: Use `devhub` / `ms001–ms003` (`<=6c / 10GB RAM`, `nice -n 19`, `CARGO_PROFILE_RELEASE_LTO=false`, `slots.gpu=0`) + M3 Max for final Metal GPU build & Retina live screenshot verification. NEVER install extra tools on `ms001–ms004`; NEVER touch `dsv41-serve`.
 
 ---
@@ -105,12 +105,12 @@ Clicking **ANY** part (even a tiny M3 washer!) or clicking `"单件探索 / 真�
 ## 3. Clean Portable Build + Live Retina Metal Visual Verification (DUAL-CAD Proof!)
 
 1. **Zero Hardcoding Check**: Verify `grep -rnE "Adora|adora|SO-102|SO102|1,666|1666|285T|402T|281T|M02|M01|M04|base_body|adora_real_" apps/solid_studio/src/` outputs **0 lines**!
-2. **Clean Startup Resource Packaging**: Also investigate/eliminate the harmless `[E] resources of makepad_widgets are read from /Users/yuechen/devhub/tree/widgets` path coupling if straightforward, and verify `otool -L target/release/solid-studio` links ONLY macOS system frameworks (`/System/Library/Frameworks/*` + `/usr/lib/*`).
+2. **Clean Startup Resource Packaging**: Also investigate/eliminate the harmless `[E] resources of makepad_widgets are read from $SOURCE_HOME/devhub/tree/widgets` path coupling if straightforward, and verify `otool -L target/release/solid-studio` links ONLY macOS system frameworks (`/System/Library/Frameworks/*` + `/usr/lib/*`).
 3. **Mandatory Live Retina Metal Screenshots (TWO DIFFERENT CAD MODELS!)**:
-   Save live captured Retina Metal screenshots into `/Users/yuechen/solidworks/docs/verify/makepad_live/`:
+   Save live captured Retina Metal screenshots into `$SOURCE_HOME/solidworks/docs/verify/makepad_live/`:
    - `21_v2_assembly_peel_colorcode.png` — Live `solid-studio --load <adora_nano.urdf>` showing 5-color process coding + animated 45% peel open + floating dynamic assembly tree + live Octos rollup!
    - `22_v2_fab_beads_gyroid_scrubber.png` — Live `solid-studio` drilled into a real Adora bracket showing REAL Makepad Fab 3D extruded tubes (orange outer wall, gold inner wall, cyan Gyroid infill, sky-blue travel, 3D brass nozzle tip, frosted upper ghost, vertical layer rail + horizontal intra-layer move scrubber + live 4-process option cards)!
    - `23_v2_unfamiliar_stl_zero_hardcode.png` — Live `solid-studio --load <non_adora_test_part.stl>` proving **100% ZERO HARDCODING** on a completely unfamiliar non-Adora CAD model (different part name, different geometry volume/bbox, different unit count, real 3D mesh + real Fab beads — ZERO Adora text anywhere on screen!).
    - `24_v2_tiny_washer_and_atomic_export.png` — Live `solid-studio` inspecting a tiny M3 washer (`StandardHardware` auto-detected) + `deliver_by_atomic_units` result live in the Octos panel!
    - **Self-inspect ALL 4 live PNGs** (no black viewports, no overlaps, no clipping, no garbled Chinese glyphs, exact arithmetic matching live engine output!).
-4. Write `/Users/yuechen/solidworks/out/UI_V2_0_REPORT.md` with build stats, `grep == 0` proof, `otool -L` proof, and all 4 screenshot paths.
+4. Write `$SOURCE_HOME/solidworks/out/UI_V2_0_REPORT.md` with build stats, `grep == 0` proof, `otool -L` proof, and all 4 screenshot paths.

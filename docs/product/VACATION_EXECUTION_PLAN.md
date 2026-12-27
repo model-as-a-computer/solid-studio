@@ -1,5 +1,7 @@
 # Solid Studio 假期自主研发与验收总计划（v2.2 → v2.5）
 
+> 本页保留旧版计划。其中 `$DEST_HOME` 指当时目标机的主目录。当前开发和本地验证方式见[项目说明](../../README.md)。
+
 > **编制时间**：2026-12-24  
 > **当前基线**：`solid-studio v2.1.4`（Makepad Metal 3D 原生桌面端，零硬编码，含真逐层双模式 SLA、5 轴 CNC、注塑倒模/改模、FDM 挤丝真切片、TCO 全局成本分配、原生 Finder 文件/工程选择） + `solid-mcp v0.7.0`（45 工具，Rust 便携 arm64）  
 > **硬件算力编排**：主控与全量集成/真机录屏在 **M3 Max**（`w4:p1` 引擎 + `w4:p2` Studio UI），分布式编译与并发仿真在 **5 机 DevHub**（`mb-m3-pro` + `ms001–ms004`，严格遵守 `ms001–003 <= 6c/10GB`、`ms004 <= 4c/6GB`、`NI=19`、`LTO=false`、`GPU=0`，零 Docker，零重型本地编译）  
@@ -81,7 +83,7 @@
   - 在 M3 Max 原生 Retina 窗口通过 `makepad-remote` 真实点击驱动全流程（非 PPT、非假动画），录制 H.264 高清视频并合成自然中文旁白（时长 ≥ 5 分钟），保存到 `out/walkthrough/solid_studio_v2_5_walkthrough_zh.mp4` 并同步到本机；
   - **严格修复原则**：录屏与逐帧回放中发现的任何卡顿、裁切、重叠、计算偏差或按钮异常，全部原地修复、重编并重录，直至 100% 流畅无瑕。
 - **同步与交付**：
-  - 所有便携二进制（`solid-studio`、`solid-mcp`、`solid-gen`）、Octos Skill、验收报告、截图与最终中文视频全部 `rsync` 同步到 `/Users/ychen/home/solidworks/`，并在 `out/VACATION_DELIVERY_REPORT.md` 留下清晰汇总供度假归来一键检阅。
+  - 所有便携二进制（`solid-studio`、`solid-mcp`、`solid-gen`）、Octos Skill、验收报告、截图与最终中文视频全部 `rsync` 同步到 `$DEST_HOME/home/solidworks/`，并在 `out/VACATION_DELIVERY_REPORT.md` 留下清晰汇总供度假归来一键检阅。
 
 ---
 
@@ -89,7 +91,7 @@
 
 1. **零硬编码门禁**：`apps/solid_studio/src/` 内禁止出现任何特定产品名或硬编码物理常量；
 2. **代码质量门禁**：`cargo test` 100% 通过 + `cargo clippy -- -D warnings` 0 警告；
-3. **跨机便携门禁**：`otool -L` 仅依赖 macOS 系统框架，在 `/Users/ychen` 本机路径直接免编译运行；
+3. **跨机便携门禁**：`otool -L` 仅依赖 macOS 系统框架，在 `$DEST_HOME` 本机路径直接免编译运行；
 4. **工程无损门禁**：绝不覆盖或破坏任何已有 `.solidproj/project.json`；
 5. **真机目视门禁**：每个新增舞台/交互必须在真实 Metal 窗口截屏并逐帧目视核验；
 6. **算力红线门禁**：`ms001–ms003 <= 6c/10GB`、`ms004 <= 4c/6GB`、`NI=19`、`LTO=false`、`GPU=0`，绝不干扰线上推理服务。

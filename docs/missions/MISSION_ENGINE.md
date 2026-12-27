@@ -1,6 +1,6 @@
 # Mission C.1 — Rust Generative Design, DFM, TCO, Delivery Pack & Octos MCP Engine (`sw-engine`)
 
-You are running directly on **M3 Max (`mb-m3-pro`)** inside `/Users/yuechen/solidworks`. Execute end-to-end autonomously without asking questions.
+You are running directly on **M3 Max (`mb-m3-pro`)** inside `$SOURCE_HOME/solidworks`. Execute end-to-end autonomously without asking questions.
 
 ## Hard Guardrails & 5-Machine Makepad DevHub Acceleration
 1. **Master compute**: M3 Max (`mb-m3-pro`, 16C, 128 GB RAM, Rust `1.100.1`, full Metal GPU) is coordinator + 5th machine.

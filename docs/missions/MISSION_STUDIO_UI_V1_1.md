@@ -1,12 +1,12 @@
 # Mission D.2 — `sw-ui` v1.1: Native Makepad Semantic Zoom + Per-Level Full-Screen (ADR-09) & L3 Interactive Moldflow (ADR-10)
 
-> **Execution Topology**: Runs natively on M3 Max (`mb-m3-pro`, `/Users/yuechen/devhub/tree/apps/solid_studio/`), using M3 Metal GPU for real desktop screenshots & E2E verification, and **all 4 Mac Studios (`ms001`–`ms004`)** via `devhub job submit --batch` for parallel CPU tests / clippy / release checks (`NI=19`, `LTO=false`, `slots.gpu=0`, `ms004 <= 4 cores / 6 GB RAM`).
+> **Execution Topology**: Runs natively on M3 Max (`mb-m3-pro`, `$SOURCE_HOME/devhub/tree/apps/solid_studio/`), using M3 Metal GPU for real desktop screenshots & E2E verification, and **all 4 Mac Studios (`ms001`–`ms004`)** via `devhub job submit --batch` for parallel CPU tests / clippy / release checks (`NI=19`, `LTO=false`, `slots.gpu=0`, `ms004 <= 4 cores / 6 GB RAM`).
 > **Authoritative Approved Visual Targets (already synced on M3)**:
-> - [LD-09_semantic_zoom_explore.png](/Users/yuechen/solidworks/docs/ux/ld/LD-09_semantic_zoom_explore.png) (**98/100 PASS**)
-> - [LD-09B_zoom_l0_to_l3_flow.png](/Users/yuechen/solidworks/docs/ux/ld/LD-09B_zoom_l0_to_l3_flow.png) (**97/100 PASS**)
-> - [LD-10_moldflow_l3_analysis.png](/Users/yuechen/solidworks/docs/ux/ld/LD-10_moldflow_l3_analysis.png) (**99/100 PASS**)
-> - [PRD_AND_ADR.md](/Users/yuechen/solidworks/docs/product/PRD_AND_ADR.md) (`R9.1–R9.4`, `ADR-09`, `R10.1–R10.3`, `ADR-10`)
-> - [HD_DESIGN_SPEC.md](/Users/yuechen/solidworks/docs/ux/HD_DESIGN_SPEC.md) (Section III & IV v1.1)
+> - [LD-09_semantic_zoom_explore.png]($SOURCE_HOME/solidworks/docs/ux/ld/LD-09_semantic_zoom_explore.png) (**98/100 PASS**)
+> - [LD-09B_zoom_l0_to_l3_flow.png]($SOURCE_HOME/solidworks/docs/ux/ld/LD-09B_zoom_l0_to_l3_flow.png) (**97/100 PASS**)
+> - [LD-10_moldflow_l3_analysis.png]($SOURCE_HOME/solidworks/docs/ux/ld/LD-10_moldflow_l3_analysis.png) (**99/100 PASS**)
+> - [PRD_AND_ADR.md]($SOURCE_HOME/solidworks/docs/product/PRD_AND_ADR.md) (`R9.1–R9.4`, `ADR-09`, `R10.1–R10.3`, `ADR-10`)
+> - [HD_DESIGN_SPEC.md]($SOURCE_HOME/solidworks/docs/ux/HD_DESIGN_SPEC.md) (Section III & IV v1.1)
 
 ---
 
@@ -78,4 +78,4 @@ Add a 3rd sub-tab **`模流分析`** inside `3 Tune · 工艺` (`DFM 体检` | `
    - `~/solidworks/out/screenshots/11_moldflow_m02.png` (`LD-10`)
    - `~/solidworks/out/screenshots/12_moldflow_fullscreen.png` (`R9.4` Full-Screen L3 Moldflow + live G1 adoption `¥1,666`!)
    Visually inspect EVERY screenshot via `read_file` to verify **ZERO CJK tofu, ZERO clipping, ZERO layout defects**.
-5. Sync updated source cleanly to `~/solidworks/studio/` (excluding `target/`) and write your final verified report to **`/Users/yuechen/solidworks/out/UI_V1_1_REPORT.md`**.
+5. Sync updated source cleanly to `~/solidworks/studio/` (excluding `target/`) and write your final verified report to **`$SOURCE_HOME/solidworks/out/UI_V1_1_REPORT.md`**.

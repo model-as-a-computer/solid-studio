@@ -12,10 +12,24 @@ build/
 /makepad
 # Generated evidence, binary media and customer data remain local.
 /docs/review/
-/docs/verification/
+# Track the walkthrough sources. Keep screen captures, transcripts and
+# generated pages out of Git. Other verification directories remain usable.
+/docs/verification/.studio-review-*/
+/docs/verification/studio-v3/*
+!/docs/verification/studio-v3/*.py
+!/docs/verification/studio-v3/*.cjs
+!/docs/verification/studio-v3/*.md
+!/docs/verification/studio-v3/*_template.html
+!/docs/verification/studio-v3/*.csv
+!/docs/verification/studio-v3/*.txt
+!/docs/verification/studio-v3/*.urdf
+!/docs/verification/studio-v3/input-history.json
+!/docs/verification/studio-v3/target-audit.json
+/docs/verification/studio-v3/index.md
+/docs/verification/studio-v3/input-delta.csv
+/docs/verification/studio-v3/pending-files.csv
 /docs/verify/
 /docs/ux/
-!**/*.md
 
 # Local Cargo mirror and generated OpenFOAM work files
 /.cargo/config.toml
