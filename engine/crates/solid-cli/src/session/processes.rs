@@ -59,9 +59,7 @@ impl EngineSession {
             (None, Some(p)) => p.join("01_brief/assembly_graph.json"),
             (None, None) => return self.assembly.clone().ok_or("No active assembly".into()),
         };
-        let bytes = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-        serde_json::from_slice(&bytes)
-            .map_err(|e| format!("Failed to parse AssemblyGraph {}: {e}", file.display()))
+        solid_ingest::assembly::read_graph(&file)
     }
 
     /// Tool 40: `mold_analyze_demold` (`ADR-17` View A).

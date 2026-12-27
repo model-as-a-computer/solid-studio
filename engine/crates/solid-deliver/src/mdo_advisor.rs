@@ -72,10 +72,7 @@ pub fn resolve_assembly_for_v30(
     if let Some(pdir) = project_dir {
         let ag = pdir.join("01_brief/assembly_graph.json");
         if ag.is_file() {
-            let raw = std::fs::read(&ag)
-                .map_err(|e| format!("Failed reading {}: {}", ag.display(), e))?;
-            let asm: AssemblyGraph = serde_json::from_slice(&raw)
-                .map_err(|e| format!("Failed parsing {}: {}", ag.display(), e))?;
+            let asm = solid_ingest::assembly::read_graph(&ag)?;
             return Ok((asm, pdir.display().to_string()));
         }
         // Fallback: check if `project_dir` itself contains `.stl` / `.step` / `.urdf` / `.3mf`

@@ -6,6 +6,8 @@ mod options;
 mod transforms;
 mod urdf;
 
+mod project_graph;
+pub use project_graph::{project_graph_root, read_graph, resolve_graph_paths, resolve_project_source, PROJECT_GRAPH};
 pub use geometry::{compute_part_metrics, compute_tris_geometry_sha256, export_sm3d_v2_mm};
 pub use options::{
     base_options, default_unit_id, default_unit_name, is_hardware, outer_cover, quote_part_options,

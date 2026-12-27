@@ -274,3 +274,69 @@ fn previews_stream_hash_all_bytes_and_truncate_at_text_boundaries() {
     );
     fs::remove_dir_all(ws).unwrap();
 }
+
+#[test]
+fn moved_assembly_uses_its_own_source_and_refuses_corrupt_embedded_meshes() {
+    let (mut pm, root, ws) = project();
+    let input = ws.join("fixture.urdf");
+    fs::write(&input, r#"<robot name="fixture">
+    <link name="body"><visual><geometry><box size="0.023 0.023 0.023"/></geometry></visual></link>
+    <link name="pin"><visual><origin xyz="0.085 0 0"/><geometry><box size="0.005 0.013 0.023"/></geometry></visual></link>
+    </robot>"#).unwrap();
+    let external = ws.join("external");
+    let graph = solid_ingest::assembly::load_universal_assembly(&input, 20, &external, None)
+        .unwrap()
+        .assembly;
+    let fingerprint = graph.loaded_source_sha256.clone();
+    pm.set_assembly_graph(Some(graph), "loaded");
+    pm.project_save(Some("portable")).unwrap();
+    let bytes = fs::read_to_string(root.join(solid_ingest::assembly::PROJECT_GRAPH)).unwrap();
+    assert!(!bytes.contains(ws.to_str().unwrap()));
+    pm.project_close(false, false).unwrap();
+    let other = ws.join("Moved.solidproj");
+    fs::rename(&root, &other).unwrap();
+    fs::remove_file(input).unwrap();
+    fs::remove_dir_all(external).unwrap();
+    let (_, report) = pm.project_load(&other, false).unwrap();
+    assert!(report.all_verified);
+    let direct =
+        solid_ingest::assembly::read_graph(&other.join(solid_ingest::assembly::PROJECT_GRAPH))
+            .unwrap();
+    assert_eq!(
+        direct.source_path,
+        pm.active_assembly.as_ref().unwrap().source_path
+    );
+    assert_eq!(
+        solid_ingest::assembly::source_sha256(Path::new(&direct.source_path)).unwrap(),
+        fingerprint
+    );
+    for part in &direct.parts {
+        assert!(Path::new(&part.meshbin_path).starts_with(&other));
+        assert!(solid_ingest::indexed_mesh::read_part_mm(part).is_ok());
+    }
+    let child = ws.join("Child.solidproj");
+    pm.project_save_as(&child, "Child").unwrap();
+    fs::remove_dir_all(other).unwrap();
+    pm.project_save(None).unwrap();
+    let stored = PathBuf::from(&pm.active_assembly.as_ref().unwrap().parts[0].meshbin_path);
+    let original = fs::read(&stored).unwrap();
+    let receipt = fs::read(child.join("project.json")).unwrap();
+    for op in 0..4 {
+        let mut damaged = original.clone();
+        match op {
+            0 => damaged[4..8].copy_from_slice(&88u32.to_le_bytes()),
+            1 => damaged[12..16].copy_from_slice(&f32::NAN.to_le_bytes()),
+            2 => damaged.push(0),
+            _ => damaged[12..16].copy_from_slice(&100.5f32.to_le_bytes()),
+        }
+        fs::write(&stored, &damaged).unwrap();
+        assert!(pm.project_save(None).is_err());
+        assert!(ProjectManager::default()
+            .project_load(&child, false)
+            .is_err());
+        assert_eq!(fs::read(child.join("project.json")).unwrap(), receipt);
+    }
+    fs::write(stored, original).unwrap();
+    assert!(pm.project_load(&child, false).unwrap().1.all_verified);
+    fs::remove_dir_all(ws).unwrap();
+}

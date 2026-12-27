@@ -138,10 +138,10 @@ impl ProjectManager {
         let mut modified = 0usize;
         let mut missing = 0usize;
         for entry in &mut manifest.manifest_entries {
-            resolve_sandboxed_path(&canonical_root, &entry.path)
+            let checked = resolve_sandboxed_path(&canonical_root, &entry.path)
                 .map_err(ProjectError::SandboxViolation)?;
-            match resolve_sandboxed_path(&canonical_root, &entry.path) {
-                Ok(sp) if sp.abs_path.is_file() => {
+            match checked {
+                sp if sp.abs_path.is_file() => {
                     if let Ok((sz, sha)) = hash_file_bytes(&sp.abs_path) {
                         entry.size_bytes = sz;
                         if sha == entry.sha256 {
@@ -165,47 +165,7 @@ impl ProjectManager {
             }
         }
 
-        // Restore persisted AssemblyGraph if present inside `.solidproj/`, rebase embedded meshes,
-        // and verify per-part geometry_sha256 integrity (P0-02).
-        let desktop = manifest.ui_compat.contains_key("workspace_revision");
-        let mut restored_asm: Option<solid_domain::AssemblyGraph> = (!desktop)
-            .then(|| {
-                manifest
-                    .assembly_graph_relpath
-                    .as_deref()
-                    .unwrap_or("01_brief/assembly_graph.json")
-            })
-            .and_then(|rel| {
-                let p = resolve_sandboxed_path(&canonical_root, rel).ok()?.abs_path;
-                fs::read(&p)
-                    .ok()
-                    .and_then(|b| serde_json::from_slice::<solid_domain::AssemblyGraph>(&b).ok())
-            });
-        if let Some(ref mut asm) = restored_asm {
-            for p in &mut asm.parts {
-                let safe_id = sanitize_project_stem(&p.part_id);
-                let embedded = canonical_root
-                    .join("01_brief/meshes")
-                    .join(format!("{}.meshbin", safe_id));
-                if embedded.is_file() {
-                    p.meshbin_path = embedded.display().to_string();
-                    p.source_mesh_path = embedded.display().to_string();
-                    // Verify saved geometry_sha256 against actual embedded mesh if recorded
-                    if let Some(ref expected_sha) = p.metrics.geometry_sha256 {
-                        if let Ok(actual_sha) = compute_sm3d_geometry_sha256(&embedded) {
-                            if &actual_sha != expected_sha {
-                                modified += 1;
-                            }
-                        }
-                    }
-                } else {
-                    // A manifest cannot authorize reads of arbitrary host files.
-                    p.meshbin_path = embedded.display().to_string();
-                    p.source_mesh_path = p.meshbin_path.clone();
-                    missing += 1;
-                }
-            }
-        }
+        let restored_asm = embedded::restore(&canonical_root, &manifest)?;
 
         let integrity = ProjectIntegritySummary {
             verified,
@@ -339,76 +299,8 @@ impl ProjectManager {
             );
         }
 
-        // P0-02: Embed full-resolution part meshes inside `<project>.solidproj/01_brief/meshes/`
-        // and persist `01_brief/assembly_graph.json` with verified `geometry_sha256` per part so
-        // unrelated imports or removed external input paths can NEVER corrupt a saved project!
-        if let Some(ref mut asm) = assembly {
-            let meshes_dir = root.join("01_brief/meshes");
-            fs::create_dir_all(&meshes_dir).map_err(|e| ProjectError::Io(e.to_string()))?;
-            for p in &mut asm.parts {
-                let safe_id = sanitize_project_stem(&p.part_id);
-                let emb_rel = format!("01_brief/meshes/{}.meshbin", safe_id);
-                let emb_abs = root.join(&emb_rel);
-                let src_mb = PathBuf::from(&p.meshbin_path);
-                if src_mb.is_file() && src_mb != emb_abs {
-                    let data = fs::read(&src_mb).map_err(|e| ProjectError::Io(e.to_string()))?;
-                    staged.put(&emb_abs, &data).map_err(ProjectError::Io)?;
-                }
-                if emb_abs.is_file() {
-                    if p.metrics.geometry_sha256.is_none() {
-                        if let Ok(gsha) = compute_sm3d_geometry_sha256(&emb_abs) {
-                            p.metrics.geometry_sha256 = Some(gsha);
-                        }
-                    }
-                    p.meshbin_path = emb_abs.display().to_string();
-                    if let Ok((sz, fsha)) = hash_file_bytes(&emb_abs) {
-                        upsert_manifest_entry(
-                            &mut manifest.manifest_entries,
-                            ManifestEntry {
-                                path: emb_rel,
-                                stage: "brief".to_string(),
-                                kind: "meshbin".to_string(),
-                                size_bytes: sz,
-                                sha256: fsha,
-                                status: "verified".to_string(),
-                                display_title: format!("嵌入式全精度网格 {} (.meshbin)", p.part_id),
-                                display_sub: format!(
-                                    "{} 三角面 · {:.2} cm³",
-                                    p.metrics.tri_count, p.metrics.volume_cm3
-                                ),
-                            },
-                        );
-                    }
-                }
-            }
-
-            let asm_rel = "01_brief/assembly_graph.json";
-            let asm_bytes =
-                serde_json::to_vec_pretty(asm).map_err(|e| ProjectError::Io(e.to_string()))?;
-            let abs = root.join(asm_rel);
-            staged.put(&abs, &asm_bytes).map_err(ProjectError::Io)?;
-            let sha = sha256_bytes(&asm_bytes);
-            manifest.assembly_graph_relpath = Some(asm_rel.to_string());
-            manifest.schema_v2 = true;
-            upsert_manifest_entry(
-                &mut manifest.manifest_entries,
-                ManifestEntry {
-                    path: asm_rel.to_string(),
-                    stage: "brief".to_string(),
-                    kind: "json".to_string(),
-                    size_bytes: asm_bytes.len() as u64,
-                    sha256: sha,
-                    status: "verified".to_string(),
-                    display_title: "通用零硬编码装配体图谱 v3.0 (.json)".to_string(),
-                    display_sub: format!(
-                        "{} · {} 件 · {} 制造单元 · 进度 {}%",
-                        asm.assembly_name,
-                        asm.rollup.total_parts,
-                        asm.rollup.unit_count,
-                        asm.rollup.progress_pct
-                    ),
-                },
-            );
+        if let Some(asm) = assembly.as_mut() {
+            embedded::save(&root, asm, manifest, &mut staged)?;
         }
 
         // Recalculate SHA-256 on all tracked files and mark clean
@@ -629,36 +521,4 @@ impl ProjectManager {
             status: "closed".to_string(),
         })
     }
-}
-
-/// P0-02: Compute order-invariant geometry SHA-256 directly from an `SM3D` `.meshbin` file.
-fn compute_sm3d_geometry_sha256(path: &Path) -> std::result::Result<String, String> {
-    let data = fs::read(path).map_err(|e| e.to_string())?;
-    if data.len() < 12 || &data[0..4] != b"SM3D" {
-        return Err("Not an SM3D meshbin file".to_string());
-    }
-    let ver = u32::from_le_bytes([data[4], data[5], data[6], data[7]]);
-    let n_tris = u32::from_le_bytes([data[8], data[9], data[10], data[11]]) as usize;
-    if data.len() < 12 + n_tris * 72 {
-        return Err("Truncated SM3D meshbin".to_string());
-    }
-    let scale = if ver == 1 { 1000.0_f64 } else { 1.0_f64 };
-    let mut tris = Vec::with_capacity(n_tris);
-    let mut off = 12usize;
-    for _ in 0..n_tris {
-        let mut tri = [[0.0_f64; 3]; 3];
-        for v in &mut tri {
-            let x =
-                f32::from_le_bytes([data[off], data[off + 1], data[off + 2], data[off + 3]]) as f64;
-            let y = f32::from_le_bytes([data[off + 4], data[off + 5], data[off + 6], data[off + 7]])
-                as f64;
-            let z =
-                f32::from_le_bytes([data[off + 8], data[off + 9], data[off + 10], data[off + 11]])
-                    as f64;
-            *v = [x * scale, y * scale, z * scale];
-            off += 24;
-        }
-        tris.push(tri);
-    }
-    Ok(solid_ingest::assembly::compute_tris_geometry_sha256(&tris))
 }

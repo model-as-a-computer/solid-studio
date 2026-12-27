@@ -196,12 +196,20 @@ impl Access {
         Ok(())
     }
 
-    fn graph(&self, path: &Path, embedded: bool) -> Result<(), String> {
-        if !embedded {
+    fn graph(&self, path: &Path, embedded: Option<&Path>) -> Result<(), String> {
+        if embedded.is_none() {
             self.check(path, Use::Read)?;
         }
-        let graph: solid_domain::AssemblyGraph = read_json(path)?;
-        self.model(Path::new(&graph.source_path))?;
+        let mut graph: solid_domain::AssemblyGraph = read_json(path)?;
+        if let Some(project) = embedded {
+            // ProjectManager supplies the embedded mesh paths itself.
+            self.model(&solid_ingest::assembly::resolve_project_source(project, &graph)?)?;
+        } else {
+            if let Some(project) = solid_ingest::assembly::project_graph_root(path) {
+                solid_ingest::assembly::resolve_graph_paths(project, &mut graph)?;
+            }
+            self.model(Path::new(&graph.source_path))?;
+        }
         let mut parts = std::collections::HashSet::new();
         let mut units = std::collections::HashSet::new();
         let valid = |id: &str| {
@@ -219,7 +227,7 @@ impl Access {
             if !valid(&p.part_id) || !parts.insert(p.part_id) || !units.contains(&p.unit_id) {
                 return Err("Invalid part or manufacturing unit".into());
             }
-            if !embedded {
+            if embedded.is_none() {
                 self.check(Path::new(&p.meshbin_path), Use::Read)?;
                 self.check(Path::new(&p.source_mesh_path), Use::Read)?;
             }
@@ -238,7 +246,7 @@ impl Access {
             // ProjectManager replaces all mesh filenames with local embedded
             // paths. The original assembly source can still be read on export.
             if graph.is_file() {
-                self.graph(&graph, true)?;
+                self.graph(&graph, Some(dir))?;
             }
         }
         Ok(())
@@ -298,7 +306,7 @@ impl Access {
                         check_tree(&p)?;
                         let graph = p.join("01_brief/assembly_graph.json");
                         if graph.is_file() {
-                            self.graph(&graph, false)?;
+                            self.graph(&graph, None)?;
                         }
                     }
                 }
@@ -320,7 +328,7 @@ impl Access {
                         self.model(&path(item)?)?;
                     }
                 }
-                "assembly_json_path" => self.graph(&path(value)?, false)?,
+                "assembly_json_path" => self.graph(&path(value)?, None)?,
                 "file_path" | "manifest_path" | "plate_job_path" | "mesh_path" | "stl_path"
                 | "step_path" | "source_abs_path" | "recording_path" | "factory_pptx"
                 | "tool_step" | "adora_dir" | "so102_dir" => {
@@ -429,7 +437,7 @@ mod tests {
         let mut asm =
             solid_ingest::assembly::load_universal_assembly(&model, 1, &root.join("cache"), None)
                 .unwrap();
-        policy.graph(&asm.assembly_json_path, false).unwrap();
+        policy.graph(&asm.assembly_json_path, None).unwrap();
         let project = root.join("saved.solidproj");
         std::fs::create_dir(&project).unwrap();
         std::fs::write(

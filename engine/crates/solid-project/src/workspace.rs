@@ -136,7 +136,18 @@ fn checkpoint_inputs(src: &Path, dst: &Path, record: &Value) -> std::result::Res
 
 /// Retain the source, visuals, collision meshes and textures. Avoid a recursive copy of
 /// the source directory. Relative package paths survive project relocation.
-fn archive_sources(
+pub(super) fn source_set(source: &Path, hash: &str) -> std::result::Result<(solid_ingest::references::SourceSet, Value),String> {
+    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Missing or invalid source fingerprint".into());
+    }
+    let set = solid_ingest::references::SourceSet::collect(source, &Path::new("01_brief").join(hash))?;
+    let record = json!({"path":set.source,"portable":true,"source_sha256":hash,
+        "files":set.files.iter().map(|(rel,(_,sha))|json!({"path":rel,"sha256":sha})).collect::<Vec<_>>()});
+    Ok((set, record))
+}
+
+pub(super) fn archive_sources(
+    staged: &mut sandbox::FileBatch,
     set: &solid_ingest::references::SourceSet,
     root: &Path,
     hash: &str,
@@ -145,14 +156,7 @@ fn archive_sources(
         let target = resolve_sandboxed_path(root, &rel.to_string_lossy())
             .map_err(|e| e.to_string())?
             .abs_path;
-        if !target.exists() {
-            fs::create_dir_all(target.parent().ok_or("Invalid archive location")?)
-                .map_err(|e| e.to_string())?;
-            let mut out = fs::File::create_new(&target).map_err(|e| e.to_string())?;
-            std::io::copy(&mut fs::File::open(file).map_err(|e| e.to_string())?, &mut out)
-                .map_err(|e| e.to_string())?;
-            out.sync_all().map_err(|e| e.to_string())?;
-        }
+        staged.install(file, &target)?;
         if &solid_ingest::sha256_file(&target).map_err(|e| e.to_string())?.1 != sha {
             return Err(format!("Archived visual differs from source {}", rel.display()));
         }
@@ -165,7 +169,7 @@ fn archive_sources(
 
 /// A readable external model does not prove that its portable project copy
 /// is intact. Check every recorded dependency before advancing the receipt.
-fn verify_archive(root: &Path, archive: &Value, expected: &str) -> std::result::Result<(), String> {
+pub(super) fn verify_archive(root: &Path, archive: &Value, expected: &str) -> std::result::Result<(), String> {
     let prefix = Path::new("01_brief").join(expected);
     let resolve = |row: &Value| -> std::result::Result<PathBuf, String> {
         let rel = row["path"].as_str().ok_or("Missing archived path")?;
@@ -477,12 +481,8 @@ impl ProjectManager {
         };
         record["project_id"] = json!(project_id);
         let archive = if create || branch || record["source_archive"].is_null() {
-            let set = solid_ingest::references::SourceSet::collect(
-                Path::new(source),
-                &Path::new("01_brief").join(&source_hash),
-            )?;
-            record["source_archive"] = json!({"path":set.source,"portable":true,"source_sha256":source_hash,
-                "files":set.files.iter().map(|(rel,(_,sha))|json!({"path":rel,"sha256":sha})).collect::<Vec<_>>()});
+            let (set, snapshot) = source_set(Path::new(source), &source_hash)?;
+            record["source_archive"] = snapshot;
             Some(set)
         } else {
             verify_archive(&root, &record["source_archive"], &source_hash)?;
@@ -591,8 +591,9 @@ impl ProjectManager {
                     atomic_write_bytes(&file, bytes)?;
                 }
             }
+            let mut staged = sandbox::FileBatch::default();
             if let Some(set) = &archive {
-                archive_sources(set, root, &source_hash)?;
+                archive_sources(&mut staged, set, root, &source_hash)?;
             }
             for (input, rel, digest) in &attachments {
                 let file = resolve_sandboxed_path(root, &rel.to_string_lossy()).map_err(|e| e.to_string())?;
@@ -608,23 +609,16 @@ impl ProjectManager {
             let pins = resolve_sandboxed_path(&root, "03_tune/spatial_pins.json")
                 .map_err(|e| e.to_string())?
                 .abs_path;
-            let old = if pins.exists() {
-                Some(fs::read(&pins).map_err(fs_error)?)
-            } else {
-                None
-            };
             let sidecar = json!({"revision":design["revision"],"units":"mm",
                 "geometry":design["geometry"],"spatial_pins":design["engineering"]["pins"]});
             let payload = serde_json::to_vec_pretty(&sidecar).map_err(|e| e.to_string())?;
-            let mut written_snapshot = None;
             if let (Some(file), Some(contents)) = (snapshot, checkpoint) {
                 let target =
                     resolve_sandboxed_path(root, &format!("snapshots/{file}")).map_err(|e| e.to_string())?;
                 if fs::symlink_metadata(&target.abs_path).is_ok() {
                     return Err("Snapshot already exists".into());
                 }
-                atomic_write_bytes(&target.abs_path, &contents)?;
-                written_snapshot = Some(target.abs_path);
+                staged.put(&target.abs_path, &contents)?;
             }
             if branch {
                 checkpoint_inputs(
@@ -633,23 +627,9 @@ impl ProjectManager {
                     &record,
                 )?;
             }
-            if let Err(e) = atomic_write_bytes(&pins, &payload) {
-                if let Some(p) = written_snapshot {
-                    let _ = fs::remove_file(p);
-                }
-                return Err(e);
-            }
-            if let Err(e) = atomic_write_bytes(&root.join("project.json"), json.as_bytes()) {
-                if let Some(p) = written_snapshot {
-                    let _ = fs::remove_file(p);
-                }
-                if let Some(data) = old {
-                    atomic_write_bytes(&pins, &data)?;
-                } else {
-                    fs::remove_file(&pins).map_err(fs_error)?;
-                }
-                return Err(e);
-            }
+            staged.put(&pins, &payload)?;
+            staged.put(&root.join("project.json"), json.as_bytes())?;
+            staged.commit();
             Ok(())
         };
         if create || branch {

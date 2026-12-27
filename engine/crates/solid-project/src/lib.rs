@@ -2,6 +2,7 @@
 //! Strict Sandboxed Agent File-Ops Engine (100% pure Rust).
 
 mod compat;
+mod embedded;
 mod files;
 mod lifecycle;
 pub mod lifecycle_op;

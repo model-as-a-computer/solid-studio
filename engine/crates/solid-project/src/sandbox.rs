@@ -314,6 +314,18 @@ impl FileBatch {
         self.saved.push((target.to_owned(), prior));
         atomic_write_bytes(target, bytes)
     }
+    /// Install a new immutable, content-addressed attachment. Existing files
+    /// are verified by the caller and never replaced with different content.
+    pub fn install(&mut self, source: &Path, target: &Path) -> Result<(), String> {
+        if target.try_exists().map_err(|e| e.to_string())? {
+            return Ok(());
+        }
+        let mut file = File::open(source).map_err(|e| e.to_string())?;
+        solid_domain::storage::atomic_write_with(target, |out| std::io::copy(&mut file, out))
+            .map_err(|e| e.to_string())?;
+        self.saved.push((target.to_owned(), None));
+        Ok(())
+    }
     pub fn commit(mut self) {
         for (_, path) in self.saved.drain(..) {
             if let Some(p) = path {

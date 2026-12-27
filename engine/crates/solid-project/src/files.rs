@@ -602,7 +602,7 @@ pub(super) fn reject_reserved_internal_path(rel_posix: &str) -> Result<()> {
             ) || (stage_item.len() == 64 && stage_item.bytes().all(|b| b.is_ascii_hexdigit()))
         }
         "02_explore" => stage_item == "zoom_l0_l3_variants.json",
-        "03_tune" => stage_item == "bom_tco_ledger.json",
+        "03_tune" => matches!(stage_item, "bom_tco_ledger.json" | "spatial_pins.json"),
         "04_ship" => {
             stage_item == "signoff_8gates.json"
                 || stage_item.starts_with("verified-")
