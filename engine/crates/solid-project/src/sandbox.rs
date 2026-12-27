@@ -348,3 +348,65 @@ impl Drop for FileBatch {
         }
     }
 }
+
+pub(super) fn create_layout(root: &Path) -> Result<(), String> {
+    for name in
+        super::STAGE_DIRS
+            .into_iter()
+            .chain(["03_adapt", "snapshots", "agent_log", ".trash"])
+    {
+        fs::create_dir_all(root.join(name)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Keep new projects and branches private until their final manifest, inputs,
+/// snapshots and receipts agree. The staged bundle keeps the intended filename.
+pub(super) fn publish_directory<T>(
+    destination: &Path,
+    build: impl FnOnce(&Path, &Path) -> super::Result<T>,
+) -> super::Result<T> {
+    use super::ProjectError;
+    let io = |e: std::io::Error| ProjectError::Io(e.to_string());
+    let name = destination
+        .file_name()
+        .ok_or_else(|| ProjectError::InvalidProject("Missing project name".into()))?;
+    let parent = destination
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(parent).map_err(io)?;
+    let parent = fs::canonicalize(parent).map_err(io)?;
+    let target = parent.join(name);
+    let conflict = || ProjectError::DestExists(target.display().to_string());
+    match fs::symlink_metadata(&target) {
+        Ok(_) => return Err(conflict()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(io(e)),
+    }
+    let outer = parent.join(format!(".stage-{}", super::fresh_project_id("project")));
+    fs::create_dir(&outer).map_err(io)?;
+    let stage = outer.join(name);
+    let result = (|| {
+        fs::create_dir(&stage).map_err(io)?;
+        let built = build(&stage, &target)?;
+        // On Unix reserve the target with mkdir so concurrent publication
+        // cannot replace even an empty directory supplied by another user.
+        #[cfg(unix)]
+        fs::create_dir(&target).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                conflict()
+            } else {
+                io(e)
+            }
+        })?;
+        if let Err(e) = fs::rename(&stage, &target) {
+            #[cfg(unix)]
+            let _ = fs::remove_dir(&target);
+            return Err(io(e));
+        }
+        Ok(built)
+    })();
+    let _ = fs::remove_dir_all(outer);
+    result
+}

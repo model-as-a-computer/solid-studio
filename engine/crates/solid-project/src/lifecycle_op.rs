@@ -77,60 +77,9 @@ pub fn project_lifecycle_op(
             } else {
                 root.join(format!("{}.solidproj", slug))
             };
-            if let Some(src) = req.source_path {
-                if !src.symlink_metadata().is_ok_and(|m|m.is_file()) {
-                    return Err("Expected a regular source file".into());
-                }
-            }
-            if let Some(parent) = target_dir.parent() {
-                std::fs::create_dir_all(parent).map_err(|e|e.to_string())?;
-            }
-            std::fs::create_dir(&target_dir).map_err(|e| format!("Cannot create project: {e}"))?;
-            let write = || -> Result<(),String> {
-            for sub in ["01_brief", "02_explore", "03_tune", "03_adapt", "04_ship", "snapshots", "agent_log", ".trash"] {
-                std::fs::create_dir_all(target_dir.join(sub)).map_err(|e| e.to_string())?;
-            }
-            let mut imported_rel: Option<String> = None;
-            if let Some(src) = req.source_path {
-                if src.is_file() {
-                    if let Some(fname) = src.file_name() {
-                        let rel = format!("01_brief/{}", fname.to_str().ok_or("Invalid source filename")?);
-                        let dst = crate::sandbox::resolve_sandboxed_path(&target_dir, &rel)?;
-                        crate::files::reject_reserved_internal_path(&dst.rel_posix).map_err(|e|e.to_string())?;
-                        std::fs::copy(src, &dst.abs_path).map_err(|e| e.to_string())?;
-                        imported_rel = Some(dst.rel_posix);
-                    }
-                }
-            }
-            let ts = now_unix();
-            let pj = serde_json::json!({
-                "schema_version": "3.0",
-                "project_id": crate::fresh_project_id(&slug),
-                "name": name,
-                "template": "blank",
-                "created_at_utc": format!("{}", ts),
-                "updated_at_utc": format!("{}", ts),
-                "active_stage": "brief",
-                "zoom_level": "l0_system",
-                "zoom_target_id": slug.to_ascii_lowercase(),
-                "fullscreen": false,
-                "dirty": false,
-                "delivery_stale": true,
-                "signed_off": false,
-                "unsaved_summary": [],
-                "created_unix": ts,
-                "source_cad_relpath": imported_rel,
-                "manifest_entries": []
-            });
-            crate::sandbox::atomic_write_bytes(&target_dir.join("project.json"),
-                &serde_json::to_vec_pretty(&pj).map_err(|e|e.to_string())?)?;
-            solid_domain::chat::append(&target_dir, &[])?;
-            Ok(())
-            };
-            if let Err(e) = write() {
-                let _ = std::fs::remove_dir_all(&target_dir);
-                return Err(e);
-            }
+            crate::ProjectManager::default().create_at(
+                name,&target_dir,"blank",crate::blank_studio_state(name),req.source_path,"3.0"
+            ).map_err(|e| e.to_string())?;
             let chat_path = target_dir.join("chat_history.json");
             Ok(ProjectLifecycleOpReport {
                 action: "create".to_string(),

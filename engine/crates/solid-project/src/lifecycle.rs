@@ -13,40 +13,20 @@ impl ProjectManager {
     ) -> Result<ProjectManifest> {
         self.enforce_dirty_guard(force_discard_dirty)?;
 
-        let stem = sanitize_project_stem(name);
-        let folder_name = if stem.ends_with(".solidproj") {
-            stem.clone()
-        } else {
-            format!("{}.solidproj", stem)
-        };
-        let proj_root = root_dir.join(&folder_name);
-        if proj_root.is_symlink() {
-            return Err(ProjectError::SandboxViolation(
-                "Linked project directory".into(),
-            ));
-        }
-        // P0-01: Refuse to overwrite an existing / occupied project directory!
-        if proj_root.join("project.json").is_file()
-            || (proj_root.is_dir()
-                && fs::read_dir(&proj_root)
-                    .map(|mut rd| rd.next().is_some())
-                    .unwrap_or(false))
-        {
-            return Err(ProjectError::DestExists(proj_root.display().to_string()));
-        }
-        fs::create_dir_all(&proj_root).map_err(|e| ProjectError::Io(e.to_string()))?;
-        for sub in [
-            "01_brief",
-            "02_explore",
-            "03_tune",
-            "04_ship",
-            "snapshots",
-            "agent_log",
-            ".trash",
-        ] {
-            fs::create_dir_all(proj_root.join(sub)).map_err(|e| ProjectError::Io(e.to_string()))?;
-        }
+        let target = root_dir.join(format!("{}.solidproj", sanitize_project_stem(name)));
+        self.create_at(name, &target, template, initial_state, None, SCHEMA_VERSION)
+    }
 
+    pub(super) fn create_at(
+        &mut self,
+        name: &str,
+        target: &Path,
+        template: &str,
+        initial_state: StudioState,
+        source: Option<&Path>,
+        schema: &str,
+    ) -> Result<ProjectManifest> {
+        let stem = sanitize_project_stem(name);
         let ts = now_utc_iso();
         let pid = fresh_project_id(&stem);
         let tmpl = if template.trim().is_empty() {
@@ -56,7 +36,7 @@ impl ProjectManager {
         };
 
         let manifest = ProjectManifest {
-            schema_version: SCHEMA_VERSION.to_string(),
+            schema_version: schema.to_owned(),
             project_id: pid,
             name: name.trim().to_string(),
             template: tmpl,
@@ -76,23 +56,49 @@ impl ProjectManager {
             ui_compat: serde_json::Map::new(),
         };
 
-        self.active_root = Some(proj_root.clone());
-        self.manifest = Some(manifest);
-        self.active_assembly = None;
-
-        self.workspace_base = None;
-        self.incompatible_changes = false;
-
-        // Write initial canonical stage JSON files & project.json atomically
-        self.project_save(None)?;
-        self.write_audit(
-            "project_new",
-            "project.json",
-            None,
-            &format!("Created project '{}' ({})", name, proj_root.display()),
-        )?;
-
-        Ok(self.manifest.clone().unwrap())
+        let (manager, saved) = sandbox::publish_directory(target, |stage, dest| {
+            sandbox::create_layout(stage).map_err(ProjectError::Io)?;
+            let mut pending = ProjectManager {
+                active_root: Some(stage.to_owned()),
+                manifest: Some(manifest),
+                ..ProjectManager::default()
+            };
+            let rel = if let Some(src) = source {
+                if !src.symlink_metadata().is_ok_and(|m| m.is_file()) {
+                    return Err(ProjectError::InvalidProject(
+                        "Expected a regular source file".into(),
+                    ));
+                }
+                Some(
+                    pending
+                        .fs_import_asset(src, "brief", "copy", None, None, None)?
+                        .path,
+                )
+            } else {
+                None
+            };
+            let meta = &mut pending
+                .manifest
+                .as_mut()
+                .ok_or(ProjectError::NoActiveProject)?
+                .ui_compat;
+            meta.insert("source_cad_relpath".into(), serde_json::json!(rel));
+            meta.insert("created_unix".into(), serde_json::json!(epoch_secs()));
+            let saved = pending.project_save(None)?;
+            pending.write_audit(
+                "project_new",
+                "project.json",
+                None,
+                &format!("Created project '{name}'"),
+            )?;
+            if schema == "3.0" {
+                solid_domain::chat::append(stage, &[]).map_err(ProjectError::Io)?;
+            }
+            pending.active_root = Some(dest.to_owned());
+            Ok((pending, saved))
+        })?;
+        *self = manager;
+        Ok(saved)
     }
 
     /// 2. `project_load(project_path, force_discard_dirty)` — validate manifest & SHA-256 checksums.
@@ -416,28 +422,10 @@ impl ProjectManager {
         sandbox::separate_destination(&src_root, &final_dest)
             .map_err(ProjectError::InvalidProject)?;
         let _lock = self.reserve_current(&src_root)?;
-        if final_dest.symlink_metadata().is_ok() {
-            return Err(ProjectError::DestExists(final_dest.display().to_string()));
-        }
-        if let Some(parent) = final_dest.parent() {
-            fs::create_dir_all(parent).map_err(|e| ProjectError::Io(e.to_string()))?;
-        }
-        fs::create_dir(&final_dest).map_err(|e| ProjectError::Io(e.to_string()))?;
-        let publish = || -> Result<(ProjectManager, ProjectManifest)> {
-            workspace::copy_branch(&src_root, &final_dest, Path::new(""), false)
+        let (manager, saved) = sandbox::publish_directory(&final_dest, |stage, dest| {
+            workspace::copy_branch(&src_root, stage, Path::new(""), false)
                 .map_err(ProjectError::Io)?;
-            for sub in [
-                "01_brief",
-                "02_explore",
-                "03_tune",
-                "04_ship",
-                "snapshots",
-                "agent_log",
-                ".trash",
-            ] {
-                fs::create_dir_all(final_dest.join(sub))
-                    .map_err(|e| ProjectError::Io(e.to_string()))?;
-            }
+            sandbox::create_layout(stage).map_err(ProjectError::Io)?;
             let mut forked = src_manifest;
             forked.project_id = fresh_project_id(&sanitize_project_stem(new_name));
             forked.name = new_name.trim().to_string();
@@ -449,8 +437,7 @@ impl ProjectManager {
                 e.stage != "ship" && !Path::new(&e.path.to_ascii_lowercase()).starts_with("04_ship")
             });
             let mut branch = self.clone();
-            branch.active_root =
-                Some(fs::canonicalize(&final_dest).map_err(|e| ProjectError::Io(e.to_string()))?);
+            branch.active_root = Some(stage.to_owned());
             branch.manifest = Some(forked);
             branch.workspace_base = None;
             let saved = branch.project_save(Some("branched_save_as"))?;
@@ -464,18 +451,25 @@ impl ProjectManager {
                     saved.project_id
                 ),
             )?;
+            if let Some(graph) = &mut branch.active_assembly {
+                let rebase = |s: &mut String| -> Result<()> {
+                    let rel = Path::new(s)
+                        .strip_prefix(stage)
+                        .map_err(|e| ProjectError::InvalidProject(e.to_string()))?;
+                    *s = dest.join(rel).display().to_string();
+                    Ok(())
+                };
+                rebase(&mut graph.source_path)?;
+                for part in &mut graph.parts {
+                    rebase(&mut part.meshbin_path)?;
+                    rebase(&mut part.source_mesh_path)?;
+                }
+            }
+            branch.active_root = Some(dest.to_owned());
             Ok((branch, saved))
-        };
-        match publish() {
-            Ok((manager, saved)) => {
-                *self = manager;
-                Ok(saved)
-            }
-            Err(e) => {
-                let _ = fs::remove_dir_all(&final_dest);
-                Err(e)
-            }
-        }
+        })?;
+        *self = manager;
+        Ok(saved)
     }
 
     /// 5. `project_close(save_before_close, force_discard)` — enforces dirty guard before closing.

@@ -344,3 +344,81 @@ fn moved_assembly_uses_its_own_source_and_refuses_corrupt_embedded_meshes() {
     assert!(pm.project_load(&child, false).unwrap().1.all_verified);
     fs::remove_dir_all(ws).unwrap();
 }
+
+#[test]
+fn project_publication_is_exclusive_and_preserves_the_active_session_on_failure() {
+    let (mut pm, root, ws) = project();
+    let target = ws.join("Branch.solidproj");
+    let prepare = |stage: &Path, dest: &Path| -> Result<()> {
+        assert!(!dest.exists());
+        fs::write(stage.join("project.json"), "partial").unwrap();
+        Err(ProjectError::Io("simulated interrupted import".into()))
+    };
+    assert!(sandbox::publish_directory(&target, prepare).is_err());
+    assert!(!target.exists());
+    assert_eq!(fs::read_dir(&ws).unwrap().count(), 1);
+    // Two writers finish staging in a known order. The later attempted
+    // publication must lose without removing or replacing the first winner.
+    let second = sandbox::publish_directory(&target, |stage, _| {
+        fs::write(stage.join("project.json"), "loser").unwrap();
+        sandbox::publish_directory(&target, |winner, _| {
+            fs::write(winner.join("project.json"), "winner").unwrap();
+            Ok(())
+        })?;
+        Ok(())
+    });
+    assert!(second.is_err());
+    assert_eq!(fs::read(target.join("project.json")).unwrap(), b"winner");
+    assert!(pm.project_save_as(&target, "Branch").is_err());
+    assert!(pm
+        .project_new("Branch", &ws, "blank", blank_studio_state("Branch"), false)
+        .is_err());
+    assert_eq!(pm.active_root().unwrap(), root);
+    let invalid = ws.join("Corrupt.solidproj");
+    fs::create_dir(&invalid).unwrap();
+    fs::copy(root.join("project.json"), invalid.join("project.json")).unwrap();
+    fs::create_dir_all(invalid.join("agent_log/audit.jsonl")).unwrap();
+    assert!(pm.project_load(&invalid, false).is_err());
+    assert_eq!(pm.active_root().unwrap(), root);
+    fs::remove_dir_all(ws).unwrap();
+}
+
+#[test]
+fn lifecycle_and_project_manager_create_the_same_tracked_source_and_hub_records() {
+    use lifecycle_op::{project_lifecycle_op, ProjectLifecycleOpRequest};
+    let (_, _, ws) = project();
+    let source = ws.join("source.step");
+    fs::write(&source, "content").unwrap();
+    let request = ProjectLifecycleOpRequest {
+        action: "create",
+        project_name: Some("Import"),
+        source_path: Some(&source),
+        project_dir: Some(&ws),
+        role: None,
+        content: None,
+    };
+    let created = project_lifecycle_op(&request).unwrap();
+    let root = PathBuf::from(created.project_dir.unwrap());
+    let mut manager = ProjectManager::default();
+    let (manifest, stats) = manager.project_load(&root, false).unwrap();
+    assert!(stats.all_verified);
+    assert_eq!(
+        manifest.ui_compat["source_cad_relpath"],
+        "01_brief/source.step"
+    );
+    assert!(manifest
+        .manifest_entries
+        .iter()
+        .any(|e| e.path == "01_brief/source.step" && e.sha256 == sha256_bytes(b"content")));
+    assert_eq!(list_projects_in_workspace(&ws).len(), 2);
+    let blocked = ws.join("brief_state.json");
+    fs::write(&blocked, "{}").unwrap();
+    assert!(project_lifecycle_op(&ProjectLifecycleOpRequest {
+        project_name: Some("Bad"),
+        source_path: Some(&blocked),
+        ..request
+    })
+    .is_err());
+    assert!(!ws.join("Bad.solidproj").exists());
+    fs::remove_dir_all(ws).unwrap();
+}

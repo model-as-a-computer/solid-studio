@@ -565,18 +565,7 @@ impl ProjectManager {
                 copy_branch(active, root, Path::new(""), true)?;
             }
             if create || branch {
-                for sub in [
-                    "01_brief",
-                    "02_explore",
-                    "03_tune",
-                    "03_adapt",
-                    "04_ship",
-                    "snapshots",
-                    "agent_log",
-                    ".trash",
-                ] {
-                    fs::create_dir_all(root.join(sub)).map_err(fs_error)?;
-                }
+                sandbox::create_layout(root)?;
             }
             if let Some((name, bytes)) = &history {
                 let file = resolve_sandboxed_path(root, name)
@@ -633,29 +622,8 @@ impl ProjectManager {
             Ok(())
         };
         if create || branch {
-            let stage = root.with_file_name(format!(
-                ".stage-{}-{}",
-                std::process::id(),
-                fresh_project_id("project")
-            ));
-            fs::create_dir(&stage).map_err(fs_error)?;
-            let published = write(&stage).and_then(|()| {
-                // Reserve the target exclusively. On Unix an atomic directory
-                // rename can replace our own empty reservation. A nonempty
-                // target or a competing reservation always wins.
-                #[cfg(unix)]
-                fs::create_dir(&root).map_err(fs_error)?;
-                if let Err(error) = fs::rename(&stage, &root) {
-                    #[cfg(unix)]
-                    let _ = fs::remove_dir(&root);
-                    return Err(error.to_string());
-                }
-                Ok(())
-            });
-            if let Err(error) = published {
-                let _ = fs::remove_dir_all(&stage);
-                return Err(error);
-            }
+            sandbox::publish_directory(&root, |stage,_| write(stage).map_err(ProjectError::Io))
+                .map_err(|e| e.to_string())?;
         } else {
             write(&root)?;
         }
