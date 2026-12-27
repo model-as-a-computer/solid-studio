@@ -270,6 +270,19 @@ impl OctosBridge {
     /// isolation and killing+reaping any timed-out child process!
     pub fn poll_events(&mut self) -> Vec<BridgeEvent> {
         let mut out = Vec::new();
+        // A worker that unwinds before reporting a channel failure would
+        // otherwise strand every request in the starting or connected state.
+        if let Some(worker) = self.worker.take_if(|w| w.is_finished()) {
+            if worker.join().is_err() {
+                let _ = self.event_tx.send(BridgeEvent::McpStatus {
+                    connected: false,
+                    tool_count: 0,
+                    tools: HashSet::new(),
+                    server_name: "solid-mcp".into(),
+                    checkpoints: false,
+                });
+            }
+        }
         while let Ok(ev) = self.event_rx.try_recv() {
             match &ev {
                 BridgeEvent::McpStatus {

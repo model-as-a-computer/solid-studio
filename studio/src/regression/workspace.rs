@@ -227,3 +227,33 @@ fn linked_files_named_snapshot_restore_branch_and_archive_relocation() {
     let g = s.graph.as_ref().unwrap();
     assert!(Path::new(&g.source_path).starts_with(dir.join("01_brief")));
 }
+
+#[test]
+fn offline_model_fails_export_and_analysis_without_waiting_and_can_reconnect() {
+    let path = fixture("offline-retry", [40., 15., 10.], None);
+    let mut state = StudioState::new();
+    wait_for(&mut state, |s| s.octos_bridge.mcp_connected);
+    // The worker has already stopped before restore clears all per-project
+    // errors. No later disconnect event can clear a queued operation.
+    state.octos_bridge.shutdown();
+    state.load_cad_path(&path).unwrap();
+    assert!(state.graph.is_some());
+    assert!(!state.engine_ready() && state.can_retry_engine());
+    assert!(!state.workspace.loading && !state.workspace.engine_error.is_empty());
+    state.export_atomic_units();
+    assert!(!state.exporting_in_progress && state.last_delivery.is_none());
+    assert!(state.delivery_stale);
+    assert!(state.status_toast.contains(&state.workspace.engine_error));
+    state.request_advisor_mix();
+    assert!(!state.engineering_pending(engineering::ADVISE));
+    assert_eq!(state.engineering_error(), state.workspace.engine_error);
+    assert!(!state.poll_analyses() && !state.poll_delivery());
+
+    state.retry_engine();
+    wait_for(&mut state, |s| s.engine_ready());
+    assert!(state.workspace.engine_error.is_empty() && !state.can_retry_engine());
+    state.request_advisor_mix();
+    wait_for(&mut state, |s| !s.engineering_pending(engineering::ADVISE));
+    assert!(state.current_report(engineering::ADVISE).is_some(), "{}", state.status_toast);
+    assert!(state.last_delivery.is_none());
+}

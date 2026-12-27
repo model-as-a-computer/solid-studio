@@ -26,6 +26,17 @@ pub fn input_home() -> Option<PathBuf> {
         .or_else(user_home)
 }
 
+/// Keep disposable capture roots out of screenshots. Interactive launches
+/// still show the full output path for copying into a file manager.
+pub fn output_location(path: &std::path::Path) -> String {
+    if std::env::var_os("SOLID_ISOLATED_WORKSPACE").is_some() {
+        if let Ok(relative) = path.strip_prefix(solidworks_home()) {
+            return format!("隔离工作区 · {}", relative.display());
+        }
+    }
+    path.display().to_string()
+}
+
 pub fn project_location() -> String {
     if std::env::var_os("SOLID_ISOLATED_WORKSPACE").is_some() {
         return "隔离工作区 · projects/".into();

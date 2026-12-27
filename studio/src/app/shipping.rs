@@ -126,8 +126,8 @@ impl App {
             }
             self.ui.label(cx, ids!(lbl_ship_export_detail)).set_text(
                 cx,
-                &d.archive.as_ref().map_or_else(||format!("草稿目录 {}",d.out_dir.display()),
-                    |(p,_)|format!("已复核 ZIP · {}",p.display())),
+                &d.archive.as_ref().map_or_else(||format!("草稿目录 {}",crate::paths::output_location(&d.out_dir)),
+                    |(p,_)|format!("已复核 ZIP · {}",crate::paths::output_location(p))),
             );
         } else {
             self.ui
