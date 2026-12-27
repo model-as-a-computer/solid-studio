@@ -177,11 +177,8 @@ impl StudioState {
         });
         let [piece, runner] = p.fill_quote.unwrap_or_else(|| [self.mold.budget_piece(p), 0.]);
         let tool = combined_tool(self.mold.tool_price(p, variant), runner, combined);
-        let count = solid_domain::mold_inputs::sets(
-            self.mold.steel.metal().capacity(self.mold.cavities),
-            self.batch_qty as f64,
-        );
-        solid_geometry::machining::quote(true, piece, tool * count, self.batch_qty as f64)
+        solid_domain::pricing::quote(true, piece, tool,
+            self.mold.steel.metal().capacity(self.mold.cavities), self.batch_qty as f64)
     }
 
     pub(super) fn refresh_fill_prices(&mut self) {

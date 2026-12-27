@@ -408,7 +408,7 @@ fn slice_controlled(
     } else {
         let fil_mm: f64 = gcode_out.stats.filament_mm.iter().sum();
         let vol_cm3 = fil_mm * std::f64::consts::PI * (1.75_f64 * 0.5).powi(2) / 1000.0;
-        ((vol_cm3 * preset.density.parse::<f64>().unwrap()) * 100.0).round() / 100.0
+        ((vol_cm3 * preset.density_g_cm3) * 100.0).round() / 100.0
     };
     let print_time_min = ((gcode_out.stats.total_time / 60.0).max(0.5) * 10.0).round() / 10.0;
     let material_cost_cny = ((filament_g * preset.price_per_kg / 1000.) * 100.0).round() / 100.0;
@@ -524,30 +524,7 @@ fn normalize_infill_pattern(raw: &str) -> &'static str {
     }
 }
 
-/// Internal simulator presets. Physical printer control is intentionally
-/// outside this pipeline. Store the effective values in the job archive.
-pub struct Filament {
-    pub density: &'static str,
-    pub hotend: &'static str,
-    pub bed: &'static str,
-    pub price_per_kg: f64,
-}
-
-pub fn filament(material: &str) -> Result<Filament, String> {
-    let (density, hotend, bed, price_per_kg) = match material {
-        "PLA+" => ("1.24", "220", "55", 88.),
-        "PETG-CF" => ("1.27", "245", "80", 165.),
-        "PA12-CF" => ("1.08", "265", "90", 320.),
-        "PETG" => ("1.27", "245", "80", 150.),
-        _ => return Err(format!("Unknown filament {material}")),
-    };
-    Ok(Filament {
-        density,
-        hotend,
-        bed,
-        price_per_kg,
-    })
-}
+pub use solid_geometry::printing::{filament, Filament};
 
 fn build_fab_job(
     layer_h: f32,

@@ -431,21 +431,20 @@ fn print_confirmations_reject_a_failing_peer_without_mutating_the_group() {
         assert!(!s.reviewing_prints(), "a disabled button started a review");
         assert_eq!(s.engineering_fingerprint(), before);
         assert_eq!(s.undo_stack.len(), history);
-        // Exercise the independent worker check too, even though Adapt already
-        // rejected this locked group without incurring another slicing job.
-        s.review_prints(Some((&id, process.to_process_kind(), false))).unwrap();
-        assert!(s.reviewing_prints(), "{}", s.status_toast);
-        wait_for(&mut s, |s| !s.reviewing_prints());
+        // Direct review and assignment must also fail before scheduling a slice.
+        let error = s.review_prints(Some((&id, process.to_process_kind(), false))).unwrap_err();
+        assert!(error.contains(&oversize), "{error}");
+        assert!(!s.reviewing_prints());
+        assert!(s.assign(&id, process.to_process_kind(), DecisionState::Exploring, true).is_none());
         assert_eq!(s.engineering_fingerprint(), before);
         assert_eq!(s.undo_stack.len(), history);
         assert!(s.print_proofs.is_empty());
-        assert!(
-            s.receipts.iter().any(|r| r.contains(&oversize)),
-            "{:?}",
-            s.receipts
-        );
-        s.assign(&id, process.to_process_kind(), DecisionState::Exploring, true)
-            .unwrap();
+        assert!(s.receipts.iter().any(|r| r.contains(&oversize)), "{:?}", s.receipts);
+        // Simulate reopening an invalid assignment persisted by an older build.
+        for p in &mut s.graph.as_mut().unwrap().parts {
+            p.assigned_process = process.to_process_kind();
+            p.decision_state = DecisionState::Exploring;
+        }
         let before = s.engineering_fingerprint();
         s.commit_all_parts_for_release();
         wait_for(&mut s, |s| !s.reviewing_prints());
@@ -2001,6 +2000,11 @@ fn fdm_orientation_changes_both_preview_and_archive_and_unsafe_members_block_rel
         );
         assert_eq!(v["revision"], issued["revision"]);
         s.wall_limits("20", "8", "0.1").unwrap();
+        assert_ne!(s.active_part().unwrap().decision_state, DecisionState::Committed);
+        // Reconfirm the new inputs to isolate structural failure from pending approval.
+        s.commit_all_parts_for_release();
+        wait_for(&mut s, |s| !s.reviewing_prints());
+        assert_eq!(s.active_part().unwrap().decision_state, DecisionState::Committed);
         s.export_atomic_units();
         wait_for(&mut s, |s| !s.exporting_in_progress);
         let d = s

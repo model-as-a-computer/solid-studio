@@ -13,7 +13,7 @@ mod physical_sizing;
 #[path="layered_brick.rs"]
 mod layered_brick;
 use solid_domain::layer_strength::{LayerModel,STRENGTH};
-use crate::materials_db::{lookup_material_50, resolve_material_or_default};
+use crate::materials_db::lookup_material_50;
 use crate::warpage_fea::{
     build_conforming_hex8_mesh, build_csr_with_bc, brick, isotropic_d_matrix,
     solve_ssor_pcg, BMat6x24,
@@ -57,6 +57,7 @@ struct PreparedHexGrid {
     dy: f64,
     dz: f64,
     vol_mesh_mm3: f64,
+    area_cm2: f64,
     fill:Vec<f64>,
     span_mm: [f64; 3],
     bmin: [f64; 3],
@@ -78,6 +79,7 @@ fn prepare_hex_grid(mesh: &TriMeshMm) -> Result<PreparedHexGrid,String> {
         dy,
         dz,
         vol_mesh_mm3,
+        area_cm2: mesh.surface_area_mm2()/100.,
         fill,
         span_mm: mesh.span_mm(),
         bmin: mesh.bbox_min,
@@ -520,7 +522,13 @@ pub fn compare_material_cases(
             None,
             0,case,fos_req,
         )?;
-        let est_unit_cost_cny = estimate_unit_cost_cny(&mat, &grid, rep.mass_g, batch);
+        let part=solid_domain::pricing::Part{
+            size_mm:grid.span_mm.map(|x|x as f32),
+            volume_cm3:grid.vol_mesh_mm3/1000.,
+            area_cm2:grid.area_cm2,
+        };
+        let process=ProcessKind::from_str_loose(&mat.recommended_process).ok_or("Unknown process")?;
+        let est_unit_cost_cny = part.estimate(process,&mat,batch)?;
         labels.get_or_insert((rep.load_axis,rep.fixed_end,rep.load_face));
         let meets = rep.min_fos >= fos_req;
         rows.push(FeaMaterialComparisonRow {
@@ -587,45 +595,6 @@ pub fn compare_material_cases(
         recommendation_reason_zh: reason,
         rows,
     })
-}
-
-/// Parametric unit cost estimator (CNY/pc) at `batch_qty` across FDM / Mold / CNC / SLA.
-fn estimate_unit_cost_cny(
-    mat: &MaterialEntry50,
-    grid: &PreparedHexGrid,
-    mass_g: f64,
-    batch_qty: u32,
-) -> f64 {
-    let mass_kg = (mass_g / 1000.0).max(0.005);
-    let mat_cost = mass_kg * mat.cost_cny_per_kg;
-    let max_dim = grid.span_mm[0].max(grid.span_mm[1]).max(grid.span_mm[2]);
-    let bbox_cm3 = (grid.span_mm[0] * grid.span_mm[1] * grid.span_mm[2] / 1000.0).max(5.0);
-
-    let total = match mat.recommended_process.as_str() {
-        "fdm" => {
-            let print_hr = (mass_g / 18.0 + max_dim / 140.0).clamp(0.4, 24.0);
-            mat_cost * 1.25 + print_hr * 11.5
-        }
-        "sla" => {
-            let print_hr = (grid.span_mm[2] / 22.0 + 0.4).clamp(0.5, 18.0);
-            mat_cost * 1.35 + print_hr * 18.0 + 8.0
-        }
-        "cnc" => {
-            let billet_kg = (bbox_cm3 / 1000.0) * mat.density_g_cm3 * 1.15;
-            let billet_cost = billet_kg.max(mass_kg * 2.2) * mat.cost_cny_per_kg;
-            let mach_hr = (0.28 + bbox_cm3 / 420.0).clamp(0.30, 4.5);
-            let setup_amort = 420.0 / (batch_qty as f64).max(1.0);
-            billet_cost + mach_hr * 95.0 + setup_amort
-        }
-        _ => {
-            // Injection molding (7075 aluminum bridge mold <= 1000, steel > 1000)
-            let base_mold = (9500.0 + max_dim * 48.0).clamp(11_000.0, 45_000.0);
-            let mold_amort = base_mold / (batch_qty as f64).max(1.0);
-            let cycle_piece = (1.6 + mass_kg * 42.0).clamp(2.0, 38.0);
-            mat_cost * 1.18 + cycle_piece + mold_amort
-        }
-    };
-    round2(total.max(1.0))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -719,7 +688,6 @@ struct SizingProcessSpec {
     wall_min_mm: f64,
     wall_max_mm: f64,
     allow_ribs: bool,
-    cost_cny_per_kg: f64,
 }
 
 /// Tool 60 (`ADR-21`): Iterative anisotropic & creep reverse wall + anti-sink rib sizing across
@@ -768,7 +736,7 @@ pub fn size_wall_with_spec(req:&FeaSizeWallAnisotropicRequest<'_>,setup:&Spec)->
     let grid=prepare_hex_grid(&mesh)?;
     // Run ONE real 3D Hex8 SSOR-PCG baseline solve on the actual geometry using reference E=10,000 MPa
     // so stress concentration & structural compliance are 100% grounded in the real 3D mesh!
-    let mut ref_mat = resolve_material_or_default(Some("pa66_gf30"));
+    let mut ref_mat = lookup_material_50("pa66_gf30").ok_or("Missing PA66-GF30")?;
     ref_mat.modulus_mpa = 10_000.0;
     ref_mat.yield_mpa = 100.0;
     let base_fea = solve_structural_fea_on_grid(
@@ -800,8 +768,7 @@ pub fn size_wall_with_spec(req:&FeaSizeWallAnisotropicRequest<'_>,setup:&Spec)->
             print_orientation_deg:angle as f64,orientation_label_zh:label,
             constitutive_strength_factor:strength,constitutive_modulus_factor:stiffness,
             base_modulus_mpa:m.modulus_mpa,base_yield_mpa:m.yield_mpa,
-            density_g_cm3:m.density_g_cm3,wall_min_mm:lo,wall_max_mm:hi,allow_ribs:process!=ProcessKind::Cnc,
-            cost_cny_per_kg:m.cost_cny_per_kg});
+            density_g_cm3:m.density_g_cm3,wall_min_mm:lo,wall_max_mm:hi,allow_ribs:process!=ProcessKind::Cnc});
     }
 
     let (mut options,fdm_original_fos,fdm_original_deflection_mm)=physical_sizing::evaluate(&specs,&grid,req,setup,&base_fea)?;
@@ -914,43 +881,6 @@ fn normalize_scenario(raw: &str) -> &'static str {
     }
 }
 
-fn estimate_sized_process_cost_cny(
-    process: ProcessKind,
-    vol_cm3: f64,
-    bbox_cm3: f64,
-    area_cm2: f64,
-    mass_g: f64,
-    cost_cny_per_kg: f64,
-    batch_qty: u32,
-) -> f64 {
-    let n = (batch_qty.max(1)) as f64;
-    let mat_cost = (mass_g / 1000.0).max(0.004) * cost_cny_per_kg;
-    let total = match process {
-        ProcessKind::Cnc => {
-            let disc = if batch_qty >= 500 {
-                0.72
-            } else if batch_qty >= 100 {
-                0.84
-            } else {
-                1.0
-            };
-            (18.0 + bbox_cm3 * 0.14 + area_cm2 * 0.11 + mat_cost * 2.2) * disc
-        }
-        ProcessKind::SlsMjf => {
-            let disc = if batch_qty >= 200 { 0.80 } else { 0.90 };
-            (7.5 + bbox_cm3 * 0.08 + vol_cm3 * 0.65 + mat_cost * 1.15) * disc
-        }
-        ProcessKind::Mold => {
-            let tooling = 9_500.0 + area_cm2 * 16.0;
-            mat_cost * 1.2 + 4.5 + tooling / n
-        }
-        ProcessKind::Fdm => mat_cost * 1.25 + (vol_cm3 * 0.35).clamp(3.0, 48.0),
-        ProcessKind::Sla => mat_cost * 1.35 + (vol_cm3 * 0.78 + 7.5).clamp(9.0, 120.0),
-        ProcessKind::StandardHardware => 2.5,
-    };
-    round2(total.max(1.0))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -962,7 +892,7 @@ mod tests {
             let mut tris=Vec::new();
             crate::bvh_undercut::append_box_tris(&mut tris,[0.;3],[80.,14.,height]);
             let grid=prepare_hex_grid(&TriMeshMm::from_tris(tris).unwrap()).unwrap();
-            let mat=resolve_material_or_default(Some("al_6061_t6_ref"));
+            let mat=lookup_material_50("al_6061_t6_ref").unwrap();
             let result=solve_structural_fea_on_grid(&grid,"bar","bar",&mat,0.25,"-z","min_x",false,
                 None,0,None,2.5).unwrap();
             let theory=4.*0.25*80.0f64.powi(3)/(mat.modulus_mpa*14.*height.powi(3));

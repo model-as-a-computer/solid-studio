@@ -8,7 +8,7 @@ mod hex_grid;
 mod calculix;
 mod volume_cooling;
 mod charging;
-pub mod materials;
+pub use solid_domain::materials::reference as materials;
 pub mod materials_db;
 pub mod mechanics;
 pub mod member;

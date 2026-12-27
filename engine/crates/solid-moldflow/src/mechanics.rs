@@ -143,18 +143,13 @@ pub fn factors(p: ProcessKind, orientation: u16) -> (f64, f64) {
 impl Materials {
     pub fn base(&self, p: ProcessKind) -> Result<MaterialEntry50, String> {
         let code = match p {
-            ProcessKind::Fdm => match self.filament.as_str() {
-                "PLA+" => "pla_plus",
-                "PETG-CF" => "petg_cf",
-                "PA12-CF" => "pa12_cf",
-                "PETG" => "petg",
-                _ => return Err("未知的 FDM 耗材".into()),
-            },
+            ProcessKind::Fdm => solid_geometry::printing::filament(&self.filament)?.material_id,
             ProcessKind::Sla => "sla_tough_2000",
             ProcessKind::Cnc => "al_6061_t6_ref",
             ProcessKind::Mold => return resolve_mold_grade(Some(&self.resin)),
             ProcessKind::SlsMjf => match self.powder.as_str() {
-                "PA12" | "PA12-GF" => "pa12",
+                "PA12" => "pa12",
+                "PA12-GF" => "pa12_gf",
                 _ => return Err("未知的粉末材料".into()),
             },
             ProcessKind::StandardHardware => return Err("外购件需供应商额定载荷".into()),
@@ -163,14 +158,7 @@ impl Materials {
         m.recommended_process = p.as_str().into();
         if p == ProcessKind::SlsMjf {
             m.display_name_zh = format!("{} 尼龙烧结", self.powder);
-            if self.powder == "PA12-GF" {
-                m.material_id = "pa12_gf".into();
-                m.grade_code = "PA12-GF".into();
-                m.modulus_mpa = 3400.;
-                m.yield_mpa = 62.;
-                m.density_g_cm3 = 1.08;
-                m.cost_cny_per_kg = 195.;
-            }
+
         }
         Ok(m)
     }

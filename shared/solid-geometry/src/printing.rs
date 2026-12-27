@@ -3,6 +3,44 @@
 //! the same slice that produced the toolpath or layer masks.
 use serde::{Deserialize, Serialize};
 
+/// The same simulator presets are used for slicing, price selection,
+/// engineering comparisons and archive verification.
+#[derive(Clone, Copy, Debug)]
+pub struct Filament {
+    pub name: &'static str,
+    pub material_id: &'static str,
+    pub density: &'static str,
+    pub density_g_cm3: f64,
+    pub hotend: &'static str,
+    pub bed: &'static str,
+    pub price_per_kg: f64,
+}
+macro_rules! preset {
+    ($name:literal, $id:literal, $density:literal, $nozzle:literal, $bed:literal, $price:literal) => {
+        Filament {
+            name: $name,
+            material_id: $id,
+            density: stringify!($density),
+            density_g_cm3: $density,
+            hotend: stringify!($nozzle),
+            bed: stringify!($bed),
+            price_per_kg: $price,
+        }
+    };
+}
+pub const PLA_PLUS: Filament = preset!("PLA+", "pla_plus", 1.24, 220, 55, 88.);
+pub const PETG_CF: Filament = preset!("PETG-CF", "petg_cf", 1.27, 245, 80, 165.);
+pub const PA12_CF: Filament = preset!("PA12-CF", "pa12_cf", 1.08, 265, 90, 320.);
+pub const PETG: Filament = preset!("PETG", "petg_filament", 1.27, 245, 80, 150.);
+pub const FILAMENTS: [Filament; 4] = [PETG_CF, PLA_PLUS, PA12_CF, PETG];
+
+pub fn filament(material: &str) -> Result<Filament, String> {
+    FILAMENTS
+        .into_iter()
+        .find(|f| f.name == material)
+        .ok_or_else(|| format!("Unknown filament {material}"))
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "method", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Usage {
@@ -74,20 +112,45 @@ pub fn powder_quote(grade: &str, volume_cm3: f64, area_cm2: f64) -> Result<(f64,
 
 /// Initial volume/area rates until a member has a validated slice.
 pub fn preliminary(resin: bool, vol: f64, area: f64) -> (f64, f64, Option<f64>) {
+    preliminary_with_grade(
+        resin,
+        vol,
+        area,
+        PETG_CF.density_g_cm3,
+        PETG_CF.price_per_kg,
+    )
+}
+
+/// Estimated deposition is 42% of the solid volume. A validated slice
+/// replaces that assumption with the actual material and machine time.
+pub fn preliminary_with_grade(
+    resin: bool,
+    vol: f64,
+    area: f64,
+    density: f64,
+    price_per_kg: f64,
+) -> (f64, f64, Option<f64>) {
     let round = |v: f64| (v * 10.).round() / 10.;
-    if resin {
-        return (
-            round((10. + vol * 0.78 + area * 0.06).max(12.)),
-            round((vol * 1.18).max(2.5)),
-            None,
-        );
-    }
-    let mass = (vol * 0.42 * 1.25).max(2.);
-    let minutes = (vol * 1.28 + area * 0.14).max(8.);
+    let vol = vol.max(0.05);
+    let usage = if resin {
+        Usage::Sla { resin_cm3: vol }
+    } else {
+        let filament_g = (vol * 0.42 * density).max(2.);
+        Usage::Fdm {
+            filament_g,
+            material_cny: filament_g * price_per_kg / 1000.,
+            minutes: (vol * 1.28 + area * 0.14).max(8.),
+        }
+    };
+    let minutes = if let Usage::Fdm { minutes, .. } = usage {
+        Some(minutes.round())
+    } else {
+        None
+    };
     (
-        round((mass * 0.16 + minutes * 0.24).max(3.5)),
-        round(mass),
-        Some(minutes.round()),
+        round(usage.base_cny(area)),
+        round(usage.mass_g().max(if resin { 2.5 } else { 2. })),
+        minutes,
     )
 }
 

@@ -365,15 +365,11 @@ pub fn quote_part_options(m:&PartGeometryMetrics,batch_qty:u32)->(ProcessKind,Ve
 pub fn quote_tooling(m:&PartGeometryMetrics,batch_qty:u32,explicit_tool:Option<bool>)
     ->(ProcessKind,Vec<ProcessOptionQuote>){
     let (rec,mut options)=base_options(m,batch_qty,explicit_tool);
+    use solid_domain::mold_inputs::ToolMetal;
+    let metal=if explicit_tool==Some(true){ToolMetal::Steel718H}else{ToolMetal::Alu7075};
     for q in &mut options{
-        let mold=q.process==ProcessKind::Mold;
-        if mold{
-            use solid_domain::mold_inputs::{sets,ToolMetal};
-            let metal=if explicit_tool==Some(true){ToolMetal::Steel718H}else{ToolMetal::Alu7075};
-            q.tooling_cost_cny*=sets(metal.capacity(1),batch_qty as f64);
-        }
-        (q.unit_cost_cny,q.tooling_cost_cny)=solid_geometry::machining::quote(
-            mold,q.unit_cost_cny,q.tooling_cost_cny,batch_qty as f64);
+        (q.unit_cost_cny,q.tooling_cost_cny)=solid_domain::pricing::quote(
+            q.process==ProcessKind::Mold,q.unit_cost_cny,q.tooling_cost_cny,metal.capacity(1),batch_qty as f64);
     }
     (rec,options)
 }
@@ -383,8 +379,10 @@ pub fn quote_tooling(m:&PartGeometryMetrics,batch_qty:u32,explicit_tool:Option<b
 /// There is no name, path or product type in this interface.
 pub fn base_options(m:&PartGeometryMetrics,batch_qty:u32,explicit_tool:Option<bool>)
     ->(ProcessKind,Vec<ProcessOptionQuote>){
-    use solid_domain::mold_inputs::{base_tool,budget_piece,tool_price,MoldVariant,ToolMetal};
-    use solid_geometry::{machining,printing};
+    use solid_domain::mold_inputs::{MoldVariant,ToolMetal};
+    use solid_domain::pricing::{Part,quote};
+    use solid_geometry::printing;
+    let part=Part::from(m);
     let n=batch_qty.max(1) as f64;
     let steel=explicit_tool.unwrap_or(false);
     let vol=m.volume_cm3.max(0.05);
@@ -397,20 +395,18 @@ pub fn base_options(m:&PartGeometryMetrics,batch_qty:u32,explicit_tool:Option<bo
     let fdm_time_min=minutes.unwrap_or_default();
     let (sla_unit,sla_mass_g,_)=printing::preliminary(true,vol,area);
     let (sls_unit,sls_mass_g)=printing::powder_quote(printing::GF,vol,area).expect("default powder grade");
-    let cnc=machining::estimate(solid_geometry::dfm::Method::FiveAxis,m.bbox_size_mm,m.volume_cm3,area,0,1.);
+    let cnc=part.cnc(solid_geometry::dfm::Method::FiveAxis,0,"al6061").expect("default CNC alloy");
     let bbox_vol_cm3=cnc.stock_cm3;
     let cnc_mass_g=round2(vol*2.7);
     let cnc_unit=cnc.single_piece_cny;
 
     let resin=crate::resins::find_resin_by_id("pc_abs");
     let mold_mass_g=m.volume_cm3*resin.density_g_cm3 as f64;
-    let material=resin.density_g_cm3 as f64*resin.cost_cny_per_kg as f64*0.001;
-    let mold_piece=budget_piece(m.volume_cm3,material,1);
     let metal=if steel{ToolMetal::Steel718H}else{ToolMetal::Alu7075};
-    let tools=solid_domain::mold_inputs::sets(metal.capacity(1),n);
-    let mold_tooling=tool_price(base_tool(m.bbox_size_mm,area),metal,1,true,MoldVariant::WithSliders);
-    let mold_unit=machining::quote(true,mold_piece,mold_tooling*tools,n).0;
-    let price=|q|machining::quote(false,q,0.,n).0;
+    let rates=part.mold(resin.density_g_cm3 as f64,resin.cost_cny_per_kg as f64,metal,1,true,MoldVariant::WithSliders);
+    let (mold_piece,mold_tooling)=(rates.piece,rates.tool);
+    let (mold_unit,paid)=rates.quote(n);
+    let price=|q|quote(false,q,0.,0,n).0;
     let fdm=price(fdm_unit);
     let sla=price(sla_unit);
     let powder=price(sls_unit);
@@ -459,7 +455,7 @@ pub fn base_options(m:&PartGeometryMetrics,batch_qty:u32,explicit_tool:Option<bo
             rationale: format!(
                 "件费 ¥{:.1} + 模摊 ¥{:.1}（首批 {} 台），适合大壳/大批量",
                 mold_piece,
-                mold_tooling*tools / n,
+                paid / n,
                 batch_qty
             ),
         },
@@ -496,7 +492,7 @@ pub fn base_options(m:&PartGeometryMetrics,batch_qty:u32,explicit_tool:Option<bo
         ProcessOptionQuote {
             steel_tool:None,
             process: ProcessKind::Fdm,
-            label: "FDM 3D 打印 (PETG / Gyroid)".to_string(),
+            label: "FDM 3D 打印 (PETG-CF / Gyroid)".to_string(),
             recommended: recommended == ProcessKind::Fdm,
             unit_cost_cny: fdm_unit,
             tooling_cost_cny: 0.0,
@@ -580,6 +576,24 @@ pub fn outer_cover(m:&PartGeometryMetrics,assembly:Option<([f32;3],[f32;3])>)->b
     let broad=span>dims[0].max(dims[1])*0.42;
     let at_surface=(0..3).any(|i|(hi[i]-m.bbox_max_mm[i]).min(m.bbox_min_mm[i]-lo[i])<dims[i]*0.14);
     broad && at_surface && (m.is_thin_shell || span>90.)
+}
+
+#[test]
+fn allocation_and_sizing_use_the_same_default_grade_and_quantity_schedule() {
+    use solid_domain::{materials::lookup_material_50, pricing::Part, mold_inputs::ToolMetal};
+    for size in [[1.,1.,1.],[95.,37.,4.],[280.,100.,90.]] {
+        let m=compute_part_metrics(&make_box_triangles(size),"test","");
+        for qty in [1,199,200,999,1000,4999,5000,ToolMetal::Alu7075.capacity(1)+1] {
+            let (_,options)=quote_part_options(&m,qty);
+            for (process,id) in [(ProcessKind::Mold,"pc_abs"),(ProcessKind::Fdm,"petg_cf"),
+                (ProcessKind::SlsMjf,"pa12_gf"),(ProcessKind::Cnc,"al6061"),(ProcessKind::Sla,"sla_tough_2000")] {
+                let grade=lookup_material_50(id).unwrap();
+                let report=Part::from(&m).estimate(process,&grade,qty).unwrap();
+                let selected=options.iter().find(|option|option.process==process).unwrap();
+                assert_eq!(report,selected.unit_cost_cny,"{size:?}, qty={qty}, {id}");
+            }
+        }
+    }
 }
 
 #[test]

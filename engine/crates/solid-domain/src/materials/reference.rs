@@ -1,7 +1,14 @@
-use solid_domain::PolymerMaterial;
+//! Legacy four-grade projection used by M02. The complete curve sets
+//! are also the inputs to the general manufacturing and FEA catalog.
+use super::{Curve, PolymerMaterial};
+use crate::resins::mold_grade;
 
-/// Built-in engineering polymer library with real Cross-WLF viscosity & 2-domain Tait PVT equations.
+/// Preserve the legacy wire IDs for saved reference studies.
 pub fn builtin_materials() -> Vec<PolymerMaterial> {
+    let pc = mold_grade("pc_abs").expect("PC-345K");
+    let abs = mold_grade("abs_pa757").expect("PA-757");
+    let nylon = mold_grade("pa66_gf30").expect("Zytel");
+    let pet = mold_grade("pet_cf15").expect("PET-CF");
     vec![
         // CHI-MEI WONDERLOY PC-345K (Exact resin from Shenzhen PTC Creo factory report Slide 5)
         PolymerMaterial {
@@ -31,17 +38,17 @@ pub fn builtin_materials() -> Vec<PolymerMaterial> {
             tait_b4s_per_k: 3.2e-3,
             // Thermal & processing window
             cp_j_per_kg_k: 1850.0,
-            k_thermal_w_per_m_k: 0.22,
+            k_thermal_w_per_m_k: pc.k_w_mk as f64,
             melt_temp_min_c: 220.0,
-            melt_temp_c: 235.0,
+            melt_temp_c: pc.melt_temp_c as f64,
             melt_temp_max_c: 250.0,
             mold_temp_min_c: 50.0,
-            mold_temp_c: 75.0,
+            mold_temp_c: pc.mold_temp_c as f64,
             mold_temp_max_c: 100.0,
-            eject_temp_c: 105.0,
+            eject_temp_c: pc.eject_temp_c as f64,
             freeze_temp_c: 125.0,
             max_shear_rate_s: 40_000.0,
-            shrinkage_pct: 0.55,
+            shrinkage_pct: pc.shrink_flow_pct as f64,
         },
         PolymerMaterial {
             id: "abs_pa757".into(),
@@ -67,22 +74,22 @@ pub fn builtin_materials() -> Vec<PolymerMaterial> {
             tait_b3s_pa: 2.02e8,
             tait_b4s_per_k: 3.0e-3,
             cp_j_per_kg_k: 1920.0,
-            k_thermal_w_per_m_k: 0.19,
+            k_thermal_w_per_m_k: abs.k_w_mk as f64,
             melt_temp_min_c: 200.0,
-            melt_temp_c: 225.0,
+            melt_temp_c: abs.melt_temp_c as f64,
             melt_temp_max_c: 245.0,
             mold_temp_min_c: 40.0,
-            mold_temp_c: 65.0,
+            mold_temp_c: abs.mold_temp_c as f64,
             mold_temp_max_c: 80.0,
-            eject_temp_c: 90.0,
+            eject_temp_c: abs.eject_temp_c as f64,
             freeze_temp_c: 105.0,
             max_shear_rate_s: 50_000.0,
-            shrinkage_pct: 0.50,
+            shrinkage_pct: abs.shrink_flow_pct as f64,
         },
         PolymerMaterial {
             id: "pa66_gf30".into(),
             polymer_type: "PA66+30%GF".into(),
-            grade_name: "Zytel 70G30HSLR".into(),
+            grade_name: "Zytel 70G30".into(),
             producer: "Celanese/DuPont".into(),
             mfi_spec: "MVR(275,5)=35 cm3/10min".into(),
             cross_n: 0.340,
@@ -103,17 +110,17 @@ pub fn builtin_materials() -> Vec<PolymerMaterial> {
             tait_b3s_pa: 2.95e8,
             tait_b4s_per_k: 2.6e-3,
             cp_j_per_kg_k: 2050.0,
-            k_thermal_w_per_m_k: 0.31,
+            k_thermal_w_per_m_k: nylon.k_w_mk as f64,
             melt_temp_min_c: 280.0,
-            melt_temp_c: 295.0,
+            melt_temp_c: nylon.melt_temp_c as f64,
             melt_temp_max_c: 310.0,
             mold_temp_min_c: 80.0,
-            mold_temp_c: 95.0,
+            mold_temp_c: nylon.mold_temp_c as f64,
             mold_temp_max_c: 110.0,
-            eject_temp_c: 155.0,
+            eject_temp_c: nylon.eject_temp_c as f64,
             freeze_temp_c: 225.0,
             max_shear_rate_s: 60_000.0,
-            shrinkage_pct: 0.35,
+            shrinkage_pct: nylon.shrink_flow_pct as f64,
         },
         PolymerMaterial {
             id: "pet_cf".into(),
@@ -139,77 +146,51 @@ pub fn builtin_materials() -> Vec<PolymerMaterial> {
             tait_b3s_pa: 2.55e8,
             tait_b4s_per_k: 2.8e-3,
             cp_j_per_kg_k: 1760.0,
-            k_thermal_w_per_m_k: 0.28,
+            k_thermal_w_per_m_k: pet.k_w_mk as f64,
             melt_temp_min_c: 270.0,
-            melt_temp_c: 285.0,
+            melt_temp_c: pet.melt_temp_c as f64,
             melt_temp_max_c: 300.0,
             mold_temp_min_c: 75.0,
-            mold_temp_c: 85.0,
+            mold_temp_c: pet.mold_temp_c as f64,
             mold_temp_max_c: 100.0,
-            eject_temp_c: 120.0,
+            eject_temp_c: pet.eject_temp_c as f64,
             freeze_temp_c: 190.0,
             max_shear_rate_s: 45_000.0,
-            shrinkage_pct: 0.30,
+            shrinkage_pct: pet.shrink_flow_pct as f64,
         },
     ]
 }
 
-pub fn find_material(id_or_grade:&str)->Result<PolymerMaterial,String>{
-    let q=id_or_grade.trim().to_ascii_lowercase();
-    let id=match q.as_str(){
-        "pc_abs"|"pc-345k"|"pc345k"|"pc/abs"|"pcabs"=>"pc_abs_pc345k",
-        "pa66-gf30"=>"pa66_gf30",
-        _=>&q,
+pub fn find_material(id_or_grade: &str) -> Result<PolymerMaterial, String> {
+    let q = id_or_grade.trim().to_ascii_lowercase();
+    let id = match q.as_str() {
+        "pc_abs" | "pc-345k" | "pc345k" | "pc/abs" | "pcabs" => "pc_abs_pc345k",
+        "pa66-gf30" => "pa66_gf30",
+        _ => &q,
     };
-    builtin_materials().into_iter().find(|m|m.id==id || m.grade_name.eq_ignore_ascii_case(id)
-        || m.polymer_type.eq_ignore_ascii_case(id)).ok_or_else(||format!("Unsupported reference grade {id_or_grade}"))
+    builtin_materials()
+        .into_iter()
+        .find(|m| {
+            m.id == id
+                || m.grade_name.eq_ignore_ascii_case(id)
+                || m.polymer_type.eq_ignore_ascii_case(id)
+        })
+        .ok_or_else(|| format!("Unsupported reference grade {id_or_grade}"))
 }
 
-/// Real Cross-WLF shear viscosity model:
-///   eta_0(T, P) = D1 * exp(-A1 * (T - T*) / (A2 + (T - T*))),  T* = D2 + D3 * P
-///   eta(T, P, gamma_dot) = eta_0 / (1 + (eta_0 * gamma_dot / tau*)^(1 - n))
 pub fn cross_wlf_viscosity_pa_s(
     mat: &PolymerMaterial,
     temp_c: f64,
     shear_rate_s: f64,
     pressure_pa: f64,
 ) -> f64 {
-    let t_k = temp_c + 273.15;
-    let t_star = mat.wlf_d2_k + mat.wlf_d3_k_per_pa * pressure_pa.max(0.0);
-    let dt = (t_k - t_star).max(5.0);
-    let a2 = mat.wlf_a2_tilde_k + mat.wlf_d3_k_per_pa * pressure_pa.max(0.0);
-    let eta0 = mat.wlf_d1_pa_s * (-mat.wlf_a1 * dt / (a2 + dt)).exp();
-    let gdot = shear_rate_s.max(1e-3);
-    eta0 / (1.0 + (eta0 * gdot / mat.cross_tau_star_pa).powf(1.0 - mat.cross_n))
+    Curve::from_reference(mat).viscosity(temp_c, shear_rate_s, pressure_pa)
 }
 
-/// Real 2-Domain Modified Tait PVT equation of state:
-///   v(T, P) = v_0(T) * (1 - C * ln(1 + P / B(T))),  C = 0.0894
-pub fn tait_specific_volume_m3_per_kg(
-    mat: &PolymerMaterial,
-    temp_c: f64,
-    pressure_pa: f64,
-) -> f64 {
-    const C_TAIT: f64 = 0.0894;
-    let t_k = temp_c + 273.15;
-    let p = pressure_pa.max(0.0);
-    let t_trans = mat.tait_b5_k + mat.tait_b6_k_per_pa * p;
-    let t_bar = t_k - mat.tait_b5_k;
-
-    let (v0, b_t) = if t_k >= t_trans {
-        // Melt domain
-        let v0 = mat.tait_b1m_m3_per_kg + mat.tait_b2m_m3_per_kg_k * t_bar;
-        let b_t = mat.tait_b3m_pa * (-mat.tait_b4m_per_k * t_bar).exp();
-        (v0, b_t)
-    } else {
-        // Solid amorphous domain
-        let v0 = mat.tait_b1s_m3_per_kg + mat.tait_b2s_m3_per_kg_k * t_bar;
-        let b_t = mat.tait_b3s_pa * (-mat.tait_b4s_per_k * t_bar).exp();
-        (v0, b_t)
-    };
-    v0 * (1.0 - C_TAIT * (1.0 + p / b_t.max(1.0)).ln())
+pub fn tait_specific_volume_m3_per_kg(mat: &PolymerMaterial, temp_c: f64, pressure_pa: f64) -> f64 {
+    Curve::from_reference(mat).volume(temp_c, pressure_pa)
 }
 
 pub fn tait_density_kg_m3(mat: &PolymerMaterial, temp_c: f64, pressure_pa: f64) -> f64 {
-    1.0 / tait_specific_volume_m3_per_kg(mat, temp_c, pressure_pa)
+    1. / tait_specific_volume_m3_per_kg(mat, temp_c, pressure_pa)
 }

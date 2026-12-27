@@ -231,8 +231,7 @@ impl PartNode {
     /// Return the batch-amortised piece cost and upfront tooling separately.
     pub fn price_at(&self, process: ProcessKind, qty: f64, combined: bool) -> (f64, f64) {
         let (piece, tool) = self.base_rates(process, combined);
-        let count = solid_domain::mold_inputs::sets(self.mold_capacity, qty);
-        solid_geometry::machining::quote(process == ProcessKind::Mold, piece, tool * count, qty)
+        solid_domain::pricing::quote(process == ProcessKind::Mold, piece, tool, self.mold_capacity, qty)
     }
     pub fn base_rates(&self, process: ProcessKind, combined: bool) -> (f64, f64) {
         if process == ProcessKind::Mold {

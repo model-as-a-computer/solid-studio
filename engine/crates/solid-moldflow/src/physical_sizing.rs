@@ -243,15 +243,11 @@ pub(super) fn evaluate(
             result.max_von_mises_mpa = field.max_von_mises_mpa;
             result.max_deflection_mm = field.max_disp_mm;
             result.mass_g = mass;
-            result.unit_cost_cny = estimate_sized_process_cost_cny(
-                sp.process,
-                volume,
-                trial.span.iter().product::<f64>() / 1000.,
-                trial.area / 100.,
-                mass,
-                sp.cost_cny_per_kg,
-                req.batch_qty,
-            );
+            result.unit_cost_cny = solid_domain::pricing::Part {
+                size_mm: trial.span.map(|v| v as f32),
+                volume_cm3: volume,
+                area_cm2: trial.area / 100.,
+            }.estimate(sp.process, &material, req.batch_qty)?;
             let mode = geometry.form.label();
             if r.ribs > 0 {
                 let c = &geometry.rib_centers;

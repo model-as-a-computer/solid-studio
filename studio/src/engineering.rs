@@ -114,13 +114,7 @@ impl StudioState {
     }
     pub fn material_for(&self, kind: ProcessKind) -> String {
         match kind {
-            ProcessKind::Fdm => self
-                .fdm_filament
-                .label()
-                .split_whitespace()
-                .next()
-                .unwrap_or("")
-                .to_string(),
+            ProcessKind::Fdm => self.fdm_filament.preset().name.into(),
             ProcessKind::SlsMjf => self.sls.grade(&self.selected_part_id).into(),
             ProcessKind::Cnc => "Al 6061-T6".into(),
             ProcessKind::Mold => self.mold.material_id.clone(),

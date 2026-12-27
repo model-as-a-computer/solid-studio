@@ -617,22 +617,12 @@ pub fn quoted_price(
     if !(0.0..=1e9).contains(&piece) || !(0.0..=1e12).contains(&tool) {
         return None;
     }
-    let quantity = batch as f64;
-    let count = if process == ProcessKind::Mold {
-        let capacity = match rates[part].get("mold_capacity") {
-            None => 0,
-            Some(value) => u32::try_from(value.as_u64()?).ok().filter(|n| *n > 0)?,
-        };
-        solid_domain::mold_inputs::sets(capacity, quantity)
-    } else {
-        1.
+    let mold=process == ProcessKind::Mold;
+    let capacity = match rates[part].get("mold_capacity").filter(|_|mold) {
+        None => 0,
+        Some(value) => u32::try_from(value.as_u64()?).ok().filter(|n| *n > 0)?,
     };
-    Some(solid_geometry::machining::quote(
-        process == ProcessKind::Mold,
-        piece,
-        tool * count,
-        quantity,
-    ))
+    Some(solid_domain::pricing::quote(mold,piece,tool,capacity,batch as f64))
 }
 /// Recompute the cost from the freshly sliced machine job before publishing.
 pub(crate) fn check_print_quote(
@@ -844,7 +834,7 @@ pub(crate) fn check_mold_quote(
     conformal: bool,
     rates: Option<[f64; 2]>,
 ) -> Result<(), String> {
-    use solid_domain::mold_inputs::{base_tool, budget_piece, combined_tool, tool_price, MoldVariant};
+    use solid_domain::mold_inputs::{combined_tool, MoldVariant};
     let id = &p.part_id;
     let s = &r.settings;
     if !mold.valid()
@@ -867,25 +857,10 @@ pub(crate) fn check_mold_quote(
         .units
         .iter()
         .any(|u| u.locked && u.members.len() > 1 && u.members.contains(id));
-    let m = &p.metrics;
-    let [base, runner] = rates.unwrap_or_else(|| {
-        [
-            budget_piece(
-                m.volume_cm3,
-                mat.density_g_cm3 * mat.cost_cny_per_kg * 0.001,
-                mold.cavities,
-            ),
-            0.,
-        ]
-    });
-    let price = tool_price(
-        base_tool(m.bbox_size_mm, m.surface_area_cm2),
-        mold.tool,
-        mold.cavities,
-        conformal,
-        variant,
-    );
-    let expected = combined_tool(price, runner, combined);
+    let plan = solid_domain::pricing::Part::from(&p.metrics).mold(
+        mat.density_g_cm3, mat.cost_cny_per_kg, mold.tool, mold.cavities, conformal, variant);
+    let [base, runner] = rates.unwrap_or([plan.piece,0.]);
+    let expected = combined_tool(plan.tool, runner, combined);
     let submitted = &s["quotes"][id][ProcessKind::Mold.as_str()];
     if s["quotes"][id]["mold_capacity"] != mold.tool.capacity(mold.cavities)
         || submitted[0].as_f64().is_none_or(|v| (v - base).abs() > 1.1e-6)

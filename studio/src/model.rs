@@ -703,26 +703,30 @@ impl MoldStageState {
         self.cooling_type==CoolingChannelKind::Conformal
     }
 
-    pub fn tool_price(&self,part:&PartNode,variant:MoldVariant)->f64{
-        use solid_domain::mold_inputs::{base_tool,tool_price};
+    fn rates(&self,part:&PartNode,variant:MoldVariant)->solid_domain::pricing::MoldRates {
         let m=&part.metrics;
-        tool_price(base_tool(m.bbox_size_mm,m.surface_area_cm2),self.steel.metal(),
-            self.cavities,self.conformal(),variant)
+        let resin=self.active_resin();
+        solid_domain::pricing::Part {
+            size_mm:m.bbox_size_mm,volume_cm3:m.volume_cm3,area_cm2:m.surface_area_cm2,
+        }.mold(resin.density_g_cm3 as f64,resin.cost_cny_per_kg as f64,self.steel.metal(),
+               self.cavities,self.conformal(),variant)
+    }
+
+    pub fn tool_price(&self,part:&PartNode,variant:MoldVariant)->f64{
+        self.rates(part,variant).tool
     }
 
     pub fn budget_piece(&self,part:&PartNode)->f64{
-        let resin=self.active_resin();
-        let material=resin.density_g_cm3 as f64*resin.cost_cny_per_kg as f64*0.001;
-        solid_domain::mold_inputs::budget_piece(part.metrics.volume_cm3,material,self.cavities)
+        self.rates(part,MoldVariant::WithSliders).piece
     }
 
     pub fn price_part(&self,part:&mut PartNode,variant:MoldVariant,rate:Option<[f64;2]>){
-        let tool=self.tool_price(part,variant);
-        let price=rate.unwrap_or_else(||[self.budget_piece(part),0.]);
+        let plan=self.rates(part,variant);
+        let price=rate.unwrap_or([plan.piece,0.]);
         part.fill_quote=None;
-        part.mold_capacity=self.steel.metal().capacity(self.cavities);
+        part.mold_capacity=plan.capacity;
         if let Some(q)=part.options.iter_mut().find(|q|q.process==ProcessKind::Mold){
-            q.tooling_cost_cny=tool;
+            q.tooling_cost_cny=plan.tool;
             q.mass_g=part.metrics.volume_cm3*self.active_resin().density_g_cm3 as f64;
             part.fill_quote=Some(price);
         }
@@ -943,12 +947,17 @@ impl FdmFilament {
         }
     }
 
-    pub fn cny_per_kg(self) -> f64 {
+    pub fn preset(self) -> solid_geometry::printing::Filament {
+        use solid_geometry::printing::*;
         match self {
-            Self::PetgCf => 165.0,
-            Self::PlaPlus => 88.0,
-            Self::Pa12Cf => 320.0,
+            Self::PetgCf => PETG_CF,
+            Self::PlaPlus => PLA_PLUS,
+            Self::Pa12Cf => PA12_CF,
         }
+    }
+
+    pub fn cny_per_kg(self) -> f64 {
+        self.preset().price_per_kg
     }
 }
 
@@ -1433,14 +1442,13 @@ impl AssemblyGraph {
             for ((p,(_,k)),combined) in self.parts.iter().zip(plan).zip(&grouped){
                 let (price,t)=p.base_rates(k,*combined);
                 let capacity=if k==ProcessKind::Mold{p.mold_capacity}else{0};
-                let sets=solid_domain::mold_inputs::sets(capacity,self.batch_qty as f64);
-                tool+=solid_geometry::machining::quote(k==ProcessKind::Mold,price,t*sets,1.).1;
+                tool+=solid_domain::pricing::quote(k==ProcessKind::Mold,price,t,capacity,self.batch_qty as f64).1;
                 if t>0.{*capacities.entry(capacity).or_default()+=t;}
                 if k==ProcessKind::Mold {mold+=price;}else{piece+=price;}
                 rates.push((k==ProcessKind::Mold,price,t,capacity));
             }
             let exact=move |q:f64|rates.iter().map(|&(is_mold,base,t,capacity)|
-                solid_geometry::machining::quote(is_mold,base,t*solid_domain::mold_inputs::sets(capacity,q),q).0).sum::<f64>();
+                solid_domain::pricing::quote(is_mold,base,t,capacity,q).0).sum::<f64>();
             // Locate the crossing of the underlying curves before rounding.
             // Every displayed data point uses the per-line rounded prices.
             let timed=capacities.into_iter().collect::<Vec<_>>();

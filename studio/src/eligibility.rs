@@ -173,7 +173,14 @@ impl AssignmentRules<'_> {
                 return Err(format!("{} · 外购与自制需要单独确认", p.display_name));
             }
             if p.part_id != first.part_id {
-                routes.include_member(&ProcessAvailability::single(p, self.pool));
+                let peer = ProcessAvailability::single(p, self.pool);
+                if k != ProcessKind::StandardHardware {
+                    if let Some(reason) = peer.reason(AdaptProcess::from_process_kind(k)) {
+                        return Err(format!("{} ({}) · {} · {}", p.display_name,
+                            p.part_id, k.short_tag(), reason.reason()));
+                    }
+                }
+                routes.include_member(&peer);
             }
         }
         if k != ProcessKind::StandardHardware {

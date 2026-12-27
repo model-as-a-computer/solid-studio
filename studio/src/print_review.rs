@@ -138,7 +138,8 @@ impl StudioState {
     }
 
     pub(super) fn refresh_print_prices(&mut self) {
-        let filament = self.material_for(ProcessKind::Fdm);
+        let preset = self.fdm_filament.preset();
+        let filament = preset.name;
         let Some(graph) = &mut self.graph else { return };
         for part in &mut graph.parts {
             let area = part.metrics.surface_area_cm2;
@@ -174,7 +175,8 @@ impl StudioState {
                     }
                 } else {
                     // Always restore the geometric estimate after undo or a settings change.
-                    let (cost, mass, minutes) = crate::cad_loader::print_estimate(q.process, vol, area);
+                    let (cost, mass, minutes) = solid_geometry::printing::preliminary_with_grade(
+                        q.process == ProcessKind::Sla, vol, area, preset.density_g_cm3, preset.price_per_kg);
                     q.unit_cost_cny = cost;
                     q.mass_g = mass;
                     q.print_time_min = minutes;

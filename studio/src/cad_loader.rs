@@ -313,10 +313,6 @@ fn studio_metrics(
     }
 }
 
-pub(crate) fn print_estimate(process:ProcessKind,vol:f64,area:f64)->(f64,f64,Option<f64>){
-    solid_geometry::printing::preliminary(process==ProcessKind::Sla,vol,area)
-}
-
 /// Convert the shared estimator result to the UI wire type. Base rates
 /// remain undiscounted so that changes of quantity do not compound.
 pub fn compute_process_options(

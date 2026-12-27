@@ -283,7 +283,7 @@ pub(crate) fn analyze_demold_mesh(
         .unwrap_or_else(|| "part".to_string());
     let metrics = compute_part_metrics(&tris, &stem, &mesh_path.display().to_string());
 
-    use solid_domain::mold_inputs::{ToolMetal,MoldVariant,base_tool,budget_piece,sets,tool_price};
+    use solid_domain::mold_inputs::{ToolMetal,MoldVariant};
     if !(1..=1_000_000).contains(&batch_qty) || !(1..=2).contains(&cavities) {
         return Err("Unsupported batch or cavity count".into())
     }
@@ -332,13 +332,11 @@ pub(crate) fn analyze_demold_mesh(
     // Compare every alloy and cavity count on the same M-A tooling
     // basis. Do not infer a tooling credit from a mesh change alone.
     let resin=solid_ingest::resins::find_resin_by_id("pc_abs");
-    let material=resin.density_g_cm3 as f64*resin.cost_cny_per_kg as f64*0.001;
-    let blank=base_tool(metrics.bbox_size_mm,metrics.surface_area_cm2);
+    let part=solid_domain::pricing::Part::from(&metrics);
     let quote=|tool:ToolMetal,n:u8,variant:MoldVariant|{
-        let piece=budget_piece(metrics.volume_cm3,material,n);
-        let tooling=tool_price(blank,tool,n,true,variant)*sets(tool.capacity(n),batch as f64);
-        let (total,paid)=solid_geometry::machining::quote(true,piece,tooling,batch as f64);
-        (paid,piece,total)
+        let rates=part.mold(resin.density_g_cm3 as f64,resin.cost_cny_per_kg as f64,tool,n,true,variant);
+        let (total,paid)=rates.quote(batch as f64);
+        (paid,rates.piece,total)
     };
     let (ma_mold,ma_piece,ma_unit)=quote(metal,cav as u8,MoldVariant::WithSliders);
     let (mb_mold,mb_piece,mb_unit)=quote(metal,cav as u8,MoldVariant::PassThrough);
@@ -526,14 +524,10 @@ pub fn analyze_cnc_toolpath(
         "al6061"|"6061" => "al6061",
         _ => return Err("Unknown CNC material".into()),
     };
-    let mat_mult = match mat_norm {
-        "al7075" => 1.28,
-        "sus304" => 1.85,
-        _ => 1.00,
-    };
-
-    use solid_geometry::{dfm::{self,Method,Recipe},machining::{estimate,quantity_factor}};
-    let base=estimate(Method::FiveAxis,metrics.bbox_size_mm,metrics.volume_cm3,metrics.surface_area_cm2,0,mat_mult);
+    use solid_domain::pricing::{Part,quote};
+    use solid_geometry::dfm::{self,Method,Recipe};
+    let part=Part::from(&metrics);
+    let base=part.cnc(Method::FiveAxis,0,mat_norm)?;
     let billet_size_mm=base.stock_mm;
     let billet_vol_cm3=base.stock_cm3;
     let part_vol_cm3=metrics.volume_cm3;
@@ -571,8 +565,7 @@ pub fn analyze_cnc_toolpath(
         let run=if method==Method::ThreeAxisR3 && (target_r-3.).abs()>0.001{
             Err("未请求 R3，保留原角".into())
         }else{ dfm::manufacture(&mesh,recipe) };
-        let mut rate=estimate(method,metrics.bbox_size_mm,metrics.volume_cm3,metrics.surface_area_cm2,
-            features.undersize(cutter_r as f32),mat_mult);
+        let mut rate=part.cnc(method,features.undersize(cutter_r as f32),mat_norm)?;
         let mut pass=false;
         let mut radii_mm=Vec::new();
         let mut inaccessible_faces=Vec::new();
@@ -585,7 +578,7 @@ pub fn analyze_cnc_toolpath(
                 if recipe.changes_mesh(){
                     let measured=out.iter().map(|t|t.map(|p|p.map(f64::from))).collect::<Vec<_>>();
                     let q=compute_part_metrics(&measured,&stem,"");
-                    rate=estimate(method,q.bbox_size_mm,q.volume_cm3,q.surface_area_cm2,small,mat_mult);
+                    rate=Part::from(&q).cnc(method,small,mat_norm)?;
                 }
                 let reach=solid_geometry::mill_access::survey(&out,method,cutter_d as f32)?;
                 pass=m.accessible() && small==0 && reach.passed();
@@ -601,7 +594,7 @@ pub fn analyze_cnc_toolpath(
         options.push(CncToolpathOption{
             option_id:id.into(),label:label.into(),recommended:false,geometry_screen_passed:pass,
             clearance,inaccessible_faces,radii_mm,axes:if method==Method::FiveAxis{5}else{3},setups:recipe.setup_count(),
-            cycle_time_min:round1(rate.minute_cycle),unit_cost_cny:round2(rate.single_piece_cny*quantity_factor(batch as f64)),
+            cycle_time_min:round1(rate.minute_cycle),unit_cost_cny:quote(false,rate.single_piece_cny,0.,0,batch as f64).0,
             savings_vs_5axis_cny:0.,savings_vs_keep_corner_cny:0.,batch_savings_cny:0.,rationale
         });
     }
