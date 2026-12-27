@@ -83,6 +83,7 @@ def source_tree():
     for name in ("engine", "shared", "studio"):
         for p in sorted((ROOT / name).rglob("*")):
             if p.is_file() and (p.suffix in (".rs", ".py", ".step", ".C", ".H", ".cpp", ".sh")
+                                or (p.suffix == ".json" and p.parent.name == "catalog")
                                 or p.name in ("Cargo.toml", "Cargo.lock", "CMakeLists.txt")
                                 or p.parent.name == "Make" and p.name in ("options", "files")):
                 if {"build", "target", ".git", "lnInclude"}.isdisjoint(p.parts):
@@ -284,8 +285,10 @@ def verify_run(data, tests):
             and edits["unpriced"] and edits["unsigned_on_reopen"] and len(set(edits["peak_loads_t"])) == 3
             and study["rendered"] and study["temperature_recomputed"], "Missing field comparison controls")
     prices = [round(q["piece_cny"], 2) for q in results["mold"]["checks"]["layouts"]]
-    require(len(prices) == 4 and prices[:2] == [6.27, 6.20] and
-            "¥185.28 → ¥185.28" in results["gate_chat"]["checks"]["proposal"], "Wrong gate quote evidence")
+    require(len(prices) == 4 and prices[:2] == [5.70, 5.63] and
+            round(results["mold"]["checks"]["pc345k"]["pressure_mpa"],2)==2.63 and
+            results["gate_chat"]["checks"]["checked_unit_cny"] == 184.67 and
+            "¥184.67 → ¥184.67" in results["gate_chat"]["checks"]["proposal"], "Wrong gate quote evidence")
     require(data["inventory"] and all(item["guide"]["rendered"] for item in data["inventory"]),
             "Incomplete guide rendering")
     for name, ops, pages in (("guide", 3, 7), ("document", 4, 11), ("robot", 14, 296)):

@@ -44,6 +44,53 @@ def read_report(file):
         return pages, True
 
 
+def check_pc345k_fill(job):
+    """Reconstruct gate and cavity losses and the straight-channel price for gated.stl."""
+    points,faces=job["vertices_mm"],job["triangles"]
+    row=job["solutions"][1]
+    m=row["metrics"]
+    require(m["material_id"]=="pc_abs" and m["melt_c"]==235 and m["cavities"]==1,
+            "Wrong PC-345K processing window")
+    # This fixture is a 58 x 32 x 12 mm closed rectangular block. Each
+    # refined surface triangle contributes by area, a third at each node.
+    weights=[0.]*4
+    for tri in faces:
+        u,v,w=[points[i] for i in tri]
+        ab=[b-a for a,b in zip(u,v)]
+        ac=[c-a for a,c in zip(u,w)]
+        area=math.sqrt(sum((ab[i]*ac[i-1]-ab[i-1]*ac[i])**2 for i in range(3)))/2
+        for i in tri:
+            weights[row["source_gate"][i]]+=area/3
+    require(abs(sum(weights)-5872)<.01,"The gate study surface is incomplete")
+    def viscosity(temp,shear):
+        reduced=temp-125
+        zero=2.8e11*math.exp(-26.8*reduced/(51.6+reduced))
+        return zero/(1+(zero*shear/54000)**.715)
+    total=max(s[0] for s in row["scalars"])
+    volume=58*32*12
+    gates=job["layout"]["gates"][1]
+    drops=[]
+    for gate,weight in zip(gates,weights):
+        diameter=gate["diameter_mm"]
+        q=volume*weight/(sum(weights)*(total-gate["delay_s"]))
+        shear=32*q/(math.pi*diameter**3)
+        distance=math.dist((29,16,12),gate["point_mm"])+2*diameter
+        resistance=(diameter**-3+distance/(1.8*diameter)**4)
+        drops.append(128*viscosity(235,shear)*q*resistance/(math.pi*1e6))
+    h=2*volume/5872
+    cavity=max(12*viscosity((235+temp)/2,6*180/h)*180**2*time/(h*h*1e6)
+               for time,temp,_ in row["scalars"])
+    pressure=cavity+max(drops)
+    require(abs(pressure-m["pressure_mpa"])<.0001 and round(pressure,2)==2.63,
+            f"Pressure and PC-345K loss calculation disagree ({pressure})")
+    cycle=m["cycle_s"]
+    rate=95+.12*58*32/100+.32*m["clamp_t"]
+    price=volume*1.16*28.5/1e6+rate*cycle/3600
+    require(abs(m["piece_cny"]-price)<.00001 and round(price,2)==5.63,
+            "Piece cost differs from PC-345K volume and press time")
+    return {"pressure_mpa":pressure, "piece_cny":price}
+
+
 def front_review(job):
     """Check solver coordinates and integrate the last 10% of each field independently."""
     points = job["vertices_mm"]

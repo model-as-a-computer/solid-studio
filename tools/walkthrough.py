@@ -276,14 +276,14 @@ def validate_mold(workspace):
     expect(quote == [metrics["piece_cny"], fill["tooling_cny"]]
            and abs(sum([quote[0], quote[1] / 200]) - fill["amortized_unit_cny"]) <= 0.005,
            "The member quote did not use the selected runner and cycle")
-    from verify_mold import front_review
+    from verify_mold import front_review, check_pc345k_fill
     comparing = [{key:run["metrics"][key] for key in
                   ("candidate","arrival_max_s","piece_cny","cycle_s")} for run in fill["solutions"]]
     expect([m["candidate"] for m in comparing] == [0,1,2,3] and
            len({round(m["piece_cny"],2) for m in comparing}) > 1 and
            all(m["piece_cny"] > 0 and m["cycle_s"] >= m["arrival_max_s"] > 0 for m in comparing),
            "Gate cost comparison is missing or invariant")
-    return {"layouts":comparing, "fronts":front_review(fill), "gate_1_mm": point, "fill_s": metrics["arrival_max_s"], "layout": "straight",
+    return {"layouts":comparing, "pc345k":check_pc345k_fill(fill), "fronts":front_review(fill), "gate_1_mm": point, "fill_s": metrics["arrival_max_s"], "layout": "straight",
             "cycle_s": metrics["cycle_s"], "unit_cny": fill["amortized_unit_cny"],
             "solver": warp["solver_backend"], "warp_mm": warp["max_warpage_mm"],
             "sink_mm": packing["max_sink_mark_mm"], "status": data["status"]}

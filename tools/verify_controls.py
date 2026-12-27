@@ -432,27 +432,36 @@ def crop_hashes(output, frames, x=321, y=146, w=768, h=512):
 
 def gate_chat(workspace,output):
     ui={i:view(output,i) for i in range(517,529)}
+    design=portable(workspace,"gatechat")["workspace_revision"]["engineering"]
+    plan=design["flow_plans"]["gatechat"]
+    # Independently price the 58 x 32 x 12 mm fixture with its aluminium
+    # slider tool, conformal channels, four heated feeds and one cavity.
+    base=round(16000+95*58+12*2*(58*32+58*12+32*12)/100)+2800
+    piece,runner=plan["quote"]
+    require(plan["material_id"]=="pc_abs" and plan["cavities"]==1 and
+            design["batch_qty"]==200 and plan["thermal"]["tool"]=="Alu7075" and
+            plan["thermal"]["conformal"]["piece_cny"]==piece and runner==4*1200,
+            "Saved runner or material does not match the reviewed job")
+    price=piece+(base+round(base*.24)+runner)/design["batch_qty"]
     proposals={i:s["proposal_detail"] for i,s in ui.items() if "btn_accept_proposal" in s}
     detail=proposals.get(520,"")
     require(set(proposals)=={520,522} and detail==proposals[522] and
             all(part in detail for part in ("G1 · 浇口 1", "(15.08, 8.32, 12) → (8, 18, 12)",
-                "0.218 → 0.222 s", "锁模", "单件估算", "¥185.28 → ¥185.28")),
+                "0.218 → 0.222 s", "锁模", "单件估算", f"¥{price:.2f} → ¥{price:.2f}")),
             "Missing, inconsistent or unsolicited gate review")
     field={i:s["lbl_fill_detail"] for i,s in ui.items()}
     require(all(field[i]==field[517] for i in [518,519,520,521,522,524]) and
-            field[523]==field[525] and "1.81 MPa" in field[517] and "1.90 MPa" in field[523],
+            field[523]==field[525] and "2.50 MPa" in field[517] and "2.63 MPa" in field[523],
             "Moving or undoing the gate changed other review states")
     require("240.42 mm" in field[526] and "583 段" in field[526] and
             "184.81 mm²" in field[527] and field[527]==field[528] and "未求解气体压力" in field[527],
             "Review layers did not follow the accepted layout")
-    design=portable(workspace,"gatechat")["workspace_revision"]["engineering"]
-    plan=design["flow_plans"]["gatechat"]
     gates=plan["layout"]["gates"]
     g=gates[1][0]
     require(plan["layout"]["selected"]==1 and list(map(len,gates))==[3,4,2,5] and
             g["point_mm"]==[8,18,12] and g["face"]==3 and plan["thermal"],
             "Persisted gate differs from the accepted study")
-    return {"proposal":detail,"gate":g,"weld_lines":field[526],"late":field[527],
+    return {"proposal":detail,"gate":g,"checked_unit_cny":round(price,2),"weld_lines":field[526],"late":field[527],
             "languages":["en","zh"],"undo_redo":True}
 
 
