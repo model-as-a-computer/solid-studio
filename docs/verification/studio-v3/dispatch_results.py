@@ -1,7 +1,6 @@
 """Check the queued members against the original names and the reviewed manifest."""
 from hashlib import sha256
 import json
-from pathlib import Path
 import re
 
 
@@ -105,4 +104,3 @@ def check(data, media, here):
                 and label(key, "lbl_print_status") == f"虚拟队列 · #{position}"
                 and not frames[key]["controls"]["btn_virtual_run"]["disabled"], f"Wrong queued member on screen {key}")
     return manifest
-
