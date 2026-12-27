@@ -4,7 +4,7 @@ pub mod mcp;
 mod study_files;
 pub mod seed;
 
-use solid_deliver::export_delivery_pack;
+use solid_deliver::adora_reference::export_delivery_pack;
 use solid_deliver::fab_beads::{slice_part_to_sbd1_beads, FabSliceRequest};
 use solid_deliver::iso_drawing_pdf::{drawing_export_iso_2d_pdf, Iso2dDrawingRequest};
 use solid_deliver::mdo_advisor::{
@@ -22,7 +22,8 @@ use solid_deliver::unit_delivery::export_deliverables_by_atomic_units;
 use solid_dfm_tco::process_stages::{
     analyze_cnc_toolpath, analyze_mold_demold, analyze_sla_orientation,
 };
-use solid_dfm_tco::{default_proposal_snapshot, DfmTcoModel, ledger};
+use solid_dfm_tco::ledger;
+use solid_dfm_tco::adora_reference::{default_proposal_snapshot, DfmTcoModel};
 use solid_moldflow::mechanics::Programs;
 use solid_domain::{
     default_spatial_zones, AssemblyContactFitReport, AssemblyDeformedFitReport,
@@ -61,7 +62,7 @@ use solid_moldflow::structural_fea::{
 };
 use solid_moldflow::warpage_fea::{simulate_warpage_fea, WarpageFeaRequest};
 use solid_occt::{cad_apply_dfm_brep, import_step_assembly, CadApplyDfmBrepRequest};
-use solid_physics::solve_variant_physics;
+use solid_physics::adora_reference::solve_variant_physics;
 use solid_project::lifecycle_op::{project_lifecycle_op, ProjectLifecycleOpRequest};
 use solid_project::{
     FsDeleteResult, FsListEntry, FsReadResult, ManifestEntry, ProjectCloseReport,
@@ -150,8 +151,15 @@ impl Default for EngineSession {
 }
 
 impl EngineSession {
+    fn require_reference(&self)->Result<(),String>{
+        if self.assembly.is_some() || self.is_blank_project || self.projects.has_workspace(){
+            return Err("Adora reference only. Use assembly or member tools with the active design.".into());
+        }
+        Ok(())
+    }
+
     pub fn snapshot_state(&self) -> StudioState {
-        if self.is_blank_project {
+        if self.is_blank_project || self.assembly.is_some() || self.projects.has_workspace() {
             let mut st = solid_project::blank_studio_state(&self.brief.project_name);
             st.active_stage = self.active_stage;
             st.viewport_mode = self.viewport_mode;
@@ -161,6 +169,12 @@ impl EngineSession {
             st.active_proposal = self.proposal.clone();
             st.last_delivery = self.last_delivery.clone();
             if let Some(ref asm) = self.assembly {
+                if !self.is_blank_project {
+                    st.brief=DesignBrief::blank(&asm.assembly_name);
+                    st.zones.clear();
+                    st.active_proposal=Self::empty_proposal_snapshot();
+                }
+                st.last_delivery=None;
                 st.bom.unit_tco_cny = asm.rollup.total_unit_cost_cny;
                 st.bom.batch_volume = asm.batch_qty;
                 st.batch_volume = asm.batch_qty;
@@ -184,7 +198,7 @@ impl EngineSession {
         );
         let dfm = self.model.dfm_inspect(&self.selected_plan_id);
         let bom = self.model.compute_bom_ledger();
-        let gates = self.model.evaluate_8_gates();
+        let gates = self.model.reference_checks();
 
         StudioState {
             active_stage: self.active_stage,
@@ -663,6 +677,7 @@ impl EngineSession {
         so102_dir: Option<&str>,
         intent_text: Option<&str>,
     ) -> Result<DesignBrief, String> {
+        self.require_reference()?;
         let adora=adora_dir.map(PathBuf::from).unwrap_or_else(||self.adora_dir.clone());
         let reference=so102_dir.map(PathBuf::from).unwrap_or_else(||self.so102_dir.clone());
         if adora_dir.is_some() || so102_dir.is_some() || (adora.exists() && reference.exists()) {
@@ -761,6 +776,7 @@ impl EngineSession {
         proposal_id: &str,
         action: &str,
     ) -> Result<ProposalSnapshot, String> {
+        self.require_reference()?;
         let req_id = proposal_id.trim();
         // P1-17: Never fabricate or silently accept an unknown/absent proposal ID!
         if self.proposal.proposal_id.is_empty() {
@@ -815,6 +831,7 @@ impl EngineSession {
         finding_id: &str,
         option_id: &str,
     ) -> Result<solid_domain::DfmInspectionReport, String> {
+        self.require_reference()?;
         let rep = self
             .model
             .dfm_apply_decision(finding_id, option_id)
@@ -847,7 +864,7 @@ impl EngineSession {
     }
 
     fn check_reference_edit(&self, apply: bool) -> Result<(), String> {
-        if apply && (self.is_blank_project || self.projects.has_workspace()) {
+        if apply && (self.is_blank_project || self.projects.has_workspace() || self.assembly.is_some()) {
             return Err("Use an M02 reference project to apply a runner budget. On other parts use the member surface preview.".into());
         }
         Ok(())
@@ -2527,6 +2544,7 @@ impl EngineSession {
         output_dir: &str,
         sync_urdf_path: Option<&str>,
     ) -> Result<solid_domain::DeliveryManifest, String> {
+        self.require_reference()?;
         let out = PathBuf::from(output_dir);
         let src_urdf = self.adora_dir.join("adora_nano/adora_nano.urdf");
         let src_ref = if src_urdf.exists() {
@@ -2541,7 +2559,7 @@ impl EngineSession {
         self.last_delivery = Some(manifest.clone());
         if self.projects.is_open() {
             let st = self.snapshot_state();
-            if manifest.all_gates_passed && solid_domain::passed_all_gates(&manifest.gates) {
+            if !manifest.reference_only && manifest.all_gates_passed && solid_domain::passed_all_gates(&manifest.gates) {
                 self.projects.mark_delivery_fresh(st);
             } else {
                 self.projects.mark_state_mutated("Delivery gates incomplete", true, st);
@@ -2556,6 +2574,7 @@ impl EngineSession {
         process_str: &str,
         batch_volume: Option<u32>,
     ) -> Result<solid_domain::BomLedger, String> {
+        self.require_reference()?;
         if let Some(n) = batch_volume {
             self.model.set_batch_volume(n).map_err(|e| e.to_string())?;
         }
@@ -2608,6 +2627,19 @@ mod tests {
         let ver_after_first = acc.version;
         let acc2 = s.review_proposal("prop_so102_shoulder_v4", "accept").unwrap();
         assert_eq!(acc2.version, ver_after_first, "repeated accept must be idempotent");
+    }
+
+    #[test]
+    fn blank_project_cannot_inherit_example_signoff_or_artifacts() {
+        let scratch = study_files::StudyFiles::new().unwrap();
+        let mut session = EngineSession::default();
+        session.project_new("Blank", scratch.path(), "blank", false).unwrap();
+        let output = scratch.path().join("demo");
+        assert!(session.deliver(output.to_str().unwrap(), None).is_err());
+        assert!(session.dfm_apply_decision("m02_sliders", "alu_steel_insert").is_err());
+        assert!(session.snapshot_state().gates.is_empty());
+        assert!(!output.exists());
+        assert!(session.project_status().delivery_stale);
     }
 
     #[test]

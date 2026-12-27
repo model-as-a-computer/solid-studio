@@ -316,7 +316,7 @@ impl ProjectManager {
     pub fn mark_delivery_fresh(&mut self, new_state: StudioState) {
         if self.has_workspace(){return;}
         if !solid_domain::passed_all_gates(&new_state.gates) || !new_state.last_delivery.as_ref()
-            .is_some_and(|d| d.all_gates_passed && solid_domain::passed_all_gates(&d.gates)) {
+            .is_some_and(|d| !d.reference_only && d.all_gates_passed && solid_domain::passed_all_gates(&d.gates)) {
             self.mark_state_mutated("Delivery gates incomplete", true, new_state);
             return;
         }
@@ -410,7 +410,7 @@ impl ProjectManager {
             zoom_target_id: initial_state.zoom.target_id.clone(),
             fullscreen: initial_state.zoom.fullscreen,
             dirty: false,
-            delivery_stale: false,
+            delivery_stale: true,
             unsaved_summary: Vec::new(),
             studio_state: initial_state,
             manifest_entries: Vec::new(),
@@ -2247,9 +2247,9 @@ pub fn stage_counts_map(entries: &[ManifestEntry]) -> BTreeMap<String, usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use solid_dfm_tco::{default_proposal_snapshot, DfmTcoModel};
+    use solid_dfm_tco::adora_reference::{default_proposal_snapshot, DfmTcoModel};
     use solid_domain::{default_spatial_zones, DesignBrief, ViewportMode};
-    use solid_physics::solve_variant_physics;
+    use solid_physics::adora_reference::solve_variant_physics;
 
     fn sample_studio_state() -> StudioState {
         let model = DfmTcoModel::default();
@@ -2269,7 +2269,7 @@ mod tests {
             active_proposal: default_proposal_snapshot(),
             dfm: model.dfm_inspect("plan_b"),
             bom: model.compute_bom_ledger(),
-            gates: model.evaluate_8_gates(),
+            gates: model.reference_checks(),
             last_delivery: None,
         }
     }

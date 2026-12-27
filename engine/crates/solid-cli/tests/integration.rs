@@ -89,8 +89,11 @@ fn solid_gen_cli_v12_explore_zoom_moldflow_bom_dfm_project_fs_state() {
             .iter()
             .filter(|g| g["passed"] == true)
             .count(),
-        8
+        6
     );
+    assert_eq!(dfm["gates"][4]["passed"],false);
+    assert_eq!(dfm["gates"][5]["passed"],false);
+    assert_eq!(dfm["gates"][6]["passed"],true);
 
     // 7. ADR-11 CLI `project` & `fs` subcommands + sandbox security negative check
     let ws = std::env::temp_dir().join(format!("solid_gen_cli_proj_{}", std::process::id()));

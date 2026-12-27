@@ -9,7 +9,7 @@ use std::process::ExitCode;
 #[command(
     name = "solid-gen",
     version = "3.0.0",
-    about = "Solid Studio v3.0 Universal Zero-Hardcoding Manufacturing Engine (v3.0.0 · 65 MCP Tools): 6-Dim MDO + SLS/MJF PA12-GF, Anisotropic Wall Sizing FEA, Pure-Geometry H7 Datum Lock, 3-Layer Deformed Fit + 1000-Trial Monte Carlo Yield + 24-Frame Contact Audit, Real Vector ISO 128 2D PDF Drawings, Pure-Rust SLD1/CTB SLA Slicer, Native OCCT STEP/B-Rep & Sandboxed Project Lifecycle CLI"
+    about = "Solid Studio assembly analysis, process planning and project tools. Adora examples are for review only."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -120,7 +120,7 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
-    /// Export full 4-process manufacturing delivery pack (.3mf, STEP AP242, OCCT M02, Moldflow OpenFOAM, .xlsx, .urdf, .zip)
+    /// Export a draft Adora example ZIP and its incomplete checklist
     Deliver {
         #[arg(long)]
         out: String,
@@ -128,7 +128,7 @@ enum Commands {
         batch: u32,
         #[arg(long)]
         apply_gate: Option<String>,
-        #[arg(long)]
+        #[arg(long, hide = true)]
         sync_urdf: Option<String>,
         #[arg(long)]
         json: bool,
@@ -769,7 +769,7 @@ enum ProjectSubcommand {
         #[arg(long)]
         json: bool,
     },
-    /// Seed the 3 verified v1.2 workspace `.solidproj/` projects (AdoraNano_SO102, AdoraNano_5k_Steel, SO-102_Shoulder_Proto)
+    /// Seed the 3 example workspace `.solidproj/` projects (AdoraNano_SO102, AdoraNano_5k_Steel, SO-102_Shoulder_Proto)
     Seed {
         #[arg(long)]
         root: Option<String>,
@@ -1350,7 +1350,7 @@ fn main() -> ExitCode {
                     }
                 }
                 let report = session.model.dfm_inspect("plan_b");
-                let gates = session.model.evaluate_8_gates();
+                let gates = session.model.reference_checks();
                 if json {
                     println!(
                         "{}",
@@ -1440,10 +1440,7 @@ fn main() -> ExitCode {
                         if json {
                             println!("{}", serde_json::to_string_pretty(&manifest).unwrap());
                         } else {
-                            println!(
-                                "=== Delivered Adora Nano v1.2 Manufacturing Pack (8/8 Gates={}) ===",
-                                manifest.all_gates_passed
-                            );
+                            println!("Adora Nano example archive · draft only · no production release");
                             println!("Directory : {}", manifest.output_dir);
                             println!(
                                 "ZIP Pack  : {} (sha256={})",

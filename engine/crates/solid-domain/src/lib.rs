@@ -525,7 +525,10 @@ pub struct GateCheck {
 /// Release requires one successful verdict for each distinct control.
 pub fn passed_all_gates(gates: &[GateCheck]) -> bool {
     const EXPECTED: [&str; 8] = ["G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8"];
+    // Old example manifests reported these two checks from BOM quantity
+    // and beam safety factor. Never promote their historical flags.
     gates.len() == EXPECTED.len()
+        && !gates.iter().any(|g| matches!(g.code.as_str(),"FDM_WATERTIGHT_PLATE"|"CNC_3AXIS_REACHABLE"))
         && EXPECTED.iter().all(|id| gates.iter().any(|g| g.id == *id && g.passed))
 }
 
@@ -539,8 +542,13 @@ pub struct DeliveryFileRecord {
     pub summary: String,
 }
 
+fn reference_archive()->bool {true}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeliveryManifest {
+    /// Older manifests of this type also come from the fixed example.
+    #[serde(default = "reference_archive")]
+    pub reference_only: bool,
     pub project_name: String,
     pub generated_at_utc: String,
     pub output_dir: String,

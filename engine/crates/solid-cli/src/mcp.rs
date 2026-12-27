@@ -4,7 +4,7 @@ mod study;
 use crate::EngineSession;
 use serde_json::{json, Value};
 use solid_deliver::print_bay::PrintBayError;
-use solid_dfm_tco::INFLECTION_VOLUME;
+use solid_dfm_tco::adora_reference::INFLECTION_VOLUME;
 use solid_domain::{
     ColorCodeMode, DecisionState, GatePoint, OcctDfmEditRequest, PeelViewMode, ProcessKind, Stage,
     ViewportMode, ZoomLevel, ZoneKind,
@@ -146,7 +146,7 @@ impl McpServer {
             },
             {
                 "name": "explore_pareto",
-                "description": "Explore 4 multi-process candidate plans (A/B/C/D) with Euler-Bernoulli stiffness, Von Mises SF, STS3250 torque margin, and volume-scaled TCO.",
+                "description": "Adora reference only. Explore 4 multi-process candidate plans (A/B/C/D) with Euler-Bernoulli stiffness, Von Mises SF, STS3250 torque margin, and volume-scaled TCO.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -158,7 +158,7 @@ impl McpServer {
             },
             {
                 "name": "proposal_review",
-                "description": "Review active Octos structural proposal via ReviewStrip (preview_ghost / accept / decline).",
+                "description": "Adora reference only. Review active Octos structural proposal via ReviewStrip (preview_ghost / accept / decline).",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -170,7 +170,7 @@ impl McpServer {
             },
             {
                 "name": "dfm_inspect",
-                "description": "Inspect plain-language 4-process DFM checks split into action_required (M02 sliders, M04 draft) and 16 quiet-pass items with 3D world coordinates.",
+                "description": "Adora reference only. Inspect plain-language 4-process DFM checks split into action_required (M02 sliders, M04 draft) and 16 quiet-pass items with 3D world coordinates.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -181,7 +181,7 @@ impl McpServer {
             },
             {
                 "name": "dfm_apply_decision",
-                "description": "Apply interactive DFM decision (e.g. m02_sliders -> alu_steel_insert|steel_718h, m04_draft -> auto_draft_2deg) and update 8-Gate status, BOM, and active project dirty flag.",
+                "description": "Adora reference only. Apply interactive DFM decision (e.g. m02_sliders -> alu_steel_insert|steel_718h, m04_draft -> auto_draft_2deg) and update 8-Gate status, BOM, and active project dirty flag.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -193,7 +193,7 @@ impl McpServer {
             },
             {
                 "name": "bom_switch_process",
-                "description": "Switch manufacturing process for any BOM line/group and recompute exact 6-item TCO reconciliation, 96 heat-set inserts, and 200->5k cost ramp curve.",
+                "description": "Adora reference only. Switch manufacturing process for any BOM line/group and recompute exact 6-item TCO reconciliation, 96 heat-set inserts, and 200->5k cost ramp curve.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -206,12 +206,11 @@ impl McpServer {
             },
             {
                 "name": "deliver_export_pack",
-                "description": "Run 8-Gate signoff and export real validated downstream manufacturing files (.3mf, STEP AP242, OCCT M02 STEP, Moldflow OpenFOAM cases, .xlsx, upgraded .urdf, signoff_8gates.json, .zip).",
+                "description": "Adora example only. Export a draft ZIP and checklist. Unmeasured printing and machining checks stay open.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
-                        "output_dir": { "type": "string" },
-                        "sync_urdf_path": { "type": "string" }
+                        "output_dir": { "type": "string" }
                     },
                     "required": ["output_dir"]
                 }
@@ -1342,6 +1341,9 @@ impl McpServer {
     }
 
     fn run_tool(&mut self, name: &str, args: &Value) -> Result<Value, ToolError> {
+        if matches!(name,"explore_pareto"|"proposal_review"|"dfm_inspect"|"dfm_apply_decision"|"bom_switch_process"|"deliver_export_pack") {
+            self.session.require_reference()?;
+        }
         match name {
             "brief_ingest" => {
                 if let Some(value)=args.get("reference_paths"){
@@ -1367,7 +1369,7 @@ impl McpServer {
                 Ok(json!({
                     "stage": "brief",
                     "brief": brief,
-                    "gates": self.session.model.evaluate_8_gates(),
+                    "gates": self.session.model.reference_checks(),
                 }))
             }
             "zones_update" => {
@@ -1423,7 +1425,7 @@ impl McpServer {
                     .get("max_deflection_mm")
                     .and_then(|v| v.as_f64())
                     .unwrap_or(eval_model.constraints.max_deflection_mm);
-                let baseline = solid_physics::solve_variant_physics(
+                let baseline = solid_physics::adora_reference::solve_variant_physics(
                     "orig_10_31",
                     payload_g,
                     &eval_model.constraints,
@@ -1454,7 +1456,7 @@ impl McpServer {
                 let snap = self.session.review_proposal(pid, action)?;
                 Ok(json!({
                     "proposal": snap,
-                    "gates": self.session.model.evaluate_8_gates(),
+                    "gates": self.session.model.reference_checks(),
                 }))
             }
             "dfm_inspect" => {
@@ -1473,7 +1475,7 @@ impl McpServer {
                 let report = self.session.model.dfm_inspect(plan_id);
                 Ok(json!({
                     "dfm": report,
-                    "gates": self.session.model.evaluate_8_gates(),
+                    "gates": self.session.model.reference_checks(),
                 }))
             }
             "dfm_apply_decision" => {
@@ -1487,7 +1489,7 @@ impl McpServer {
                     .ok_or("Missing required field 'option_id'")?;
                 let report = self.session.dfm_apply_decision(finding_id, option_id)?;
                 let bom = self.session.model.compute_bom_ledger();
-                let gates = self.session.model.evaluate_8_gates();
+                let gates = self.session.model.reference_checks();
                 Ok(json!({
                     "dfm": report,
                     "bom_unit_tco_cny": bom.unit_tco_cny,
@@ -1512,7 +1514,7 @@ impl McpServer {
                 let bom = self
                     .session
                     .switch_bom_process_str(group_id, process, batch)?;
-                let gates = self.session.model.evaluate_8_gates();
+                let gates = self.session.model.reference_checks();
                 Ok(json!({
                     "bom": bom,
                     "gates": gates,
@@ -1609,7 +1611,7 @@ impl McpServer {
                 Ok(json!({
                     "moldflow": result,
                     "bom_unit_tco_cny": bom.unit_tco_cny,
-                    "gates": self.session.model.evaluate_8_gates(),
+                    "gates": self.session.model.reference_checks(),
                 }))
             }
             "moldflow_verify_3d_batch" => Ok(study::batch(args)?),

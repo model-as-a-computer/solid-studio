@@ -4,11 +4,8 @@ use solid_project::{list_projects_in_workspace, ProjectHubCard};
 use std::fs;
 use std::path::Path;
 
-/// Seed the 3 verified v1.2 `.solidproj/` workspace projects under `projects_root`
-/// using 100% real `ProjectManager` & `EngineSession` lifecycle + sandbox file-op APIs:
-/// 1. `AdoraNano_SO102.solidproj` — 200-unit flagship (exact 4+4+49+4=61 verified files, ¥1,666 G1, 8/8 PASS)
-/// 2. `AdoraNano_5k_Steel.solidproj` — created via REAL `project_save_as` from #1, scaled to 5,000 units (¥576, 718H steel)
-/// 3. `SO-102_Shoulder_Proto.solidproj` — 20-unit L2 shoulder prototype (exact 19 linked files, ¥148/side)
+/// Seed three historical example projects. Imported files and preset
+/// decisions are examples only. All three projects stay in draft.
 pub fn seed_three_workspace_projects(projects_root: &Path) -> Result<Vec<ProjectHubCard>, String> {
     fs::create_dir_all(projects_root)
         .map_err(|e| format!("Failed to create {}: {}", projects_root.display(), e))?;
@@ -82,7 +79,7 @@ fn seed_three_workspace_projects_into(
     let mut s1 = EngineSession::default();
     let _ = s1.run_brief_ingest(None, None, None);
     let _ = s1.review_proposal("prop_so102_shoulder_v4", "accept");
-    s1.model.apply_recommended_signoff();
+    s1.model.apply_example_choices();
     let _ = s1.model.apply_moldflow_gate_decision("G1");
     s1.active_stage = Stage::Tune;
     s1.zoom_level = ZoomLevel::L3Part;
@@ -150,8 +147,8 @@ fn seed_three_workspace_projects_into(
         "v5 已采纳 · 挠度 7.5 mm -> 1.9 mm (-75%)",
     );
 
-    let baseline_phys = solid_physics::solve_variant_physics("orig_10_31", 300.0, &s1.model.constraints);
-    let plan_b_phys = solid_physics::solve_variant_physics("plan_b", 300.0, &s1.model.constraints);
+    let baseline_phys = solid_physics::adora_reference::solve_variant_physics("orig_10_31", 300.0, &s1.model.constraints);
+    let plan_b_phys = solid_physics::adora_reference::solve_variant_physics("plan_b", 300.0, &s1.model.constraints);
     let phys_json = serde_json::to_string_pretty(&serde_json::json!({
         "payload_g": 300.0,
         "max_deflection_mm": 3.5,
@@ -286,8 +283,8 @@ fn seed_three_workspace_projects_into(
         &out_dir.join("adora_nano_delivery_pack.zip"),
         "ship",
         Some("adora_nano_delivery_pack.zip"),
-        Some("全量工艺签核交付总包 (.zip)"),
-        Some("8/8 门禁通过 · 4.17 MB · 61 项工程资产"),
+        Some("历史工艺示例 (.zip)"),
+        Some("历史资料 · 未通过当前交付核验"),
     )?;
     import_required(
         &mut s1,
@@ -309,9 +306,9 @@ fn seed_three_workspace_projects_into(
     // A Plate review in out/print_bay is independent of this document.
     // Never copy historical or previously scaled G-code into its Ship tree.
 
-    // Mark delivery fresh and save clean with named snapshot
-    s1.projects.mark_delivery_fresh(s1.snapshot_state());
-    s1.project_save(Some("v1.2_8gates_verified"))
+    // Keep the sample decisions without issuing a production revision.
+    s1.projects.mark_state_mutated("Reference only",true,s1.snapshot_state());
+    s1.project_save(Some("v1.2_reference"))
         .map_err(|e| e.to_string())?;
 
     // =========================================================================
@@ -335,7 +332,7 @@ fn seed_three_workspace_projects_into(
     s1.active_stage = Stage::Tune;
     s1.zoom_level = ZoomLevel::L0System;
     s1.zoom_target_id = "adora_nano_robot".to_string();
-    s1.projects.mark_delivery_fresh(s1.snapshot_state());
+    s1.projects.mark_state_mutated("Reference only",true,s1.snapshot_state());
     s1.project_save(Some("steel_5k_718h_baseline"))
         .map_err(|e| e.to_string())?;
     s1.project_close(false, false).map_err(|e| e.to_string())?;
@@ -350,7 +347,7 @@ fn seed_three_workspace_projects_into(
         Some("SO-102 左/右肩关节 L2 子总成 20 台试产原型：CNC 6061-T6 + 双侧轴承强化环，单侧 ¥148，保留 460 mm 底座接口"),
     );
     s3.model.set_batch_volume(20).map_err(|e| e.to_string())?;
-    s3.model.apply_recommended_signoff();
+    s3.model.apply_example_choices();
     let _ = s3.review_proposal("prop_so102_shoulder_v4", "accept");
     let _ = s3.zoom_navigate(
         ZoomLevel::L2SubAssembly,
@@ -427,7 +424,7 @@ fn seed_three_workspace_projects_into(
 
     let s3_phys = serde_json::to_string_pretty(&serde_json::json!({
         "payload_g": 300.0,
-        "plan_b_physics": solid_physics::solve_variant_physics("plan_b", 300.0, &s3.model.constraints),
+        "plan_b_physics": solid_physics::adora_reference::solve_variant_physics("plan_b", 300.0, &s3.model.constraints),
     }))
     .unwrap();
     s3.fs_write("02_explore/shoulder_stiffness_300g.json", &s3_phys, Some("explore"))
@@ -535,7 +532,7 @@ fn seed_three_workspace_projects_into(
         Some("同步 96 颗热熔螺母标准件清单"),
     )?;
 
-    s3.projects.mark_delivery_fresh(s3.snapshot_state());
+    s3.projects.mark_state_mutated("Reference only",true,s3.snapshot_state());
     s3.project_save(Some("proto_20_l2_ready"))
         .map_err(|e| e.to_string())?;
     s3.project_close(false, false).map_err(|e| e.to_string())?;
