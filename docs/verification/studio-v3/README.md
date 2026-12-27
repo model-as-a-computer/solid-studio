@@ -134,7 +134,7 @@ python3 -B docs/review/studio-v3/verify.py --evidence-only
 python3 -B tools/review_evidence.py --check
 ```
 
-For the offline report UI, run `node docs/verification/studio-v3/check_viewer.cjs` with Playwright and its Chromium installed. `PLAYWRIGHT_MODULE` and `CHROMIUM_EXECUTABLE` select existing installations. The browser check opens the report from disk with external requests blocked, decodes every linked comparison and scenario image, checks links and exercises navigation and small windows.
+For the offline report UI, run `node docs/verification/studio-v3/check_viewer.cjs` with Playwright and a matching browser installed. The default is Chromium. Set `PLAYWRIGHT_BROWSER=webkit` or `PLAYWRIGHT_BROWSER=firefox` to repeat the same checks in those engines. `PLAYWRIGHT_MODULE` selects an existing Playwright installation. `CHROMIUM_EXECUTABLE` can point to an installed Chrome browser. The check opens the report from disk with external requests blocked, decodes every linked comparison and scenario image, checks links and exercises navigation and small windows.
 
 ## Repeat the real application run
 

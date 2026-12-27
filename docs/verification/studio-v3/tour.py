@@ -308,7 +308,7 @@ def notes(docs):
         yield "</div></details>"
 
 
-def render(out: Path, runs, summary, gate_records, docs: Path, tests, paths):
+def render(out: Path, runs, summary, gate_records, docs: Path, tests, paths, template):
     index = {run["key"]: run for run in runs}
     if index.keys() != STOPS.keys() or len(index) != len(runs):
         raise ValueError("Each walkthrough scenario must have one guide entry")
@@ -327,7 +327,6 @@ def render(out: Path, runs, summary, gate_records, docs: Path, tests, paths):
     data = dict(stops=stops, gates=gates, stats=summary["stats"], cases=cases,
                 references=tests["references"], targets=tests["check"]["targets"])
     raw = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
-    template = (docs / "tour_template.html").read_text()
     if template.count("/*TOUR*/") != 1 or template.count("<!--NOTES-->") != 1:
         raise ValueError("Check guide template markers")
     (out / "index.html").write_text(template.replace("<!--NOTES-->", "\n".join(notes(docs))).replace("/*TOUR*/", raw))

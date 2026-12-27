@@ -53,6 +53,7 @@ footer{border-top:1px solid var(--line);padding:18px 0;gap:14px}footer a:last-ch
 <script id="data" type="application/json">/*DATA*/</script>
 <script>
 "use strict"
+/*BOOKMARK*/
 const $=s=>document.querySelector(s), {results,cases}=JSON.parse($("#data").textContent)
 const groups=[
  ["Folder import","A folder preserves both STL bodies","Opening the folder merged Base and Arm and skipped assembly checks.","Both imports retained 12 triangles per part. Both produced a 6/8 draft. Measurements and assembly fit still need review, and no release ZIP was issued.",[["lot","Folder"],["direct","Direct file"]]],
@@ -88,8 +89,12 @@ function tile(title,v,caption){
  d.append(tag("small",title),tag("strong",v),tag("p",caption))
  $("#facts").append(d)
 }
-function show(){
- const [raw,num]=location.hash.slice(1).split("/")
+function navigate(hash){
+ rememberFrame(hash,true)
+ show(hash)
+}
+function show(hash=location.hash){
+ const [raw,num]=hash.slice(1).split("/")
  const name=pages.includes(raw)?raw:pages[0]
  const i=groups.findIndex(g=>g[4].some(([k])=>k===name)),g=groups[i]
  const row=results[name],keys=Object.keys(row.screens)
@@ -106,7 +111,7 @@ function show(){
  for(const [k,label] of g[4]){
   const button=tag("button",label)
   button.setAttribute("aria-pressed",String(name===k))
-  button.onclick=()=>{history.pushState(null,"","#"+k);show()}
+  button.onclick=()=>navigate("#"+k)
   $("#variants").append(button)
  }
  $("#frame").replaceChildren()
@@ -114,8 +119,7 @@ function show(){
  $("#frame").value=String(step)
  const go=n=>{
   if(n>=0&&n<keys.length){
-   history.pushState(null,"","#"+name+"/"+(n+1))
-   show()
+   navigate("#"+name+"/"+(n+1))
   }
  }
  $("#frame").onchange=e=>go(+e.target.value)
@@ -146,7 +150,7 @@ function show(){
  const {screens,...observed}=row
  $("#details").textContent=JSON.stringify({...observed,frame:key,screen},null,2)
 }
-window.addEventListener("hashchange",show)
+window.addEventListener("hashchange",()=>show())
 show()
 </script>
 </html>

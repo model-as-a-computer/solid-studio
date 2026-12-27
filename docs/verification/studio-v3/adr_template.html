@@ -126,6 +126,7 @@ footer{border-top:1px solid var(--rule);padding-top:16px;margin-top:24px;color:v
 <script>
 "use strict"
 const {groups,items,labels}=/*CLAUSES*/
+/*BOOKMARK*/
 const $=id=>document.getElementById(id)
 const counts=label=>items.filter(r=>!label||r.assessment===label).length
 const allFrames=new Set(items.flatMap(r=>r.captures.map(c=>c.frame)))
@@ -148,7 +149,7 @@ function badge(node,r){
   node.textContent=r.assessment
 }
 function write(index=0){
-  history.replaceState(null,"","#L"+active.line+(index?"/"+(index+1):""))
+  rememberFrame("#L"+active.line+(index?"/"+(index+1):""))
 }
 function shot(index,remember=true){
   if(!Number.isInteger(index)||index<0||index>=active.captures.length)index=0
@@ -220,7 +221,7 @@ function filter(line,frame=0,remember=true){
   $("item").hidden=!matched.length
   $("empty").hidden=!!matched.length
   if(!matched.length){
-    if(remember)history.replaceState(null,"","#")
+    if(remember)rememberFrame("#")
     return
   }
   const pick=matched.find(r=>r.line===line)||(matched.includes(active)?active:matched[0])

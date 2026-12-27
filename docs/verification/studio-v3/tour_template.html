@@ -216,6 +216,7 @@ footer span{margin-right:auto}
 <script type="application/json" id="data">/*TOUR*/</script>
 <script>
 'use strict'
+/*BOOKMARK*/
 const $=id=>document.getElementById(id)
 const {stops,gates,stats,cases,targets,references}=JSON.parse($('data').textContent)
 function el(tag,text){
@@ -377,8 +378,8 @@ function setStop(i,n){
   $('later').disabled=frame===frames.length
   $('guideLink').href='#'+stop.key+'/'+frame
 }
-function route(){
-  const [key,n]=location.hash.slice(1).split('/')
+function route(hash=location.hash){
+  const [key,n]=hash.slice(1).split('/')
   const review=key==='review'||/^review-\d+$/.test(key)&&!!$(key)
   const release=key==='release'
   const testing=key==='tests'
@@ -408,8 +409,8 @@ function route(){
 // a search must use the new topic even before a queued hashchange runs.
 function navigate(fragment){
   const dest='#'+fragment
-  if(location.hash!==dest)history.pushState(null,'',dest)
-  route()
+  rememberFrame(dest,true)
+  route(dest)
 }
 document.addEventListener('click',e=>{
   const a=e.target.closest('a[href^="#"]')
@@ -437,7 +438,7 @@ document.addEventListener('keydown',e=>{
     step(e.key==='ArrowLeft'?-1:1)
   }
 })
-window.addEventListener('hashchange',route)
+window.addEventListener('hashchange',()=>route())
 renderList()
 route()
 </script>

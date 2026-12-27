@@ -233,6 +233,7 @@ footer{border-top:1px solid var(--line);margin-top:28px;padding:22px 0 34px}foot
 <script id="data" type="application/json">/*RELEASE*/</script>
 <script>
 "use strict"
+/*BOOKMARK*/
 const $=q=>document.querySelector(q), data=JSON.parse($("#data").textContent), s=data.stats, t=data.timing, target=data.target
 const fmt=v=>v.toLocaleString("zh-CN"), secs=v=>v.toFixed(2)+" s", percent=(n,total)=>(100*n/total).toFixed(2)+"%"
 const frameSet=[
@@ -320,7 +321,7 @@ function showPair(i,write=false){
   $("#pairRun").href="walkthrough.html"+p.route
   $("#pairChecks").href="adr.html#"+p.adr
   $("#pairSpec").href="walkthrough.html#"+p.adr
-  if(write)history.replaceState(null,"","#"+p.code)
+  if(write)rememberFrame("#"+p.code)
 }
 function visitPair(){
   const n=pairs.findIndex(p=>"#"+p.code===location.hash)
@@ -408,7 +409,7 @@ function choosePackage(row){
 }
 function selectPackage(row){
  choosePackage(row)
- history.replaceState(null,"","#receipt-"+row.revision)
+ rememberFrame("#receipt-"+row.revision)
 }
 function openPackage(row){
  $("#gateDetails").open=true
@@ -428,7 +429,7 @@ document.querySelectorAll(".gateOpen").forEach((b,i)=>{
  b.setAttribute("aria-label","查看"+names[i]+"的八道门禁")
  b.onclick=()=>{
   const row=records.find(r=>r.receipt===data.cases[i].receipt)
-  history.replaceState(null,"","#receipt-"+row.revision)
+  rememberFrame("#receipt-"+row.revision)
   openPackage(row)
   picker.focus({preventScroll:true})
  }

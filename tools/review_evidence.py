@@ -191,7 +191,7 @@ def review_files():
                DOCS / "fdm_timing.py", ROOT / "README.md", ROOT / ".gitignore", ROOT / "docs/mcp/solid-gen-SKILL.md", DOCS / "README.md", DOCS / "material_audit.py", DOCS / "check_viewer.cjs", DOCS / "startup_audit.py",
                BASE / "startup.json", BASE / "dimensions.json", BASE / "fixtures.py", DOCS / "dimension_audit.py",
                BASE / "artifacts.json", BASE / "checksums.json", DOCS / "mesh_audit.py", DOCS / "decisions.csv", DOCS / "trace.csv",
-               ROOT / "tools/review_template.html", ROOT / "tools/review_evidence.py", PRODUCT,
+               ROOT / "tools/review_template.html", ROOT / "tools/review_bookmark.js", ROOT / "tools/review_evidence.py", PRODUCT,
                BASE / "findings.csv", BASE / "README.md", BASE / "actions.json"]
 
 
@@ -881,7 +881,7 @@ def comparison_sheet(out, snapshot, target):
             and fingerprint(prior) == target["prior_sha256"] and len(prior) == target["total_targets"],
             "Historical device inventory changed")
     additions = (ROOT / "README.md", ROOT / ".gitignore", ROOT / "docs/mcp/solid-gen-SKILL.md",
-                 PRODUCT, ROOT / "tools/review_template.html", Path(__file__).resolve())
+                 PRODUCT, ROOT / "tools/review_template.html", ROOT / "tools/review_bookmark.js", Path(__file__).resolve())
     canonical = {**snapshot, **{p.relative_to(ROOT).as_posix(): digest(p) for p in additions}}
     inputs = {k: (ROOT / k).read_bytes() for k in canonical
               if k == "Cargo.toml" or k.endswith("/Cargo.toml") or k.startswith("studio/src/")}
@@ -1022,7 +1022,7 @@ def release_report(out, summary, wrist, decisions, gate_records):
                   grid_changes=grid_changes, wrist=wrist, partial=partial,
                   mesh={k:mesh[k] for k in ("members","faces","closed","failed","max_error_mm","reversed_faces")})
     write(out / "release.json", report)
-    template = (DOCS / "handoff_template.html").read_text()
+    template = frame_template(DOCS / "handoff_template.html")
     value = json.dumps(report, ensure_ascii=False, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
     require(template.count("/*RELEASE*/") == 1, "Missing handoff template marker")
     (out / "handoff.html").write_text(template.replace("/*RELEASE*/", value))
@@ -1206,6 +1206,13 @@ def check_layout(out, results):
                 widths=sorted(widths), warning_characters=len(notice))
 
 
+def frame_template(file):
+    """Keep pages self-contained and share the frame navigation behavior."""
+    html = file.read_text()
+    require(html.count("/*BOOKMARK*/") == 1, "Missing frame navigation in " + file.name)
+    return html.replace("/*BOOKMARK*/", (ROOT / "tools/review_bookmark.js").read_text())
+
+
 def render_layout(out, results, stats):
     sizes = layout_frames(out, results)
     records = read(out / "layout.json")
@@ -1230,7 +1237,7 @@ def render_layout(out, results, stats):
         include("metal", name, "高分屏文件夹导入与恢复", "metal.json")
     require(len(items) == len(records) == stats["frames"] and {i["file"] for i in items} == records.keys(),
             "Widget inspector is missing screens")
-    template = (DOCS / "layout_template.html").read_text()
+    template = frame_template(DOCS / "layout_template.html")
     require(template.count("/*LAYOUT*/") == 1, "Missing layout marker")
     data = json.dumps(dict(frames=items, stats=stats), ensure_ascii=False,
                       separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
@@ -1302,7 +1309,7 @@ def render_clauses(out, decisions, results, layouts, publications):
             captures.append(capture)
         comparisons.append(dict(r, original=product[line - 1].strip(), captures=captures))
     data = dict(groups=groups, items=comparisons, labels=labels)
-    template = (DOCS / "adr_template.html").read_text()
+    template = frame_template(DOCS / "adr_template.html")
     require(template.count("/*CLAUSES*/") == 1, "Missing ADR template marker")
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
     (out / "adr.html").write_text(template.replace("/*CLAUSES*/", payload))
@@ -1331,7 +1338,7 @@ def regressions(out, original=None):
     snapshot = {**source_tree(), **{p.relative_to(ROOT).as_posix(): digest(p) for p in test_files(ROOT)}}
     require({row["snapshot"] for row in results.values()} == {fingerprint(snapshot)}, "Stale regression captures")
     check(results, media, cases, flat=True)
-    template = (DOCS / "regression_template.html").read_text()
+    template = frame_template(DOCS / "regression_template.html")
     raw = json.dumps(dict(results=results, cases=cases), ensure_ascii=False, allow_nan=False,
                      separators=(",", ":")).replace("<", r"\u003c")
     require(not any(x in raw for x in ("/Users/", "/private/", "/tmp/")), "Private path in regression report")
@@ -1502,9 +1509,10 @@ def render(out):
         for key, row in sorted(groups.items())
     ]
     release_report(out, summary, results["wrist"]["checks"], decisions, gate_records)
-    runpy.run_path(str(DOCS / "tour.py"))["render"](out, runs, summary, gate_records, DOCS, tests, source_tree())
+    runpy.run_path(str(DOCS / "tour.py"))["render"](
+        out, runs, summary, gate_records, DOCS, tests, source_tree(), frame_template(DOCS / "tour_template.html"))
     content = dict(summary, findings=findings, decisions=decisions, runs=runs, starts=starts)
-    template = (Path(__file__).with_name("review_template.html")).read_text()
+    template = frame_template(ROOT / "tools/review_template.html")
     value = json.dumps(content, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     (out / "walkthrough.html").write_text(template.replace("/*DATA*/", value))
     lines = ["# Verification index", "", "[Guided tour](index.html) · [Release checks](index.html#release) · [Multi-part print queue](dispatch.html) · [Test index](index.html#tests) · [Repair log](REPAIRS.md) · [Replay 11 findings](regressions.html) · [65 MCP tools](mcp.html) · [本机验收](handoff.html) · [逐条核对 ADR](adr.html) · [逐文件差异](pending-files.csv) · [Compare screens](walkthrough.html) · [Review scope and limits](README.md) · [Independent mesh comparisons](mesh-audit.json)",

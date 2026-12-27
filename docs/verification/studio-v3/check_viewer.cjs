@@ -1,5 +1,5 @@
-// Optional offline smoke test. Supply an installed Playwright and Chromium.
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+// Exercise the report on disk using an installed Playwright browser.
+const playwright=require(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const {join}=require('node:path')
 const {pathToFileURL,fileURLToPath}=require('node:url')
 const {existsSync,readFileSync}=require('node:fs')
@@ -117,6 +117,22 @@ async function checkTour(page,url,routes,report){
      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),hash+" at "+width)
    }
  }
+ // An accelerated key repeat must not overload the browser history API.
+ await page.goto(tour+"#hub")
+ await page.waitForFunction(()=>document.querySelector("#list [aria-current=step]").hash==="#hub")
+ await page.evaluate(()=>{
+   const next=document.getElementById("next"),prev=document.getElementById("prev")
+   for(let i=0;i<65;i++){
+     next.click()
+     if(document.getElementById("compact").value!=="intake")throw Error("Topic did not advance")
+     prev.click()
+     if(document.getElementById("compact").value!=="hub")throw Error("Topic did not return")
+   }
+   next.click()
+ })
+ await page.waitForURL(/#intake$/)
+ await page.reload()
+ assert.equal(await page.inputValue("#compact"),"intake")
  console.log("Verified "+guide.stops.length+" guided topics, "+screens+" frame links, 22 findings and "+rows.length+" release records")
 }
 
@@ -304,13 +320,44 @@ async function checkViewportColors(page, url){
  }
 }
 ;(async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE,headless:true,args:['--disable-background-networking','--disable-extensions','--disable-default-apps','--no-first-run']})
+ const engine=process.env.PLAYWRIGHT_BROWSER || 'chromium'
+ assert(['chromium','firefox','webkit'].includes(engine),'Unknown PLAYWRIGHT_BROWSER '+engine)
+ const options={headless:true}
+ if(engine==='chromium'){
+   options.executablePath=process.env.CHROMIUM_EXECUTABLE
+   options.args=['--disable-background-networking','--disable-extensions','--disable-default-apps','--no-first-run']
+ }
+ const browser=await playwright[engine].launch(options)
+ console.log('Offline walkthrough in',engine,browser.version())
  try{
  const page=await browser.newPage({viewport:{width:1540,height:970}})
  const errors=[]
  page.on('pageerror',e=>errors.push(String(e)))
  page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text())})
  await page.route(/^https?:/, r=>r.abort())
+ // The previous image may still be current when a control changes src.
+ // Wait for this request to finish before asking the browser to decode it.
+ await page.addInitScript(()=>{
+   window.decodeFrame=async img=>{
+     const requested=img.src
+     if(!img.complete||img.currentSrc!==requested){
+       await new Promise((resolve,reject)=>{
+         const done=()=>{
+           clearTimeout(timer)
+           img.removeEventListener("load",done)
+           img.removeEventListener("error",done)
+           if(img.currentSrc===requested&&img.complete&&img.naturalWidth)resolve()
+           else reject(Error("Frame failed to load "+requested))
+         }
+         const timer=setTimeout(done,15000)
+         img.addEventListener("load",done)
+         img.addEventListener("error",done)
+       })
+     }
+     try{await img.decode()}catch(e){throw Error("Cannot decode "+requested+" · "+e.message)}
+     if(img.currentSrc!==requested||!img.naturalWidth)throw Error("Wrong image for "+requested)
+   }
+ })
  const url=pathToFileURL(process.argv[2] || join(__dirname,'walkthrough.html')).href
  await page.goto(url+'#SS-46')
  assert.equal(await page.locator('nav a').count(),58)
@@ -431,7 +478,7 @@ async function checkViewportColors(page, url){
          const pair=d.comparisons[i],images=[...section.querySelectorAll('img')]
          if(images.length!==2||!images[0].src.endsWith('/ux/ld/'+pair.reference)
              ||!images[1].src.endsWith('/frames/'+pair.frame))throw Error("Missing comparison "+pair.code)
-         await Promise.all(images.map(img=>img.decode()))
+         await Promise.all(images.map(img=>decodeFrame(img)))
          const [id,num]=pair.route.substring(1).split("/")
          const record=data.runs.find(x=>x.id===id)
          if(Object.keys(record.frames)[Number(num)-1]!==pair.frame)throw Error("Wrong frame link "+pair.code)
@@ -441,7 +488,7 @@ async function checkViewportColors(page, url){
      for(const b of document.querySelectorAll('#panel .picks button')){
        b.click()
        const img=b.closest('figure').querySelector('img')
-       await img.decode()
+       await decodeFrame(img)
        if(img.naturalWidth<=0)throw Error(img.src)
        count++
      }
@@ -462,7 +509,7 @@ async function checkViewportColors(page, url){
      for(const [idx,[frame,dims]] of Object.entries(d.frames).entries()){
        sel.selectedIndex=idx
        sel.dispatchEvent(new Event('change'))
-       await img.decode()
+       await decodeFrame(img)
        if(!img.src.endsWith('/'+frame)||img.naturalWidth!==dims[0]||img.naturalHeight!==dims[1])throw Error(img.src)
        ++scenes
      }
@@ -478,6 +525,15 @@ async function checkViewportColors(page, url){
  assert.equal(result.pairs,31)
  console.log({designs:result.pairs,screens:result.count,scenes:result.scenes,events:result.events,receipts:result.receipts,links:result.links.length,errors:errors.slice(0,3),missing:missing.slice(0,5)})
  assert.deepEqual(missing,[])
+ // A burst of step changes must leave a reloadable bookmark for the last one.
+ const last=await page.evaluate(()=>{
+   const run=data.runs.at(-1),frames=Object.keys(run.frames)
+   return {hash:"#"+run.id+"/"+frames.length,file:frames.at(-1)}
+ })
+ await page.waitForFunction(hash=>location.hash===hash,last.hash)
+ await page.reload()
+ await page.locator(".scene img").evaluate(img=>decodeFrame(img))
+ assert.equal(await page.locator(".scene img").getAttribute("src"),new URL("frames/"+last.file,url).href)
  await page.goto(new URL("handoff.html",url).href)
  const report=await page.locator("#data").evaluate(el=>JSON.parse(el.textContent))
  assert.equal(report.stats.scenarios,53)
@@ -517,7 +573,7 @@ async function checkViewportColors(page, url){
    assert.deepEqual(anchors,[...details.code,...details.tests].map(e=>"../../../"+e.path+"#L"+e.line))
    const actual=await page.evaluate(async()=>{
      const images=[...document.querySelectorAll(".pair-grid img")]
-     await Promise.all(images.map(img=>img.decode()))
+     await Promise.all(images.map(img=>decodeFrame(img)))
      return [images[0].getAttribute("src"),images[1].getAttribute("src"),
        document.querySelector('#pairRun').getAttribute("href"),document.querySelector('#pairNote').textContent,
        document.querySelector("#pairStatus").dataset.level]
@@ -600,7 +656,7 @@ async function checkViewportColors(page, url){
  const verified=new Set()
  for(const revision of await gateSelect.locator("option").evaluateAll(ns=>ns.map(n=>n.value))){
    await gateSelect.selectOption(revision)
-   assert(page.url().endsWith("#receipt-"+revision))
+   await page.waitForURL(url=>url.hash==="#receipt-"+revision)
    const file=new URL(await page.locator("#gateSource").getAttribute("href"),url)
    assert.equal(file.protocol,'file:')
    const source=JSON.parse(require("node:fs").readFileSync(file,"utf8"))
@@ -700,7 +756,7 @@ async function checkViewportColors(page, url){
              !receipt.textContent.includes(c.passed+"/8"))throw Error("Wrong receipt at L"+r.line)
        }else if(!receipt.hidden||receipt.hasAttribute("href"))throw Error("Stale receipt at L"+r.line)
        links.push(c)
-       if(!seen.has(c.frame))await img.decode()
+       if(!seen.has(c.frame))await decodeFrame(img)
        seen.add(c.frame)
        mapping[c.route]=c.frame
      }
@@ -750,8 +806,7 @@ async function checkViewportColors(page, url){
  const misplaced=await page.evaluate(entries=>{
    const problems=[]
    for(const c of entries){
-     history.replaceState(null,"","#frames/"+c.frame+"/"+encodeURIComponent(c.control))
-     restore()
+     restore("#frames/"+c.frame+"/"+encodeURIComponent(c.control))
      if(document.getElementById("file").textContent!=="frames/"+c.frame||
         document.getElementById("picked").textContent!==c.control||
         document.querySelectorAll("#areas .selected").length!==1)problems.push(c)
@@ -759,6 +814,11 @@ async function checkViewportColors(page, url){
    return problems
  },mapped.links)
  assert.deepEqual(misplaced,[])
+ const end=mapped.links.at(-1)
+ await page.waitForFunction(hash=>location.hash===hash,"#frames/"+end.frame+"/"+encodeURIComponent(end.control))
+ await page.reload()
+ assert.equal(await page.textContent("#picked"),end.control)
+ assert.equal(await page.textContent("#file"),"frames/"+end.frame)
  console.log("ADR checks",mapped.count,"frames",mapped.frames,"linked controls",mapped.links.length)
  const links=await page.evaluate(()=>model.frames.flatMap(row=>[
    new URL(row.file,location.href).href,new URL(row.route,location.href).href

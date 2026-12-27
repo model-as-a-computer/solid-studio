@@ -71,6 +71,7 @@ footer{padding:16px 0 26px;justify-content:space-between;align-items:flex-start}
 <script id="dataset" type="application/json">/*LAYOUT*/</script>
 <script>
 "use strict"
+/*BOOKMARK*/
 const $=k=>document.getElementById(k)
 const model=JSON.parse($("dataset").textContent), frames=model.frames, stats=model.stats
 const labels={frames:"操作走查",startup:"启动复测",dimensions:"尺寸复测",metal:"Metal 高分屏"}
@@ -149,7 +150,7 @@ function choose(index){
  message.scrollTop=0
  ;["x","y","w","h"].forEach((k,i)=>$(k).textContent=Number(n.bounds[i].toFixed(2)))
  draw()
- history.replaceState(null,"","#"+current.file+"/"+encodeURIComponent(n.id))
+ rememberFrame("#"+current.file+"/"+encodeURIComponent(n.id))
 }
 function show(index,id){
  if(index<0||index>=results.length)return
@@ -176,8 +177,8 @@ function show(index,id){
  if(match<0)match=visible.findIndex(n=>n.interactive&&!n.disabled&&n.bounds[2]<current.size[0]*.7&&n.bounds[3]<current.size[1]*.6)
  choose(match<0?0:match)
 }
-function restore(){
- const fields=location.hash.slice(1).split("/")
+function restore(hash=location.hash){
+ const fields=hash.slice(1).split("/")
  const key=fields.slice(0,2).join("/")
  let id=""
  try{id=decodeURIComponent(fields[2]||"")}catch{}
@@ -204,6 +205,6 @@ window.addEventListener("keydown",e=>{
  if(e.key==="ArrowRight")show(pos+1,visible[selected]?.id)
  if(e.key==="ArrowLeft")show(pos-1,visible[selected]?.id)
 })
-window.addEventListener("hashchange",restore)
+window.addEventListener("hashchange",()=>restore())
 restore()
 </script></body></html>
