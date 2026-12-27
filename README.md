@@ -2,7 +2,9 @@
 
 A Makepad desktop for importing assemblies, comparing manufacturing processes, adapting individual parts and checking a delivery package. The desktop speaks JSON-RPC over stdio to its local engineering engine.
 
-[本机验收与待同步说明](docs/verification/studio-v3/handoff.html) · [逐条核对 ADR](docs/verification/studio-v3/adr.html) · [Release evidence](docs/verification/studio-v3/walkthrough.html) · [Inspect desktop controls](docs/verification/studio-v3/layout.html)
+[Desktop walkthrough](docs/verification/studio-v3/walkthrough.html) · [11 repair replays](docs/verification/studio-v3/regressions.html) · [65 MCP tools](docs/verification/studio-v3/mcp.html) · [Review findings](docs/verification/studio-v3/REPAIRS.md) · [Inspect controls](docs/verification/studio-v3/layout.html) · [本机验收](docs/verification/studio-v3/handoff.html) · [逐条核对 ADR](docs/verification/studio-v3/adr.html)
+
+**Use the JIT launcher for the current code.** The local review leaves the three reference assemblies in draft. All printer operations use virtual devices. The offline pages above are available in the verified evidence folder. A source-only Git checkout omits generated reports and media.
 
 ## Run the updated source
 
@@ -19,7 +21,7 @@ Then start the app and its matching engine with the installed Relax JIT runner.
 python3 tools/solid-jit.py --offline
 ```
 
-This opens a persistent workspace in `~/.local/share/solid-studio-jit/workspace`. The original executables in `bin/` still correspond to the earlier release. Use the launcher for these changes. Use `--workspace /absolute/path` to choose a different persistent workspace. Opening a project in a normal interactive session can write preferences and edits.
+This opens a persistent workspace in `~/.local/share/solid-studio-jit/workspace`. The earlier Studio, MCP and generator executables are archived outside the working tree. The installed OCCT helper is reused. Use `--workspace /absolute/path` to choose a different persistent workspace. Opening a project in a normal interactive session can write preferences and edits.
 
 The project Hub shows the current directory above its search box. It lists six projects per page. Search by display name or folder name, use **清除** to show the full list and **刷新** to rescan after a move. Projects under another root stay in place. Use **选择工程** to open their `.solidproj` folder or pass the workspace that contains `projects/`. In an interactive window, `~/` in the path field resolves to the launching user’s home. A new JIT window uses a fresh code snapshot. Save changes in an earlier window before editing the same project elsewhere.
 
@@ -28,8 +30,11 @@ For a model, put Studio arguments after `--`. To try the app without a model, us
 ```sh
 python3 tools/solid-jit.py --offline -- --load /path/to/part.stl --stl-unit mm --stage allocate --batch 200
 python3 tools/solid-jit.py --offline -- --load /path/to/design.solidproj
-python3 tools/solid-jit.py --offline --mcp
+python3 tools/solid-jit.py --offline --cli -- assembly --help
+python3 tools/solid-jit.py --offline --mcp --workspace /absolute/path/to/private-workspace
 ```
+
+A local MCP client uses the [stdio interface](docs/mcp/solid-gen-SKILL.md). Supply a dedicated workspace that contains only files the client can use. The CLI accepts paths relative to the directory where it was started.
 
 - Import URDF with its dependencies, STL (one file or a folder), STEP or 3MF. Confirm the physical scale for STL. The command line also accepts `cm`, `inch` and `m`.
 - A project records the source digest, archived inputs, manufacturing decisions and revisions. If the original changed, verify the suggested copy or relink a matching model. For legacy projects, read the migration summary and resolve conflicting values before saving a new branch. Retain the original for its historical approvals.
@@ -87,7 +92,7 @@ Open `reconciliation_3d.json` with the accompanying mesh and field files in plac
 ## Verify in isolation
 
 ```sh
-python3 tools/solid-jit.py --offline --check
+python3 -B tools/solid-jit.py --offline --strict --check
 python3 tools/solid-jit.py --offline --test all
 python3 tools/solid-jit.py --offline --walkthrough "$(mktemp -d)" --filter electronics
 ```
@@ -123,6 +128,12 @@ python3 tools/solid-jit.py --offline --capture "$capture" --actions "$capture/ac
 - The existing `bin/solid-occt-cli` needs compatible OCCT libraries. If this file is absent, the launcher can reuse a matching, checksum-verified copy in `out/bin/`. Use `--occt-libs` for an installed library directory and `SOLID_DRAW_EXE` for an existing DRAWEXE installation. Startup probes the converter. A separate shape and projection check is required for verified CAD outputs. `--no-step` is for workflows that do not use STEP.
 - Offline mode uses the installed source registry and verified cache at `~/.cache/solid-studio-jit/archives`. On a new machine, omit `--offline` once to allow retrieval of missing locked crates and the pinned macOS ARM64 runtime archives. See [dependency preparation](tools/jit_deps.py).
 - CalculiX is detected via `SOLID_CCX` or `ccx` on the path. `--no-ccx` disables that cross-check. The default timeout is 120 seconds per solve. `SOLID_CCX_TIMEOUT_SECS` accepts an integer from 1 through 3600. Recorded OpenFOAM studies, current surface previews and freshly solved volume fields have different provenance.
+
+## Local evidence and archives
+
+Git tracks source, test fixtures and the review scripts. Keep user projects, generated evidence and release candidates out of Git. Use `python3 -B tools/local_artifacts.py --verify` to check the original release archive on this workstation. The inventory covers the old executables, superseded bundles, previous output and historical media. The [archive tool](tools/local_artifacts.py) supports a separate restore operation into vacant locations. It refuses to overwrite current work.
+
+The [reproduction guide](docs/verification/studio-v3/README.md#repeat-the-real-application-run) describes how to refresh the evidence. The offline ZIP contains recorded results and their verified source files. It omits customer project folders, the JIT runner, the local dependency cache and release executables.
 
 ## Review and implementation
 

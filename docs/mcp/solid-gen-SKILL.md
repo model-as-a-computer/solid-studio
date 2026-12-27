@@ -1,63 +1,70 @@
 ---
 name: solid-gen
-description: Solid Studio v3.0 Universal Zero-Hardcoding Manufacturing Engine (`v3.0.0`) Rust engine (`solid-gen` CLI and `solid-mcp` stdio JSON-RPC 2.0 MCP server with 65 tools). Adds 7 v3.0 tools (`ADR-20..ADR-24`): Tool 59 `mdo_recommend_process_mix` (6-dim MDO + 5th process SLS/MJF PA12-GF `#26d0ce`), Tool 60 `fea_size_wall_anisotropic` (FDM 0° vs 90° 0.42×, SLA creep 0.45×, Mold anti-sink rib <= 0.6×wall, dial-gauge deflection), Tool 61 `datum_lock_and_offset` (pure-geometry Kåsa circle coaxial H7 bore + M3–M6 heat-set insert pre-bore + snap-fit + 3D spatial_pins with ZERO .urdf requirement), Tools 62–64 `assembly_verify_deformed_fit` / `assembly_monte_carlo_yield` (1,000-trial yield + Cpk) / `assembly_simulate_contact_fit` (12–25 N snap-fit + 24-frame zero-penetration path audit), Tool 65 `drawing_export_iso_2d_pdf` (real vector PDF 1.4 ISO 128 3-view + Section A-A 45° hatching), upgraded 5-process `export_process_deliverables` (zero fake `.nc`, CNC STEP + ISO 2D PDF, SLS `.3mf`, SLA `.ctb` + `.sld`, A4 Assembly Guide PDF, 8/8 gates), plus all 18 P0/P1 engineering audit fixes.
+description: Use the local Solid Studio 3.0 CLI and stdio MCP server for CAD intake, manufacturing estimates, project revisions, package checks and virtual printer review.
 license: Apache-2.0
 ---
 
-# `solid-gen` & `solid-mcp` v3.0 (`v3.0.0`) — 65-Tool Universal Multi-Process CAD, Anisotropic FEA, Pure-Geometry Datum Lock, 3-Layer Tolerance Fit, Vector ISO 2D PDF & Factory Manufacturing Engine
+# Solid Studio engine
 
-## Portable ARM64 Binaries & Wire Contracts (M3 Max)
+Run from the checkout with the [JIT prerequisites](../../README.md#local-dependencies). The server advertises 65 tools. The [offline walkthrough](../verification/studio-v3/mcp.html) shows a real call to each, with its schema, inputs, output and selected checks. The [session record](../verification/studio-v3/mcp.json) includes five additional refusal checks. Recorded paths use `$WORKSPACE`, `$SESSION` and `$SOURCE` for the private data, JIT and source directories.
 
-- **MCP Server (stdio JSON-RPC 2.0, 65 tools)**: `/Users/yuechen/solidworks/out/bin/solid-mcp` (`v3.0.0`, `arm64`, `/usr/lib/libSystem.B.dylib` only)
-- **CLI**: `/Users/yuechen/solidworks/out/bin/solid-gen` (`v3.0.0`, `arm64`, `/usr/lib/libSystem.B.dylib` only)
-- **Native OCCT 8.0.2 Subprocess Helper (optional, auto-discovered)**: `/Users/yuechen/solidworks/out/bin/solid-occt-cli` (`inspect`, `tessellate`, `dfm-export`, `dfm-edit`)
-- **Architecture & Verification Docs**:
-  - `/Users/yuechen/solidworks/docs/product/PRD_AND_ADR.md` (`ADR-01..ADR-24`)
-  - `/Users/yuechen/solidworks/out/V3_0_ENGINE_REPORT.md` (v3.0.0 + 18-point P0/P1 audit verification)
-  - `/Users/yuechen/solidworks/out/V2_WIRE_CONTRACT.md` .. `/Users/yuechen/solidworks/out/V2_6_WIRE_CONTRACT.md`
+## Start a session
 
-```json
-{
-  "mcpServers": {
-    "solid-gen": {
-      "command": "/Users/yuechen/solidworks/out/bin/solid-mcp",
-      "args": []
-    }
-  }
-}
-```
+Create a workspace for one trusted local client. It will contain projects, references and exports. Put the intended inputs inside it. The sample command copies only the two-body fixture.
 
-## Complete 65-Tool MCP Registry (`solid-mcp` v3.0.0)
+~~~sh
+work=$(mktemp -d)
+mkdir -p "$work/refs"
+cp tools/fixtures/regressions/complete.stl "$work/refs/"
+python3 -B tools/solid-jit.py --offline --mcp --workspace "$work"
+~~~
 
-- **Tools 1–8**: `brief_ingest`, `zones_update`, `explore_pareto`, `proposal_review`, `dfm_inspect`, `dfm_apply_decision`, `bom_switch_process`, `deliver_export_pack`
-- **Tools 9–12**: `zoom_navigate`, `occt_apply_dfm_edit`, `moldflow_run_fast`, `moldflow_verify_3d_batch`
-- **Tools 13–18 (`.solidproj/` Lifecycle)**: `project_new`, `project_load`, `project_save`, `project_save_as`, `project_close`, `project_status`
-- **Tools 19–24 (Strict Sandboxed File-Ops)**: `fs_list`, `fs_read`, `fs_write`, `fs_import_asset`, `fs_move_or_copy`, `fs_delete`
-- **Tools 25–27 (3D Viewport & Zero-Docker OpenFOAM 3D)**: `viewport_control`, `moldflow_drag_gate`, `moldflow_solve_native_3d`
-- **Tools 28–31 (Direct 3D Print Bay, `confirmation_required` gate)**: `printer_list_devices`, `printer_slice_plate`, `printer_send_and_start`, `printer_control_status`
-- **Tools 32–39 (ADR-15 Universal Assembly Engine & Real Makepad Fab `SBD1` Beads)**: `cad_load_assembly` (`.urdf`/`.stl`/`.stp`/`.3mf`, deterministic IDs, lossless `.meshbin`, honest `E_URDF_MISSING_MESH` / `E_CAD_IMPORT_FAILED`), `assembly_peel_explode`, `assembly_group_atomic`, `assembly_set_color_code`, `node_explore_options`, `node_commit_decision`, `fab_slice_beads`, `deliver_by_atomic_units`
-- **Tools 40–45 (ADR-17 Multi-Process Physics Stages & ADR-18 Global Cost Allocator)**: `mold_analyze_demold`, `mold_simulate_dfm_morph`, `cnc_analyze_toolpath`, `sla_analyze_orientation`, `assembly_optimize_process_mix`, `assembly_evaluate_dfm_delta`
-- **Tools 46–49 (ADR-19 Deep Mold Physics)**: `mold_material_library` (50 materials), `mold_simulate_packing_cooling`, `mold_simulate_warpage_fea`, `mold_verify_undercut_ejector`
-- **Tools 50–53 (Native OCCT STEP/B-Rep & 3D Structural Load FEA)**: `cad_import_step`, `cad_apply_dfm_brep`, `fea_analyze_load` (default `pa66_gf30`, strict `E_UNKNOWN_MATERIAL`), `fea_compare_materials`
-- **Tools 54–57 (5-Process Factory Deliverables, Print Queue, Autonomous Optimizer & Project Lifecycle)**:
-  54. **`export_process_deliverables`** (`assembly_path?`, `batch_qty?: 200`, `out_dir?`, `unit_overrides?`, `material_id?: pc_abs`) — BOM-driven 5-process factory pack with ZERO fake `.nc`: `01_bom/procurement_bom.csv`, `02_fdm/*.gcode+*.sbd+*.beads+*.gcode.3mf`, `03_mold/mold_dfm_report.{md,html}` + faceted B-Rep `.step`/`.stl`, `04_cnc/*.step` + real vector ISO 128 2D `.pdf` drawings + setup sheet, `05_sla/*_supported.stl` (watertight `0` boundary edges) + synchronized `.sld` + `.ctb` + `sla_dfm_audit.json` + `sla_exposure_spec.json`, `06_sls_mjf/sls_mjf_pa12gf_nested.3mf` + powder checklist, `07_assembly/assembly_guide_a4.pdf`, unified 8/8 release gates, and 100%-indexed SHA-256 `manifest.json`.
-  55. **`printer_dispatch_job`** (`file_path`, `printer_profile`, `mode`, `endpoint_url?`) — Full `G90`/`G91`/`M82`/`M83`/`G92` build-volume & extrusion validator (rejects comments-only and out-of-bounds G-code).
-  56. **`octos_optimize_design`** (`assembly_path?`, `batch_qty?: 200`, `target_unit_cost_cny`, `min_load_kg`, `min_fos`, `locked_part_ids?`) — Single deterministic FEA evaluator across Plans A/B/C with strict lock preservation and closed tooling capex.
-  57. **`project_lifecycle_op`** (`action: create|save_as|list|append_chat|read_chat`, ...) — Emits schema 3.0 `.solidproj` fully compatible with `project_load`; chat ops strictly isolate to `chat_history.json`.
-- **Tool 58 (`SLD1` SLA Slicer)**:
-  58. **`sla_slice_tiles`** — Pure-Rust true `SLD1` UV tile + 45°/135° laser hatch slicer with hollowing, honeycomb lattice, drain holes, and 3-algorithm photopolymer DFM audit.
-- **Tools 59–65 (Solid Studio v3.0.0 — `ADR-20..ADR-24`, 100% Zero-Hardcoding & Zero `.urdf` Requirement)**:
-  59. **`mdo_recommend_process_mix`** (`project_dir?`, `assembly_path?`, `initial_batch?: 100`, `scale_batch?: 5000`, `scenario_template?: general|cantilever_load|drop_enclosure|torque_drive|precision_optical`, `load_kg?`, `min_fos?: 2.0`, `surface_grade?: industrial|cosmetic_a_class|optical`, `budget_cap_cny?`, `locked_part_ids?`) — 6-dimension MDO process+material allocation with 5th process `SLS/MJF PA12-GF` (`#26d0ce`), 6-color closed-sum buckets, scale TCO curve, and automatic physics elimination.
-  60. **`fea_size_wall_anisotropic`** (`mesh_path?`, `part_id?`, `scenario_template?`, `load_n?: 19.62`, `target_fos?: 2.0`, `max_deflection_mm?: 1.5`, `fixed_face_hint?`, `load_face_hint?`, `batch_qty?: 200`) — Reverse-sizes minimum safe wall thickness & anti-sink ribs across CNC (`>=0.8mm`), SLS/MJF (`0.92×`), Mold (`1.5–3.5mm`, `rib <= 0.6*wall`), FDM 0° vs 90° (`0.42×`), and SLA (`0.45×` creep) with single-source dial-gauge tip deflection.
-  61. **`datum_lock_and_offset`** (`project_dir?`, `assembly_path?`, `spatial_pins?`) — Pure-geometry coaxial cylindrical bore/shaft detector (least-squares Kåsa circle fit -> ISO `H7` + `draft_forbidden=true`), planar mating flanges, automatic brass heat-set insert pre-bores (`M3 -> Ø4.6mm`, `M4 -> Ø5.6mm`), snap-fit ledges, cross-process offset table, and `03_tune/spatial_pins.json` persistence with 0 deleted-part residue.
-  62. **`assembly_verify_deformed_fit`** (`project_dir?`, `assembly_path?`, `auto_compensate?: true`) — Layer-1 as-manufactured deformed static interference/gap audit with 3D hotspots and minimal non-datum single-side relief compensation.
-  63. **`assembly_monte_carlo_yield`** (`project_dir?`, `assembly_path?`, `trials?: 1000`, `seed?: 20260300`) — Layer-2 deterministic 1,000-trial 3D tolerance stackup batch yield (`pre_fix` vs `post_fix`), Cpk, 20-bin histogram, and top variance contributors.
-  64. **`assembly_simulate_contact_fit`** (`project_dir?`, `assembly_path?`, `load_kg?: 1.0`, `intermediate_frames?: 24`) — Layer-3 compliant cantilever snap-fit insertion/retention force (`12–25 N`), assembled + exploded + `N=24` intermediate frames zero-penetration path audit, and coupled tip drift.
-  65. **`drawing_export_iso_2d_pdf`** (`input_path?`, `part_id?`, `out_pdf_path?`, `material_label?`, `finish_spec?`, `batch_qty?: 200`, `process_hint?`) — Pure-Rust vector PDF 1.4 ISO 128 engineering drawing generator (Front/Top views + Section A-A 45° cross-hatching, centerlines, dimensions, locked `H7` bore callouts, GD&T perpendicularity frame, `Ra 1.6`, and dynamic ISO 7200 Title Block).
+The launcher reads one JSON-RPC 2.0 object per line from stdin. Send `initialize`, `notifications/initialized`, then `tools/list`. Each request must have its own ID. Replies use `result.isError` for tool failures. A successful RPC can still report a blocked part, a provisional calculation or a draft. Check the fields in `result.structuredContent`.
 
-### Mandatory Safety, Integrity & Non-Overwrite Rules
-1. `project_new` & `project_save_as` strictly refuse occupied destinations (`E_DEST_EXISTS`) and never overwrite existing projects.
-2. `cad_load_assembly` refuses missing URDF meshes (`E_URDF_MISSING_MESH`) and missing STEP/OCCT helper (`E_CAD_IMPORT_FAILED`) — never fabricates dummy cubes.
-3. `printer_send_and_start` requires **8-Gate PASS + `first_layer_ok` + explicit `confirmed: true`** (`confirmation_required`).
-4. `fs_*` requires an open `.solidproj` and enforces strict sandbox root jail (`sandbox_violation`).
-5. `deliver_export_pack` and `export_process_deliverables` never auto-sign open DFM/pending blockers and match exact final archive SHA-256 digests.
+~~~json
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"local-review","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
+~~~
+
+For a one-shot command, start a separate CLI invocation. The CLI resolves relative paths from the launch directory. It accepts local operator paths directly. Keep untrusted arguments out of the shell.
+
+~~~sh
+work=$(mktemp -d)
+python3 -B tools/solid-jit.py --offline --cli -- assembly load \
+  --path tools/fixtures/regressions/complete.stl --batch 50 --out "$work/model" --json
+python3 -B tools/solid-jit.py --offline --cli -- assembly --help
+~~~
+
+## From assembly to review
+
+1. Use `brief_ingest` with `reference_paths` to inspect documents. Use `cad_load_assembly` for the working model. Send an **absolute** workspace path and an explicit STL scale in `stl_unit_mm`. Check the returned body count, IDs, topology and dimensions. Missing URDF dependencies and ambiguous selections require correction.
+2. Use `node_explore_options` to inspect geometry and estimates. Treat a hardware hint as provisional. Keep the specification, price and quantity for purchased members. Compare candidates with `mdo_recommend_process_mix` or `octos_optimize_design` and respect group locks and unavailable processes.
+3. Use the returned component IDs for editing, slicing and analysis. STEP edits on multi-solid inputs require the occurrence ID from `cad_import_step`. Supply the expected input digest. Verify the readback and confirm the intended member before committing any change.
+4. Use `project_save` for a new checkpoint. `project_save_as` requires a separate, vacant destination and invalidates previous approvals. Review the new identity. A legacy template may include a newly generated empty gate record. A conflicted write requires a reload and reconciliation.
+5. Use `export_process_deliverables` and inspect `manifest.json`. The receipt must identify the reviewed revision and all eight passing checks. Inspect individual measurements, part geometry and file digests. The reference export and manufacturing-unit previews remain drafts. A successful exporter exit alone grants no approval.
+6. For `printer_dispatch_job` send `file_path`, `manifest_path`, `manifest_sha256` and `revision` with the matching profile. The virtual plate start also requires a compatible tray, the approved `.gcode.3mf` file and explicit confirmation. Read `printer_control_status` for actual simulated progress. A `lan_endpoint` request remains local and performs no connection or probe.
+
+The [assembly import](../verification/studio-v3/mcp.html#cad_load_assembly), [two-member commit](../verification/studio-v3/mcp.html#node_commit_decision), [draft export](../verification/studio-v3/mcp.html#export_process_deliverables) and [verified virtual queue](../verification/studio-v3/mcp.html#printer_dispatch_job) show the fields in context. Only the separately approved bore went into that queue. The two-member fixture stayed in review.
+
+## Tool catalog
+
+Use the live schema for required arguments, aliases, units and accepted enum values. The [dispatcher](../../engine/crates/solid-cli/src/mcp.rs) reads the domain catalogs below.
+
+| Area | What to inspect |
+|---|---|
+| [Design](../../engine/crates/solid-cli/src/mcp/catalog/design.json) | Reference intake, spatial constraints, the Adora example, OCCT edits and recorded molding studies |
+| [Projects](../../engine/crates/solid-cli/src/mcp/catalog/projects.json) | Open, save, branch, snapshots, status, guarded files, imports and recovery |
+| [Devices](../../engine/crates/solid-cli/src/mcp/catalog/devices.json) | Viewport, gate edits, M02 reference analysis, virtual plate review and playback |
+| [Assembly](../../engine/crates/solid-cli/src/mcp/catalog/assembly.json) | CAD loading, peeling, grouping, colors, part suggestions, decisions and bead previews |
+| [Manufacturing](../../engine/crates/solid-cli/src/mcp/catalog/manufacturing.json) | Demolding, mold edits, CNC access, SLA poses, pricing, material records, cooling, warpage and ejector checks |
+| [Analysis](../../engine/crates/solid-cli/src/mcp/catalog/analysis.json) | STEP import and editing, static load cases and material comparisons |
+| [Production](../../engine/crates/solid-cli/src/mcp/catalog/production.json) | Package inventory, virtual dispatch, optimization, project chat and SLA slices |
+| [Fit](../../engine/crates/solid-cli/src/mcp/catalog/fit.json) | Process ranking, wall sizing, datums, deformation, sampled yield, contact and drawings |
+
+## Operating limits
+
+- The [path policy](../../engine/crates/solid-cli/src/mcp/access.rs) checks host paths before dispatch. `fs_*` member paths are relative to an open project. `fs_import_asset` reads a permitted source. Use regular files and keep internal state under project manager control. Text reads accept a `max_bytes` value between 64 and 8,388,608. A dirty project needs a save or explicit discard before replacement.
+- The server shares the operator's OS identity. Only give it a dedicated, trusted workspace. Keep it on local stdio. A hash identifies bytes and cannot authenticate a human approver. The review did not qualify concurrent hostile filesystem changes, remote clients or multi-tenant deployment.
+- CAD and manufacturing calculations screen alternatives. The M02 VOF reference uses constant properties. Cross-WLF and Tait fields are diagnostic outputs. Cooling and C3D8I displacement comparisons test model consistency. Neither is physical calibration. The Adora reference checks cannot approve a new assembly.
+- CNC delivers setup information and drawings without machine NC code. SLD and CTB output is for inspection. The virtual queue does not certify a slicer, printer, process or part. See the [repair findings and limits](../verification/studio-v3/REPAIRS.md).
