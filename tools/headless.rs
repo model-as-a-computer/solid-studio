@@ -386,6 +386,61 @@ fn jit_failure(line: &str) -> bool {
                 || line.contains("crate substitution:")))
 }
 
+// Makepad may have completed its event loop before the private Relax
+// launcher has finished flushing caches and reaping its own workers. Only
+// extend the launcher deadline if the event loop actually returned. Even
+// then, an absent or non-zero child exit is a failed capture.
+fn wait_for_exit(
+    child: &mut Child,
+    log: &Path,
+    app_timeout: Duration,
+    cleanup_timeout: Duration,
+) -> Result<(), String> {
+    let started = Instant::now();
+    let mut until = started + app_timeout;
+    let mut cleaning = false;
+    loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            return if status.success() {
+                if cleaning {
+                    println!(
+                        "JIT launcher exited cleanly after {:.2} s",
+                        started.elapsed().as_secs_f64()
+                    );
+                }
+                Ok(())
+            } else {
+                Err(format!("Studio exited with {status}"))
+            };
+        }
+        if Instant::now() >= until {
+            if !cleaning
+                && fs::read_to_string(log).is_ok_and(|data| {
+                    data.lines().any(|line| {
+                        line.contains("platform/src/os/hal/event_loop.rs:")
+                            && line.trim_end().ends_with("hal: the app quit")
+                    })
+                })
+            {
+                cleaning = true;
+                until = Instant::now() + cleanup_timeout;
+                println!("Studio event loop finished, waiting for the JIT launcher exit status");
+                continue;
+            }
+            // This is the private child handle. Do not target unrelated JIT sessions.
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(if cleaning {
+                "JIT launcher did not exit after the Studio event loop finished"
+            } else {
+                "Studio did not exit after quit"
+            }
+            .into());
+        }
+        sleep(Duration::from_millis(50));
+    }
+}
+
 fn run() -> Result<(), String> {
     let root = env::var("SOLID_CAPTURE_ROOT").unwrap();
     let out = env::var("SOLID_CAPTURE_DIR").unwrap();
@@ -413,8 +468,8 @@ fn run() -> Result<(), String> {
         .stderr(Stdio::from(file))
         .spawn()
         .map_err(|e| e.to_string())?;
+    let expected = script.trim_end().strip_suffix("\nexpect-exit");
     let result = connect(&mut child).and_then(|client| {
-        let expected = script.trim_end().strip_suffix("\nexpect-exit");
         let result = drive(
             &mut child,
             &client,
@@ -424,20 +479,7 @@ fn run() -> Result<(), String> {
         );
         if expected.is_some() && result.is_ok() {
             client.close();
-            let until = Instant::now() + Duration::from_secs(30);
-            loop {
-                if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-                    if status.success() {
-                        println!("Studio exited cleanly");
-                        return Ok(());
-                    }
-                    return Err(format!("Studio quit with {status}"));
-                }
-                if Instant::now() >= until {
-                    return Err("Studio did not quit after confirmation".into());
-                }
-                sleep(Duration::from_millis(100));
-            }
+            return Ok(());
         }
         // Capture always runs in a fresh, private workspace. Leave saved
         // documents intact and discard only transient state of our own child.
@@ -449,23 +491,12 @@ fn run() -> Result<(), String> {
         client.close();
         result
     });
-    let until = Instant::now() + Duration::from_secs(15);
-    let exit = loop {
-        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-            break if status.success() {
-                Ok(())
-            } else {
-                Err(format!("Studio exited with {status}"))
-            };
-        }
-        if Instant::now() >= until {
-            let _ = child.kill();
-            let _ = child.wait();
-            break Err("Studio did not exit after quit".to_string());
-        }
-        sleep(Duration::from_millis(50));
-    };
+    let quit = Duration::from_secs(if expected.is_some() { 30 } else { 15 });
+    let exit = wait_for_exit(&mut child, &log, quit, Duration::from_secs(90));
     let result = result.and(exit);
+    if expected.is_some() && result.is_ok() {
+        println!("Studio exited cleanly");
+    }
     let result = result.and_then(|()| {
         let data = fs::read_to_string(&log).map_err(|e| e.to_string())?;
         match data.lines().find(|s| jit_failure(s)) {
@@ -488,5 +519,59 @@ fn main() {
     if let Err(msg) = run() {
         eprintln!("Capture failed. {msg}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    const QUIT: &str = "[I] platform/src/os/hal/event_loop.rs:575:17 - hal: the app quit\n";
+
+    fn finish(marker: &str, command: &str, limit_ms: u64) -> Result<(), String> {
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", command])
+            .spawn()
+            .unwrap();
+        let log = env::temp_dir().join(format!(
+            "solid-quit-{}-{}.log",
+            std::process::id(),
+            child.id()
+        ));
+        fs::write(&log, marker).unwrap();
+        let status = wait_for_exit(
+            &mut child,
+            &log,
+            Duration::ZERO,
+            Duration::from_millis(limit_ms),
+        );
+        fs::remove_file(&log).unwrap();
+        assert!(child.try_wait().unwrap().is_some());
+        status
+    }
+
+    #[test]
+    fn launcher_can_finish_after_ui_shutdown() {
+        finish(QUIT, "exec /bin/sleep 0.3", 5000).unwrap();
+    }
+
+    #[test]
+    fn late_error_is_not_silenced() {
+        let error = finish(QUIT, "/bin/sleep 0.3 && exit 7", 5000).unwrap_err();
+        assert!(error.contains("Studio exited") && error.contains('7'));
+    }
+
+    #[test]
+    fn launcher_deadline_is_bounded() {
+        let error = finish(QUIT, "exec /bin/sleep 5", 200).unwrap_err();
+        assert!(error.contains("launcher did not exit"));
+    }
+
+    #[test]
+    fn no_grace_for_absent_or_unrelated_log() {
+        for marker in ["", "other.rs:20 - hal: the app quit"] {
+            let error = finish(marker, "exec /bin/sleep 5", 200).unwrap_err();
+            assert!(error.contains("Studio did not exit"));
+        }
     }
 }
