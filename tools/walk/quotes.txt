@@ -1,0 +1,39 @@
+# From allocation, compare five process prices without changing the actual order.
+until engine
+~540
+@651-quote-entry
+!btn_quote
+~400
+@652-quote-200
+!quote_20
+~380
+@653-quote-20
+!quote_2000
+~370
+@654-quote-2000
+!quote_5000
+~390
+@655-quote-5000
+!quote_copy
+~340
+@656-quote-copied
+!quote_quantity
+key c=KeyA logo=1 wait=1
+type 0
+~380
+@657-quote-invalid
+disabled quote_copy
+!quote_quantity
+key c=KeyA logo=1 wait=1
+type 125
+~410
+@658-quote-custom
+!quote_200
+!quote_20
+!quote_reset
+window k=resize width=800 height=600 wait=1
+~440
+@659-quote-compact
+key c=Escape wait=1
+~390
+@660-quote-back

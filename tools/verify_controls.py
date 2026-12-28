@@ -1,6 +1,7 @@
 """Checks on the painted interface, the events it emitted and its on-disk results."""
 from collections import Counter
 from hashlib import sha256
+from decimal import Decimal
 from pathlib import Path
 import json
 import re
@@ -132,6 +133,51 @@ def browsable(output, frame):
     return {key:row["name"] for key,row in buttons.items()}
 
 
+def quotations(workspace, output):
+    """Read every price from the live dialog, including grouped thousands and clipboard output."""
+    panels = {}
+    names = ("FDM", "注塑", "CNC", "SLA", "SLS/MJF")
+    for frame,qty in ((652,200), (653,20), (654,2000), (655,5000), (656,5000), (658,125), (659,200)):
+        ctrl = controls(output, frame)
+        panel = view(output, frame)
+        require("btn_document" not in ctrl and panel["lbl_quote_title"].endswith("coupling")
+                and panel["lbl_quote_basis"] == "零件估价" and panel["quote_quantity"] == str(qty)
+                and "项目批量 200" in panel["lbl_quote_size"] and not ctrl["quote_copy"]["disabled"]
+                and all(ctrl["quote_"+way]["disabled"] for way in ("prev","next"))
+                and not any("unclipped" in r for r in ctrl.values()), f"Incomplete quote panel at {frame}")
+        def amount(key):
+            return Decimal(panel[key].replace(",", ""))
+        items = {}
+        for route, label in zip(ROUTES, names):
+            prefix = "q_"+route+"_"
+            unit = amount(prefix+"unit")
+            lot = amount(prefix+"lot")
+            delta = amount(prefix+"delta")
+            tooling = amount(prefix+"tool") if route == "mold" else Decimal(0)
+            require(panel[prefix+"proc"] == label and unit > 0 and lot == qty * unit and
+                    delta == unit - amount("q_fdm_unit") and panel[prefix+"state"] == "待复核" and
+                    (tooling == (60912 if qty == 5000 else 30456) if route == "mold" else
+                     panel[prefix+"tool"] == "—"), f"Incorrect {route} costs at {qty} pieces")
+            items[route] = [float(v) for v in (unit,lot,tooling,delta)]
+        require(items == panels.setdefault(str(qty),items), "A copy or resize changed the quote")
+    require("已复制 5 条" in view(output,656)["lbl_quote_copy"], "Missing copy receipt")
+    lines = (workspace.parent/"clipboard.txt").read_text().splitlines()
+    require(len(lines) == 6 and len(lines[0].split("\t")) == 10, "Incomplete TSV")
+    for line,route,name in zip(lines[1:], ROUTES, names):
+        require(line.split("\t") == ["coupling","零件估价","5000","FDM",name,
+                *(f"{v:.2f}" for v in panels["5000"][route]), "待复核"], f"Incorrect {name} clipboard fields")
+    invalid = view(output,657)
+    require(invalid["lbl_quote_basis"] == "检查数量" and controls(output,657)["quote_copy"]["disabled"]
+            and all(invalid["q_"+p+"_"+k] == "待估" for p in ROUTES for k in ("unit","lot")),
+            "Invalid quantity left a value on screen or available to copy")
+    entry,back = view(output,651),view(output,660)
+    require(entry["btn_quote"] == back["btn_quote"] == "工艺报价" and
+            entry["btn_document"] == back["btn_document"] and "quote_copy" not in back,
+            "Escape failed to return to the original assembly")
+    return {"part":"coupling", "project_quantity":200, "prices":panels, "copied_rows":5,
+            "columns":["unit_cny","batch_cny","tooling_cny","delta_cny"]}
+
+
 def process_comparison(workspace, output, study):
     """Compare displayed quotes with both engines, then inspect the saved assignment."""
     quotes = {row["process"].removesuffix("_mjf"):row for row in study["processes"]}
@@ -239,6 +285,24 @@ def fdm_wrist(workspace, output):
     require(roll["lbl_adapt_part_name"] == "left_wrist_roll" and "7543" in roll["lbl_fdm_reason"]
             and roll["lbl_review_pill"] == "未切片",
             "Precision or topology warning changed when selecting the wrist roll")
+    for frame,part in ((661,"left_wrist_roll"), (662,"left_wrist_pitch"), (663,"left_wrist_roll")):
+        quote = view(output,frame)
+        require(quote["lbl_quote_title"].endswith(part) and quote["quote_quantity"] == "5000"
+                and quote["lbl_quote_basis"] == "方坯参考" and "不能作为零件" in quote["lbl_quote_note"]
+                and all(quote["q_"+p+"_state"] == "需修复" and quote["q_"+p+"_unit"] != "待估"
+                        and quote["q_"+p+"_delta"] == "—" for p in ROUTES),
+                f"Unqualified stock prices for {part}")
+    require(view(output,664)["lbl_adapt_part_name"] == "left_wrist_roll",
+            "Changing the quoted part changed the active part")
+    for frame in (665,667):
+        panel = view(output,frame)
+        require(panel["lbl_quote_title"].endswith("screen_surface") and panel["lbl_quote_basis"] == "缺少厚度"
+                and controls(output,frame)["quote_copy"]["disabled"]
+                and all(panel["q_"+p+"_"+k] == "待估" for p in ROUTES for k in ("unit","lot")),
+                "Found a price for the zero-thickness screen")
+    require(view(output,666)["lbl_quote_title"].endswith("base_link")
+            and view(output,668)["lbl_adapt_part_name"] == "screen_surface",
+            "The quote selector failed to wrap independently from the part under inspection")
     # These positions are in assembly coordinates. A peeled offset must not
     # shift the inspection plane or move the selected part off screen.
     for index, center in ((621, 98.48), (622, 230.005)):

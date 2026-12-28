@@ -1,0 +1,18 @@
+# A flat surface has no volume. Never display a zero price or copy the previous quote.
+until engine
+until failure fdm
+~530
+!btn_quote
+~370
+@665-quote-surface
+disabled quote_copy
+!quote_next
+~360
+@666-quote-wrap
+!quote_prev
+~370
+@667-quote-withheld
+disabled quote_copy
+!quote_close
+~340
+@668-quote-restored

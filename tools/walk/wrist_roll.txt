@@ -3,3 +3,15 @@ until engine
 until failure fdm
 ~480
 @619a-wrist-roll
+!btn_quote
+~380
+@661-wrist-quote
+!quote_prev
+~380
+@662-wrist-prev
+!quote_next
+~380
+@663-wrist-restored
+!quote_close
+~380
+@664-wrist-unchanged

@@ -721,6 +721,8 @@ def walkthrough(capture, root, workspace, output, scenario=None, env=None, asset
         ("section", "crosscut.stl", "--stage import --stl-unit mm", lambda ws: live.section(ws,output)),
         ("camera", "camera.stl", "--stage import --stl-unit mm", lambda ws: live.camera(ws,output)),
         ("document", "chain/semantic.urdf", "--stage import", validate_project),
+        ("quotes", "coupling.stl", "--stage allocate --batch 200 --stl-unit mm",
+         lambda ws: live.quotations(ws, output)),
         ("compare", "coupling.stl", "--stage adapt --process fdm --batch 200 --stl-unit mm",
          lambda ws: live.process_comparison(ws, output, checkpoints.independent_study(ws, env))),
         ("fdm", "hole22.stl", "--stage adapt --process fdm --stl-unit mm", lambda ws: validate_job(ws,output)),
@@ -809,9 +811,10 @@ def walkthrough(capture, root, workspace, output, scenario=None, env=None, asset
             capture(["--load", qa / model, *options.split()], script)
         actions = script.read_text().splitlines()
         if name == "wrist":
-            script = root / "tools/walk/wrist_roll.txt"
-            capture(["--load", qa / model, *options.replace("left_wrist_pitch", "left_wrist_roll").split()], script)
-            actions.extend(script.read_text().splitlines())
+            for case, member in (("wrist_roll", "left_wrist_roll"), ("quote_surface", "screen_surface")):
+                script = root / "tools/walk" / f"{case}.txt"
+                capture(["--load", qa / model, *options.replace("left_wrist_pitch", member).split()], script)
+                actions.extend(script.read_text().splitlines())
         if name in ("camera","section"):
             script = root / "tools/walk" / f"{name}_reopen.txt"
             path = workspace / "projects" / (Path(model).stem+".solidproj")
@@ -902,6 +905,10 @@ def walkthrough(capture, root, workspace, output, scenario=None, env=None, asset
                 expect(all("外购中" in preview["btn_compare_"+p] and "¥" in preview["btn_compare_"+p]
                            for p in live.ROUTES) and preview["btn_review_sec"] == "核对采购与自制"
                        and "未改变分配" in preview["lbl_review_summary"], f"Purchase mutated at {key}")
+            purchase = live.view(output, "197i-purchase-quote")
+            expect(purchase["lbl_quote_basis"] == "外购件试算" and "part_006" in purchase["lbl_quote_title"]
+                   and all(purchase["q_"+p+"_state"] == "外购中" and purchase["q_"+p+"_unit"] != "待估"
+                           for p in live.ROUTES), "The quote dialog obscured a purchase commitment")
             expect("采购规格已确认" in control(output,"197h-purchase-return","imp_sourcing_hint"),
                    "Returning from trial lost the purchase specification")
             expect("尚有 1 件待确认" in control(output, "197a-mixed-unconfirmed", "lbl_ship_sub") and

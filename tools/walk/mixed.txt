@@ -97,6 +97,11 @@ until fdm
 until cnc_analyze_toolpath
 ~540
 @197f-purchase-cnc
+!btn_quote
+~380
+@197i-purchase-quote
+!quote_close
+~340
 !btn_review_cta
 ~500
 @197g-purchase-inspect
