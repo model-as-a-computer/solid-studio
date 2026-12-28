@@ -38,6 +38,15 @@ async function checkEngineering(page,url){
  await page.waitForURL(/#mesh\/left_finger_a$/)
  await page.reload()
  assert.equal(await page.inputValue("#mobile"),"left_finger_a")
+ const wrist=Object.keys(JSON.parse(readFileSync(new URL("results.json",audit),"utf8")).wrist.frames)
+ for(const [label,frame] of [["Wrist section","621-wrist-cut.png"],["Finger preview","625-finger-ready.png"]]){
+   const number=wrist.indexOf(frame)+1
+   assert(number>0)
+   assert.equal(await page.getByRole("link",{name:label,exact:true}).getAttribute("href"),"index.html#wrist/"+number)
+ }
+ const published=JSON.parse(readFileSync(new URL("release.json",audit),"utf8")).gate_records.find(r=>r.revision===mesh.revision)
+ assert.equal(await page.getByRole("link",{name:"Robot gate G5",exact:true}).getAttribute("href"),
+              "index.html#release/"+published.screen.slice("#run-".length)+"/G5")
  for(const [group,ids] of [["mesh",Object.keys(mesh.parts)],["materials",grades]]){
    const result=await page.evaluate(({group,ids})=>{
      const links=new Set()

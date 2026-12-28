@@ -1042,8 +1042,19 @@ def release_report(out, summary, wrist, decisions, gate_records):
                   mesh={k:mesh[k] for k in ("members","faces","closed","failed","max_error_mm","reversed_faces")})
     write(out / "release.json", report)
     catalog = ROOT / "engine/crates/solid-domain/src/resins.rs"
+    # Additional studies can move a frame without changing the number of working links.
+    robot, = [r for r in gate_records if r["revision"] == mesh["revision"]]
+    require(robot["screen"].startswith("#run-robot/"), "Unexpected robot receipt")
+    engineering = frame_template(DOCS / "engineering_template.html")
+    for token, destination in {
+        "@ROBOT_SCREEN@": robot["screen"].removeprefix("#run-"),
+        "@SECTION@": report["wrist_frames"].index("621-wrist-cut.png") + 1,
+        "@FINGER@": report["wrist_frames"].index("625-finger-ready.png") + 1,
+    }.items():
+        require(engineering.count(token) == 1, "Missing engineering link " + token)
+        engineering = engineering.replace(token, str(destination))
     runpy.run_path(str(DOCS / "engineering.py"))["render"](
-        out, frame_template(DOCS / "engineering_template.html"), catalog.read_text(), materials, mesh)
+        out, engineering, catalog.read_text(), materials, mesh)
     template = frame_template(DOCS / "handoff_template.html")
     value = json.dumps(report, ensure_ascii=False, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
     require(template.count("/*RELEASE*/") == 1, "Missing handoff template marker")
@@ -1951,6 +1962,11 @@ def check_links(out):
                        for k in trials["gallery"])
     study_links.update(f"design/{i}/{n}" for i,d in enumerate(trials["designs"])
                        for n,_ in enumerate(t for t in d["trials"] if t["study"]["batch_qty"]==200))
+    walkthrough = read(out / "results.json")
+    verification_text = (out / "README.md").read_text()
+    for name in ("619b-shoulder","619a-wrist-roll","628a-finger-detail","628b-finger-exposed"):
+        position = list(walkthrough["wrist"]["frames"]).index(name+".png")+1
+        require(f"(walkthrough.html#run-wrist/{position})" in verification_text, "Stale caption for "+name)
     links = set()
     for doc in (ROOT / "README.md", PRODUCT, ROOT / "docs/mcp/solid-gen-SKILL.md", out / "README.md", out / "index.md", out / "HANDOFF.zh-CN.md", out / "REPAIRS.md"):
         for destination in re.findall(r"\[[^\]\n]*\]\(([^)\n]+)\)",doc.read_text()):

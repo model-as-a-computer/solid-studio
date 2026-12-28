@@ -232,10 +232,10 @@ function showMesh(id){
   $('scope').textContent=row.closed
     ?'This member passed the edge check. Its material, wall thickness, load case and manufacturing route still need independent checks.'
     :'Inspect the identified surface in the source CAD. Check collapsed triangles, gaps, overlapping faces and winding. Export the repaired body with the original units and placement, reimport it and repeat the solid, fit and process checks.'
-  link('Robot gate G5','index.html#release/robot/9/G5')
+  link('Robot gate G5','index.html#release/@ROBOT_SCREEN@/G5')
   link('Assembly walkthrough','index.html#robot')
-  link('Wrist section','index.html#wrist/4')
-  link('Finger preview','index.html#wrist/9')
+  link('Wrist section','index.html#wrist/@SECTION@')
+  link('Finger preview','index.html#wrist/@FINGER@')
   link('Manifest','receipts/'+mesh.revision+'.json')
 }
 let mode,available=[],current
