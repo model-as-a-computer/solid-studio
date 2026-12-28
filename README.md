@@ -2,7 +2,7 @@
 
 A Makepad desktop for importing assemblies, comparing manufacturing processes, adapting individual parts and checking a delivery package. The desktop speaks JSON-RPC over stdio to its local engineering engine.
 
-[Guided tour](docs/verification/studio-v3/index.html) · [Engineering evidence](docs/verification/studio-v3/engineering.html) · [Test index](docs/verification/studio-v3/index.html#tests) · [Desktop walkthrough](docs/verification/studio-v3/walkthrough.html) · [11 repair replays](docs/verification/studio-v3/regressions.html) · [Multi-part print queue](docs/verification/studio-v3/dispatch.html#cnc) · [65 MCP tools](docs/verification/studio-v3/mcp.html) · [Review findings](docs/verification/studio-v3/REPAIRS.md) · [Inspect controls](docs/verification/studio-v3/layout.html) · [本机验收](docs/verification/studio-v3/handoff.html) · [逐条核对 ADR](docs/verification/studio-v3/adr.html)
+[工艺报价](docs/verification/studio-v3/processes.html#quote/200) · [逐件查工艺](docs/verification/studio-v3/processes.html#part/robot/left_finger_a) · [中文功能走查](docs/verification/studio-v3/processes.html#tour/hub) · [Guided tour](docs/verification/studio-v3/index.html) · [Engineering evidence](docs/verification/studio-v3/engineering.html) · [Test index](docs/verification/studio-v3/index.html#tests) · [Desktop walkthrough](docs/verification/studio-v3/walkthrough.html) · [11 repair replays](docs/verification/studio-v3/regressions.html) · [Multi-part print queue](docs/verification/studio-v3/dispatch.html#cnc) · [65 MCP tools](docs/verification/studio-v3/mcp.html) · [Review findings](docs/verification/studio-v3/REPAIRS.md) · [Inspect controls](docs/verification/studio-v3/layout.html) · [本机验收](docs/verification/studio-v3/handoff.html) · [逐条核对 ADR](docs/verification/studio-v3/adr.html)
 
 **Use the JIT launcher for the current code.** The local review leaves the three reference assemblies in draft. All printer operations use virtual devices. The offline pages above are available in the verified evidence folder. A source-only Git checkout omits generated reports and media.
 
@@ -38,19 +38,36 @@ python3 tools/solid-jit.py --offline --mcp --workspace /absolute/path/to/private
 
 A local MCP client uses the [stdio interface](docs/mcp/solid-gen-SKILL.md). Supply a dedicated workspace that contains only files the client can use. The CLI accepts paths relative to the directory where it was started.
 
-- Import URDF with its dependencies, STL (one file or a folder), STEP or 3MF. Confirm the physical scale for STL. The command line also accepts `cm`, `inch` and `m`.
+- Import URDF with its dependencies, STL (one file or a folder), STEP or 3MF. Confirm the physical scale for STL. The Studio launcher also accepts `cm`, `inch` and `m`.
 - A project records the source digest, archived inputs, manufacturing decisions and revisions. If the original changed, verify the suggested copy or relink a matching model. For legacy projects, read the migration summary and resolve conflicting values before saving a new branch. Retain the original for its historical approvals.
 - The Ship screen distinguishes review packages from locally validated revisions. Check the individual gate results, machine, material, dimensions and artifact inventory. A draft, unverified machine format or preview has no manufacturing approval. Print tests use a virtual queue. A local pass does not certify a physical machine or a part.
 
-### Read a disabled process
+### 工艺报价 · Estimate one part at a time
 
-In **3 Adapt → 工艺仿真**, all five process tabs stay in place. A gray tab does not accept clicks. Read the line below the tabs for the reason. Changing the part, the confirmed process pool or the group lock recalculates availability. A locked group needs a common route and, for SLA, at least one common tray orientation.
+After import, select a part and click **工艺报价** in the toolbar at any stage. Use **上一件** and **下一件** inside the dialog without moving the design selection. Enter a trial quantity from 1 to 1,000,000 or choose 20, 200, 2,000 or 5,000. Read each price in CNY. The batch amount already includes the displayed tooling allocation. The difference is per piece against the current assignment. **复制报价表** copies five rows for a spreadsheet. **恢复项目批量** resets the estimate. Esc closes the dialog. These actions leave the real order, assignments and approvals intact.
 
-A source mesh marked **原模型** is available for section inspection. It has no toolpath or layer playback. On a valid part, try a different enabled orientation if the selected SLA pose exceeds the envelope. A real stack with unvented sections or a powder tray with trapped material remains available for inspection, with confirmation disabled. Opening a tab alone never approves a part.
+The [offline price comparison](docs/verification/studio-v3/processes.html#quote/200) can export the displayed lot as CSV. The [four assemblies](docs/verification/studio-v3/processes.html#part/mixed/part_006) have [205 recorded estimates and checks](docs/verification/studio-v3/process-members.csv) at 200 pieces. A geometric estimate helps compare options. Supplier prices, redesign, machine changes and physical qualification require separate review.
+
+### Compare five processes on your own part
+
+Start a blank project and import a model. Select a member, then open **3 Adapt → 工艺仿真 → 五工艺对比**. Try FDM, injection molding, CNC, SLA and SLS/MJF. Each row shows a per-piece estimate or the reason one is unavailable. Choose a row for the batch total, included tooling, difference from the current assignment and suggested checks. Return to process controls to inspect the selected route. Previewing never changes a purchase, approves a part or assigns a group.
+
+- An open shell can show a **方坯参考** estimate from a solid block of the same dimensions. A missing thickness leaves the price unavailable. Repair the geometry before using an actual part or assembly price. Source-only inspection has no toolpath or layer playback.
+- Confirmation checks geometry, the selected equipment, the confirmed process pool, procurement, pins and the entire locked group. SLA needs a common placement. Slicing, powder removal and engineering checks still apply. The allocation shortcut skips routes that cannot be assigned.
+- The [interactive comparison](docs/verification/studio-v3/processes.html) includes a plate at four quantities, repeated 3MF instances, a URDF slide, four placed STEP solids and four concrete examples of blocked confirmation. Drag a model to rotate it or select a member by ID. [Download the six sample designs](docs/verification/studio-v3/process-samples.zip) to repeat the comparison in Studio. Select **查看桌面报价实录** to compare your result with the recorded dialog for that exact member and import scale.
+
+To compare a member from the command line, use its exact ID. For a single part, omit `--part-id`. The CLI accepts `mm`, `cm`, `in` or `m` for STL.
+
+~~~sh
+python3 -B tools/solid-jit.py --offline --cli -- assembly compare \
+  --path tools/fixtures/regressions/complete.stl --stl-unit mm --part-id Arm --batch 200 --json
+~~~
+
+New projects, CLI `state` and MCP start blank. The `adora_nano` and `so102_shoulder_proto` templates share the historical Adora Nano and SO-102 example plan. Legacy `ingest`, `explore`, `zoom`, `moldflow`, `dfm`, `bom` and `deliver` commands operate on that example family. The archived M02 study uses its own mold geometry and material. Use `assembly` commands or member tools for an imported model. A matching part name never selects the archived study.
 
 ### Launch a specific operation
 
-Studio validates launch options and resolves the component before applying edits. A missing or ambiguous component cancels the command. Use a full ID when names are similar. The aliases `tiny`, `smallest` and `washer` target the smallest hardware item, falling back to the smallest member. A startup note marks the largest face of the selected member. Check the marked face before applying an allowance.
+Studio validates launch options and resolves the component before applying edits. A missing or ambiguous component cancels the command. Use a full ID when names are similar. Exact IDs and names take precedence over shortcuts. The aliases `tiny`, `smallest` and `washer` select a small purchase candidate or the smallest available member. A startup note marks the largest face of the selected member. Check the marked face before applying an allowance.
 
 ```sh
 python3 tools/solid-jit.py --offline -- --load /path/to/assembly.stl --stl-unit mm \

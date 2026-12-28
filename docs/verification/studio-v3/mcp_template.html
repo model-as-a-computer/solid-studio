@@ -119,7 +119,7 @@ function show(){
  display("description",t.description)
  $("calls").replaceChildren()
  rows.forEach((c,i)=>{
-   const detail=c.arguments.rel_path||c.arguments.snapshot_label||c.arguments.action
+   const detail=c.arguments.rel_path||c.arguments.snapshot_label||c.arguments.action||c.arguments.part_id
    const label=(c.rejected?"Refused":"Result")+(detail?" · "+detail:"")
    const a=link("calls",t.name+"/"+(i+1),"#"+c.id+"   "+label,c===current)
    if(c.rejected)a.classList.add("rejected")

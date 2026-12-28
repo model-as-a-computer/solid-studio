@@ -1,0 +1,886 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>五工艺对比与功能走查 · Solid Studio</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#101418;--panel:#181e24;--well:#12181e;--line:#32404b;--muted:#acbbc8;--ink:#f0f5f7;--mint:#83edbf;--amber:#ffca85;--active:#8ed7ff;--wide:1410px;--gutter:clamp(17px,4.8vw,80px);font:15px/1.62 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums}
+body,p,h1,h2,h3,dl,dd,figure{margin:0}
+body{min-width:0}
+a{color:#a9d9f8;text-decoration:none;text-underline-offset:4px}
+a:hover{text-decoration:underline}
+a:active{color:white}
+button,select{font:inherit;cursor:pointer;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;min-width:0;max-width:100%;min-height:42px;padding:7px 14px}
+button:hover,select:hover{background:#222c35;border-color:#657887}
+:focus-visible{outline:2px solid #bce3fc;outline-offset:4px}
+.wrap{max-width:calc(var(--wide) + 2 * var(--gutter));padding-inline:var(--gutter);margin:auto}
+header{background:var(--well);border-bottom:1px solid var(--line)}
+header .wrap,nav,footer,.line,.steps,.jump,figcaption,.barhead,.mini,.mast{display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap}
+header .wrap{min-height:62px;padding-block:11px;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;letter-spacing:-.4px;color:#f3f8fa}
+.brand svg{color:var(--mint);flex:none}
+nav{font-size:14px}
+nav a{color:#b8c6d3}
+nav a[aria-current]{color:var(--mint)}
+main{padding-top:30px}
+.mast,.line,.barhead,figcaption{justify-content:space-between}
+.mast{align-items:flex-end;margin-bottom:22px}
+.mini{font-size:13px;color:var(--muted);gap:0}
+.mini span+span::before{content:"·";padding-inline:9px;color:#738798}
+h1{font-size:clamp(27px,2.5vw,40px);font-weight:680;line-height:1.3;letter-spacing:-.04em;margin:5px 0 7px}
+h2{font-size:clamp(23px,2vw,31px);font-weight:660;line-height:1.35;letter-spacing:-.025em;margin-bottom:8px}
+h3{font-size:17px;line-height:1.5;font-weight:620}
+.sub,.hint,small,dt,figcaption,.steps{color:var(--muted)}
+.sub{max-width:70ch}
+#parts .sub{max-width:none}
+.priceview{display:flex;align-items:center;justify-content:space-between;gap:6px 16px;flex-wrap:wrap;margin-bottom:12px}
+.priceview a{font-size:14px;font-weight:550}
+#displayMode{grid-template-columns:1fr 1fr}
+#displayMode button{font-weight:550;padding-inline:15px}
+@media(max-width:520px){.priceview a{padding-block:5px}}
+.hint,small,figcaption,.steps{font-size:13px}
+.batches{display:grid;grid-template-columns:repeat(4,1fr);padding:4px;gap:3px;background:#0a0e11;border:1px solid var(--line);border-radius:9px}
+.batches button{background:none;border:none;color:var(--muted);font-size:14px;min-height:36px;border-radius:5px;padding:5px 13px;white-space:nowrap}
+.batches button:hover{color:white;background:var(--panel)}
+.batches button[aria-pressed=true]{background:#2b3c47;color:white;font-weight:610;box-shadow:0 1px 2px #0004}
+.batch-box .mini{margin-bottom:6px}
+#routes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.route{position:relative;padding:13px 17px;text-align:left;border-radius:9px;display:flex;align-items:center;gap:1px 12px;justify-content:space-between;flex-wrap:wrap;color:#d4dce4;background:#191f25}
+.route[aria-pressed=true]{border-color:var(--tone);box-shadow:inset 0 -2px 0 var(--tone);color:#fff;background:color-mix(in srgb,var(--tone) 9%,var(--panel))}
+.route b{display:block;font-size:15px;font-weight:640}
+.route b::before{content:"";display:inline-block;width:8px;height:8px;background:var(--tone);border-radius:50%;margin-right:9px;vertical-align:.08em}
+.route span{font-size:19px;font-weight:580;letter-spacing:-.48px}
+.board{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(320px,1fr);gap:clamp(16px,2vw,30px);align-items:start}
+figure{min-width:0}
+.image{display:block;width:100%;margin:0;padding:0;border-radius:10px;overflow:hidden;background:#25262b;cursor:zoom-in;border-color:#3b444c}
+.image:hover{border-color:#90a8b9;background:#25262b}
+.image img{display:block;width:100%;height:auto;aspect-ratio:1.6}
+figcaption{gap:4px 12px;margin-top:11px}
+.jump{gap:6px 17px}
+aside{min-width:0;display:flex;flex-direction:column;gap:17px;padding:clamp(16px,1.7vw,26px);background:var(--panel);border:1px solid var(--line);border-radius:11px}
+aside h3{font-size:19px;color:var(--active)}
+.status{font-size:12px;padding:3px 9px;border:1px solid #485963;border-radius:20px;color:#c1d0d8;white-space:nowrap}
+#batchTotal{font-size:clamp(30px,2.55vw,41px);font-weight:630;letter-spacing:-.035em;margin-bottom:4px;line-height:1.32;overflow-wrap:anywhere}
+#delta{font-size:14px;color:var(--mint)}
+#estimate{font-size:14px;line-height:1.65;border-top:1px solid var(--line);padding-top:13px}
+#estimate summary{cursor:pointer;color:var(--mint);font-weight:600}
+#estimate summary span{color:var(--muted);font-weight:460}
+#estimate summary:hover{text-decoration:underline}
+#estimate p{margin-top:9px;overflow-wrap:anywhere}
+#estimate .sum{padding:10px 12px;background:var(--well);border-radius:7px;font-variant-numeric:tabular-nums}
+#estimate .sum span{display:block;font-size:13px;text-wrap:balance;word-break:keep-all}
+#setup{color:var(--amber);font-size:14px;margin-top:5px}
+.detail{display:grid;gap:6px;padding-top:16px;border-top:1px solid var(--line)}
+.detail p{font-size:14px}
+#trend{display:grid;gap:6px;list-style:none;padding:4px 0 0;margin:0}
+.trendrow{display:grid;grid-template-columns:66px minmax(32px,1fr) 95px;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.trendrow[aria-current]{color:var(--ink);font-weight:650}
+.rail{height:6px;background:#293540;overflow:hidden;border-radius:16px}
+.rail i{display:block;min-width:2px;height:100%;border-radius:12px;background:#67879a}
+.trendrow[aria-current] i{background:var(--active)}
+.end{text-align:right}
+#rpc{font-size:13px}
+.steps{margin:17px 0 8px;gap:6px 14px}
+.steps span{display:inline-flex;gap:7px;align-items:center}
+.steps span+span::before{content:"›";margin-right:5px;color:#8194a2}
+.steps b{font-weight:550;color:var(--ink)}
+.inspection{display:grid;grid-template-columns:minmax(310px,1.05fr) minmax(0,1.85fr);gap:25px;align-items:start}
+.inspection th,.inspection td{padding:12px 11px}
+.inspection tbody th{width:13%}
+.inspection .verdict{width:19%}
+.solid{min-width:0}
+.model{position:relative;overflow:hidden;border-radius:10px;border:1px solid var(--line);background:radial-gradient(ellipse at 50% 20%,#2c3f4c 0,#192630 68%,#15212a)}
+.model::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,#bed7e91a 1px,transparent 1px);background-size:20px 20px}
+#shape{display:block;position:relative;width:100%;height:clamp(268px,24vw,340px);touch-action:none;cursor:grab}
+#shape:active{cursor:grabbing}
+#shape:focus-visible{outline-offset:-4px}
+#shapeTools{position:absolute;top:9px;right:10px;display:flex;gap:6px}
+#shapeTools button{font-size:13px;min-height:32px;padding:4px 10px;background:#182631d9;border-color:#50606b}
+#shapeTools button:hover{border-color:#91b7d1}
+#shapeTools button[aria-pressed=true]{border-color:var(--mint);color:var(--mint)}
+#shapeTools button:disabled{display:none}
+#picked{position:absolute;bottom:10px;left:14px;right:14px;color:var(--mint);font-weight:600;pointer-events:none;font-size:13px;overflow-wrap:anywhere}
+.solid figcaption{padding-inline:3px;margin-top:6px}
+#center{font-size:13px;color:var(--muted)}
+#designs .sub{max-width:90ch}
+#modelNote{max-width:60ch}
+@media(max-width:1199px){
+  .inspection{grid-template-columns:1fr;gap:15px}
+  #shape{height:310px}
+}
+@media(max-width:810px){
+  .inspection .verdict,.inspection tbody th{width:auto}
+  .inspection tbody th,.inspection tbody td{padding:0}
+  #shape{height:260px}
+}
+section+section{border-top:1px solid var(--line);margin-top:42px;padding-top:37px}
+.eyebrow{display:inline-block;font:600 12px/1.2 ui-monospace,monospace;letter-spacing:.08em;color:var(--mint);margin-bottom:10px}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:23px 0 19px}
+label{display:grid;gap:5px;min-width:0;max-width:100%;font-size:13px;color:var(--muted)}
+select{width:100%;font-size:15px;color:var(--ink);padding-right:31px;min-height:43px;text-overflow:ellipsis}
+.controls label{min-width:min(270px,100%);max-width:100%}
+#modelMeta{margin-left:auto;align-self:center;text-align:right;overflow-wrap:anywhere}
+#modelMeta strong{font-size:16px;font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:13px 17px;border-bottom:1px solid var(--line)}
+thead th{font-size:13px;font-weight:500;color:var(--muted);background:#1a2229}
+tbody th{font-weight:620;white-space:nowrap}
+.price{font-size:15px;text-align:right;width:13%;white-space:nowrap}
+.verdict{width:20%;color:var(--mint)}
+.warn{color:var(--amber)}
+tfoot td{border:none}
+.notes{display:flex;justify-content:space-between;align-items:center;gap:6px 15px;flex-wrap:wrap;margin-top:14px}
+.cases{margin-top:22px;display:grid;grid-template-columns:minmax(265px,1fr) minmax(0,2fr);gap:clamp(18px,2.9vw,46px);align-items:start}
+#conditions{display:grid;gap:7px}
+#conditions button{display:flex;justify-content:space-between;padding:11px 15px;gap:8px;align-items:center;text-align:left;line-height:1.4}
+#conditions small{font-size:12px}
+#conditions [aria-pressed=true]{background:#30291f;color:var(--amber);border-color:#997349}
+.issue{padding:22px 4px 0}
+.issue h3{color:var(--amber)}
+.issue p{padding-top:7px}
+#remedy{font-size:14px;color:var(--muted)}
+.scope{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px;background:var(--well);padding:22px 26px;border:1px solid var(--line);border-radius:10px;margin-top:32px}
+.scope p{font-size:14px;color:var(--muted);margin-top:5px}
+code{font-family:ui-monospace,monospace;font-size:.92em;overflow-wrap:anywhere}
+footer{border-top:1px solid var(--line);margin-top:40px;padding:19px 0 35px;justify-content:space-between;font-size:14px}
+dialog{width:min(96vw,1760px);max-width:96vw;height:auto;max-height:96dvh;padding:0;border:1px solid #465563;color:var(--ink);background:#12171c;border-radius:12px}
+dialog::backdrop{background:#04070ade}
+dialog .line{padding:9px 13px;gap:6px 12px}
+dialog .line button{min-height:36px;padding:5px 12px;font-size:14px}
+.zoomarea{overflow:auto;max-height:calc(96dvh - 104px);background:var(--bg)}
+.zoomarea img{display:block;margin:auto;width:100%;height:auto;max-height:calc(96dvh - 104px);object-fit:contain}
+.zoomarea.full img{width:auto;max-height:none}
+html:has(dialog[open]){overflow:hidden}
+@media(min-width:1080px) and (max-width:1330px){
+  .route{padding:11px 12px;gap:0 7px}.route b{font-size:14px}.route span{font-size:17px}
+  aside{gap:12px}.detail{padding-top:12px}
+}
+@media(max-width:1079px){
+  .board{grid-template-columns:minmax(0,1fr)}
+  .route{display:grid;justify-content:normal;padding:9px 15px}
+  aside{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 26px}
+  aside>.line,aside>.hint,aside>details{grid-column:1/-1}
+  .detail{padding:0;border:0}
+  .trend{grid-column:2;grid-row:2/4}
+  .cases{grid-template-columns:minmax(255px,1fr) minmax(0,1.8fr)}
+  #conditions button{padding:9px 11px}
+  #modelMeta{text-align:left;margin-left:0;width:100%}
+}
+@media(max-width:810px){
+  .cases{grid-template-columns:minmax(0,1fr)}
+  #conditions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .scope{grid-template-columns:1fr;gap:18px}
+  .controls label{flex:1 1 235px;min-width:0;overflow:hidden}
+  .price,.verdict{width:auto}
+  table{display:block}thead{clip-path:inset(100%);position:absolute;overflow:hidden;white-space:nowrap;width:1px;height:1px}
+  tbody{display:block}tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:3px 9px;border-top:1px solid var(--line);padding:12px 0}
+  tbody tr:last-child{border-bottom:1px solid var(--line)}
+  tbody td,tbody th{padding:0;border:0}
+  .verdict{grid-column:1/-1}.how{grid-column:1/-1;color:var(--muted)}
+  main{padding-top:22px}.mast{margin-bottom:15px}
+  .batch-box{display:flex;gap:7px 13px;align-items:center;flex-wrap:wrap}
+  .batch-box .mini{margin:0}
+}
+@media(max-width:660px){
+  header .wrap{gap:6px}nav{gap:4px 16px;font-size:13px}
+  aside{display:flex;gap:15px}.detail{border-top:1px solid var(--line);padding-top:13px}
+  .trendrow{grid-template-columns:58px minmax(18px,1fr) 82px}
+  .batch-box,.batches{width:100%}.batches button{padding-inline:5px}
+  #routes{gap:6px;grid-template-columns:repeat(6,minmax(0,1fr));margin-bottom:12px}
+  .route{grid-column:span 2;padding:9px 11px}.route:nth-child(n+4){grid-column:span 3}
+  .route b{font-size:13px}.route b::before{margin-right:6px;width:6px;height:6px}
+  .route span{font-size:16px}
+  .mast .sub{font-size:14px}.mini{font-size:12px}.status{font-size:12px}
+  #conditions button{display:block;font-size:14px}#conditions small{display:block;margin-top:3px}
+  section+section{margin-top:29px;padding-top:26px}
+  .scope{padding:16px 17px}.steps{gap:5px 8px}
+  .zoomarea,.zoomarea img{max-height:calc(96dvh - 138px)}
+}
+@media(max-width:374px){
+  .route{padding:8px}.route span{font-size:14px}.mini span+span::before{padding-inline:5px}
+}
+[hidden]{display:none!important}
+.lookup{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:21px 0}
+.lookup input{font:inherit;font-size:15px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);padding:7px 13px;min-height:43px;min-width:0;width:100%}
+.lookup input::placeholder{color:#9aabb9}
+.lookup label:first-child{min-width:170px}
+.lookup label:nth-child(2){flex:1 1 230px;max-width:400px}
+.lookup button{font-size:14px}
+.lookup .jump{margin-left:auto;gap:7px 10px}
+#matches{margin-right:4px}
+.tour-grid{display:grid;grid-template-columns:minmax(300px,1fr) minmax(0,2.6fr);gap:clamp(16px,2.1vw,30px)}
+.catalog{display:flex;flex-direction:column;gap:18px;min-width:0}
+#scenes{flex:auto;max-height:clamp(240px,23vw,360px);overflow-y:auto;border:1px solid var(--line);border-radius:9px;background:var(--well);scrollbar-color:#44535e var(--well)}
+#scenes button{display:flex;align-items:baseline;gap:10px;width:100%;min-height:43px;border-radius:0;border:0;border-left:3px solid transparent;padding:10px 12px;text-align:left;background:transparent;line-height:1.45;font-size:14px}
+#scenes button:hover{background:#1b252d}
+#scenes button:focus-visible{outline-offset:-3px}
+#scenes button[aria-pressed=true]{border-color:var(--mint);background:#1c342e;color:var(--mint)}
+#scenes button+button{border-top:1px solid #29323c}
+#scenes button small{font:13px/1.35 ui-monospace,monospace;color:#a5b4bb}
+#scenes button[aria-pressed=true] small{color:var(--mint)}
+.compact-list{display:none}
+.lesson{padding:3px}
+.lesson h3{font-size:19px}
+.lesson p{margin-top:9px}
+.lesson .observed{padding:12px 15px;border-radius:8px;background:#1b252e;color:#c8dcf1;font-size:14px}
+#shot{aspect-ratio:auto}
+#noMatch{padding:22px 0 50px;color:var(--amber)}
+@media(max-width:980px){
+  .tour-grid{grid-template-columns:minmax(0,1fr)}
+  .compact-list{display:grid}
+  #scenes{display:none}
+  .catalog{gap:14px}.lesson{padding:0}.lesson .eyebrow{margin-bottom:5px}
+}
+@media(max-width:660px){
+  .lookup{gap:8px;margin:13px 0}
+  .lookup label:first-child{width:100%}
+  .lookup label:nth-child(2){flex:1 1 138px;max-width:none}
+  .lookup .jump{width:100%;gap:6px}
+  #matches{margin-right:auto}
+  .lookup button{padding-inline:10px}
+}
+#assemblies{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-block:21px}
+#assemblies button{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:13px 16px;font-weight:600}
+#assemblies small{font-weight:450}
+#assemblies [aria-pressed=true]{border-color:var(--mint);background:#1a322c;color:var(--mint)}
+.part-grid{display:grid;grid-template-columns:minmax(284px,1fr) minmax(0,2.6fr);gap:clamp(16px,2.1vw,30px)}
+#parts .catalog{gap:11px}
+#componentList{border-radius:9px;border:1px solid var(--line);overflow-y:auto;max-height:386px;scrollbar-color:#44535e var(--well)}
+#componentList button{display:flex;align-items:baseline;justify-content:space-between;gap:8px;text-align:left;font-size:14px;background:var(--well);padding:11px 13px;width:100%;border:none;border-radius:0;border-left:3px solid transparent}
+#componentList button+button{border-top:1px solid #29323c}
+#componentList button:hover{background:#1b252d}
+#componentList button:focus-visible{outline-offset:-3px}
+#componentList button[aria-pressed=true]{background:#1c342e;color:var(--mint);border-color:var(--mint)}
+#componentList small{white-space:nowrap}
+#componentList span,#componentName,#componentSize{overflow-wrap:anywhere}
+#componentList .eligible{color:var(--mint)}
+.part-data{min-width:0}
+#confirmed{border-radius:10px;background:var(--panel);border:1px solid var(--line);margin-top:19px;padding:16px 18px}
+#confirmed h3{color:var(--mint);font-size:16px}
+#usage{margin:6px 0 13px;font-size:14px}
+#afterQuotes{margin-bottom:10px;gap:9px}
+#afterQuotes button{color:#ccf3e6;background:#142821;min-height:43px;border-color:#365852;padding:7px 14px;font-size:15px;font-weight:550}
+#afterQuotes button:hover{border-color:var(--mint)}
+#seeQuote,#seeSample{padding:6px 11px;font-size:14px;border-radius:6px;color:var(--mint);background:#152e29;border:1px solid #325b52}
+#seeQuote:hover,#seeSample:hover{border-color:var(--mint)}
+#componentName{font:600 20px/1.4 system-ui,sans-serif}
+#componentSize{margin:4px 0 11px}
+#componentNote{font-size:14px;margin-bottom:14px;border-radius:8px;padding:10px 15px;background:#1b252e;color:#c8dcf1}
+#componentNote.warn{color:var(--amber);background:#30291f}
+#parts .price{width:15%}
+#parts tr[aria-current=true] th{color:var(--mint)}
+#parts tr[aria-current=true]{background:#142521}
+#parts .notes,.part-data .line{font-size:14px}
+@media(max-width:1090px){
+  #assemblies button{padding:10px 12px}
+  #parts td,#parts th{padding-inline:10px}
+}
+@media(max-width:980px){
+  .part-grid{grid-template-columns:minmax(0,1fr)}
+  #componentList{display:none}
+  #parts .catalog{display:grid;grid-template-columns:1fr 1.3fr}
+}
+@media(max-width:810px){
+  #parts td,#parts th{padding-inline:0}
+  #parts .price{width:auto;font-size:14px;white-space:normal;overflow-wrap:anywhere}
+  #parts tr{grid-template-columns:1fr auto;gap:5px 10px}
+  #parts tr[aria-current=true]{background:none}
+  #parts .price:nth-child(n+3){grid-column:1/-1;text-align:right;color:var(--muted);font-size:13px}
+  #parts .price::before{content:attr(data-column);color:var(--muted);font-size:12px;margin-right:8px}
+  #parts .how{font-size:13px}
+  #assemblies{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #assemblies button{font-size:14px;gap:2px 7px}
+}
+@media(max-width:580px){
+  #parts .catalog{grid-template-columns:1fr}
+  #assemblies{margin:14px 0}
+  #assemblies button{display:block;text-align:left}
+  #assemblies small{display:block}
+  #componentName{font-size:18px}
+}
+#routes[hidden],#offer[hidden]{display:none}
+#offer{grid-column:1/-1;background:var(--well);border:1px solid var(--line);border-radius:11px;overflow:hidden}
+#offer table{display:table;border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+#offer th,#offer td{padding:15px clamp(9px,1.3vw,23px);vertical-align:middle}
+#offer thead th:not(:first-child),#offer td{text-align:right;white-space:nowrap}
+#offer th button{background:none;border:0;color:var(--tone);padding:6px 0;font-weight:640;font-size:16px}
+#offer th button:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--tone);margin-right:9px}
+#offer tbody tr{cursor:pointer;border-block:1px solid var(--line)}
+#offer tbody tr:hover{background:#1d2932}
+#offer tr[aria-current=true]{background:color-mix(in srgb,var(--tone) 10%,var(--panel));box-shadow:inset 3px 0 var(--tone)}
+#offer td{font-size:16px}
+#offer td:nth-child(3){font-weight:650;color:var(--ink)}
+#offer tr[aria-current=true] td:nth-child(3){color:var(--tone)}
+#offer td:nth-child(n+4){font-size:14px;color:var(--muted)}
+#offer p{color:var(--muted);font-size:13px;padding:13px 18px}
+#quoteFigure.sheet{display:grid;grid-template-columns:144px 1fr;gap:10px 19px;align-items:center}
+#quoteFigure.sheet .image{grid-row:2/4;align-self:start;margin-top:4px}
+#quoteFigure.sheet figcaption{align-self:end;margin:0;justify-content:flex-start}
+#quoteFigure.sheet .steps{align-self:start;margin:0}
+#quoteFigure.sheet .image:hover{border-color:var(--mint)}
+@media(min-width:691px) and (max-width:810px){
+ #offer table thead{position:static;clip-path:none;display:table-header-group}
+ #offer tbody{display:table-row-group}
+ #offer tr{display:table-row}
+}
+@media(max-width:690px){
+ #offer table{display:block}
+ #offer tr{grid-template-columns:minmax(0,1fr) auto;gap:8px 11px;padding:13px 15px}
+ #offer tbody tr{border-block:0;border-bottom:1px solid var(--line)}
+ #offer th,#offer td{padding:0}
+ #offer th button,#offer td:nth-child(2){font-size:16px;padding:0;font-weight:620}
+ #offer td:nth-child(n+3){font-size:13px;grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline}
+ #offer td:before{content:attr(data-column);color:var(--muted);font-size:12px;margin-right:9px;font-weight:440}
+ #offer p{padding:10px 15px}
+ #quoteFigure.sheet{grid-template-columns:110px 1fr;gap:10px 13px}
+ #quoteFigure.sheet .steps{grid-column:1/-1}
+ #quoteFigure.sheet .image{grid-row:2}
+ #quoteFigure.sheet figcaption{align-self:center}
+}
+@media(max-width:400px){
+ #offer td:nth-child(2):before{content:"";margin:0}
+ #offer td:nth-child(2):after{content:" / 件";font-size:12px;font-weight:450;color:var(--muted)}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="index.html">
+    <svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
+      <path d="M16 2 29 9.5v13L16 30 3 22.5v-13Z M3 9.5 16 17 29 9.5 M16 17v13"/>
+      <path d="m9.5 13.25 13-7.5M9.5 13.25v6.5l6.5 3.75"/>
+    </svg>Solid Studio
+  </a>
+  <nav aria-label="走查导航"><a href="#compare">工艺报价</a><a href="#limits">确认条件</a><a href="#designs">其他设计</a><a href="#parts">逐件查工艺</a><a href="#tour">功能走查</a><a href="index.html#compare" data-folder>验证总览 ↗</a></nav>
+</div></header>
+<main class="wrap">
+  <section id="compare" aria-labelledby="headline">
+    <div class="mast">
+      <div>
+        <div class="mini"><span>连接板</span><span>STL</span><span>52 × 44 × 11 mm</span><span>Ø16 mm 通孔</span></div>
+        <h1 id="headline">一个零件，五种工艺报价</h1>
+        <p class="sub">选一行看成本明细，再切换到工艺预览。原分配保持 FDM，仍待确认。</p>
+      </div>
+      <div class="batch-box">
+        <span class="mini" id="batchLabel">试算批量</span>
+        <div class="batches" role="group" aria-labelledby="batchLabel" id="batches"></div>
+      </div>
+    </div>
+    <div class="priceview">
+      <div class="batches" role="group" aria-label="切换报价与预览" id="displayMode"></div>
+      <a id="getQuote">下载本批报价 CSV ↓</a>
+    </div>
+    <div id="routes" role="group" aria-label="选择工艺，按钮显示每件参考价" hidden></div>
+    <div class="board">
+      <figure id="quoteFigure">
+        <div id="offer">
+          <table aria-label="连接板的五种工艺报价，人民币">
+            <thead><tr><th scope="col">工艺</th><th scope="col">单价 / 件</th><th scope="col">整批合计</th>
+              <th scope="col">其中模费</th><th scope="col">较 FDM / 件</th></tr></thead>
+            <tbody id="itemized"></tbody>
+          </table>
+          <p>金额为人民币。整批合计已含模费，按本批所需模具套数摊入单价。</p>
+        </div>
+        <button class="image" type="button" aria-label="放大桌面试算画面"><img id="hero" width="1440" height="900" alt=""></button>
+        <figcaption>
+          <span id="caption"></span>
+          <span class="jump"><a id="openTrial">查看操作步骤 ↗</a><a id="openImage">原图 ↗</a></span>
+        </figcaption>
+        <div class="steps" id="steps" aria-label="在 Studio 操作"></div>
+      </figure>
+      <aside aria-live="polite" aria-atomic="true" aria-label="试算结果">
+        <div class="line"><h3 id="routeName"></h3><span class="status" id="assigned"></span></div>
+        <div>
+          <small id="totalLabel"></small>
+          <p id="batchTotal"></p>
+          <p id="delta"></p>
+          <p id="setup"></p>
+        </div>
+        <div class="detail trend">
+          <div class="barhead"><h3>批量与单价</h3><small>人民币 / 件</small></div>
+          <ul id="trend"></ul>
+        </div>
+        <details id="estimate">
+          <summary>估价依据 <span id="grade"></span></summary>
+          <p id="rateInputs"></p>
+          <p class="sum"><span id="unitMath"></span><span id="lotMath"></span></p>
+          <p class="hint" id="rounding"></p>
+        </details>
+        <div class="detail"><h3>确认前要看什么</h3><p id="guide"></p></div>
+        <div class="hint">按默认工艺参数估算，未计改造或换机费用。<br><a id="rpc">查看本批试算记录 ↗</a></div>
+      </aside>
+    </div>
+  </section>
+  <section id="limits" aria-labelledby="limitHeading">
+    <h2 id="limitHeading">哪些情况会挡住确认？</h2>
+    <p class="sub">工艺页可以逐个查看。确认时还会检查零件、分组、采购状态和项目约束。</p>
+    <div class="cases">
+      <div>
+        <div id="conditions" role="group" aria-label="检查限制条件"></div>
+        <div class="issue" aria-live="polite">
+          <h3 id="reason"></h3><p id="issue"></p><p id="remedy"></p>
+        </div>
+      </div>
+      <figure>
+        <button class="image" type="button" aria-label="放大确认受限画面"><img id="exception" width="1440" height="900" alt=""></button>
+        <figcaption><span id="caseLabel"></span><span class="jump"><a id="openCase">查看操作步骤 ↗</a><a id="caseImage">原图 ↗</a></span></figcaption>
+      </figure>
+    </div>
+  </section>
+  <section id="designs" aria-labelledby="designHeading">
+    <div class="barhead">
+      <h2 id="designHeading">换一个设计</h2>
+      <a id="samples" href="process-samples.zip" download>下载这 6 组示例模型 ↓</a>
+    </div>
+    <p class="sub">选取一个零件，查看 200 件时的报价。重名实例按 ID 区分。每次导入均用示例包中的模型打开桌面报价，与引擎连续 8 次载入的结果核对。</p>
+    <p class="hint" id="samplePath"></p>
+    <div class="controls">
+      <label>载入记录<select id="design"></select></label>
+      <label>零件与实例 ID<select id="member"></select></label>
+      <div id="modelMeta" aria-live="polite"><strong id="measure"></strong><p class="hint" id="basis"></p></div>
+    </div>
+    <div class="inspection">
+      <figure class="solid">
+        <div class="model">
+          <canvas id="shape" tabindex="0" aria-label="三维网格。拖动或按方向键旋转，点击零件切换，按 Home 恢复视角。"></canvas>
+          <div id="shapeTools"><button type="button" id="isolate" aria-pressed="false">只看本件</button><button type="button" id="reset">复位</button></div>
+          <span id="picked"></span>
+        </div>
+        <figcaption><span id="center"></span><span>拖动旋转 · 点击选件</span></figcaption>
+      </figure>
+      <div>
+      <table aria-label="所选零件的五种工艺初筛">
+      <thead><tr><th scope="col">工艺</th><th scope="col" class="price" id="basisTitle">参考单价</th><th scope="col">几何初筛</th><th scope="col">下一步</th></tr></thead>
+      <tbody id="prices"></tbody>
+    </table>
+    <p id="modelNote" class="hint" aria-live="polite"></p>
+    <div class="notes"><button type="button" id="seeSample">查看桌面报价实录</button><a id="receipt">查看零件试算记录 ↗</a></div>
+      </div>
+    </div>
+    <div class="scope">
+      <div><h3>自有设计从空白项目开始</h3>
+        <p>载入 CAD 后按实际几何和实例 ID 计算。名称里带有 <code>m02</code> 或 <code>left_shoulder</code> 也不会套用机械臂的尺寸、约束或历史审批。</p>
+        <p><a href="#tour/mixed">查看六实体 STEP 的混合工艺走查 ↗</a></p>
+      </div>
+      <div><h3>试算、确认和交付分别检查</h3>
+        <p>这里展示的是已记录的参考价和画面。注塑时单价已包含模费分摊。几何初筛后仍需检查材料、设备、载荷和工艺证据。切换页面不会修改项目或发出打印任务。</p>
+        <p><a href="#tour/robot">查看 Adora Nano 的检查结果 ↗</a></p>
+      </div>
+    </div>
+  </section>
+  <section id="parts" aria-labelledby="partHeading">
+    <div class="barhead">
+      <h2 id="partHeading">逐件查工艺</h2>
+      <a id="getPrices" href="process-members.csv" download="process-members.csv">下载 205 条试算记录 CSV ↓</a>
+    </div>
+    <p class="sub">按原始几何比较 4 个装配中每件的 200 件成本。查看切片确认前后如何核价，可选 <a href="#part/mixed/part_001">FDM 件</a> 或 <a href="#part/mixed/part_004">SLA 件</a>。</p>
+    <div id="assemblies" role="group" aria-label="选择参考装配"></div>
+    <div class="part-grid">
+      <div class="catalog">
+        <label>按核价依据筛选<select id="partFilter"></select></label>
+        <div id="componentList" role="group" aria-label="选择装配中的零件"></div>
+        <label class="compact-list">选择零件<select id="component"></select></label>
+      </div>
+      <div class="part-data">
+        <div aria-live="polite" aria-atomic="true">
+          <div class="line">
+            <h3 id="componentName"></h3>
+            <div class="jump"><button type="button" id="seeQuote">查看桌面报价实录</button><a id="seeAssembly">看装配走查 ↓</a></div>
+          </div>
+          <p class="hint" id="componentSize"></p>
+          <p id="componentNote"></p>
+        </div>
+        <table aria-label="所选零件的五种工艺试算">
+          <thead><tr><th scope="col">工艺</th><th scope="col" class="price" id="amountLabel">每件估算</th><th scope="col" class="price" id="lotLabel">整批估算</th><th scope="col" class="price">较当前 / 件</th><th scope="col">复核建议</th></tr></thead>
+          <tbody id="memberPrices"></tbody>
+        </table>
+        <div class="notes"><span class="hint" id="memberTool"></span><a id="memberRecord">查看零件试算记录 ↗</a></div>
+        <div id="confirmed" hidden>
+          <h3 id="confirmedName"></h3>
+          <p id="usage"></p>
+          <div class="jump" id="afterQuotes"></div>
+          <p class="hint">点击金额查看重开项目后的桌面报价。记录的项目批量为 200 件，5,000 件用于试算。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section id="tour" aria-labelledby="tourHeading">
+    <div class="barhead">
+      <h2 id="tourHeading">功能走查</h2>
+      <a data-folder href="handoff.html">交付范围与复核项 ↗</a>
+    </div>
+    <p class="sub" id="tourIntro">从导入到交付，55 个场景各选一张实录。点开画面看细节，或进入完整走查逐帧复核。</p>
+    <div class="lookup">
+      <label>按环节筛选<select id="topic"></select></label>
+      <label>搜索功能或检查结果<input type="search" id="find" placeholder="例如 模具、间隙、G4" autocomplete="off" maxlength="120"></label>
+      <button type="button" id="clearSearch">清除筛选</button>
+      <div class="jump"><span class="hint" id="matches" role="status"></span><button type="button" id="previous">← 上一个</button><button type="button" id="next">下一个 →</button></div>
+    </div>
+    <p id="noMatch" hidden>没有匹配的场景。请缩短关键词，或清除筛选查看全部场景。</p>
+    <div class="tour-grid" id="tourResults">
+      <div class="catalog">
+        <div id="scenes" aria-label="选择走查场景" role="group"></div>
+        <label class="compact-list">选择场景<select id="scene"></select></label>
+        <div class="lesson" aria-live="polite" aria-atomic="true">
+          <span class="eyebrow" id="chapter"></span>
+          <h3 id="subject"></h3>
+          <p id="action"></p>
+          <p class="observed" id="observation"></p>
+        </div>
+      </div>
+      <figure>
+        <button class="image" type="button" aria-label="放大走查画面"><img id="shot" alt=""></button>
+        <figcaption><span id="sceneLabel"></span><span class="jump">
+          <a id="runScene" data-folder>逐帧查看 ↗</a><a id="layoutScene" data-folder>核对控件 ↗</a><a id="rawScene">原图 ↗</a>
+        </span></figcaption>
+      </figure>
+    </div>
+  </section>
+  <footer><a href="#compare">↑ 返回五工艺对比</a><div class="jump" data-folder><a href="index.html">验证总览</a><a href="walkthrough.html#run-compare/1">桌面走查</a><a href="mcp.html">引擎记录</a></div></footer>
+</main>
+<dialog id="zoom" aria-labelledby="zoomLabel">
+  <div class="line"><span id="zoomLabel"></span><div class="jump"><button id="actual" type="button" aria-pressed="false">原始尺寸</button><button type="button" id="close">关闭</button></div></div>
+  <div class="zoomarea" tabindex="0"><img id="large" alt=""></div>
+</dialog>
+<script type="application/json" id="data">/*TRIALS*/</script>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const {designs, costBasis, gallery, priceShots, cases, meshes, walk, assemblies, portable} = JSON.parse(byId("data").textContent);
+if (portable) {
+  document.querySelectorAll("[data-folder]").forEach(node=>node.remove());
+  document.querySelector(".brand").href="#compare";
+  byId("getPrices").href=portable.prices;
+  byId("samples").href=portable.samples;
+  byId("samples").download="process-samples.zip";
+  byId("tourIntro").textContent="从导入到交付，55 个场景各选一张实录。点开画面看细节。完整验证包还提供逐帧操作和控件检查。";
+}
+const samples = designs[0].trials;
+const formats = new Intl.NumberFormat("zh-CN", {minimumFractionDigits:2,maximumFractionDigits:2});
+const money = x => "¥" + formats.format(x);
+const mm = values => values.map(v => +v.toFixed(3)).join(" × ") + " mm";
+const routes = {
+  fdm:["FDM","熔丝打印","#8ce7ba"], mold:["注塑","注塑成型","#ffa976"],
+  cnc:["CNC","数控加工","#8cbfff"], sla:["SLA","光固化","#c5acff"],
+  sls_mjf:["SLS/MJF","粉床打印","#ffda87"]
+};
+const routeKeys = Object.keys(routes);
+const conditions = {
+  size:["超出设备尺寸","FDM","300 mm 超出当前 256 mm 成形范围",
+    "这个零件可以查看 FDM 单价，但当前设备容纳不下。系统保留原分配并说明尺寸限制。",
+    "先检查源文件单位和摆放方向。仍然超限时，可拆件、换合适的设备或比较其他工艺。"],
+  group:["同组成员超限","SLA","当前件能放下，同组件超限",
+    "选中的零件长 200 mm，同一不可分制造单元里还有 270 mm 的成员。确认会检查整个单元。",
+    "查看超限成员的尺寸和摆放。只有组内每件都满足要求，才能一起确认。"],
+  purchase:["已列为采购件","CNC","比较自制成本，保留采购状态",
+    "选择采购件也能查看 CNC 方案。试算不会更改采购清单，也不会把采购件送去加工。",
+    "如需改成自制，先复核采购属性和工艺范围，再准备自制件的加工与检验证据。"],
+  repair:["网格需要修复","注塑","开口网格没有可靠的实体体积",
+    "Nano 的 left_wrist_pitch 检出 9,991 条异常边。页面用包围盒方坯做预算参考，整机价格仍待核算。",
+    "先修复开放边和非流形连接，核实厚度、单位和封闭体积，再重新计算并检查工艺。"]
+};
+const labels = ["STL · 通孔连接板","3MF · 两个同名导套","URDF · 导轨与双滑块","STEP · 四个定位块",
+  "STL 目录 · 与示例同名的零件","STL · 开口面板","STL · 连接板按厘米载入","STL · 连接板恢复毫米"];
+function tag(name, text, cls) {
+  const el = document.createElement(name);
+  if (text != null) el.textContent = text;
+  if (cls) el.className = cls;
+  return el;
+}
+function choose(container, key) {
+  for (const b of byId(container).children) b.setAttribute("aria-pressed", String(b.value === String(key)));
+}
+function addButton(container, key, onSelect) {
+  const btn = tag("button");
+  btn.type = "button";
+  btn.value = key;
+  btn.addEventListener("click", () => onSelect(key));
+  byId(container).append(btn);
+  return btn;
+}
+function frame(el, step, link, source, desc) {
+  const img = byId(el);
+  img.src = portable ? portable.images[source.src] : source.src;
+  img.alt = desc;
+  if (!portable) {
+    byId(link).href = source.src;
+    byId(step).href = source.run;
+    return;
+  }
+  const page = byId(step);
+  if (page) {
+    page.href = "#tour/" + source.run.split("#run-")[1].split("/")[0];
+    page.textContent = "查看场景 ↓";
+  }
+  byId(link).href = img.src;
+  byId(link).download = source.src.split("/").pop();
+  byId(link).textContent = "下载原图 ↓";
+}
+function receipt(id, sample) {
+  const label = byId(id);
+  if (!portable) {
+    label.href = sample.record;
+    return;
+  }
+  label.href = "data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(sample.study, null, 2));
+  label.download = "solid-study-" + sample.rpc + ".json";
+  label.textContent = "下载本次试算数据 ↓";
+}
+function quote(sample, key) {
+  return sample.study.processes.find(row => row.process === key);
+}
+function displaySheet(sample,active,sheet) {
+  byId("quoteFigure").classList.toggle("sheet",sheet);
+  byId("offer").hidden=!sheet;
+  byId("routes").hidden=sheet;
+  const labels=["单价","整批合计","其中模费","较 FDM / 件"];
+  for(const [n,key] of routeKeys.entries()) {
+    const tbody=byId("itemized");
+    let tr=tbody.children[n];
+    if(!tr) {
+      tr=tag("tr");
+      tr.style.setProperty("--tone",routes[key][2]);
+      const header=tag("th"),button=tag("button",routes[key][0]);
+      header.scope="row";
+      button.type="button";
+      button.value=key;
+      tr.onclick=()=>showRoute(key,qty,true,true);
+      header.append(button);
+      tr.append(header);
+      for(const title of labels) {
+        const td=tag("td");
+        td.dataset.column=title;
+        tr.append(td);
+      }
+      tbody.append(tr);
+    }
+    tr.setAttribute("aria-current",String(key===active));
+    tr.querySelector("button").setAttribute("aria-pressed",String(key===active));
+    const q=quote(sample,key), diff=q.difference_per_piece_cny;
+    const values=[money(q.unit_cost_cny),money(q.batch_cost_cny),q.tooling_included_cny?money(q.tooling_included_cny):"—",
+                  diff===0?"比较基准":(diff>0?"+":"−")+money(Math.abs(diff))];
+    values.forEach((v,i)=>tr.children[i+1].textContent=v);
+  }
+}
+function offerCsv(sample) {
+  const qty=sample.study.batch_qty;
+  const lines=[["零件","估算数量","工艺","单价（元）","整批（元）","已含模费（元）","相对 FDM（元/件）","状态"]];
+  for(const key of routeKeys) {
+    const row=quote(sample,key);
+    lines.push(["coupling",qty,routes[key][0],...[row.unit_cost_cny,row.batch_cost_cny,row.tooling_included_cny,
+      row.difference_per_piece_cny].map(v=>v.toFixed(2)),"几何估算，待复核"]);
+  }
+  const csv=lines.map(fields=>fields.join(",")).join("\r\n")+"\r\n";
+  byId("getQuote").href="data:text/csv;charset=utf-8,"+encodeURIComponent("\uFEFF"+csv);
+  byId("getQuote").download="coupling-"+qty+"-CNY.csv";
+}
+let route = "fdm", qty = 200, prices = true;
+function showRoute(key, count, save=true, sheet=false) {
+  const selected = samples.find(s => s.study.batch_qty === count);
+  if (!selected || !routeKeys.includes(key)) return;
+  route = key;
+  qty = count;
+  const row = quote(selected, key);
+  const [short, desc, tone] = routes[key];
+  document.documentElement.style.setProperty("--active", tone);
+  choose("routes", key);
+  choose("batches", count);
+  for (const b of byId("routes").children) {
+    b.lastElementChild.textContent = money(quote(selected, b.value).unit_cost_cny);
+  }
+  prices=sheet;
+  choose("displayMode", sheet ? "quote" : "preview");
+  displaySheet(selected,key,sheet);
+  offerCsv(selected);
+  const path=sheet ? ["选择零件","顶部「工艺报价」","调整批量","复制报价表"] :
+                     ["选择零件","3 Adapt","工艺仿真","五工艺对比"];
+  byId("steps").replaceChildren(...path.map(label=>tag("span",label)));
+  const caption=sheet ? "工艺报价 · "+count.toLocaleString("zh-CN")+" 件" :
+        short + " · 200 件" + (count === 200 ? "" : "（画面为 200 件，试算为 " + count + " 件）");
+  byId("caption").textContent = "桌面实录 · " + caption;
+  frame("hero","openTrial","openImage",sheet ? priceShots[count] : gallery[key], "连接板 " + caption);
+  byId("routeName").textContent = short === "注塑" ? desc : short + " · " + desc;
+  byId("assigned").textContent = row.assigned ? "当前分配 · 待确认" : "仅试算";
+  byId("totalLabel").textContent = count.toLocaleString("zh-CN") + " 件参考总额";
+  byId("batchTotal").textContent = money(row.batch_cost_cny);
+  const difference = row.difference_per_piece_cny;
+  byId("delta").textContent = row.assigned ? "每件 " + money(row.unit_cost_cny) + " · 比较基准" :
+    difference === 0 ? "与 FDM 单价相同" : "每件比 FDM " + (difference > 0 ? "多 " : "少 ") + money(Math.abs(difference));
+  byId("setup").hidden = row.tooling_included_cny === 0;
+  byId("setup").textContent = row.tooling_included_cny ? "总额已含模费 " + money(row.tooling_included_cny) : "";
+  const basis = costBasis[count][key];
+  byId("grade").textContent = "· " + basis.label;
+  byId("rateInputs").textContent = basis.note;
+  byId("unitMath").textContent = basis.calculation;
+  byId("lotMath").textContent = basis.batch;
+  byId("rounding").textContent = (key === "mold" ? "模费已计入。" : "从 200、1,000、5,000 件起，分别按基价的 94%、84%、74% 计。") +
+    "单价四舍五入到分，再乘数量。";
+  byId("guide").textContent = row.next_check;
+  receipt("rpc",selected);
+  const peak = Math.max(...samples.map(s => quote(s,key).unit_cost_cny));
+  byId("trend").replaceChildren(...samples.map(s => {
+    const price = quote(s,key).unit_cost_cny;
+    const li = tag("li",null,"trendrow");
+    if (s === selected) li.setAttribute("aria-current","true");
+    const rail = tag("div",null,"rail"), bar=tag("i");
+    bar.style.width = 100 * price / peak + "%";
+    rail.append(bar);
+    li.append(tag("span",s.study.batch_qty.toLocaleString("zh-CN")+" 件"), rail, tag("span",money(price),"end"));
+    return li;
+  }));
+  if (save) storeLink(sheet ? "quote/"+qty+(key==="fdm" ? "" : "/"+key) : key+"/"+qty);
+}
+function showCase(key, save=true) {
+  const [name, process, reason, summary, remedy] = conditions[key];
+  choose("conditions",key);
+  byId("reason").textContent = reason;
+  byId("issue").textContent = summary;
+  byId("remedy").textContent = remedy;
+  byId("caseLabel").textContent = "桌面实录 · " + name + " · " + process;
+  frame("exception","openCase","caseImage",cases[key], process + " 试算中的确认限制，" + name);
+  if (save) storeLink("case/" + key);
+}
+function members(index) {
+  return designs[index].trials.filter(t => t.study.batch_qty === 200);
+}
+function showMember(index, num, save=true) {
+  const list = members(index);
+  const file = designs[index].file;
+  byId("samplePath").textContent = (file === "spacers" ? "示例目录 " : "示例文件 ") + file +
+    (designs[index].source_format.startsWith("stl") ? (index === 6 ? " · 本次按厘米导入" : " · 本次按毫米导入") : "");
+  const sample = list[num], study = sample.study;
+  byId("design").value = index;
+  byId("member").replaceChildren(...list.map((s,i) => {
+    const {display_name,part_id} = s.study;
+    return new Option(display_name === part_id ? part_id : display_name + " · " + part_id, String(i));
+  }));
+  byId("member").value = num;
+  byId("member").disabled = list.length === 1;
+  const stock = study.budget_basis === "solid_stock";
+  byId("measure").textContent = mm(sample.size_mm);
+  byId("basis").textContent = (stock ? "方坯参考 " : "实体体积 ") + study.estimated_volume_cm3.toFixed(2) + " cm³ · 200 件";
+  byId("basisTitle").textContent = stock ? "方坯参考价" : "参考单价";
+  receipt("receipt",sample);
+  byId("seeSample").onclick = () => {
+    const src = sample.desktop.src;
+    showZoom(portable ? portable.images[src] : src,
+      file + " · " + study.part_id + " · " + mm(sample.size_mm) + " · 工艺报价 · 200 件");
+  };
+  byId("prices").replaceChildren(...routeKeys.map(key => {
+    const row = quote(sample,key), tr = tag("tr");
+    const title = tag("th",routes[key][0]);
+    title.scope = "row";
+    const blocked = Boolean(row.geometry_block);
+    const verdict = blocked ? (stock ? "需修复 · 仅参考" : "超出成形范围") : "待工艺复核";
+    tr.append(title, tag("td",money(row.unit_cost_cny),"price"),tag("td",verdict,"verdict" + (blocked ? " warn" : "")),
+      tag("td",row.next_check,"how"));
+    return tr;
+  }));
+  byId("modelNote").textContent = stock ? "开口面板缺少可靠的实体体积。方坯价格只供比较，未计入零件或整机报价。" :
+    "每件按当前几何单独估算。注塑单价已摊入模费，换机或改造费用另计。";
+  selectGeometry(index, num);
+  if (save) storeLink("design/"+index+"/"+num);
+}
+/*GEOMETRY*/
+for (const [key, label] of [["quote","工艺报价表"],["preview","工艺预览"]])
+  addButton("displayMode",key,v=>showRoute(route,qty,true,v==="quote")).textContent=label;
+for (const s of samples) {
+  const n = s.study.batch_qty;
+  addButton("batches",n,value=>showRoute(route,value,true,prices)).textContent = n.toLocaleString("zh-CN") + " 件";
+}
+for (const [key,[name,,color]] of Object.entries(routes)) {
+  const b = addButton("routes",key,value=>showRoute(value,qty));
+  b.className = "route";
+  b.dataset.process = key;
+  b.style.setProperty("--tone",color);
+  b.append(tag("b",name),tag("span"));
+}
+for (const [key,[name,method]] of Object.entries(conditions)) {
+  const b = addButton("conditions",key,value=>showCase(value));
+  b.append(tag("span",name),tag("small",method));
+}
+for (const group of ["routes","batches","displayMode","conditions","assemblies","componentList"]) {
+  byId(group).addEventListener("keydown",event=>{
+    if (!["ArrowLeft","ArrowRight","ArrowDown","ArrowUp","Home","End"].includes(event.key)) return;
+    const buttons = Array.from(byId(group).children);
+    const delta = ["ArrowUp","ArrowLeft"].includes(event.key) ? -1 : 1;
+    const n = (buttons.indexOf(event.target) + delta + buttons.length) % buttons.length;
+    const btn = event.key === "Home" ? buttons[0] : event.key === "End" ? buttons.at(-1) : buttons[n];
+    event.preventDefault();
+    btn.focus();
+    btn.click();
+  });
+}
+byId("design").replaceChildren(...labels.map((label,i)=>new Option(label,String(i))));
+byId("design").addEventListener("change", e=>showMember(+e.target.value,0));
+byId("member").addEventListener("change", e=>showMember(+byId("design").value,+e.target.value));
+const zoom = byId("zoom"), area = zoom.querySelector(".zoomarea");
+function zoomMode(full) {
+  area.classList.toggle("full",full);
+  area.scrollTop = area.scrollLeft = 0;
+  byId("actual").setAttribute("aria-pressed",String(full));
+  byId("actual").textContent = full ? "适应窗口" : "原始尺寸";
+}
+function showZoom(src, label) {
+  byId("large").src = src;
+  byId("large").alt = byId("zoomLabel").textContent = label;
+  zoomMode(false);
+  zoom.showModal();
+}
+for (const btn of document.querySelectorAll(".image")) {
+  btn.addEventListener("click",()=>{
+    const img = btn.querySelector("img");
+    showZoom(img.src,img.alt);
+  });
+}
+byId("actual").onclick = ()=>zoomMode(!area.classList.contains("full"));
+byId("close").onclick = ()=>zoom.close();
+zoom.addEventListener("click",e=>{ if (e.target === zoom) zoom.close(); });
+function storeLink(fragment) {
+  try { history.replaceState(null,"","#"+fragment); }
+  catch { /* Some file viewers block history writes. Controls still work. */ }
+}
+/*MEMBERS*/
+/*GUIDE*/
+function openLink() {
+  const [key,second,third] = location.hash.substring(1).split("/");
+  let anchor;
+  if (key === "quote" || key === "compare") {
+    showRoute(routeKeys.includes(third) ? third : "fdm", key==="compare" ? 200 : Number(second), false, true);
+    anchor = "compare";
+  } else if (routeKeys.includes(key)) {
+    showRoute(key,Number(second),false);
+    anchor = "compare";
+  } else if (key === "case" && Object.hasOwn(conditions,second)) {
+    showCase(second,false);
+    anchor = "limits";
+  } else if (key === "design" && /^\d+$/.test(second) && /^\d+$/.test(third) && designs[+second] && members(+second)[+third]) {
+    showMember(+second,+third,false);
+    anchor = "designs";
+  } else if (key === "part" && openMember(second,third,false)) {
+    anchor = "parts";
+  } else if (key === "tour") {
+    if (second && walk.some(row=>row.key===second)) showScene(second,false);
+    anchor = "tour";
+  }
+  if (anchor) {
+    if (anchor === "compare") window.scrollTo(0,0);
+    else byId(anchor).scrollIntoView();
+  }
+}
+showRoute("fdm",200,false,true);
+showCase("size",false);
+showMember(1,0,false);
+openLink();
+window.addEventListener("hashchange", openLink);
+document.addEventListener("click",event=>{
+  const a = event.target.closest("a");
+  if ((a?.hash.startsWith("#tour/") || a?.hash.startsWith("#part/")) && a.hash===location.hash) openLink();
+});
+</script>
+</body>
+</html>

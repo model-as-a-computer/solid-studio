@@ -458,8 +458,9 @@ async function checkMcp(page, url) {
    }
  }
  await page.check("#refusals")
- assert.equal(await page.locator("#tools a").count(),9)
- assert.equal(report.exchanges.filter(row=>row.rejected).length,20)
+ assert.equal(await page.locator("#tools a").count(),13)
+ assert.equal(report.exchanges.length,192)
+ assert.equal(report.exchanges.filter(row=>row.rejected).length,24)
  assert.equal(report.protection.before,report.protection.after)
  assert.equal(report.protection.corrupt_history_unchanged,true)
  await page.fill("#search","max_bytes")
@@ -487,4 +488,391 @@ async function checkMcp(page, url) {
  console.log("Verified all "+report.tools.length+" MCP tools and "+report.exchanges.length+" requests and replies")
 }
 
-module.exports={checkEngineering,checkDispatch,checkRepairs,checkMcp,checkTour}
+module.exports={checkEngineering,checkDispatch,checkRepairs,checkMcp,checkTour,checkProcesses,checkChineseTour,checkAssemblies,checkQuoteImage,checkPriceMath}
+
+async function checkPriceMath(page,qty,row) {
+  const cost=n=>"¥"+n.toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2})
+  const label={fdm:"PETG-CF",sla:"光敏树脂",sls_mjf:"PA12-GF",cnc:"6061-T6",mold:"PC/ABS"}[row.process]
+  const region=page.locator("#estimate")
+  if (!await region.evaluate(e=>e.open))await region.locator("summary").click()
+  assert.ok(await page.isVisible("#unitMath"))
+  assert.ok((await page.textContent("#grade")).includes(label))
+  const unit=await page.textContent("#unitMath")
+  const total=await page.textContent("#lotMath")
+  assert.ok(unit.endsWith(cost(row.unit_cost_cny)+"/件"))
+  assert.equal(total,cost(row.unit_cost_cny)+" × "+qty.toLocaleString("zh-CN")+" 件 = "+cost(row.batch_cost_cny))
+  const note=await page.textContent("#rateInputs")
+  assert.ok(note.length>28 && note.includes("¥"))
+  if(row.process==="mold"){
+    assert.ok(note.includes("本批需 "+Math.ceil(qty/3000)+" 套"))
+    assert.ok(unit.includes(cost(row.tooling_included_cny)+" ÷ "+qty.toLocaleString("zh-CN")))
+  } else assert.ok(unit.includes({20:"100%",200:"94%",2000:"84%",5000:"74%"}[qty]))
+  assert.match(await page.textContent("#rounding"),/单价四舍五入到分/)
+}
+
+async function checkQuoteImage(page,button,title,m){
+  await page.click(button)
+  assert((await page.textContent("#zoomLabel")).includes(title+" · "+m.study.part_id+" · "))
+  const dims=await page.locator("#large").evaluate(async i=>{
+    await i.decode()
+    return [i.naturalWidth,i.naturalHeight,i.getAttribute("src").startsWith("data:") ? "" : i.getAttribute("src")]
+  })
+  assert.deepEqual(dims.slice(0,2),[1440,900])
+  if(dims[2])assert.equal(dims[2],m.desktop.src)
+  else assert(await page.evaluate(src=>document.getElementById("large").src===
+    JSON.parse(document.getElementById("data").textContent).portable.images[src], m.desktop.src))
+  await page.click("#close")
+  assert(!await page.isVisible("#zoom"))
+}
+
+async function checkProcesses(page,url,routes) {
+ const audit=new URL("processes.html",url).href
+ const exchanges=JSON.parse(readFileSync(new URL("mcp.json",url),"utf8")).exchanges
+ const requests=exchanges.filter(call=>call.tool==="node_explore_options")
+ const currency=new Intl.NumberFormat("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2})
+ const cost=n=>"¥"+currency.format(n)
+ const ref=async(name,sample)=>{
+   const href=await page.getAttribute(name,"href")
+   assert.match(href,/^mcp\.html#node_explore_options\/[0-9]+$/)
+   const entry=requests[Number(href.split("/").pop())-1]
+   assert.equal(entry.id,sample.rpc)
+   assert.deepEqual(entry.result.study,sample.study)
+ }
+ const screenshot=async(id,step,link,item)=>{
+   const image=await page.locator(id).evaluate(async i=>{
+     await i.decode()
+     return [i.getAttribute("src"),i.naturalWidth,i.naturalHeight]
+   })
+   assert.deepEqual(image,[item.src,1440,900])
+   assert.equal(await page.getAttribute(link,"href"),item.src)
+   assert.equal(await page.getAttribute(step,"href"),item.run)
+   assert.equal(routes[new URL(item.run,audit).hash],item.src.slice("frames/".length))
+ }
+ await page.setViewportSize({width:1440,height:960})
+ await page.goto(audit)
+ const {designs,gallery,priceShots,cases,meshes,walk,assemblies}=JSON.parse(await page.textContent("#data"))
+ const keys=["fdm","mold","cnc","sla","sls_mjf"]
+ assert.equal(await page.locator("#routes button").count(),5)
+ assert.equal(await page.locator("#batches button").count(),4)
+ assert.equal(await page.getAttribute("#routes [aria-pressed=true]","value"),"fdm")
+ assert.equal(await page.getAttribute("#batches [aria-pressed=true]","value"),"200")
+ assert.equal(await page.getAttribute("#displayMode [aria-pressed=true]","value"),"quote")
+ for(const sample of designs[0].trials){
+   const qty=sample.study.batch_qty
+   await page.click('#displayMode [value="quote"]')
+   await page.click('#batches [value="'+qty+'"]')
+   await screenshot("#hero","#openTrial","#openImage",priceShots[qty])
+   assert.ok((await page.innerText("#caption")).includes(qty.toLocaleString("zh-CN")+" 件"))
+   assert.match(await page.innerText("#steps"),/工艺报价/)
+   const href=await page.getAttribute("#getQuote","href")
+   assert.match(href,/^data:text\/csv;charset=utf-8,%EF%BB%BF/)
+   assert.equal(await page.getAttribute("#getQuote","download"),"coupling-"+qty+"-CNY.csv")
+   const rows=decodeURIComponent(href.split(",")[1]).trim().split("\r\n")
+   assert.equal(rows.length,6)
+   for (const [i,key] of keys.entries()) {
+     const q=sample.study.processes.find(r=>r.process===key)
+     assert.deepEqual(rows[i+1].split(","),["coupling",String(qty),["FDM","注塑","CNC","SLA","SLS/MJF"][i],
+       ...[q.unit_cost_cny,q.batch_cost_cny,q.tooling_included_cny,q.difference_per_piece_cny].map(v=>v.toFixed(2)),
+       "几何估算，待复核"])
+   }
+   assert.equal(await page.locator("#itemized tr").count(),5)
+   for(const [i,key] of keys.entries()){
+     const row=sample.study.processes.find(r=>r.process===key)
+     const line=page.locator("#itemized tr").nth(i)
+     await line.locator("button").click()
+     await checkPriceMath(page,qty,row)
+     assert.equal(await line.getAttribute("aria-current"),"true")
+     assert.equal(await page.innerText("#batchTotal"),cost(row.batch_cost_cny))
+     const delta=row.difference_per_piece_cny
+     assert.deepEqual(await line.locator("td").allTextContents(),[cost(row.unit_cost_cny),cost(row.batch_cost_cny),
+       key==="mold"?cost(row.tooling_included_cny):"—",delta===0?"比较基准":(delta>0?"+":"−")+cost(Math.abs(delta))])
+   }
+   await page.click('#displayMode [value="preview"]')
+   const find=key=>sample.study.processes.find(r=>r.process===key)
+   assert.deepEqual(await page.locator(".route span").allTextContents(),keys.map(key=>cost(find(key).unit_cost_cny)))
+   for(const key of keys){
+     const row=find(key)
+     await page.click('.route[value="'+key+'"]')
+     assert.equal(await page.getAttribute("#routes [aria-pressed=true]","value"),key)
+     await screenshot("#hero","#openTrial","#openImage",gallery[key])
+     assert.equal(await page.innerText("#batchTotal"),cost(row.batch_cost_cny))
+     assert.equal(await page.innerText("#guide"),row.next_check)
+     assert.equal(await page.isVisible("#setup"),key==="mold")
+     if(key==="mold")assert.ok((await page.innerText("#setup")).endsWith(cost(row.tooling_included_cny)))
+     assert.equal(await page.innerText("#trend [aria-current] .end"),cost(row.unit_cost_cny))
+     assert.match(await page.innerText("#caption"),/200 件/)
+     assert.equal((await page.innerText("#caption")).includes("试算为"),qty!==200)
+     await ref("#rpc",sample)
+     assert.equal(new URL(page.url()).hash,"#"+key+"/"+qty)
+   }
+ }
+ await page.reload()
+ assert.equal(await page.getAttribute("#routes [aria-pressed=true]","value"),"sls_mjf")
+ assert.equal(await page.getAttribute("#batches [aria-pressed=true]","value"),"5000")
+ await page.focus('.route[value="sls_mjf"]')
+ await page.keyboard.press("ArrowRight")
+ assert.equal(await page.getAttribute("#routes [aria-pressed=true]","value"),"fdm")
+ await page.click(".board .image")
+ assert(await page.isVisible("#zoom"))
+ assert.equal(await page.getAttribute("#large","src"),new URL(gallery.fdm.src,audit).href)
+ await page.click("#actual")
+ assert.equal(await page.getAttribute("#actual","aria-pressed"),"true")
+ assert.equal(await page.locator("#large").evaluate(i=>i.clientWidth),1440)
+ await page.keyboard.press("Escape")
+ assert(!await page.isVisible("#zoom"))
+ for(const key of ["size","group","purchase","repair"]){
+   await page.click('#conditions [value="'+key+'"]')
+   assert.equal(await page.getAttribute("#conditions [aria-pressed=true]","value"),key)
+   await screenshot("#exception","#openCase","#caseImage",cases[key])
+   assert((await page.innerText("#remedy")).length>18)
+ }
+ await page.reload()
+ assert.equal(await page.getAttribute("#conditions [aria-pressed=true]","value"),"repair")
+ assert.match(await page.innerText("#issue"),/9,991/)
+ await page.click(".cases .image")
+ assert.equal(await page.getAttribute("#large","src"),new URL(cases.repair.src,audit).href)
+ await page.click("#close")
+ const frame=(i,j,solo=0)=>page.waitForFunction(prefix=>document.querySelector("#shape").dataset.frame?.startsWith(prefix),[i,j,solo,""].join("/"))
+ const colors=()=>page.locator("#shape").evaluate(c=>{
+   const data=c.getContext("2d").getImageData(0,0,c.width,c.height).data
+   let selected=0, other=0,x=0,y=0
+   for(let i=0;i<data.length;i+=4){
+     if(!data[i+3])continue
+     if(data[i+1]>data[i+2]) selected++
+     if(data[i+2]>data[i+1]){
+       if(++other===1800){x=i/4%c.width; y=Math.floor(i/4/c.width)}
+     }
+   }
+   return {selected,other,x:x/c.width*c.clientWidth,y:y/c.height*c.clientHeight}
+ })
+ assert.equal(designs.length,8)
+ assert.equal(await page.locator("#design option").count(),8)
+ let count=0
+ for(const [i,model] of designs.entries()){
+   await page.selectOption("#design",String(i))
+   const samples=model.trials.filter(s=>s.study.batch_qty===200)
+   assert.equal(await page.getAttribute("#samples","href"),"process-samples.zip")
+   assert((await page.innerText("#samplePath")).includes(model.file))
+   assert.equal(await page.locator("#member option").count(),samples.length)
+   for(const [j,sample] of samples.entries()){
+     if(samples.length>1)await page.selectOption("#member",String(j))
+     await frame(i,j)
+     const {study,center_mm,size_mm,mesh_sha256}=sample
+     await checkQuoteImage(page,"#seeSample",model.file,sample)
+     const triangles=Buffer.from(meshes[mesh_sha256],"base64")
+     assert.equal(require('node:crypto').createHash("sha256").update(triangles).digest("hex"),mesh_sha256)
+     assert((await page.innerText("#picked")).includes(study.part_id+" · "+triangles.length/36))
+     assert((await page.innerText("#center")).includes(center_mm.join(", ")))
+     assert.equal(await page.innerText("#measure"),size_mm.join(" × ")+" mm")
+     assert.equal(await page.locator("#prices tr").count(),5)
+     assert.equal(await page.locator("#prices .warn").count(),study.processes.filter(row=>row.geometry_block).length)
+     assert.deepEqual(await page.locator("#prices .price").allTextContents(),
+       keys.map(key=>cost(study.processes.find(row=>row.process===key).unit_cost_cny)))
+     assert.equal((await page.innerText("#basisTitle")).includes("方坯"),i===5)
+     await ref("#receipt",sample)
+     assert.equal(await page.isDisabled("#isolate"),samples.length===1)
+     if(samples.length>1){
+       await page.click("#isolate")
+       await frame(i,j,1)
+       assert.equal((await colors()).other,0)
+     }
+     assert((await colors()).selected>700)
+     if(samples.length>1)await page.click("#reset")
+     count++
+   }
+ }
+ assert.equal(count,15)
+ await page.selectOption("#design","1")
+ await frame(1,0)
+ const at=await colors()
+ assert(at.other>3000 && at.selected>3000)
+ await page.locator("#shape").click({position:{x:at.x,y:at.y}})
+ await frame(1,1)
+ assert.equal(await page.inputValue("#member"),"1")
+ await page.reload()
+ await frame(1,1)
+ assert.match(await page.innerText("#center"),/96, 22, 5\.5/)
+ const initial=await page.getAttribute("#shape","data-frame")
+ await page.focus("#shape")
+ await page.keyboard.press("ArrowLeft")
+ await page.waitForFunction(old=>document.querySelector("#shape").dataset.frame!==old,initial)
+ await page.keyboard.press("Home")
+ await page.waitForFunction(old=>document.querySelector("#shape").dataset.frame===old,initial)
+ const rect=await page.locator("#shape").boundingBox()
+ await page.mouse.move(rect.x+94,rect.y+133)
+ await page.mouse.down()
+ await page.mouse.move(rect.x+178,rect.y+164,{steps:4})
+ await page.mouse.up()
+ await page.waitForFunction(old=>document.querySelector("#shape").dataset.frame!==old,initial)
+ await page.goto(audit+"#quote/20/mold")
+ await page.waitForFunction(()=>document.querySelector("#hero").getAttribute("src").endsWith("653-quote-20.png"))
+ assert.equal(await page.getAttribute("#routes [aria-pressed=true]","value"),"mold")
+ await checkAssemblies(page,audit,assemblies,ref)
+ await checkChineseTour(page,audit,routes,walk,false)
+ for(const width of [320,375,390,760,820,1000,1080,1200,1360,1440]){
+   await page.setViewportSize({width,height:844})
+   await page.evaluate(()=>{
+     document.querySelector('#batches [value="20"]').click()
+     document.querySelector('.route[value="mold"]').click()
+     document.getElementById("estimate").open=true
+   })
+   const issues=await page.evaluate(()=>{
+     const bad=[]
+     if(document.body.scrollWidth>innerWidth+1)bad.push("body")
+     for(const el of document.querySelectorAll("button:not(:disabled),#estimate,#estimate p,#estimate summary,#estimate .sum span,.price,#batchTotal,#modelMeta,.controls label,.route span,.route b,.trendrow,.solid figcaption")){
+       if(el.getClientRects().length && el.scrollWidth>el.clientWidth+1 && el.clientWidth>0)bad.push(el.outerHTML.slice(0,120))
+     }
+     document.querySelector('#displayMode [value="quote"]').click()
+     for (const el of document.querySelectorAll("#offer,#offer td,#offer tr,#offer th")){
+       if(el.getClientRects().length && el.scrollWidth>el.clientWidth+1 && el.clientWidth>0)bad.push(el.outerHTML.slice(0,120))
+     }
+     return bad
+   })
+   assert.deepEqual(issues,[],String(width))
+ }
+ for(const href of await page.locator("a[href]:not(#getQuote)").evaluateAll(a=>a.map(el=>el.href))) {
+   assert(href.startsWith("file:")&&existsSync(fileURLToPath(href)),href)
+ }
+}
+
+async function checkAssemblies(page,audit,assemblies,ref){
+ await page.setViewportSize({width:1440,height:960})
+ const currency=new Intl.NumberFormat("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2})
+ const cost=n=>n===null?"待估":"¥"+currency.format(n)
+ const totals={member:0,solid_stock:0,unavailable:0}
+ let purchased=0
+ for(const group of assemblies){
+   await page.click('#assemblies button[value="'+group.scene+'"]')
+   assert.equal(await page.locator("#componentList button").count(),group.members.length)
+   assert.equal(await page.getAttribute("#seeAssembly","href"),"#tour/"+group.scene)
+   for(const m of group.members){
+     const s=m.study, key=s.part_id
+     await page.click('#componentList button[value="'+key+'"]')
+     assert.equal(await page.innerText("#componentName"),key)
+     assert.equal(await page.inputValue("#component"),key)
+     assert.equal(new URL(page.url()).hash,"#part/"+group.scene+"/"+key)
+     assert.ok((await page.textContent("#componentSize")).includes(group.file))
+     const data=await page.locator("#memberPrices tr").evaluateAll(list=>list.map(tr=>[...tr.children].map(c=>c.textContent)))
+     assert.equal(data.length,5)
+     for (const [i,kind] of ["fdm","mold","cnc","sla","sls_mjf"].entries()) {
+       const row=s.processes.find(q=>q.process===kind)
+       const d=row.difference_per_piece_cny
+       assert.deepEqual(data[i],[["FDM","注塑","CNC","SLA","SLS/MJF"][i],cost(row.unit_cost_cny),
+                      cost(row.batch_cost_cny),d==null?"—":d===0?"持平":(d>0?"+":"−")+cost(Math.abs(d)),row.next_check])
+       totals[s.budget_basis]++
+       if (kind==="mold" && s.budget_basis!=="unavailable")
+         assert((await page.innerText("#memberTool")).endsWith(cost(row.tooling_included_cny)))
+     }
+     const note=await page.innerText("#componentNote")
+     if(s.budget_basis==="unavailable"){
+       assert.match(note,/没有厚度/)
+       assert(!(await page.innerText("#memberPrices")).includes("¥"))
+     }else if(s.budget_basis==="solid_stock"){
+       assert.match(note,/实心方坯/)
+       assert.match(await page.textContent("#amountLabel"),/方坯/)
+     }else if(s.assigned==="standard_hardware"){
+       purchased++
+       assert.match(note,/保留原采购/)
+     }
+     assert.equal(await page.isVisible("#confirmed"),Boolean(m.reopened))
+     if(m.reopened){
+       assert.equal(group.scene,"mixed")
+       const values={part_001:[3.99,3.14],part_004:[12.48,9.83]}[key]
+       assert.deepEqual(m.reopened.quotes.map(q=>q.unit),values)
+       assert.equal(await page.locator("#afterQuotes button").count(),2)
+       assert.ok((await page.innerText("#confirmedName")).includes(cost(values[0])))
+       for (const q of m.reopened.quotes){
+         await page.click('#afterQuotes [value="'+q.qty+'"]')
+         assert.ok((await page.textContent("#zoomLabel")).includes(cost(q.unit)))
+         assert.equal(await page.locator("#large").evaluate(async i=>{await i.decode();return i.naturalWidth}),1440)
+         const src=await page.getAttribute("#large","src")
+         if(!src.startsWith("data:"))assert.equal(src,q.src)
+         await page.click("#close")
+       }
+     }
+     await ref("#memberRecord",m)
+     await checkQuoteImage(page,"#seeQuote",group.title,m)
+   }
+ }
+ assert.deepEqual(totals,{member:85,solid_stock:115,unavailable:5})
+ assert(purchased>0)
+ await page.goto(audit+"#part/robot/left_finger_a")
+ await page.waitForFunction(()=>document.getElementById("componentName").textContent==="left_finger_a")
+ await page.selectOption("#partFilter","需修复")
+ assert.equal(await page.locator("#componentList button").count(),23)
+ await page.selectOption("#partFilter","缺厚度")
+ assert.equal(await page.textContent("#componentName"),"screen_surface")
+ await page.setViewportSize({width:375,height:810})
+ await page.selectOption("#partFilter","全部零件")
+ await page.selectOption("#component","left_wrist_roll")
+ assert.equal(await page.textContent("#componentName"),"left_wrist_roll")
+ assert.match(await page.textContent("#componentNote"),/7,543/)
+ assert(!await page.isVisible("#componentList"))
+ await page.click("#seeAssembly")
+ await page.waitForFunction(()=>document.getElementById("scene").value==="robot")
+}
+
+async function checkChineseTour(page,audit,routes,walk,portable){
+ assert.equal(walk.length,55)
+ const topics=Array.from(new Set(walk.map(item=>item.topic)))
+ assert.equal(topics.length,5)
+ await page.setViewportSize({width:1440,height:975})
+ await page.goto(audit+"#tour/hub")
+ const active=async row=>{
+   assert.deepEqual(await page.evaluate(async()=>{
+     const id=n=>document.getElementById(n), img=id("shot")
+     await img.decode()
+     const src=img.getAttribute("src")
+     return [id("scene").value,id("subject").textContent,id("action").textContent,id("observation").textContent,
+       img.naturalWidth,img.naturalHeight,src.startsWith("data:image/png;base64,")?id("rawScene").download:src,
+       id("rawScene").href===img.src]
+   }),[row.key,row.title,row.action,row.result,...row.size,portable?row.src.slice(7):row.src,true])
+ }
+ await active(walk[0])
+ for(const row of walk){
+   await page.locator('#scenes button[value="'+row.key+'"]').click()
+   await active(row)
+   const fragment="#run-"+row.key+"/"+row.position
+   assert.equal(routes[fragment],row.src.slice(7))
+   if(!portable){
+     assert.equal(await page.getAttribute("#runScene","href"),"walkthrough.html"+fragment)
+     assert.equal(await page.getAttribute("#layoutScene","href"),"layout.html#"+row.src)
+   }
+ }
+ await page.click("#next")
+ await active(walk[0])
+ await page.click("#previous")
+ await active(walk.at(-1))
+ await page.focus("#scenes [aria-pressed=true]")
+ await page.keyboard.press("Home")
+ await page.keyboard.press("ArrowDown")
+ await active(walk[1])
+ for(const topic of topics){
+   await page.selectOption("#topic",topic)
+   const expected=walk.filter(t=>t.topic===topic)
+   assert.equal(await page.locator("#scenes button").count(),expected.length)
+   await active(expected[0])
+ }
+ await page.fill("#find","no_matching_feature")
+ assert(await page.isVisible("#noMatch"))
+ assert(!await page.isVisible("#tourResults"))
+ assert(await page.isDisabled("#next"))
+ await page.click("#clearSearch")
+ await page.fill("#find","adora nano")
+ assert.equal(await page.locator("#scenes button[value=robot]").count(),1)
+ await page.click("#scenes button[value=robot]")
+ await active(walk.find(t=>t.key==="robot"))
+ await page.click("#shot")
+ await page.click("#actual")
+ assert.equal(await page.getAttribute("#actual","aria-pressed"),"true")
+ await page.click("#close")
+ await page.goto(audit+"#tour/mixed")
+ await active(walk.find(t=>t.key==="mixed"))
+ assert.equal(await page.inputValue("#find"),"")
+ await page.setViewportSize({width:375,height:810})
+ await page.selectOption("#scene","wrist")
+ await active(walk.find(t=>t.key==="wrist"))
+ assert(!await page.isVisible("#scenes"))
+ await page.goto(audit+"#tour/compare")
+ await active(walk.find(t=>t.key==="compare"))
+}

@@ -4,7 +4,7 @@ const {join}=require('node:path')
 const {pathToFileURL,fileURLToPath}=require('node:url')
 const {existsSync,readFileSync}=require('node:fs')
 const assert=require('node:assert/strict')
-const {checkEngineering,checkDispatch,checkRepairs,checkMcp,checkTour}=require('./check_guide.cjs')
+const {checkEngineering,checkDispatch,checkRepairs,checkMcp,checkTour,checkProcesses}=require('./check_guide.cjs')
 
 async function checkViewportColors(page, url){
  const layout=JSON.parse(readFileSync(new URL("layout.json",url),"utf8"))
@@ -102,10 +102,10 @@ async function checkViewportColors(page, url){
  assert.equal(await page.locator('nav a').count(),58)
  await page.click('#runs')
  await page.waitForFunction(()=>location.hash==="#run-hub"&&document.querySelector(".screen-nav"))
- assert.equal(await page.locator('nav a').count(),53)
+ assert.equal(await page.locator('nav a').count(),55)
  await page.locator('nav a[href="#run-wrist"]').click()
  await page.waitForFunction(()=>document.querySelector('.scene img')?.src.endsWith('619-wrist-blocked.png'))
- for(const [index,name] of [[1,'619b-shoulder'],[14,'619a-wrist-roll'],[7,'624a-finger-cancelled'],[12,'628a-finger-detail'],[13,'628b-finger-exposed']]){
+ for(const [index,name] of [[1,'619b-shoulder'],[19,'619a-wrist-roll'],[5,'623a-wrist-mold'],[12,'624a-finger-cancelled'],[17,'628a-finger-detail'],[18,'628b-finger-exposed']]){
    await page.selectOption('.screen-nav select',String(index))
    await page.waitForFunction(name=>document.querySelector('.scene img')?.src.endsWith(name+'.png'),name)
  }
@@ -258,7 +258,7 @@ async function checkViewportColors(page, url){
  assert.equal(await page.locator(".scene img").getAttribute("src"),new URL("frames/"+last.file,url).href)
  await page.goto(new URL("handoff.html",url).href)
  const report=await page.locator("#data").evaluate(el=>JSON.parse(el.textContent))
- assert.equal(report.stats.scenarios,53)
+ assert.equal(report.stats.scenarios,55)
  assert.equal(report.stats.layout.clipped,0)
  assert.equal(report.stats.layout.frames,report.stats.captures+40+33+6)
  assert.equal(report.target.mode,"read-only")
@@ -311,7 +311,7 @@ async function checkViewportColors(page, url){
  await page.waitForFunction(()=>document.querySelector("#pairSelect")?.value==="LD-15B")
  await page.reload()
  await page.waitForFunction(()=>document.querySelector("#testImage")?.src.endsWith("628a-finger-detail.png"))
- assert.match(await page.getAttribute("#pairRun","href"),/#run-wrist\/13$/)
+ assert.match(await page.getAttribute("#pairRun","href"),/#run-wrist\/18$/)
  const stepButtons=page.locator("#steps button")
  assert.equal(await stepButtons.count(),8)
  const inspector=await browser.newPage()
@@ -589,6 +589,7 @@ async function checkViewportColors(page, url){
  await checkEngineering(page,url)
  await checkRepairs(page,url)
  await checkMcp(page,url)
+ await checkProcesses(page,url,routes)
  await checkDispatch(page,url)
  await checkDispatch(page,url,"dispatch-one")
  await checkTour(page,url,routes,report)

@@ -6,7 +6,7 @@ license: Apache-2.0
 
 # Solid Studio engine
 
-Run from the checkout with the [JIT prerequisites](../../README.md#local-dependencies). The server advertises 65 tools. The [offline walkthrough](../verification/studio-v3/mcp.html) shows a real call to each, with its schema, inputs, output and selected checks. The [session record](../verification/studio-v3/mcp.json) includes five additional refusal checks. Recorded paths use `$WORKSPACE`, `$SESSION` and `$SOURCE` for the private data, JIT and source directories.
+Run from the checkout with the [JIT prerequisites](../../README.md#local-dependencies). The server advertises 65 tools. The [offline walkthrough](../verification/studio-v3/mcp.html) shows a real call to each, with its schema, inputs, output and selected checks. The [session record](../verification/studio-v3/mcp.json) includes 139 calls with 24 expected refusals. Recorded paths use `$WORKSPACE`, `$SESSION` and `$SOURCE` for the private data, JIT and source directories.
 
 ## Start a session
 
@@ -33,8 +33,27 @@ For a one-shot command, start a separate CLI invocation. The CLI resolves relati
 work=$(mktemp -d)
 python3 -B tools/solid-jit.py --offline --cli -- assembly load \
   --path tools/fixtures/regressions/complete.stl --batch 50 --out "$work/model" --json
+python3 -B tools/solid-jit.py --offline --cli -- assembly compare \
+  --path tools/fixtures/regressions/complete.stl --part-id Arm --stl-unit mm --batch 200 --json
 python3 -B tools/solid-jit.py --offline --cli -- assembly --help
 ~~~
+
+## Choose a design
+
+`project_new` and CLI `state` default to a blank project. Use `state --project /path/to/design.solidproj` for a stored project or `state --template adora_nano` for the named example. The two reference templates `adora_nano` and `so102_shoulder_proto` share the historical robot study. Only those workflows use the four plan comparison, the shoulder ledger or M02 runner costs. The standalone `ingest`, `explore`, `zoom`, `moldflow`, `dfm`, `bom` and `deliver` commands are reference workflows.
+
+Use `cad_load_assembly` for an actual design. On a design switch, read the new part IDs and discard any previous selection. Use the current model for `zones_update` and `printer_slice_plate`. A plate preview carries no release approval. For `solid-gen print slice`, specify `--path` and, where needed, `--part`. The reference plate requires `--template adora_nano`.
+
+## Compare a member before committing
+
+Call `node_explore_options` with a valid `part_id` and optional `batch_qty`. In the CLI, use `assembly compare`. It requires `--part-id` when the model has several parts. A quantity used in this trial does not alter the project's batch. The [interactive comparison](../verification/studio-v3/processes.html) links each example to its retained request.
+
+- `study.processes` lists `fdm`, `mold`, `cnc`, `sla` and `sls_mjf`. Check `geometry_block` and `next_check`. A clear geometry screen leaves process, group, material, user approval and release checks outstanding.
+- `unit_cost_cny` and `batch_cost_cny` already include `tooling_included_cny`. Use `difference_per_piece_cny` for the change relative to the assignment. Inspect `shared_tooling` and `assignment_members` for a locked group. A selected member's cost is only its contribution.
+- `budget_basis` is `member` for a valid solid, `solid_stock` for an independent solid block estimate or `unavailable` when thickness or dimensions are missing. Do not add proxy prices to a BOM or interpret a subtotal as a finished price. If `rollup.unpriced_part_ids` is nonempty, the project price is pending.
+- In an imported assembly, `moldflow_drag_gate` identifies the member geometry. A component named `m02` does not select a stored reference or qualify an estimate as a verified volume solve.
+
+Compare the reply with **工艺报价** in the desktop toolbar at the same quantity and material settings. The [desktop quotation](../verification/studio-v3/processes.html#quote/200) shows one row per process. `batch_cost_cny` already includes `tooling_included_cny`. Only compare a unit price to the existing assignment when `difference_per_piece_cny` is present. Preserve a missing value in exports. Keep estimates separate from production approvals.
 
 ## From assembly to review
 

@@ -109,7 +109,7 @@ footer{border-top:1px solid var(--line);margin-top:28px;padding:22px 0 34px}foot
 <body>
 <header><div class="wrap top">
 <a class="brand" href="#overview"><svg viewBox="0 0 32 32" fill="none" stroke="#98e6cc" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m2 10 14-8 14 8-14 8z" fill="#2d7a6c"/><path d="m2 16 14 8 14-8M2 22l14 8 14-8"/></svg>Solid Studio <b>工程验证</b></a>
-<nav aria-label="查看证据"><a href="#fdm">切片</a><a href="#release">门禁与 ADR</a><a href="#sync">交接</a><a href="adr.html">逐条核对</a><a href="layout.html">控件检查 ↗</a><a href="walkthrough.html">完整回放 ↗</a></nav>
+<nav aria-label="查看证据"><a href="processes.html#quote/200">工艺报价</a><a href="#fdm">切片</a><a href="#release">门禁与 ADR</a><a href="#sync">交接</a><a href="adr.html">逐条核对</a><a href="layout.html">控件检查 ↗</a><a href="walkthrough.html">完整回放 ↗</a></nav>
 </div></header>
 <main class="wrap" id="overview">
 <div class="intro">
@@ -237,14 +237,14 @@ footer{border-top:1px solid var(--line);margin-top:28px;padding:22px 0 34px}foot
 const $=q=>document.querySelector(q), data=JSON.parse($("#data").textContent), s=data.stats, t=data.timing, target=data.target
 const fmt=v=>v.toLocaleString("zh-CN"), secs=v=>v.toFixed(2)+" s", percent=(n,total)=>(100*n/total).toFixed(2)+"%"
 const frameSet=[
- ["手腕拦截",1,"619-wrist-blocked","实际没有启动切片。可检查截面或选择另一个部件。"],
- ["右肩",2,"619b-shoulder","按本次批量与价格排序，下一个 FDM 零件是右肩。该网格也未闭合。"],
- ["腕旋转件",15,"619a-wrist-roll","左右腕旋转件先按原始精度计数，桌面和引擎均检出 7,543 条异常边。"],
- ["查看截面",4,"621-wrist-cut","剖切平面通过手腕中心。退出剖切后仍选择原零件。"],
- ["停止",8,"624a-finger-cancelled","停止后回到“开始切片”，不显示未完成的层数与轨迹。"],
- ["重新快切",9,"625-finger-ready","重新试切手指，快切档返回 86 层和 45,380 条移动指令。"],
- ["精细层",13,"628a-finger-detail","第 146 层的实际高度为 12.16 mm。轮廓与挤出路径使用同一套放置坐标。"],
- ["关闭轮廓",14,"628b-finger-exposed","保持第 146 层不变，关闭模型轮廓以检查填充和支撑。"]
+ ["手腕拦截","619-wrist-blocked","实际没有启动切片。可检查截面或选择另一个部件。"],
+ ["右肩","619b-shoulder","按本次批量与价格排序，下一个 FDM 零件是右肩。该网格也未闭合。"],
+ ["腕旋转件","619a-wrist-roll","左右腕旋转件先按原始精度计数，桌面和引擎均检出 7,543 条异常边。"],
+ ["查看截面","621-wrist-cut","剖切平面通过手腕中心。退出剖切后仍选择原零件。"],
+ ["停止","624a-finger-cancelled","停止后回到“开始切片”，不显示未完成的层数与轨迹。"],
+ ["重新快切","625-finger-ready","重新试切手指，快切档返回 86 层和 45,380 条移动指令。"],
+ ["精细层","628a-finger-detail","第 146 层的实际高度为 12.16 mm。轮廓与挤出路径使用同一套放置坐标。"],
+ ["关闭轮廓","628b-finger-exposed","保持第 146 层不变，关闭模型轮廓以检查填充和支撑。"]
 ]
 const buttons=(parent,selected)=>parent.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b===selected)))
 const entries=[
@@ -256,7 +256,9 @@ const entries=[
 $("#stats").innerHTML=entries.map(([label,value,sub,link])=>'<a href="'+link+'"><span>'+label+'</span><strong>'+value+'</strong><small>'+sub+'</small></a>').join("")
 $("#errors").textContent=fmt(data.wrist.edge_errors)
 $("#measures").textContent=t.samples.length+" 次独立启动，按模式比较中位数。"
-frameSet.forEach(([label,number,name,desc],i)=>{
+frameSet.forEach(([label,name,desc],i)=>{
+ const number=data.wrist_frames.indexOf(name+".png")+1
+ if(!number) throw Error("Missing wrist frame "+name)
  const b=document.createElement("button")
  b.textContent=label
  b.onclick=()=>{

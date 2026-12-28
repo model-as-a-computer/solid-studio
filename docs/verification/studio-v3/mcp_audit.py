@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Exercise all advertised stdio tools in one private, offline JIT session."""
 import argparse
+import base64
+import struct
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import runpy
+import zipfile
 import shutil
 import subprocess
 import sys
@@ -67,7 +71,108 @@ def check_protection(tool, sample, outside):
             "before": fingerprint(before), "after": fingerprint(after)}
 
 
-def exercise(proc, log, released):
+def translated_pair(path, triangles):
+    """Write two placed instances that deliberately share a display name."""
+    index = dict.fromkeys(xyz for face in triangles for xyz in face)
+    indices = {xyz: i for i, xyz in enumerate(index)}
+    vertices = "".join(f'<vertex x="{x}" y="{y}" z="{z}"/>' for x, y, z in indices)
+    faces = "".join(f'<triangle v1="{indices[a]}" v2="{indices[b]}" v3="{indices[c]}"/>'
+                    for a, b, c in triangles)
+    model = ('<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
+             '<resources><object id="1" type="model" name="导套"><mesh>'
+             f'<vertices>{vertices}</vertices><triangles>{faces}</triangles></mesh></object></resources>'
+             '<build><item objectid="1"/><item objectid="1" transform="1 0 0 0 1 0 0 0 1 70 0 0"/></build></model>')
+    with zipfile.ZipFile(path, "x") as z:
+        def put(name, text):
+            # Fixed ZIP member time keeps identical geometric inputs byte-identical.
+            info = zipfile.ZipInfo(name)
+            info.create_system = 3
+            info.external_attr = 0o100644 << 16
+            z.writestr(info, text, compress_type=zipfile.ZIP_DEFLATED)
+
+        put("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                   '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>')
+        put("_rels/.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   '<Relationship Target="/3D/3dmodel.model" Id="r1" '
+                   'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
+        put("3D/3dmodel.model", model)
+
+
+def trial_meshes(exchanges, base):
+    """Keep the exact little-endian coordinates used to price these small examples."""
+    meshes = {}
+    for call in exchanges:
+        if call["tool"] != "cad_load_assembly" or call["rejected"]:
+            continue
+        for part in call["result"]["assembly"]["parts"]:
+            source = Path(part["meshbin_path"])
+            require(source.resolve().is_relative_to(base.resolve()) and not source.is_symlink()
+                    and source.is_file() and 12 < source.stat().st_size <= 12 + 4096 * 72,
+                    "Unexpected example mesh")
+            blob = source.read_bytes()
+            tag, version, count = struct.unpack_from("<4sII", blob)
+            require(tag == b"SM3D" and version == 2 and len(blob) == 12 + count * 72
+                    and count == part["metrics"]["tri_count"], "Invalid example mesh header")
+            coordinates = b"".join(blob[i:i+12] for i in range(12, len(blob), 24))
+            sha = hashlib.sha256(coordinates).hexdigest()
+            require(sha == part["metrics"]["mesh_sha256"], "Trial and mesh refer to different geometry")
+            meshes[sha] = base64.b64encode(coordinates).decode("ascii")
+    return meshes
+
+
+def trial_inputs(root):
+    """Only retain generated examples and the two public test fixtures."""
+    files = {}
+    for name in ("coupling.stl", "sleeves.3mf", "slides.urdf", "array.step",
+                 "spacers/left_shoulder.stl", "spacers/m02.stl", "visor.stl"):
+        path = root / name
+        require(path.resolve().is_relative_to(root.resolve()) and not path.is_symlink()
+                and path.is_file() and 0 < path.stat().st_size < 100_000, "Invalid example input")
+        files[name] = base64.b64encode(path.read_bytes()).decode("ascii")
+    return files
+
+
+def change_designs(tool, base):
+    """Reuse one running engine and inspect every member, including broken geometry."""
+    make = runpy.run_path(str(ROOT/"docs/review/studio-v3/fixtures.py"))
+    source = base/"designs"
+    source.mkdir()
+    plate = make["bore"](52, 44, 11, 16)
+    make["write_mesh"](source/"coupling.stl", plate)
+    translated_pair(source/"sleeves.3mf", plate)
+    shutil.copy(ROOT/"tools/fixtures/guide.urdf", source/"slides.urdf")
+    shutil.copy(base/"four.step", source/"array.step")
+    for part, span in [("left_shoulder", 300), ("m02", 40)]:
+        make["write_mesh"](source/"spacers"/(part+".stl"), make["box"](0, 0, 0, span, 21, 6))
+    # Drop one triangle from a closed body and update the count in the binary STL.
+    panel = source/"visor.stl"
+    make["write_mesh"](panel, make["box"](0, 0, 0, 40, 30, 10))
+    data = panel.read_bytes()
+    panel.write_bytes(data[:80] + (11).to_bytes(4, "little") + data[84:-50])
+    tool("project_new", name="Workshop", root_dir=base/"projects")
+    tool("printer_slice_plate", out_dir=base/"empty", rejected=True)
+    tool("zones_update", anchor="@interface", zone_kind="avoid", rejected=True)
+    names = [("coupling.stl", 1), ("sleeves.3mf", 1), ("slides.urdf", 1), ("array.step", 1),
+             ("spacers", 1), ("visor.stl", 1), ("coupling.stl", 10), ("coupling.stl", 1)]
+    for n, (name, scale) in enumerate(names):
+        loaded = tool("cad_load_assembly", path=source/name, out_dir=base/f"case{n}", batch_qty=200,
+                      stl_unit_mm=scale)["assembly"]
+        for p in loaded["parts"]:
+            member = p["part_id"]
+            for qty in ([20, 200, 2000, 5000] if n == 0 else [200]):
+                tool("node_explore_options", part_id=member, batch_qty=qty)
+        if name == "spacers":
+            tool("moldflow_run_fast", part_id="m02", rejected=True)
+            tool("moldflow_drag_gate", part_id="m02", gate_index=1, candidate_id="G1")
+        if name == "sleeves.3mf":
+            tool("node_explore_options", part_id="coupling", rejected=True)
+        tool("zones_update", part_ids=[loaded["parts"][-1]["part_id"]], zone_kind="grow",
+             anchor=f"@fixture{n}", rule_text="检查实际定位")
+        tool("project_status")
+
+
+def exercise(proc, log, released, desktop):
     serial = 0
 
     def rpc(method, params):
@@ -233,7 +338,15 @@ def exercise(proc, log, released):
     for order in ['pause', 'resume', 'advance_sim', 'status']:
         tool('printer_control_status', printer_id=printer, action=order)
 
-    report = dict(server=server, tools=tools, exchanges=exchanges, protection=protection)
+    trials_begin = len(exchanges)
+    change_designs(tool, base)
+    studies_begin = len(exchanges)
+    studies = runpy.run_path(str(Path(__file__).with_name("member_studies.py")))
+    desktop_meshes = studies["replay"](tool, base, desktop)
+    report = dict(server=server, tools=tools, exchanges=exchanges, protection=protection,
+                  studies_begin=studies_begin, desktop_meshes=desktop_meshes,
+                  trials_begin=trials_begin, trial_meshes=trial_meshes(exchanges[trials_begin:studies_begin], base),
+                  trial_inputs=trial_inputs(base / "designs"))
     raw = json.dumps(report, default=str, ensure_ascii=False, allow_nan=False)
     raw = raw.replace(str(workspace), "$WORKSPACE").replace(str(workspace.parent), "$SESSION")
     raw = raw.replace(str(ROOT), "$SOURCE").replace(str(outside), "$UNGRANTED")
@@ -246,7 +359,8 @@ def main():
     parser.add_argument("walk_log", type=Path, help="Transcript of the complete --keep walkthrough")
     parser.add_argument("out", type=Path, help="New evidence file")
     args = parser.parse_args()
-    bore, = session(args.walk_log).glob("out/deliverables/*/verified-*/files/02_fdm/hole22.gcode")
+    desktop = session(args.walk_log)
+    bore, = desktop.glob("out/deliverables/*/verified-*/files/02_fdm/hole22.gcode")
     with tempfile.TemporaryDirectory() as folder:
         log = Path(folder) / "mcp.log"
         cmd = [sys.executable, "-B", str(ROOT / "tools/solid-jit.py"), "--headless", "--mcp",
@@ -254,7 +368,7 @@ def main():
         with log.open("w") as dest, subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=dest, env={**os.environ, "TMPDIR": folder}, text=True, encoding="utf-8") as proc:
             try:
-                data = exercise(proc, log, bore.parents[1])
+                data = exercise(proc, log, bore.parents[1], desktop)
             finally:
                 proc.stdin.close()
                 code = proc.wait(timeout=180)
@@ -263,6 +377,7 @@ def main():
                     print(log.read_text()[-1500:], file=sys.stderr)
             require(code == 0, f"MCP exited with code {code}")
         data.update(run_hashes([log], __file__))
+        data["studies_sha256"] = digest(Path(__file__).with_name("member_studies.py"))
     with args.out.open("x", encoding="utf-8") as dest:
         json.dump(data, dest, ensure_ascii=False, allow_nan=False, indent=2)
         dest.write("\n")

@@ -18,6 +18,9 @@ build/
 /docs/verification/studio-v3/*
 !/docs/verification/studio-v3/*.py
 !/docs/verification/studio-v3/*.cjs
+!/docs/verification/studio-v3/process_viewer.js
+!/docs/verification/studio-v3/process_guide.js
+!/docs/verification/studio-v3/process_members.js
 !/docs/verification/studio-v3/*.md
 !/docs/verification/studio-v3/*_template.html
 !/docs/verification/studio-v3/*.csv
@@ -28,6 +31,7 @@ build/
 /docs/verification/studio-v3/index.md
 /docs/verification/studio-v3/input-delta.csv
 /docs/verification/studio-v3/pending-files.csv
+/docs/verification/studio-v3/process-members.csv
 /docs/verify/
 /docs/ux/
 

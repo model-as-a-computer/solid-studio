@@ -49,7 +49,7 @@ ADR-14,290,待补证,540 536 538,打印状态与控制,验证虚拟层预览、�
 ADR-14,291,范围受限,14 529 533 630,打印前确认,测试了虚拟入队、启停和失败重试，复查失效凭据。没有向真实机台发送指令，也未验收设备端首层表现。,btn_virtual_run btn_virtual_stop lbl_print_status lbl_fdm_reason
 ADR-15,301,实现差异,298 437 173,装配数据来源,多实体、目录和机器人均能加载。桌面与引擎复用几何和制造模块，部分预览直接在本地计算，未逐项通过 MCP 请求。,unit_hint lbl_sel_unit_title lbl_alloc_parts_cnt
 ADR-15,302,对照通过,320 322 323,掀开与内部选择,可从整机掀开外层、查看内部和选择外购件。验证针对本次有可识别外罩的场景。,viewport_3d btn_peel_75 lbl_canvas_crumb
-ADR-15,303,后续修订,103 105 108 110 69 71,制造单元与着色,分组锁定、撤销、重开和粉末工艺切换均有记录。按 ADR-20 增加粉末工艺，图例已超过原来的五类。锁定组内含 270 mm 零件时，FDM 和 SLA 同时置灰，保存后原工艺分配保持不变。,doc_group_actions btn_adapt_unit_lock lbl_adapt_unit_badge lbl_adapt_unit_badge btn_proc_sla lbl_process_unavailable
+ADR-15,303,后续修订,103 105 108 110 69 71,制造单元与着色,分组锁定、撤销、重开和粉末工艺切换均有记录。按 ADR-20 增加粉末工艺，图例已超过原来的五类。锁定组内含 270 mm 零件时，FDM 和 SLA 仍可试算，均无法确认，保存后原分配保持不变。,doc_group_actions btn_adapt_unit_lock lbl_adapt_unit_badge lbl_adapt_unit_badge btn_proc_sla lbl_process_unavailable
 ADR-15,304,范围受限,231 234 626 627 628 628a 628b,真实挤出丝与回放,显示 Fab 计算的挤出路径，可逐层、逐笔播放。已核对三档实测路径，未验证外部 Octos 进程同时改写同一份工程。,lbl_fdm_layers viewport_3d lbl_fdm_layers lbl_fdm_reason lbl_fdm_layers viewport_3d viewport_3d
 ADR-16,314,对照通过,444 316,三栏独立,展开两侧时，工程控件、三维视口和对话各有独立区域，画布随可用宽度调整。,viewport_3d viewport_3d
 ADR-16,315,后续修订,316 455 456,左侧探索台,宽屏左栏为 308 px。阶段和工艺按 ADR-18、ADR-20 更新，另有粉末工艺与全局分配。,left_workbench left_workbench left_workbench

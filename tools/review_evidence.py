@@ -4,6 +4,7 @@
 from collections import Counter
 import argparse
 import csv
+from io import BytesIO
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -31,9 +32,9 @@ PRODUCT = ROOT / "docs/product/PRD_AND_ADR.md"
 PAYLOADS = ("results", "inventory", "step-checks", "mold-reports", "coverage", "interactions")
 DISPATCH_RUNS = ("dispatch", "dispatch-one")
 RUN_RECORDS = (*PAYLOADS, "tests", "startup", "dimensions", "metal", "receipts", "materials",
-               "mesh-audit", "fdm-timing", "layout", "regressions", "mcp", *DISPATCH_RUNS)
+               "mesh-audit", "fdm-timing", "layout", "regressions", "mcp", "quotations", "repriced", *DISPATCH_RUNS)
 DERIVED_FILES = ("summary.json", "walkthrough.html", "index.html", "index.md", "release.json", "handoff.html",
-                 "layout.html", "adr.html", "engineering.html", "regressions.html", "mcp.html", "pending-files.csv", "input-delta.csv",
+                 "layout.html", "adr.html", "processes.html", "process-samples.zip", "process-members.csv", "engineering.html", "regressions.html", "mcp.html", "pending-files.csv", "input-delta.csv",
                  *(name + ".html" for name in DISPATCH_RUNS))
 CASES = (("robot", "Adora Nano"), ("electronics", "Electronics STEP"), ("mechanical", "Mechanical bracket"),
          ("mixed", "Five processes and a purchase"), ("load", "Revised beam"), ("fdm", "Compensated bore"))
@@ -181,16 +182,18 @@ def design_links():
 def review_files():
     designs = [ROOT / "docs/ux/ld" / row["reference"] for row in design_links()]
     return [*designs, DOCS / "clauses.csv", DOCS / "adr_template.html", DOCS / "design-links.csv", DOCS / "implementation.csv", DOCS / "input-history.json",
-               DOCS / "tour.py", DOCS / "tour_template.html",
+               DOCS / "tour.py", DOCS / "tour_zh.py", DOCS / "tour_template.html", DOCS / "process_template.html",
+               DOCS / "process_viewer.js", DOCS / "process_guide.js", DOCS / "process_members.js", DOCS / "portable.py", DOCS / "samples.zh-CN.md",
                DOCS / "engineering.py", DOCS / "engineering_template.html",
                *(DOCS / (name + suffix) for name in DISPATCH_RUNS for suffix in (".urdf", ".txt")),
                DOCS / "dispatch_audit.py",
                DOCS / "dispatch_results.py", DOCS / "dispatch_template.html",
-               DOCS / "mcp_audit.py", DOCS / "mcp_results.py", DOCS / "mcp_template.html",
+               DOCS / "quote_audit.py", DOCS / "quote_results.py", DOCS / "quote_reopen.py",
+               DOCS / "mcp_audit.py", DOCS / "mcp_results.py", DOCS / "member_studies.py", DOCS / "mcp_template.html",
                DOCS / "regression_audit.py", DOCS / "regression_results.py", DOCS / "regression_template.html",
                DOCS / "REPAIRS.md", DOCS / "HANDOFF.zh-CN.md", DOCS / "target-audit.json", DOCS / "handoff_template.html", DOCS / "layout_template.html",
                DOCS / "fdm_timing.py", ROOT / "README.md", ROOT / ".gitignore", ROOT / "docs/mcp/solid-gen-SKILL.md", DOCS / "README.md", DOCS / "material_audit.py", DOCS / "check_viewer.cjs",
-               DOCS / "check_guide.cjs", DOCS / "startup_audit.py",
+               DOCS / "check_guide.cjs", DOCS / "check_portable.cjs", DOCS / "startup_audit.py",
                BASE / "startup.json", BASE / "dimensions.json", BASE / "fixtures.py", DOCS / "dimension_audit.py",
                BASE / "artifacts.json", BASE / "checksums.json", DOCS / "mesh_audit.py", DOCS / "decisions.csv", DOCS / "trace.csv",
                ROOT / "tools/review_template.html", ROOT / "tools/review_bookmark.js", ROOT / "tools/review_evidence.py", PRODUCT,
@@ -388,6 +391,17 @@ def verify_run(data, tests):
     require({"v30_approved_fdm_revision_and_stale_control", "v30_assembly_slice_is_full_size_and_never_a_release"}
             <= names, "Missing plate controls")
     for key in ["v24_adapt_scope_toggle_and_ship_manifest_and_printer_queue",
+                "study_opens_every_route_for_existing_members_and_never_redirects_missing_ids",
+                "study_uses_the_selected_members_geometry_batch_rates_and_assignment",
+                "study_preserves_purchases_and_pins_even_when_the_alternative_fits",
+                "study_prices_open_surfaces_only_as_separate_stock_and_refuses_flat_stock",
+                "member_study_prices_a_shared_tool_once_and_restores_independent_costs",
+                "member_study_open_panel_never_receives_a_production_price",
+                "launch_exact_member_names_take_precedence_over_small_part_shortcuts",
+                "neutral_defaults_have_no_machine_constraints_or_study",
+                "neutral_session_survives_reference_switch_cad_reload_and_close",
+                "neutral_mcp_default_does_not_reserve_robot_names_as_member_ids",
+                "solid_gen_neutral_models_and_named_example_are_independent",
                 "blank_projects_and_repeated_gates_never_certify_a_release",
                 "failed_audit_rolls_back_project_and_snapshot_and_keeps_changes_dirty",
                 "closed_slabs_match_brute_force_at_min_max_and_finite_range",
@@ -452,6 +466,8 @@ SCENARIOS = {
         "rows": "Navigate all units and edit the intended member",
         "group": "Keep group membership through edits and Save As",
         "trade": "Compare manufacturing mixes and budget limits",
+        "quotes": "Compare five itemized quotations, change quantities and copy the table",
+        "compare": "Compare five processes on one plate without changing the assignment",
         "explore": "Explore loads, materials and process scores",
         "oversize": "Reject an oversized part in a locked group",
         "oversized": "Keep an individual build volume failure visible after retry",
@@ -1022,6 +1038,7 @@ def release_report(out, summary, wrist, decisions, gate_records):
     report = dict(summary, history=history, gate_records=gate_records, timing=timing, materials=check_materials(materials), target=target, comparisons=comparisons,
                   implementation={d["id"]: d["implementation"] for d in decisions},
                   grid_changes=grid_changes, wrist=wrist, partial=partial,
+                  wrist_frames=list(read(out/"results.json")["wrist"]["frames"]),
                   mesh={k:mesh[k] for k in ("members","faces","closed","failed","max_error_mm","reversed_faces")})
     write(out / "release.json", report)
     catalog = ROOT / "engine/crates/solid-domain/src/resins.rs"
@@ -1042,6 +1059,24 @@ DISPLAY_CHECKS = {
     "612-mach-adjusted-fit.png": ("lbl_review_summary", "99.4%"),
     "202a-beam-conflict.png": ("lbl_receipt_1", "固定面和受力面重叠"),
     "203-beam-faces.png": ("btn_wall_loaded", "施力 #7"),
+    "652-quote-200.png": ("q_mold_lot", "31,958.00"),
+    "653-quote-20.png": ("q_mold_unit", "1,530.31"),
+    "654-quote-2000.png": ("q_mold_unit", "22.74"),
+    "655-quote-5000.png": ("q_mold_tool", "60,912.00"),
+    "656-quote-copied.png": ("lbl_quote_copy", "已复制 5 条"),
+    "657-quote-invalid.png": ("lbl_quote_basis", "检查数量"),
+    "659-quote-compact.png": ("q_sls_unit", "25.85"),
+    "197i-purchase-quote.png": ("lbl_quote_basis", "外购件试算"),
+    "661-wrist-quote.png": ("lbl_quote_basis", "方坯参考"),
+    "665-quote-surface.png": ("lbl_quote_basis", "缺少厚度"),
+    "643-compare.png": ("lbl_compare_heading", "本件预估 · 200 件"),
+    "644-compare-mold.png": ("lbl_compare_budget", "已含模费 ¥30456.00"),
+    "645-compare-cnc.png": ("btn_compare_cnc", "¥60.13"),
+    "646-compare-sla.png": ("btn_compare_sla", "¥30.08"),
+    "647-compare-sls.png": ("btn_compare_sls", "¥25.85"),
+    "629a-over-compare.png": ("btn_compare_fdm", "超尺寸"),
+    "623a-wrist-mold.png": ("lbl_compare_budget", "方坯参考"),
+    "197f-purchase-cnc.png": ("btn_compare_cnc", "外购中"),
     "619-wrist-blocked.png": ("lbl_fdm_reason", "9991 条边"),
     "619a-wrist-roll.png": ("lbl_fdm_reason", "7543 条边"),
     "620-wrist-docked.png": ("btn_fdm_alternative", "left_finger_a"),
@@ -1100,7 +1135,10 @@ def compare_desktop_receipt(record, groups, frame):
         value = f"{fit['yield_pct']:.1f}% · {count}/{trials} ·"
     else:
         value = "试装不适用" if fit["not_applicable"] else "未估算良率"
-    require(value in text["lbl_ship_yield_cost"], f"Displayed yield differs at {frame}")
+    caption = text["lbl_ship_yield_cost"]
+    require(value in caption, f"Displayed yield differs at {frame}")
+    if row.get("inspection_only"):
+        require("修复后核价" in caption and "¥" not in caption, f"Inspection priced as a product at {frame}")
     return ident
 
 
@@ -1389,9 +1427,16 @@ def mcp_report(out, bore):
     snapshot = {**source_tree(), **{p.relative_to(ROOT).as_posix(): digest(p) for p in test_files(ROOT)}}
     require(record["snapshot_sha256"] == fingerprint(snapshot)
             and record["implementation_sha256"] == fingerprint(source_tree())
-            and record["producer_sha256"] == digest(DOCS / "mcp_audit.py"), "Stale MCP walkthrough")
+            and record["producer_sha256"] == digest(DOCS / "mcp_audit.py")
+            and record["studies_sha256"] == digest(DOCS / "member_studies.py"), "Stale MCP walkthrough")
     check = runpy.run_path(str(DOCS / "mcp_results.py"))["check"]
     observations = check(record, bore, digest(out / receipt_link(bore)))
+    require(len(observations) == len(record["exchanges"]), "Missing MCP response validation")
+    comparison = read(out/"mesh-audit.json")["parts"]
+    imported = record["exchanges"][record["studies_begin"]]["result"]["assembly"]["parts"]
+    require({p["part_id"]:(p["metrics"]["mesh_sha256"],p["metrics"]["boundary_edges"]) for p in imported}
+            == {key:(v["output_sha256"],v["engine_grid_errors"]) for key,v in comparison.items()},
+            "Robot estimates and independently checked visual meshes differ")
     template = (DOCS / "mcp_template.html").read_text()
     raw = json.dumps(dict(record, observations=observations), ensure_ascii=False, allow_nan=False,
                      separators=(",", ":")).replace("<", r"\u003c")
@@ -1400,6 +1445,154 @@ def mcp_report(out, bore):
     (out / "mcp.html").write_text(template.replace("/*MCP*/", raw))
     return dict(mcp_tools=len(record["tools"]), mcp_calls=len(record["exchanges"]),
                 mcp_refusals=sum(item["rejected"] for item in record["exchanges"]))
+
+
+def copy_quotations(out, source, reopened):
+    """Accept only the two reports and named images from the isolated quotation runs."""
+    dest = out / "quotations"
+    dest.mkdir()
+    for folder, report, pattern in [
+            (source,"quotations.json",r"(robot|electronics|mixed|mechanical|sample[1-8])-[0-9]{2}\.png"),
+            (reopened,"repriced.json",r"saved-(purchase|return|(fdm|sla)-(200|5000))\.png")]:
+        require(not folder.is_symlink() and folder.is_dir(), "Missing desktop quotation evidence")
+        for item in folder.iterdir():
+            require(item.is_file() and not item.is_symlink(), "Unexpected quote file")
+            if item.name == report:
+                shutil.copyfile(item,out/item.name)
+            else:
+                require(re.fullmatch(pattern,item.name), "Unexpected quotation image "+item.name)
+                shutil.copyfile(item,dest/item.name)
+
+
+def write_member_prices(out, assemblies):
+    """Keep actual estimates separate from rectangular stock comparisons, including in a spreadsheet."""
+    labels = {"fdm":"FDM", "mold":"注塑", "cnc":"CNC", "sla":"SLA", "sls_mjf":"SLS/MJF"}
+    with (out/"process-members.csv").open("w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["装配","导入文件","零件 ID","X (mm)","Y (mm)","Z (mm)","初始分配","批量",
+                         "比较工艺","核价依据","问题边数","几何初筛","零件试算 (元/件)","方坯参考 (元/件)",
+                         "整批估算 (元)","其中模费 (元)","较当前 (元/件)","复核建议","网格 SHA-256","MCP 调用编号"])
+        for group in assemblies:
+            for member in group["members"]:
+                study = member["study"]
+                prices = {r["process"]:r for r in study["processes"]}
+                block = study["budget_basis"] == "solid_stock"
+                flat = study["budget_basis"] == "unavailable"
+                purchased = study["assigned"] == "standard_hardware"
+                for key, name in labels.items():
+                    r = prices[key]
+                    note = "修复网格后重新核价" if block else "待复核工艺"
+                    if flat:
+                        note = "缺少厚度，待补全几何"
+                    if purchased:
+                        note = "外购中，先核对采购规格"
+                    rate = r["unit_cost_cny"]
+                    cells = [group["title"],group["file"],study["part_id"],
+                             *(round(x,4) for x in member["size_mm"]),
+                             "外购" if purchased else labels[study["assigned"]],study["batch_qty"],name,
+                             "缺少厚度" if flat else "同尺寸实心方坯" if block else "零件实体", member["edges"],note,
+                             None if block else rate,rate if block else None,r["batch_cost_cny"],
+                             r["tooling_included_cny"],r["difference_per_piece_cny"],r["next_check"],member["mesh_sha256"],member["rpc"]]
+                    require(not any(isinstance(v,str) and v.lstrip().startswith(("=","+","-","@")) for v in cells),
+                            "Unexpected formula in example export")
+                    writer.writerow(cells)
+
+
+def sample_archive(files):
+    """Build one deterministic set of CAD inputs for the desktop checks and user download."""
+    require(files["slides.urdf"] == (ROOT/"tools/fixtures/guide.urdf").read_bytes()
+            and files["array.step"] == (ROOT/"shared/solid-geometry/tests/data/instances.step").read_bytes(),
+            "Demo models no longer match source fixtures")
+    data = BytesIO()
+    with zipfile.ZipFile(data, "w", compression=zipfile.ZIP_STORED) as archive:
+        files = {**files, "README.zh-CN.md": (DOCS/"samples.zh-CN.md").read_bytes()}
+        for name,content in sorted(files.items()):
+            entry = zipfile.ZipInfo("Solid-Studio-Samples/" + name)
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            archive.writestr(entry,content)
+    return data.getvalue()
+
+
+def render_processes(out, results, mcp, mixed):
+    """Use the selected desktop frames and the independent engine record without recomputing prices."""
+    checks = results["compare"]["checks"]
+    validator = runpy.run_path(str(DOCS / "mcp_results.py"))
+    _, designs = validator["check_trials"](mcp)
+    files = validator["trial_files"](mcp)
+    (out/"process-samples.zip").write_bytes(sample_archive(files))
+    study = designs[0]["trials"][1]["study"]
+    require(study == checks["study"] and checks["approved"] is False and checks["batch"] == 200
+            and checks["unit_cost_cny"] == {"fdm":10.72,"mold":159.79,"cnc":60.13,"sla":30.08,"sls":25.85}
+            and study["assigned"] == "fdm" and study["part_id"] == "coupling",
+            "The desktop trial and separate CLI and MCP sessions must agree")
+    _, assemblies = validator["assembly_studies"](mcp)
+    snapshot = {**source_tree(), **{p.relative_to(ROOT).as_posix(): digest(p) for p in test_files(ROOT)}}
+    quotation = runpy.run_path(str(DOCS / "quote_results.py"))
+    basis = quotation["plate_basis"](designs[0]["trials"], mcp)
+    check = quotation["check"]
+    names, samples = check(read(out/"quotations.json"), out/"quotations", assemblies, designs, mcp,
+                           fingerprint(snapshot), digest(out/"process-samples.zip"))
+    sample_screens = len(samples)
+    reopened = read(out/"repriced.json")
+    graph, = [r["result"]["assembly"] for r in mcp["exchanges"][mcp["studies_begin"]:]
+              if r["tool"]=="cad_load_assembly" and r["result"]["assembly"]["loaded_source_sha256"]==mixed["source_sha256"]]
+    confirm = runpy.run_path(str(DOCS / "quote_reopen.py"))["check"]
+    after = confirm(reopened,out/"quotations",graph,fingerprint(snapshot),mixed)
+    for group in assemblies:
+        if group["scene"] == "mixed":
+            for item in group["members"]:
+                if item["study"]["part_id"] in after:
+                    item["reopened"] = after[item["study"]["part_id"]]
+    write_member_prices(out, assemblies)
+    for samples in [*(d["trials"] for d in designs), *(a["members"] for a in assemblies)]:
+        for sample in samples:
+            index = sample["rpc"] - 3
+            item = mcp["exchanges"][index]
+            require(item["result"]["study"] == sample["study"], "Mismatched trial receipt")
+            pos = sum(c["tool"] == item["tool"] for c in mcp["exchanges"][:index+1])
+            sample["record"] = f"mcp.html#{item['tool']}/{pos}"
+
+    def screen(key, name):
+        frames = list(results[key]["frames"])
+        file = name + ".png"
+        require(file in frames and results[key]["frames"][file] == [1440,900], "Missing desktop image " + file)
+        return dict(src="frames/"+file, run=f"walkthrough.html#run-{key}/{frames.index(file)+1}")
+
+    prices = results["quotes"]["checks"]
+    require(prices["project_quantity"] == 200 and prices["part"] == study["part_id"]
+            and prices["copied_rows"] == 5 and prices["columns"] ==
+            ["unit_cny","batch_cny","tooling_cny","delta_cny"], "Unexpected quotation columns")
+    shots = {}
+    require(len(designs[0]["trials"]) == 4, "Missing quotation sample")
+    for sample, marker in zip(designs[0]["trials"], (653,652,654,655)):
+        raw = sample["study"]
+        n = str(raw["batch_qty"])
+        expected = {row["process"].removesuffix("_mjf"):
+                    [row[k] for k in ("unit_cost_cny","batch_cost_cny","tooling_included_cny",
+                                      "difference_per_piece_cny")] for row in raw["processes"]}
+        require(prices["prices"][n] == expected, "Desktop and MCP quotations differ for quantity " + n)
+        shots[n] = screen("quotes", f"{marker}-quote-{n}")
+    gallery = {k:screen("compare", f) for k,f in [
+        ("fdm","643-compare"), ("mold","644-compare-mold"), ("cnc","645-compare-cnc"),
+        ("sla","646-compare-sla"), ("sls_mjf","647-compare-sls")]}
+    cases = {k:screen(run, f) for k,run,f in [
+        ("size","oversized","629a-over-compare"), ("group","oversize","69a-lock-sla-study"),
+        ("purchase","mixed","197f-purchase-cnc"), ("repair","wrist","623a-wrist-mold")]}
+    template = (DOCS/"process_template.html").read_text()
+    walk = runpy.run_path(str(DOCS / "tour_zh.py"))["stops"](results, SCENARIOS)
+    data = json.dumps({"designs":designs, "costBasis":basis, "gallery":gallery, "priceShots":shots, "cases":cases, "walk":walk,
+                       "assemblies":assemblies, "meshes":mcp["trial_meshes"]},
+                      ensure_ascii=False, allow_nan=False, separators=(",",":")).replace("<", r"\u003c")
+    require(template.count("/*TRIALS*/") == template.count("/*GEOMETRY*/") == template.count("/*GUIDE*/") == template.count("/*MEMBERS*/") == 1,
+            "Missing process gallery or tour")
+    template = template.replace("/*GEOMETRY*/", (DOCS / "process_viewer.js").read_text())
+    template = template.replace("/*MEMBERS*/", (DOCS / "process_members.js").read_text())
+    template = template.replace("/*GUIDE*/", (DOCS / "process_guide.js").read_text())
+    (out/"processes.html").write_text(template.replace("/*TRIALS*/",data))
+    return {"quotation_launches":len(assemblies), "quotation_screens":len(names),
+            "sample_launches":len(designs), "sample_screens":sample_screens, "sample_rows":len(gallery)*sample_screens,
+            "quotation_rows":len(gallery)*len(names), "repriced_screens":len(reopened["screens"])}
 
 
 def render(out):
@@ -1500,6 +1693,7 @@ def render(out):
     supplementary_counts.update(regressions(out))
     supplementary_counts.update(dispatch_report(out))
     supplementary_counts.update(mcp_report(out, groups[("hole22", 8)]))
+    supplementary_counts.update(render_processes(out, results, read(out / "mcp.json"),groups[("mixed",6)]))
     stats.update(checked_files=sum(m["total_files"] for m in groups.values()),
                  validated_packages=sum(m["all_validated"] for m in groups.values()),
                  draft_packages=sum(not m["all_validated"] for m in groups.values()))
@@ -1520,7 +1714,7 @@ def render(out):
     template = frame_template(ROOT / "tools/review_template.html")
     value = json.dumps(content, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     (out / "walkthrough.html").write_text(template.replace("/*DATA*/", value))
-    lines = ["# Verification index", "", "[Guided tour](index.html) · [Release checks](index.html#release) · [Engineering evidence](engineering.html) · [Multi-part print queue](dispatch.html) · [Test index](index.html#tests) · [Repair log](REPAIRS.md) · [Replay 11 findings](regressions.html) · [65 MCP tools](mcp.html) · [本机验收](handoff.html) · [逐条核对 ADR](adr.html) · [逐文件差异](pending-files.csv) · [Compare screens](walkthrough.html) · [Review scope and limits](README.md) · [Independent mesh comparisons](mesh-audit.json)",
+    lines = ["# Verification index", "", "[Guided tour](index.html) · [五工艺对比](processes.html) · [中文功能走查](processes.html#tour/hub) · [Release checks](index.html#release) · [Engineering evidence](engineering.html) · [Multi-part print queue](dispatch.html) · [Test index](index.html#tests) · [Repair log](REPAIRS.md) · [Replay 11 findings](regressions.html) · [65 MCP tools](mcp.html) · [本机验收](handoff.html) · [逐条核对 ADR](adr.html) · [逐文件差异](pending-files.csv) · [Compare screens](walkthrough.html) · [Review scope and limits](README.md) · [Independent mesh comparisons](mesh-audit.json)",
              "", f"{stats['scenarios']} scenarios produced {stats['captures']} captures and {stats['actions']:,} "
              f"observed events. The complete run exercised {stats['buttons_clicked']} buttons, "
              f"{stats['text_fields_changed']} text fields and all {stats['original_exercised']} original controls. "
@@ -1693,6 +1887,7 @@ def collect(args, out):
     supplementary(args, out)
     regressions(out, args.regressions)
     dispatch_report(out, args.dispatch)
+    copy_quotations(out, args.quotations, args.repriced)
     write(out / "mcp.json", read(args.mcp))
     workspace = Path(re.search(r"^Workspace (.*)$", args.walk_log.read_text(), re.M)[1])
     collect_receipts(workspace, out)
@@ -1745,6 +1940,17 @@ def check_links(out):
         "mcp.html": Counter(item["tool"] for item in read(out / "mcp.json")["exchanges"]),
         "regressions.html": {k: len(v["screens"]) for k, v in read(out / "regressions.json")["launches"].items()},
     }
+    page = (out / "processes.html").read_text()
+    trials = json.loads(page.split('id="data">', 1)[1].split("</script>", 1)[0])
+    study_links = {"compare", "designs", "limits", "tour", "parts"} | {"case/" + k for k in trials["cases"]}
+    study_links.update("part/" + assembly["scene"] + "/" + m["study"]["part_id"]
+                       for assembly in trials["assemblies"] for m in assembly["members"])
+    study_links.update("tour/" + row["key"] for row in trials["walk"])
+    study_links.update("quote/" + n for n in trials["priceShots"])
+    study_links.update(f"{k}/{t['study']['batch_qty']}" for t in trials["designs"][0]["trials"]
+                       for k in trials["gallery"])
+    study_links.update(f"design/{i}/{n}" for i,d in enumerate(trials["designs"])
+                       for n,_ in enumerate(t for t in d["trials"] if t["study"]["batch_qty"]==200))
     links = set()
     for doc in (ROOT / "README.md", PRODUCT, ROOT / "docs/mcp/solid-gen-SKILL.md", out / "README.md", out / "index.md", out / "HANDOFF.zh-CN.md", out / "REPAIRS.md"):
         for destination in re.findall(r"\[[^\]\n]*\]\(([^)\n]+)\)",doc.read_text()):
@@ -1759,6 +1965,8 @@ def check_links(out):
                 if number:
                     require(number.isdecimal() and 1 <= int(number) <= len(records[item].get("frames",{})),
                             "Unknown scenario frame " + anchor)
+            elif target.name == "processes.html" and anchor:
+                require(anchor in study_links, "Unknown process example " + destination)
             elif target.name == "engineering.html" and anchor:
                 require(anchor in material_links | mesh_links, "Unknown engineering record " + destination)
             elif target.name == "index.html" and anchor.startswith("release/"):
@@ -1828,6 +2036,7 @@ def check(out):
         shutil.copytree(out / "dimensions", dest / "dimensions")
         shutil.copytree(out / "receipts", dest / "receipts")
         shutil.copytree(out / "regressions", dest / "regressions")
+        shutil.copytree(out / "quotations", dest / "quotations")
         for run in DISPATCH_RUNS:
             shutil.copytree(out / run, dest / run)
         for name in RUN_RECORDS:
@@ -1843,6 +2052,11 @@ def indexed_media(root):
     """Identify previously generated files by their recorded hashes."""
     data = read(root/"regressions.json")["launches"] if (root/"regressions.json").exists() else {}
     extra = {}
+    if (root/"quotations.json").is_file():
+        launches = read(root/"quotations.json")["launches"]
+        extra["quotations"] = {k+".png":v["sha256"] for run in launches.values() for k,v in run["screens"].items()}
+    if (root/"repriced.json").is_file():
+        extra["quotations"].update({k+".png":v["sha256"] for k,v in read(root/"repriced.json")["screens"].items()})
     for run in DISPATCH_RUNS:
         if not (root / (run + ".json")).is_file():
             continue
@@ -1926,6 +2140,8 @@ if __name__ == "__main__":
     parser.add_argument("--regressions", type=Path)
     parser.add_argument("--mcp", type=Path)
     parser.add_argument("--dispatch", type=Path)
+    parser.add_argument("--quotations", type=Path)
+    parser.add_argument("--repriced", type=Path)
     parser.add_argument("--tests", type=Path)
     parser.add_argument("--check-log", type=Path)
     parser.add_argument("--walk-log", type=Path)
@@ -1940,9 +2156,9 @@ if __name__ == "__main__":
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     if not args.check:
-        if not all([args.captures, args.regressions, args.mcp, args.dispatch, args.tests, args.check_log, args.walk_log, args.metal_log, args.metal_captures, args.materials, args.timing,
+        if not all([args.captures, args.regressions, args.mcp, args.dispatch, args.quotations, args.repriced, args.tests, args.check_log, args.walk_log, args.metal_log, args.metal_captures, args.materials, args.timing,
                     args.startup_log, args.startup_captures, args.dimensions_log, args.dimensions_captures]):
-            parser.error("Supply kept check, test, walkthrough, launch, dimension, MCP, multi-part dispatch, regression and Metal runs and the material and FDM timing sweeps or use --check")
+            parser.error("Supply kept check, test, walkthrough, launch, dimension, MCP, quotation, reprice, multi-part dispatch, regression and Metal runs and the material and FDM timing sweeps or use --check")
         refresh(args)
     check(DOCS)
     print("Evidence matches captured results, implementation, tests and decision records")

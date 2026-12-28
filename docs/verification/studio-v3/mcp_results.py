@@ -1,6 +1,12 @@
 """Validate persisted MCP responses against outcomes, including the exact issued plate."""
 
+import base64
+import hashlib
 import json
+import math
+from pathlib import Path
+import runpy
+import struct
 
 # Each expression is a path into structuredContent. A trailing # means collection size.
 EXPECT = {
@@ -79,7 +85,7 @@ def require(test, text):
 
 def check(data, manifest, manifest_digest):
     """Check both the retained session and the offline copy."""
-    calls = data["exchanges"]
+    calls = data["exchanges"][:data["trials_begin"]]
     names = [t["name"] for t in data["tools"]]
     require(data["server"]["serverInfo"] == {"name": "solid-mcp", "version": "3.0.0"}
             and len(names) == len(EXPECT) == 65 and set(names) == EXPECT.keys(), "Unexpected MCP registry")
@@ -144,6 +150,12 @@ def check(data, manifest, manifest_digest):
     def result(name, index=0):
         return accepted[name][index]["result"]
 
+    study = result("node_explore_options")["study"]
+    require(study["part_id"] == "Arm" and study["batch_qty"] == 50 and study["budget_basis"] == "member"
+            and len(study["processes"]) == 5 and {p["process"] for p in study["processes"]}
+            == {"fdm", "mold", "cnc", "sla", "sls_mjf"}
+            and all(p["unit_cost_cny"] > 0 and p["next_check"] for p in study["processes"]),
+            "Expected a five-process trial on the selected Arm member")
     first, last = (result("project_save", i)["project"] for i in (0, 1))
     branch = result("project_save_as")["project"]
     require([s["label"] for s in last["snapshots"]] == ["first", "second"]
@@ -178,4 +190,164 @@ def check(data, manifest, manifest_digest):
             and not job["endpoint_reachable"] and job["file_sha256"] == gcode["sha256"]
             and completed["current_layer"] == completed["total_layers"] == job["layer_count"] == 60,
             "Virtual printer did not finish the reviewed bore")
-    return observations
+    extra, _ = check_trials(data)
+    other, _ = assembly_studies(data)
+    return observations + extra + other
+
+
+def assembly_studies(data):
+    return runpy.run_path(str(Path(__file__).with_name("member_studies.py")))["check"](data)
+
+
+def trial_files(data):
+    """Recompute imported file, STL set and URDF identities for the downloadable inputs."""
+    expected = ["coupling.stl", "sleeves.3mf", "slides.urdf", "array.step", "spacers", "visor.stl",
+                "coupling.stl", "coupling.stl"]
+    paths = set(expected) - {"spacers"} | {"spacers/left_shoulder.stl", "spacers/m02.stl"}
+    raw = data["trial_inputs"]
+    require(set(raw) == paths, "Unexpected trial file names")
+    files = {k:base64.b64decode(raw[k], validate=True) for k in sorted(paths)}
+    require(all(0 < len(b) < 100_000 for b in files.values()), "Unexpected trial file size")
+    ids = {k:hashlib.sha256(v).hexdigest() for k,v in files.items()}
+    ids["slides.urdf"] = hashlib.sha256(b"solid-urdf-visuals-v1" + ids["slides.urdf"].encode()).hexdigest()
+    folder = hashlib.sha256(b"solid-stl-dir-v1")
+    for name in ["left_shoulder.stl", "m02.stl"]:
+        folder.update(struct.pack("<Q",len(name)) + name.encode() + ids["spacers/" + name].encode())
+    ids["spacers"] = folder.hexdigest()
+    loaded = [row["result"]["assembly"] for row in data["exchanges"][data["trials_begin"]:data["studies_begin"]]
+              if row["tool"] == "cad_load_assembly"]
+    require(len(loaded) == len(expected)
+            and all(model["loaded_source_sha256"] == ids[name] and model["source_path"].endswith("/" + name)
+                    for name,model in zip(expected,loaded)), "Downloaded file differs from recorded import")
+    return files
+
+
+def check_trials(data):
+    """Reconstruct inlet geometry, prices, constraints and assignment from retained replies."""
+    trial_files(data)
+    index = data["trials_begin"]
+    observations, designs, digests = [], [], set()
+    routes = {"fdm", "mold", "cnc", "sla", "sls_mjf"}
+
+    def read_call(name, field=None, refusal=None):
+        nonlocal index
+        call = data["exchanges"][index]
+        require(call["id"] == index + 3 and call["tool"] == name and call["rejected"] is bool(refusal),
+                f"Unexpected trial call #{index + 3} for {name}")
+        index += 1
+        output = call["result"]
+        if refusal:
+            reason = output["message"] if isinstance(output, dict) else output
+            require(refusal in reason, f"{name} failed for a different reason")
+            observations.append(["Reason", reason])
+            return
+        value = output
+        for term in field.split("."):
+            value = value[term]
+        observations.append([field, value])
+        return output
+
+    fresh = read_call("project_new", "project.template")["project"]
+    st = fresh["studio_state"]
+    require(fresh["template"] == "blank" and not fresh["signed_off"] and not st["gates"]
+            and not st["zones"] and not st["candidates"] and not st["brief"]["intent_text"]
+            and len(fresh["manifest_entries"]) == 4 and not any(
+                text in entry["display_title"] + entry["display_sub"]
+                for entry in fresh["manifest_entries"] for text in ["460 mm", "双臂", "热熔螺母", "签核证书"]),
+            "A new project inherited reference state")
+    read_call("printer_slice_plate", refusal="Load a CAD design")
+    read_call("zones_update", refusal="cad_load_assembly")
+    specimens = [("stl", 1, [26,22,5.5]), ("3mf", 2, [96,22,5.5]), ("urdf", 3, [0,0,0]),
+                 ("step", 4, [98,101,28]), ("stl_dir", 2, [20,10.5,3]), ("stl", 1, [20,15,5]),
+                 ("stl", 1, [260,220,55]), ("stl", 1, [26,22,5.5])]
+    for n, (fmt, count, center) in enumerate(specimens):
+        model = read_call("cad_load_assembly", "assembly.assembly_name")["assembly"]
+        parts, summary = model["parts"], model["rollup"]
+        ids = [p["part_id"] for p in parts]
+        require(model["source_format"] == fmt and len(set(ids)) == len(parts) == count
+                and model["batch_qty"] == 200 and summary["pending_parts"] == count
+                and summary["committed_parts"] == 0, "The model or its initial state is wrong")
+        samples = []
+        for part in parts:
+            member = part["part_id"]
+            metrics = part["metrics"]
+            digest = metrics["mesh_sha256"]
+            digests.add(digest)
+            points = base64.b64decode(data["trial_meshes"][digest], validate=True)
+            require(0 < len(points) == metrics["tri_count"] * 36 <= 4096 * 36
+                    and hashlib.sha256(points).hexdigest() == digest, f"Trial geometry mismatch for {member}")
+            axes = list(zip(*struct.iter_unpack("<3f", points)))
+            require(all(math.isfinite(v) for axis in axes for v in axis)
+                    and [min(axis) for axis in axes] == metrics["bbox_min_mm"]
+                    and [max(axis) for axis in axes] == metrics["bbox_max_mm"]
+                    and [max(axis)-min(axis) for axis in axes] == metrics["bbox_size_mm"],
+                    f"Instance bounds mismatch for {member}")
+            center_mm = [(min(axis)+max(axis))/2 for axis in axes]
+            for qty in ([20, 200, 2000, 5000] if n == 0 else [200]):
+                result = read_call("node_explore_options", "part.part_id")
+                study = result["study"]
+                rows = {p["process"]: p for p in study["processes"]}
+                raw = result["part"]
+                require(study["batch_qty"] == qty and study["part_id"] == member == raw["part_id"]
+                        and study["assignment_members"] == [member] and not study["shared_tooling"]
+                        and raw["decision_state"] == "pending" and raw["metrics"] == metrics
+                        and raw["assigned_process"] == study["assigned"] == part["assigned_process"]
+                        and len(study["processes"]) == 5 and rows.keys() == routes, "A trial lost its member")
+                reasons = {k for k, v in rows.items() if v["geometry_block"]}
+                expected = {"fdm","sla"} if member=="left_shoulder" else (
+                    routes if n==5 else {"fdm","sla","sls_mjf"} if n==6 else set())
+                require(reasons == expected, f"Unexpected geometry limits on {member} in {fmt}")
+                if n == 5:
+                    require(study["budget_basis"] == "solid_stock" and study["estimated_volume_cm3"] == 12
+                            and not raw["options"] and not part["options"] and summary["unpriced_part_ids"] == [member]
+                            and summary["total_unit_cost_cny"] == 0, "The open visor received a production price")
+                else:
+                    require(study["budget_basis"] == "member" and not summary.get("unpriced_part_ids")
+                            and metrics["is_watertight"] and study["estimated_volume_cm3"] == metrics["volume_cm3"],
+                            "The imported solid was replaced with a proxy")
+                for k, row in rows.items():
+                    cost = row["unit_cost_cny"]
+                    delta = row["difference_per_piece_cny"]
+                    require(cost > 0 and round(cost*qty,2)==row["batch_cost_cny"] and row["next_check"]
+                            and row["assigned"] == (k == study["assigned"])
+                            and (row["tooling_included_cny"] > 0) == (k=="mold")
+                            and (delta is None if n==5 else
+                                 delta == round(cost-rows[study["assigned"]]["unit_cost_cny"],2)),
+                            f"Bad trial price on {member} at {qty}")
+                samples.append(dict(study=study, size_mm=metrics["bbox_size_mm"],
+                                    mesh_sha256=digest, center_mm=center_mm,
+                                    rpc=data["exchanges"][index-1]["id"]))
+        require(samples[-1]["center_mm"] == center, "An anchor was not on the selected instance")
+        if n == 1:
+            read_call("node_explore_options", refusal="Part 'coupling' not found")
+            require([p["display_name"] for p in parts] == ["导套","导套"] and
+                    [p["metrics"]["bbox_min_mm"][0] for p in parts] == [0,70],
+                    "Lost repeated 3MF identity or placement")
+        if n == 4:
+            read_call("moldflow_run_fast", refusal="Select an M02 example explicitly")
+            flow = read_call("moldflow_drag_gate", "part_id")
+            require(flow["part_id"] == "m02" and not flow["verified_volume_solve"] and "drag_result" not in flow
+                    and flow["mesh_sha256"] == parts[ids.index("m02")]["metrics"]["mesh_sha256"],
+                    "The geometry named m02 was shadowed by the historical study")
+        zone = read_call("zones_update", "anchor")
+        current = zone["zones"]
+        require(len(current) == 1 and current[0]["world_pos_mm"] == center
+                and current[0]["part_ids"] == [ids[-1]] and current[0]["anchor"] == f"@fixture{n}"
+                and not zone["locked"] and "preserved_mount_locked" not in zone, "Cross-design zone leakage")
+        state = read_call("project_status", "status.batch_volume")["status"]
+        require(state["open"] and state["delivery_stale"] and state["batch_volume"] == 200
+                and state["unit_tco_cny"] == (None if n==5 else summary["total_unit_cost_cny"]),
+                "A what-if trial changed the project batch, price or release status")
+        designs.append(dict(name=model["assembly_name"], source_format=fmt, trials=samples,
+                            file=model["source_path"].rsplit("/", 1)[-1],
+                            center_mm=center, unit_cny=state["unit_tco_cny"]))
+
+    require(index == data["studies_begin"] and designs[0]["trials"][1]["study"] == designs[-1]["trials"][0]["study"],
+            "Failure to restore the same millimetre-scale quote after a scale change")
+    require(digests == set(data["trial_meshes"]), "Unexpected mesh in trial data")
+    prices = designs[0]["trials"]
+    tools = [next(q["tooling_included_cny"] for q in item["study"]["processes"]
+                  if q["process"]=="mold") for item in prices]
+    require(tools == [30456,30456,30456,60912] and prices[1]["size_mm"] == [52,44,11]
+            and designs[-2]["trials"][0]["size_mm"] == [520,440,110], "Unexpected physical size or mold sets")
+    return observations, designs
