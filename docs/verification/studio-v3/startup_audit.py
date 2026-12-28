@@ -67,17 +67,6 @@ def load(path):
     return json.loads(path.read_bytes())
 
 
-def dispatch_click(out):
-    # D16 and E16 launch the same file with the same flags. Aim at the
-    # observed button on this build. E16a/b must independently confirm the hit.
-    controls = load(out / "D16.ui.json")
-    button, = [r for r in controls if r["id"] == "btn_ship_dispatch_print"]
-    require(button["disabled"], "D16 exposed live dispatch for a draft")
-    x, y, w, h = button["bounds"]
-    require(x >= 0 and y >= 0 and w > 1 and h > 1, "No visible dispatch control")
-    return f"click x={round(x + w / 2)} y={round(y + h / 2)} wait=1"
-
-
 def launch(folder, out, driver, relax, env, entry, observer):
     code = entry["label"]
     home = folder / "workspace" / code
@@ -118,7 +107,9 @@ def launch(folder, out, driver, relax, env, entry, observer):
             "E13":["!btn_subtab_wall","until fea_size_wall_anisotropic","~450","@E13wall","!btn_subtab_fit",
                    "until assembly_verify_deformed_fit","until assembly_simulate_contact_fit","~480","!btn_fit_try_sweep"],
             "E14":[],
-            "E16":[dispatch_click(out)] if code == "E16" else [],
+            # The capture driver re-reads the current painted rectangle,
+            # requires a disabled control and clicks its physical center.
+            "E16":["disabled btn_ship_dispatch_print"],
         }[code]
         commands += ["~1400", "@" + code + "b"]
         if code=="E13":
@@ -177,7 +168,7 @@ def screens(commands, out, home):
         fields = {r["id"]: r["name"].replace(str(home), "%APP%") for r in data if r["id"] in keep}
         frame = {"sha256": sha256(png).hexdigest(), "labels": fields}
         if "btn_ship_dispatch_print" in fields:
-            button = next(r for r in data if r["id"] == "btn_ship_dispatch_print")
+            button, = [r for r in data if r["id"] == "btn_ship_dispatch_print"]
             frame["dispatch_disabled"] = button["disabled"]
             frame["dispatch_bounds"] = button["bounds"]
         frames[key] = frame
@@ -331,13 +322,16 @@ def verify(code, result):
             check(frame["dispatch_disabled"], "draft dispatch enabled")
             if code=="E16":
                 replay = result["replay"]
-                hit = replay[replay.index("@E16a") + 1]
-                point = re.fullmatch(r"click x=(\d+) y=(\d+) wait=1", hit)
-                check(point and "@E16b" in replay[replay.index(hit) + 1:], "missing pointer event")
-                px, py = map(int, point.groups())
+                start = replay.index("@E16a")
+                check(names == ["E16a","E16b"] and replay[start:start+4] ==
+                      ["@E16a","disabled btn_ship_dispatch_print","~1400","@E16b"],
+                      "missing disabled-control pointer event")
+                x,y,w,h = frames["E16a"]["dispatch_bounds"]
+                px,py = x+w/2,y+h/2
                 x,y,w,h = frame["dispatch_bounds"]
-                check(x < px < x+w and y < py < y+h and abs(px-x-w/2) <= .5 and abs(py-y-h/2) <= .5,
-                      "click outside disabled dispatch center")
+                check(x>=0 and y>=0 and w>1 and h>1 and x+w<=1440 and y+h<=900 and
+                      x<px<x+w and y<py<y+h and abs(px-x-w/2)<=.5 and abs(py-y-h/2)<=.5,
+                      "disabled dispatch center moved during the pointer check")
     elif kind in ("D17","D18"):
         labels(first,"imp_selection","3.00 × 2.00 × 1.00 mm" if kind=="D17" else "30.00 × 20.00 × 10.00 mm")
     else:
@@ -406,8 +400,6 @@ def main():
             entries.append({"label": label, "case": case, "actions": [
                 {"action": f"start {label} --load '%APP%/qa/{source}' {flags}"}]})
         entries.extend(load(BASE / "startup.json")["E"]["launches"])
-        if "E16" in args.only and "D16" not in args.only:
-            args.only.append("D16")
         captures = {}
         for entry in entries:
             code = entry["label"]
