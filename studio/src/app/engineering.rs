@@ -111,7 +111,7 @@ impl App {
             let caption = if show_comparison {
                 format!("返回 {} 工艺仿真", proc.to_process_kind().short_tag())
             } else {
-                "五工艺对比  ·  预算与改造建议".to_owned()
+                "五工艺对比  ·  报价与改造建议".to_owned()
             };
             compare.set_text(cx, &caption);
         }

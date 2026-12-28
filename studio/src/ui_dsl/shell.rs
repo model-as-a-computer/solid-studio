@@ -24,7 +24,7 @@ script_mod! {
                 flow: Right
                 align: Align{y: 0.5}
                 padding: Inset{left: 10, right: 10}
-                spacing: 8
+                spacing: 5
                 draw_bg +: {
                     color: #x242427
                     border_size: 1.0
@@ -85,6 +85,12 @@ script_mod! {
                     draw_text +: { color: #x6be29e, text_style: theme.font_bold{ font_size: 8.1 } }
                 }
 
+                btn_quote := SBtn{
+                    visible:false, text:"工艺报价"
+                    padding: Inset{left:7,right:7,top:3,bottom:3}
+                    draw_bg +: { color:#x1c322f, color_hover:#x26483d, border_color:#x416f61, border_radius:4.0 }
+                    draw_text +: { color:#x8ce7ba, text_style:theme.font_bold{font_size:8.3} }
+                }
                 btn_left_toggle := SBtn{
                     text: "◧ 工作台"
                     padding: Inset{left: 8, right: 8, top: 3, bottom: 3}
@@ -154,6 +160,7 @@ script_mod! {
             }
         }
 
+        quote_modal := SolidQuote{}
         study_modal := SolidStudy{}
         document_modal := SolidDocument{}
         stl_units_modal := SolidUnits{}

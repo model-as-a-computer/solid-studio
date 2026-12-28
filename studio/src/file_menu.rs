@@ -70,14 +70,18 @@ impl FileMenu {
 // Remote walkthroughs copy into their own session. A hidden app must
 // never replace a user's pasteboard while exercising the file menu.
 fn copy_document_path(cx: &mut Cx, path: &std::path::Path) -> Result<(), String> {
+    copy_text(cx, &path.to_string_lossy())
+}
+
+pub(super) fn copy_text(cx: &mut Cx, value: &str) -> Result<(), String> {
     if let Some(root) = std::env::var_os("SOLID_CAPTURE_ROOT") {
         std::fs::write(
             PathBuf::from(root).join("clipboard.txt"),
-            path.to_string_lossy().as_bytes(),
+            value.as_bytes(),
         )
         .map_err(|error| format!("复制失败 · {error}"))
     } else {
-        cx.copy_to_clipboard(&path.to_string_lossy());
+        cx.copy_to_clipboard(value);
         Ok(())
     }
 }

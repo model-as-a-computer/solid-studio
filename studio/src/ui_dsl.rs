@@ -14,6 +14,7 @@ pub(crate) mod ship;
 pub(crate) mod stage;
 pub(crate) mod conversation;
 pub(crate) mod dialogs;
+pub(crate) mod quote;
 mod shell;
 
 pub fn script_mod(vm: &mut ScriptVm) -> ScriptValue {
@@ -26,5 +27,6 @@ pub fn script_mod(vm: &mut ScriptVm) -> ScriptValue {
     stage::script_mod(vm);
     conversation::script_mod(vm);
     dialogs::script_mod(vm);
+    quote::script_mod(vm);
     shell::script_mod(vm)
 }

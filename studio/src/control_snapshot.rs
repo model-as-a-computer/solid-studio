@@ -55,6 +55,8 @@ impl App {
             self.ui.widget(cx, ids!(stl_units_modal))
         } else if self.state.close_guard_open {
             self.ui.widget(cx, ids!(close_guard_modal))
+        } else if self.quote.open() {
+            self.ui.widget(cx, ids!(quote_modal))
         } else if self.documents.open() {
             self.ui.widget(cx, ids!(document_modal))
         } else {

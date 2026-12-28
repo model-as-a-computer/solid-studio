@@ -12,7 +12,7 @@ pub(crate) struct ProcessStudy {
     pub basis: String,
 }
 
-fn short_reason(reason: Option<Unavailable>) -> &'static str {
+pub(super) fn short_reason(reason: Option<Unavailable>) -> &'static str {
     match reason {
         Some(Unavailable::Hardware) => "外购中",
         Some(Unavailable::Mesh) => "需修复",
@@ -50,7 +50,7 @@ fn size_reason(p: &PartNode, route: AdaptProcess) -> String {
 }
 
 // Numbered instances often differ only at the end of the name.
-fn compact_member(s: &str) -> String {
+pub(super) fn compact_member(s: &str) -> String {
     let n = s.chars().count();
     if n <= 22 {
         return s.into();
@@ -78,13 +78,7 @@ impl StudioState {
     /// Physical simulation is independent of a purchase, project pool or
     /// another member's pin. A non-solid still supports section inspection.
     pub(super) fn can_simulate_tooling(&self) -> bool {
-        self.study_member().is_some_and(|p| {
-            p.metrics.printable_solid()
-                && p.metrics
-                    .bbox_size_mm
-                    .iter()
-                    .all(|v| v.is_finite() && *v > 0.)
-        })
+        self.study_member().is_some_and(Self::has_measured_volume)
     }
 
     fn process_workspace_open(&self) -> bool {
@@ -109,38 +103,6 @@ impl StudioState {
         if self.process_workspace_open() && !self.tooling_study_only() {
             self.compare_processes = !self.compare_processes;
         }
-    }
-
-    /// An open shell has no reliable volume. A separate solid stock scenario
-    /// uses just its measured spans and the same catalog as an imported box.
-    /// It never enters the project, part options, optimizer or release.
-    fn stock_scenario(&self, p: &PartNode) -> Option<PartNode> {
-        let metrics = solid_domain::pricing::stock_estimate(p.metrics.bbox_size_mm)?;
-        let mut stock = PartNode::default();
-        stock.metrics.bbox_size_mm = metrics.bbox_size_mm;
-        stock.metrics.volume_cm3 = metrics.volume_cm3;
-        stock.metrics.surface_area_cm2 = metrics.surface_area_cm2;
-        stock.options =
-            crate::cad_loader::compute_process_options(&stock.metrics, "", self.batch_qty).1;
-        let preset = self.fdm_filament.preset();
-        if let Some(q) = stock
-            .options
-            .iter_mut()
-            .find(|o| o.process == ProcessKind::Fdm)
-        {
-            q.unit_cost_cny = solid_geometry::printing::preliminary_with_grade(
-                false,
-                stock.metrics.volume_cm3,
-                stock.metrics.surface_area_cm2,
-                preset.density_g_cm3,
-                preset.price_per_kg,
-            )
-            .0;
-        }
-        Self::price_powder(&mut stock, self.sls.grade(&p.part_id));
-        self.mold
-            .price_part(&mut stock, MoldVariant::WithSliders, None);
-        Some(stock)
     }
 
     fn restriction_message(
@@ -270,20 +232,11 @@ impl StudioState {
     pub(crate) fn process_study(&self, routes: &ProcessAvailability) -> Option<ProcessStudy> {
         let p = self.study_member()?;
         let qty = self.batch_qty.max(1);
-        let proxy = !self.can_simulate_tooling();
-        let stock = if proxy { self.stock_scenario(p) } else { None };
-        let subject = if proxy { stock.as_ref() } else { Some(p) };
-        let combined = !proxy
-            && self
-                .active_unit_for_selected_part()
-                .is_some_and(|u| u.locked_indivisible && u.part_ids.len() > 1);
-        let price = |k: ProcessKind| -> Option<(f64, f64)> {
-            let candidate = subject?;
-            candidate.quote_for(k)?;
-            let (cost, tool) = candidate.planning_price(k, qty as f64, combined);
-            (cost.is_finite() && cost > 0. && tool.is_finite() && tool >= 0.)
-                .then_some((cost, tool))
-        };
+        let estimate = self.member_estimate(p, qty);
+        let proxy = estimate.proxy;
+        let combined = estimate.combined;
+        let stock = &estimate.stock;
+        let price = |kind| estimate.price(kind);
         let focus = self.adapt_process.to_process_kind();
         let rows = ROUTES.map(|route| {
             let k = route.to_process_kind();
@@ -306,7 +259,7 @@ impl StudioState {
                 short_reason(routes.reason(route))
             )
         });
-        let heading = if proxy && subject.is_some() {
+        let heading = if proxy && stock.is_some() {
             format!("同尺寸实心方坯 · {qty} 件 · 元/件")
         } else {
             format!("本件预估 · {qty} 件 · 元/件")

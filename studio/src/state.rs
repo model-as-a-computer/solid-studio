@@ -49,6 +49,7 @@ mod slicing;
 mod print_preview;
 mod process_availability;
 mod process_study;
+pub(crate) mod quotation;
 mod sourcing;
 mod playback;
 

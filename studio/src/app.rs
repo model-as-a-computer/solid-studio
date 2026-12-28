@@ -32,6 +32,7 @@ use std::sync::mpsc::{self, Receiver};
 mod intake;
 mod conversation;
 mod engineering;
+mod quote;
 mod processes;
 mod shipping;
 mod stage;
@@ -75,6 +76,8 @@ pub struct App {
     picker_rx: Option<Receiver<PickerResult>>,
     #[rust]
     documents:FileMenu,
+    #[rust]
+    quote:quote::Panel,
     #[rust]
     surface:Option<surface_prompt::Proposal>,
     #[rust]
@@ -210,6 +213,7 @@ impl App {
         self.sync_top_bar(cx, in_hub);
         self.fit_top_bar(cx,in_hub);
         self.sync_documents(cx);
+        self.sync_quote(cx);
         self.ui.view(cx,ids!(stl_units_modal)).set_visible(cx,self.state.stl_confirmation.is_some());
         if let Some(p)=&self.state.stl_confirmation{
             let [x,y,z]=p.dimensions;
@@ -864,6 +868,14 @@ impl MatchEvent for App {
         if self.documents.open(){
             self.document_actions(cx,actions);return;
         }
+        if self.quote.open(){
+            self.quote_actions(cx,actions);
+            return;
+        }
+        if self.ui.button(cx,ids!(btn_quote)).clicked(actions){
+            self.open_quote(cx);
+            return;
+        }
         if self.ui.button(cx,ids!(btn_document)).clicked(actions){
             self.open_documents(cx,if self.state.graph.is_none(){DocumentMode::Open}else{DocumentMode::Files});
             return;
@@ -1269,6 +1281,7 @@ impl AppMain for App {
                     _=>{}
                 }
                 if !self.state.close_guard_open{
+                    if self.quote.open(){self.close_quote(cx);}
                     if self.study.open(){self.close_study(cx);}
                     if self.documents.open(){self.close_documents(cx);}
                     self.state.confirm_stl_units(None);
@@ -1346,12 +1359,13 @@ impl AppMain for App {
                 return;
             }
         }
+        if self.quote.open() && self.quote_event(cx,event){return;}
         if self.study.open() && self.study_event(cx,event){return;}
         if self.documents.open() {
             if self.handle_document_event(cx,event){return;}
         }else if self.accept_drop(cx,event){return;}
 
-        if !self.documents.open() && !self.study.open(){self.remember_dock(cx,event);}
+        if !self.documents.open() && !self.study.open() && !self.quote.open(){self.remember_dock(cx,event);}
 
         // Only swallow a shortcut that just opened a modal. Existing
         // modals still need Draw, Actions and timers to reach the root.
@@ -1418,6 +1432,7 @@ mod tests {
             include_str!("ui_dsl/stage.rs"),
             include_str!("ui_dsl/conversation.rs"),
             include_str!("ui_dsl/dialogs.rs"),
+            include_str!("ui_dsl/quote.rs"),
             include_str!("ui_dsl/shell.rs"),
             include_str!("viewport3d/shaders.rs"),
             include_str!("viewport3d/projection.rs"),
@@ -1434,6 +1449,8 @@ mod tests {
             include_str!("model/views.rs"),
             include_str!("app.rs"),
             include_str!("app/engineering.rs"),
+            include_str!("app/quote.rs"),
+            include_str!("state/quotation.rs"),
             include_str!("app/intake.rs"),
             include_str!("app/navigation_actions.rs"),
             include_str!("app/process_actions.rs"),

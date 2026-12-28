@@ -22,6 +22,10 @@ pub(super) struct Proof {
 pub(super) type Proofs = BTreeMap<String, Proof>;
 
 impl Proof {
+    pub(super) fn process(&self) -> ProcessKind {
+        self.process
+    }
+
     fn filament(key: &SliceCacheKey, s: &FabSliceSummary) -> Result<Self, String> {
         if s.layer_count == 0 || s.total_moves == 0 {
             return Err("FDM 空切片".into());
