@@ -124,15 +124,30 @@ impl Navigation {
             }
             route
         };
+        let has_children: HashSet<&str> = parents.values().map(String::as_str).collect();
         let route = chain(target);
-        let root = &route[if route.len() > 2 {
-            route.len() - 2
+        let top_root = route.last().unwrap().as_str();
+        let has_sub_branch = urdf && parents.values().any(|p| p.as_str() != top_root);
+        let is_chassis_member = |r: &[String]| -> bool {
+            has_sub_branch
+                && r.last().map(String::as_str) == Some(top_root)
+                && (r.len() == 1 || (r.len() == 2 && !has_children.contains(r[0].as_str())))
+        };
+        let target_is_chassis = is_chassis_member(&route);
+        let root = if target_is_chassis {
+            top_root
+        } else if route.len() > 2 {
+            route[route.len() - 2].as_str()
         } else if route.len() == 2 && urdf {
-            0
+            route[0].as_str()
         } else {
-            route.len() - 1
-        }];
-        let group = route.get(1).unwrap_or(&route[0]);
+            route[route.len() - 1].as_str()
+        };
+        let group = if target_is_chassis {
+            route[0].as_str()
+        } else {
+            route.get(1).map_or(route[0].as_str(), String::as_str)
+        };
         let hierarchy = route.len() > 1 || parents.values().any(|p| p == &route[0]);
         // Flat STLs and STEP lists do not assert kinematic parentage. Reuse
         // the process and manufacturing groups, and name them as such.
@@ -160,13 +175,18 @@ impl Navigation {
             ..Default::default()
         };
         for p in &g.parts {
+            let p_chain = chain(p);
             let included = match level {
                 0 => true,
-                1 if hierarchy => chain(p).contains(root),
+                1 if hierarchy && target_is_chassis => is_chassis_member(&p_chain),
+                1 if hierarchy => p_chain.iter().any(|s| s == root),
                 1 => units.contains(p.unit_id.as_str()),
+                2 if hierarchy && target_is_chassis => id_of(p) == group,
                 2 if hierarchy => {
-                    chain(p).contains(root)
-                        && (id_of(p) == *group || p.parent_id.as_ref() == Some(group) || id_of(p) == route[0])
+                    p_chain.iter().any(|s| s == root)
+                        && (id_of(p) == group
+                            || p.parent_id.as_deref() == Some(group)
+                            || id_of(p) == route[0])
                 }
                 2 => p.unit_id == target.unit_id,
                 _ => target.part_id == p.part_id,
@@ -492,6 +512,158 @@ impl StudioState {
         self.brief.view.panel = panel;
         self.brief.message.clear();
         self.datum_lock.pin_mode_active = false;
+    }
+
+    fn active_navigation(&self) -> &Navigation {
+        self.brief
+            .pending
+            .as_ref()
+            .map(|p| &p.target)
+            .unwrap_or(&self.brief.view)
+    }
+
+    fn zoom_siblings_for(&self, g: &AssemblyGraph, nav: &Navigation) -> Vec<(String, Vec<String>)> {
+        let level = nav.level.min(3);
+        if level == 0 || g.parts.len() <= 1 {
+            return Vec::new();
+        }
+        let scope_ids = if level > 1 {
+            let l1 = Navigation {
+                level: 1,
+                anchor: nav.anchor.clone(),
+                panel: nav.panel,
+            }
+            .context(g)
+            .ids;
+            if l1.len() > 1 { Some(l1) } else { None }
+        } else {
+            None
+        };
+        let mut seen: HashSet<Vec<String>> = HashSet::new();
+        let mut out = Vec::new();
+        for p in &g.parts {
+            if let Some(scope) = &scope_ids {
+                if !scope.contains(&p.part_id) {
+                    continue;
+                }
+            }
+            let ctx = Navigation {
+                level,
+                anchor: p.part_id.clone(),
+                panel: nav.panel,
+            }
+            .context(g);
+            let mut key: Vec<String> = ctx.ids.into_iter().collect();
+            key.sort();
+            if !key.is_empty() && seen.insert(key.clone()) {
+                out.push((p.part_id.clone(), key));
+            }
+        }
+        out
+    }
+
+    /// 1-based `(current_index, total_siblings)` at the active semantic zoom level (`L1..=L3`).
+    pub fn zoom_sibling_status(&self) -> Option<(usize, usize)> {
+        let g = self.graph.as_ref()?;
+        let nav = self.active_navigation();
+        if nav.level == 0 {
+            return None;
+        }
+        let sibs = self.zoom_siblings_for(g, nav);
+        if sibs.is_empty() {
+            return None;
+        }
+        let mut cur_key: Vec<String> = nav.context(g).ids.into_iter().collect();
+        cur_key.sort();
+        let idx = sibs.iter().position(|(_, k)| *k == cur_key).unwrap_or(0);
+        Some((idx + 1, sibs.len()))
+    }
+
+    /// Step across sibling L1 branches (or L2/L3 members within the active branch).
+    pub fn step_zoom_sibling(&mut self, delta: isize) {
+        let Some(g) = self.graph.as_ref() else {
+            return;
+        };
+        let nav = self.active_navigation().clone();
+        if nav.level == 0 {
+            return;
+        }
+        let sibs = self.zoom_siblings_for(g, &nav);
+        if sibs.len() <= 1 {
+            return;
+        }
+        let mut cur_key: Vec<String> = nav.context(g).ids.into_iter().collect();
+        cur_key.sort();
+        let cur = sibs.iter().position(|(_, k)| *k == cur_key).unwrap_or(0) as isize;
+        let next = (cur + delta).rem_euclid(sibs.len() as isize) as usize;
+        let target_anchor = sibs[next].0.clone();
+        self.zoom_to(nav.level, &target_anchor);
+    }
+
+    /// Select a part; if currently zoomed (`L1..=L3`) and the part sits outside
+    /// the visible branch, switch the current zoom anchor directly to it.
+    pub fn switch_zoom_anchor(&mut self, id: &str) {
+        let nav = self.active_navigation().clone();
+        if nav.level > 0 {
+            let outside = self
+                .graph
+                .as_ref()
+                .is_some_and(|g| !nav.context(g).ids.contains(id));
+            if outside {
+                self.zoom_to(nav.level, id);
+                return;
+            }
+        }
+        self.select_part(id);
+    }
+
+    /// Smart 3D double-click drill-down for `Import` / `Allocate`:
+    /// - Skips redundant intermediate levels whose member set does not narrow.
+    /// - Promotes directly to `L3` once a single part is isolated.
+    /// - Opens `3 Adapt` immediately when already focused on a single part (or at `L3`).
+    pub fn drill_part(&mut self, id: &str) {
+        let Some(g) = self.graph.as_ref() else {
+            return;
+        };
+        if g.part_by_id(id).is_none() {
+            return;
+        }
+        if g.parts.len() <= 1 {
+            self.open_part_process(id, None);
+            return;
+        }
+        let cur = self.active_navigation().clone();
+        let cur_ctx = cur.context(g);
+        if cur.level >= 3 || (cur.level > 0 && cur_ctx.ids.len() == 1 && cur_ctx.ids.contains(id)) {
+            self.open_part_process(id, None);
+            return;
+        }
+        if cur.level > 0 && !cur_ctx.ids.contains(id) {
+            let l1 = Navigation {
+                level: 1,
+                anchor: id.to_owned(),
+                panel: cur.panel,
+            }
+            .context(g);
+            let target_level = if l1.ids.len() <= 1 { 3 } else { 1 };
+            self.zoom_to(target_level, id);
+            return;
+        }
+        let mut next_level = 3u8;
+        for cand_lvl in (cur.level + 1)..=3 {
+            let cand = Navigation {
+                level: cand_lvl,
+                anchor: id.to_owned(),
+                panel: cur.panel,
+            }
+            .context(g);
+            if cand_lvl < 3 && cand.ids == cur_ctx.ids {
+                continue;
+            }
+            next_level = if cand.ids.len() <= 1 { 3 } else { cand_lvl };
+            break;
+        }
+        self.zoom_to(next_level, id);
     }
 
     pub fn zoom_to(&mut self, level: u8, id: &str) {

@@ -40,9 +40,12 @@ impl SolidViewport3D {
 
         let mut best_t = f32::INFINITY;
         let mut best_id: Option<String> = None;
+        let mut ghost_t = f32::INFINITY;
+        let mut ghost_id: Option<String> = None;
         let mut fallback_t = f32::INFINITY;
         let mut fallback_id: Option<String> = None;
         let clip = self.section_plane();
+        let allow_ghost = self.can_pick_ghost();
 
         if self.scene_mode == SceneMode::AdaptUnit3D {
             for ug in &self.unit_group_parts {
@@ -84,7 +87,8 @@ impl SolidViewport3D {
         }
 
         for part in &self.gpu_parts {
-            if self.ghosted(&part.part_id) {
+            let is_ghost = self.ghosted(&part.part_id);
+            if is_ghost && !allow_ghost {
                 continue;
             }
             if self.scene_mode == SceneMode::Assembly3D
@@ -119,11 +123,12 @@ impl SolidViewport3D {
             let Some(t_box) = ray_aabb(ray_orig, ray_dir, bmin, bmax) else {
                 continue;
             };
-            if tris.is_empty() && t_box < fallback_t {
+            if !is_ghost && tris.is_empty() && t_box < fallback_t {
                 fallback_t = t_box;
                 fallback_id = Some(part.part_id.clone());
             }
-            if t_box >= best_t {
+            let cur_best = if is_ghost { ghost_t } else { best_t };
+            if t_box >= cur_best {
                 continue;
             }
             for tri in tris {
@@ -131,18 +136,27 @@ impl SolidViewport3D {
                 let p1 = [tri[1][0] + off[0], tri[1][1] + off[1], tri[1][2] + off[2]];
                 let p2 = [tri[2][0] + off[0], tri[2][1] + off[1], tri[2][2] + off[2]];
                 if let Some(t) = ray_triangle(ray_orig, ray_dir, p0, p1, p2) {
-                    if t < best_t
+                    let limit = if is_ghost { ghost_t } else { best_t };
+                    if t < limit
                         && !clip.is_some_and(|p| {
                             p.clipped(std::array::from_fn(|i| ray_orig[i] + ray_dir[i] * t))
                         })
                     {
-                        best_t = t;
-                        best_id = Some(part.part_id.clone());
+                        if is_ghost {
+                            ghost_t = t;
+                            ghost_id = Some(part.part_id.clone());
+                        } else {
+                            best_t = t;
+                            best_id = Some(part.part_id.clone());
+                        }
                     }
                 }
             }
         }
         let Some(id) = best_id else {
+            if let Some(gid) = ghost_id {
+                return Some((gid, None));
+            }
             if clip.is_some() || self.painting() || self.scene_mode == SceneMode::PhysicalFit3D {
                 return None;
             }

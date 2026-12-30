@@ -40,11 +40,17 @@ impl App {
                             } else {
                                 self.state.select_part_in_adapt(&part_id);
                             }
-                        } else if double_click && matches!(self.state.top_stage,TopStage::Import|TopStage::Allocate)
-                            && self.state.brief.view.level<3{
-                            self.state.zoom_to(self.state.brief.view.level+1,&part_id);
+                        } else if double_click
+                            && matches!(self.state.top_stage, TopStage::Import | TopStage::Allocate)
+                        {
+                            self.state.drill_part(&part_id);
                         } else if double_click {
                             self.state.open_part_process(&part_id,None);
+                        } else if matches!(self.state.top_stage, TopStage::Import | TopStage::Allocate)
+                            && self.state.brief.view.level > 0
+                            && !self.state.context().ids.contains(&part_id)
+                        {
+                            self.state.switch_zoom_anchor(&part_id);
                         } else {
                             self.state.select_part(&part_id);
                             if self.state.top_stage==TopStage::Import && !double_click{
@@ -312,7 +318,7 @@ impl App {
                         self.state
                             .enter_adapt_process(AdaptProcess::from_process_kind(proc), Some(&pid));
                     } else {
-                        self.state.select_part(&pid);
+                        self.state.switch_zoom_anchor(&pid);
                     }
                     dirty = true;
                 }

@@ -213,6 +213,9 @@ macro_rules! studio_stage_panel {
                             zoom_1 := SChipBtn{text:"L1 分支"}
                             zoom_2 := SChipBtn{text:"L2 部件"}
                             zoom_3 := SChipBtn{text:"L3 单件"}
+                            zoom_prev := SChipBtn{text:"‹" visible:false}
+                            zoom_sib := SLabelMuted{text:"" visible:false}
+                            zoom_next := SChipBtn{text:"›" visible:false}
                             zoom_sum := SLabelMuted{text:""}
                         }
                     }

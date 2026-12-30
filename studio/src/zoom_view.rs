@@ -127,6 +127,12 @@ impl SolidViewport3D {
     pub(super) fn ghosted(&self, id: &str) -> bool {
         self.scene_mode == SceneMode::Assembly3D && self.zoom.level > 0 && !self.zoom.ids.contains(id)
     }
+    pub(super) fn can_pick_ghost(&self) -> bool {
+        self.scene_mode == SceneMode::Assembly3D
+            && self.zoom.level > 0
+            && !self.painting()
+            && !self.source_only
+    }
     pub(super) fn zone_mode(&self) -> bool {
         self.scene_mode == SceneMode::Assembly3D && self.zoom.zones
     }

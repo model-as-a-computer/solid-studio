@@ -280,3 +280,72 @@ fn intake_draft_changes_nothing_until_confirmed_and_never_migrates_to_another_pa
     assert!(s.form_locked());
     assert_eq!(s.advisor_goal.locked_part_ids, [id]);
 }
+
+#[test]
+fn l1_groups_chassis_leaves_steps_siblings_and_drills_without_dead_spin() {
+    let path = fixture("chassis-l1", [20., 14., 8.], None).with_file_name("robot.urdf");
+    let doc = r#"<robot name="dual_arm_bot">
+  <link name="base_link"><visual><geometry><mesh filename="part.stl" scale=".001 .001 .001"/></geometry></visual></link>
+  <link name="base_cover"><visual><geometry><mesh filename="part.stl" scale=".001 .001 .001"/></geometry></visual></link>
+  <link name="cross_beams"><visual><geometry><mesh filename="part.stl" scale=".001 .001 .001"/></geometry></visual></link>
+  <link name="head_mount"><visual><geometry><mesh filename="part.stl" scale=".001 .001 .001"/></geometry></visual></link>
+  <link name="head_pan"><visual><geometry><mesh filename="part.stl" scale=".001 .001 .001"/></geometry></visual></link>
+  <link name="left_shoulder"><visual><geometry><mesh filename="part.stl" scale=".001 .001 .001"/></geometry></visual></link>
+  <link name="left_arm"><visual><geometry><mesh filename="part.stl" scale=".001 .001 .001"/></geometry></visual></link>
+  <link name="right_shoulder"><visual><geometry><mesh filename="part.stl" scale=".001 .001 .001"/></geometry></visual></link>
+  <link name="right_arm"><visual><geometry><mesh filename="part.stl" scale=".001 .001 .001"/></geometry></visual></link>
+  <joint type="fixed" name="j_cover"><parent link="base_link"/><child link="base_cover"/><origin xyz="0 0 .015"/></joint>
+  <joint type="fixed" name="j_beams"><parent link="base_link"/><child link="cross_beams"/><origin xyz="0 0 .008"/></joint>
+  <joint type="fixed" name="j_head"><parent link="base_link"/><child link="head_mount"/><origin xyz="0 0 .030"/></joint>
+  <joint type="revolute" name="j_pan"><parent link="head_mount"/><child link="head_pan"/><origin xyz="0 0 .015"/><limit lower="-1" upper="1" effort="1" velocity="1"/></joint>
+  <joint type="fixed" name="j_lsh"><parent link="base_link"/><child link="left_shoulder"/><origin xyz="0 .040 .015"/></joint>
+  <joint type="revolute" name="j_larm"><parent link="left_shoulder"/><child link="left_arm"/><origin xyz="0 .025 0"/><limit lower="-1" upper="1" effort="1" velocity="1"/></joint>
+  <joint type="fixed" name="j_rsh"><parent link="base_link"/><child link="right_shoulder"/><origin xyz="0 -.040 .015"/></joint>
+  <joint type="revolute" name="j_rarm"><parent link="right_shoulder"/><child link="right_arm"/><origin xyz="0 -.025 0"/><limit lower="-1" upper="1" effort="1" velocity="1"/></joint>
+</robot>"#;
+    fs::write(&path, doc).unwrap();
+    let mut s = StudioState::new();
+    s.load_cad_path(&path).unwrap();
+    wait_for(&mut s, |s| s.engine_ready());
+    s.enter_import_stage();
+
+    // 1. Drilling base_cover from L0 enters the 3-part chassis L1 branch (base_link + base_cover + cross_beams).
+    s.drill_part("base_cover");
+    wait_for(&mut s, |s| !s.brief.busy());
+    let l1 = s.context();
+    assert_eq!(l1.level, 1);
+    assert_eq!(l1.ids.len(), 3, "{:?}", l1.ids);
+    assert!(l1.ids.contains("base_link") && l1.ids.contains("base_cover") && l1.ids.contains("cross_beams"));
+    assert_eq!(s.zoom_sibling_status(), Some((1, 4)));
+
+    // 2. Sibling stepping cycles cleanly across all 4 robot subsystems (chassis, head, left arm, right arm).
+    let mut visited = vec![s.context().title];
+    for _ in 0..3 {
+        s.step_zoom_sibling(1);
+        wait_for(&mut s, |s| !s.brief.busy());
+        visited.push(s.context().title);
+    }
+    assert_eq!(visited.len(), 4);
+    assert!(visited.iter().any(|t| t.contains("base_link")));
+    assert!(visited.iter().any(|t| t.contains("head_mount")));
+    assert!(visited.iter().any(|t| t.contains("left_shoulder")));
+    assert!(visited.iter().any(|t| t.contains("right_shoulder")));
+
+    // 3. Clicking a ghost/sidebar part outside current L1 switches the L1 branch directly to it.
+    s.switch_zoom_anchor("base_cover");
+    wait_for(&mut s, |s| !s.brief.busy());
+    assert_eq!(s.context().level, 1);
+    assert!(s.context().ids.contains("base_cover") && s.context().ids.len() == 3);
+
+    // 4. Double-clicking base_cover again skips redundant L2 and goes straight to L3 (1 part).
+    s.drill_part("base_cover");
+    wait_for(&mut s, |s| !s.brief.busy());
+    assert_eq!(s.context().level, 3);
+    assert_eq!(s.context().ids.len(), 1);
+    assert!(s.context().ids.contains("base_cover"));
+
+    // 5. Double-clicking once more at L3 opens 3 Adapt directly on base_cover!
+    s.drill_part("base_cover");
+    assert_eq!(s.top_stage, TopStage::Adapt);
+    assert_eq!(s.selected_part_id, "base_cover");
+}

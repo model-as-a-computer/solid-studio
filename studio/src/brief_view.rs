@@ -44,12 +44,24 @@ impl App {
         } else if g.invalid_solids()>0 {
             format!("{} 件  ¥{:.2} / 全机待估", ctx.ids.len(), ctx.total)
         } else {format!("{} 件  ¥{:.2} / 全机 ¥{total:.2}", ctx.ids.len(), ctx.total)};
+        let sib = s.zoom_sibling_status();
+        let show_sib = sib.as_ref().is_some_and(|&(_, total)| total > 1);
+        self.ui.widget(cx, ids!(zoom_prev)).set_visible(cx, show_sib);
+        self.ui.widget(cx, ids!(zoom_sib)).set_visible(cx, show_sib);
+        self.ui.widget(cx, ids!(zoom_next)).set_visible(cx, show_sib);
+        if let Some((idx, total)) = sib.filter(|&(_, total)| total > 1) {
+            self.ui
+                .label(cx, ids!(zoom_sib))
+                .set_text(cx, &format!("{idx}/{total}"));
+        }
         self.ui.label(cx, ids!(zoom_sum)).set_text(
             cx,
             &if s.brief.busy() {
                 "核对接口…".into()
             } else if level == 0 {
                 "双击下钻  ·  Esc 返回".into()
+            } else if level == 3 || ctx.ids.len() == 1 {
+                format!("{cost} · 双击进工艺")
             } else {
                 cost
             },
@@ -296,6 +308,14 @@ impl App {
                 self.state.zoom_to(i as u8, &self.state.selected_part_id.clone());
                 return true;
             }
+        }
+        if self.ui.button(cx, ids!(zoom_prev)).clicked(actions) {
+            self.state.step_zoom_sibling(-1);
+            return true;
+        }
+        if self.ui.button(cx, ids!(zoom_next)).clicked(actions) {
+            self.state.step_zoom_sibling(1);
+            return true;
         }
         if self.state.top_stage != TopStage::Import {
             return false;
