@@ -2,7 +2,155 @@
 
 use super::*;
 
+#[derive(serde::Serialize)]
+pub(crate) struct PartHitTarget {
+    pub part_id: String,
+    pub x: f64,
+    pub y: f64,
+    pub ghosted: bool,
+    pub hittable: bool,
+}
+
 impl SolidViewport3D {
+    pub(crate) fn capture_part_targets(&self, blocked: &[[f64; 4]]) -> Vec<PartHitTarget> {
+        let mut out = Vec::new();
+        let rect = self.last_rect;
+        if rect.size.x < 16.0 || rect.size.y < 16.0 {
+            return out;
+        }
+        let aspect = (rect.size.x / rect.size.y) as f32;
+        let view = self.display_view();
+        let proj = self.display_projection(aspect);
+        let in_blocked = |x: f64, y: f64| -> bool {
+            blocked.iter().any(|&[bx, by, bw, bh]| {
+                x >= bx - 3.0 && x <= bx + bw + 3.0 && y >= by - 3.0 && y <= by + bh + 3.0
+            })
+        };
+        let in_rect = |x: f64, y: f64| -> bool {
+            x >= rect.pos.x + 6.0
+                && x <= rect.pos.x + rect.size.x - 6.0
+                && y >= rect.pos.y + 6.0
+                && y <= rect.pos.y + rect.size.y - 6.0
+        };
+
+        if self.scene_mode == SceneMode::AdaptUnit3D {
+            for ug in &self.unit_group_parts {
+                let off = ug.plate_offset;
+                let mut found: Option<(f64, f64)> = None;
+                let mut raw: Option<(f64, f64)> = None;
+                let n = ug.tris_local.len();
+                let step = (n / 36).max(1);
+                for tri in ug.tris_local.iter().step_by(step) {
+                    let c = [
+                        (tri[0][0] + tri[1][0] + tri[2][0]) / 3.0 + off[0],
+                        (tri[0][1] + tri[1][1] + tri[2][1]) / 3.0 + off[1],
+                        (tri[0][2] + tri[1][2] + tri[2][2]) / 3.0 + off[2],
+                    ];
+                    if let Some((sx, sy, _)) = project_to_screen(c, &view, &proj, rect) {
+                        let (fx, fy) = (sx as f64, sy as f64);
+                        if in_rect(fx, fy) && !in_blocked(fx, fy) {
+                            if raw.is_none() {
+                                raw = Some((fx, fy));
+                            }
+                            if self
+                                .pick_part(dvec2(fx, fy))
+                                .is_some_and(|(hit, _)| hit == ug.part_id)
+                            {
+                                found = Some((fx, fy));
+                                break;
+                            }
+                        }
+                    }
+                }
+                let (x, y) = found.or(raw).unwrap_or((-1.0, -1.0));
+                out.push(PartHitTarget {
+                    part_id: ug.part_id.clone(),
+                    x,
+                    y,
+                    ghosted: false,
+                    hittable: found.is_some(),
+                });
+            }
+            return out;
+        }
+
+        for part in &self.gpu_parts {
+            let off = part.current_offset;
+            let ghosted = self.ghosted(&part.part_id);
+            let mut best_interior: Option<(f64, f64)> = None;
+            let mut found: Option<(f64, f64)> = None;
+            let mut raw: Option<(f64, f64)> = None;
+            let n = part.tris_world.len();
+            let step = (n / 72).max(1);
+            let hits_part = |fx: f64, fy: f64| -> bool {
+                in_rect(fx, fy)
+                    && !in_blocked(fx, fy)
+                    && self
+                        .pick_part(dvec2(fx, fy))
+                        .is_some_and(|(hit, _)| hit == part.part_id)
+            };
+            let is_interior = |fx: f64, fy: f64| -> bool {
+                hits_part(fx, fy)
+                    && hits_part(fx - 4.0, fy)
+                    && hits_part(fx + 4.0, fy)
+                    && hits_part(fx, fy - 4.0)
+                    && hits_part(fx, fy + 4.0)
+            };
+            for tri in part.tris_world.iter().step_by(step) {
+                let c = [
+                    (tri[0][0] + tri[1][0] + tri[2][0]) / 3.0 + off[0],
+                    (tri[0][1] + tri[1][1] + tri[2][1]) / 3.0 + off[1],
+                    (tri[0][2] + tri[1][2] + tri[2][2]) / 3.0 + off[2],
+                ];
+                if let Some((sx, sy, _)) = project_to_screen(c, &view, &proj, rect) {
+                    let (fx, fy) = (sx as f64, sy as f64);
+                    if in_rect(fx, fy) && !in_blocked(fx, fy) {
+                        if raw.is_none() {
+                            raw = Some((fx, fy));
+                        }
+                        if is_interior(fx, fy) {
+                            best_interior = Some((fx, fy));
+                            break;
+                        }
+                        if found.is_none() && hits_part(fx, fy) {
+                            found = Some((fx, fy));
+                        }
+                    }
+                }
+            }
+            if best_interior.is_none() {
+                let mid = [
+                    (part.bbox_min[0] + part.bbox_max[0]) * 0.5 + off[0],
+                    (part.bbox_min[1] + part.bbox_max[1]) * 0.5 + off[1],
+                    (part.bbox_min[2] + part.bbox_max[2]) * 0.5 + off[2],
+                ];
+                if let Some((sx, sy, _)) = project_to_screen(mid, &view, &proj, rect) {
+                    let (fx, fy) = (sx as f64, sy as f64);
+                    if in_rect(fx, fy) && !in_blocked(fx, fy) {
+                        if raw.is_none() {
+                            raw = Some((fx, fy));
+                        }
+                        if is_interior(fx, fy) {
+                            best_interior = Some((fx, fy));
+                        } else if found.is_none() && hits_part(fx, fy) {
+                            found = Some((fx, fy));
+                        }
+                    }
+                }
+            }
+            let chosen = best_interior.or(found);
+            let (x, y) = chosen.or(raw).unwrap_or((-1.0, -1.0));
+            out.push(PartHitTarget {
+                part_id: part.part_id.clone(),
+                x,
+                y,
+                ghosted,
+                hittable: chosen.is_some(),
+            });
+        }
+        out
+    }
+
     fn scrubber_ratio_from_y(&self, abs_y: f64) -> f32 {
         // The hit rectangle extends 8 px above and below the visible
         // rail. The drawn track is inset another 24 px at both ends.

@@ -410,14 +410,16 @@ def run(folder, args):
         env.update(SOLID_CAPTURE_ROOT=str(folder), SOLID_CAPTURE_DIR=str(output))
         interactions = []
         def capture(studio, actions):
-            if actions:
+            if actions == "-":
+                env["SOLID_CAPTURE_ACTIONS"] = "-"
+            elif actions:
                 env["SOLID_CAPTURE_ACTIONS"] = str(actions.expanduser().resolve(strict=True))
             jit(driver, "run", "--unattended", "solid-capture", "--", *map(str, studio))
             lines = (folder / "logs/studio.log").read_text(errors="replace").splitlines()
             events = [row.split()[1:] for row in lines if row.startswith("[studio-control] ")]
-            interactions.append({"script": actions.stem if actions else "startup", "events": events})
+            interactions.append({"script": "interactive" if actions == "-" else (actions.stem if actions else "startup"), "events": events})
             (output / "interactions.json").write_text(json.dumps(interactions,indent=2)+"\n")
-            if actions:
+            if actions and actions != "-":
                 from verify_controls import check_events
                 check_events(actions, events)
 
@@ -431,10 +433,13 @@ def run(folder, args):
         else:
             actions = None
             if args.actions:
-                actions = folder / "custom" / args.actions.name
-                actions.parent.mkdir()
-                shutil.copyfile(args.actions.expanduser().resolve(strict=True), actions)
-                info(f"Custom actions SHA-256 {sha256(actions)}")
+                if str(args.actions) == "-":
+                    actions = "-"
+                else:
+                    actions = folder / "custom" / args.actions.name
+                    actions.parent.mkdir()
+                    shutil.copyfile(args.actions.expanduser().resolve(strict=True), actions)
+                    info(f"Custom actions SHA-256 {sha256(actions)}")
             capture(args.studio, actions)
     elif args.mcp or args.cli:
         if args.cli:

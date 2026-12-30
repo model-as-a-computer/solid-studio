@@ -133,6 +133,12 @@ impl SolidViewport3D {
             && !self.painting()
             && !self.source_only
     }
+    pub(crate) fn is_zoom_settled(&self) -> bool {
+        if self.scene_mode != SceneMode::Assembly3D {
+            return true;
+        }
+        (0..4).all(|i| (self.zoom.goal[i] - self.zoom.now[i]).abs() < 0.002)
+    }
     pub(super) fn zone_mode(&self) -> bool {
         self.scene_mode == SceneMode::Assembly3D && self.zoom.zones
     }

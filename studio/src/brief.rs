@@ -683,6 +683,9 @@ impl StudioState {
         if level == 0 {
             self.brief.view = target;
             self.brief.message.clear();
+            if std::env::var_os("SOLID_CAPTURE_ROOT").is_some() {
+                eprintln!("[studio-ready] zoom");
+            }
             return;
         }
         let ctx = target.context(graph);
@@ -759,6 +762,9 @@ impl StudioState {
             ctx.ids.len(),
             self.brief.message
         ));
+        if std::env::var_os("SOLID_CAPTURE_ROOT").is_some() {
+            eprintln!("[studio-ready] zoom");
+        }
     }
 
     pub(super) fn poll_zoom(&mut self) -> bool {
@@ -781,6 +787,7 @@ impl StudioState {
             match result {
                 Ok(locks) => self.apply_zoom(pending.target, locks),
                 Err(e) => {
+                    self.apply_zoom(pending.target, vec![]);
                     self.brief.message = e.clone();
                     self.push_receipt(e);
                 }

@@ -2,6 +2,7 @@
 use makepad_remote::{app, Client};
 use std::{
     env, fs,
+    io::{BufRead, Write},
     path::Path,
     process::{Child, Command, Stdio},
     thread::sleep,
@@ -112,6 +113,10 @@ fn require_running(child: &mut Child, action: &str) -> Result<(), String> {
 }
 
 fn controls(child: &mut Child) -> Result<serde_json::Value, String> {
+    controls_with_mode(child, false)
+}
+
+fn controls_with_mode(child: &mut Child, with_3d: bool) -> Result<serde_json::Value, String> {
     let dir = std::path::PathBuf::from(
         env::var_os("SOLID_CAPTURE_ROOT").ok_or("Missing capture directory")?,
     );
@@ -119,7 +124,8 @@ fn controls(child: &mut Child) -> Result<serde_json::Value, String> {
     if file.is_file() {
         fs::remove_file(&file).map_err(|e| e.to_string())?;
     }
-    fs::write(dir.join("inspect.request"), []).map_err(|e| e.to_string())?;
+    fs::write(dir.join("inspect.request"), if with_3d { b"3d".as_slice() } else { b"".as_slice() })
+        .map_err(|e| e.to_string())?;
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         require_running(child, "visible controls")?;
@@ -137,6 +143,339 @@ fn controls(child: &mut Child) -> Result<serde_json::Value, String> {
         }
         sleep(Duration::from_millis(20));
     }
+}
+
+fn send_args(client: &Client, args: &[String]) -> Result<String, String> {
+    let mut reply = String::new();
+    let mut received = false;
+    let failed = app::run(client, args, &mut |s| {
+        reply = s.to_string();
+        received = true;
+        true
+    })
+    .map_err(|e| format!("remote call failed ({e:?})"))?;
+    if failed || !received {
+        return Err(format!("Studio did not acknowledge {:?} ({reply})", args));
+    }
+    Ok(reply)
+}
+
+fn read_scene_state(child: &mut Child, with_3d: bool) -> Result<serde_json::Value, String> {
+    let _ = controls_with_mode(child, with_3d)?;
+    let dir = std::path::PathBuf::from(
+        env::var_os("SOLID_CAPTURE_ROOT").ok_or("Missing capture directory")?,
+    );
+    let bytes = fs::read(dir.join("scene_state.json")).map_err(|e| e.to_string())?;
+    serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+}
+
+fn find_widget_center(
+    child: &mut Child,
+    id: &str,
+    expect_disabled: bool,
+    timeout_secs: u64,
+) -> Result<(f64, f64), String> {
+    let deadline = Instant::now() + Duration::from_secs(timeout_secs);
+    loop {
+        let tree = controls(child)?;
+        let mut matches = tree.as_array().unwrap().iter().filter(|w| w["id"] == id);
+        if let Some(row) = matches.next() {
+            if matches.next().is_some() {
+                return Err(format!("Ambiguous control {id}"));
+            }
+            if row["disabled"] != expect_disabled {
+                return Err(format!(
+                    "Control {id} should have disabled={expect_disabled}"
+                ));
+            }
+            let [x, y, w, h]: [f64; 4] =
+                serde_json::from_value(row["bounds"].clone()).map_err(|e| e.to_string())?;
+            if !(x >= 0. && y >= 0. && w > 1. && h > 1.) {
+                return Err(format!("Empty control {id}"));
+            }
+            return Ok((x + w / 2., y + h / 2.));
+        }
+        if Instant::now() > deadline {
+            return Err(format!("No visible control {id}"));
+        }
+        sleep(Duration::from_millis(80));
+    }
+}
+
+fn find_3d_part_center(child: &mut Child, part_id: &str) -> Result<(f64, f64, bool), String> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let scene = read_scene_state(child, true)?;
+        if let Some(parts) = scene["parts_3d"].as_array() {
+            if let Some(p) = parts.iter().find(|p| p["part_id"] == part_id) {
+                if p["hittable"].as_bool() == Some(true) {
+                    let x = p["x"].as_f64().unwrap_or(-1.0);
+                    let y = p["y"].as_f64().unwrap_or(-1.0);
+                    let ghosted = p["ghosted"].as_bool().unwrap_or(false);
+                    if x >= 0.0 && y >= 0.0 {
+                        return Ok((x, y, ghosted));
+                    }
+                }
+            }
+        }
+        if Instant::now() > deadline {
+            return Err(format!("3D part {part_id} is not hittable in current viewport"));
+        }
+        sleep(Duration::from_millis(90));
+    }
+}
+
+fn perform_click(client: &Client, x: f64, y: f64, dbl: bool) -> Result<(), String> {
+    if dbl {
+        let first = vec![
+            "click".into(),
+            format!("x={x:.2}"),
+            format!("y={y:.2}"),
+            "wait=0".into(),
+        ];
+        send_args(client, &first)?;
+        sleep(Duration::from_millis(70));
+    }
+    let final_click = vec![
+        "click".into(),
+        format!("x={x:.2}"),
+        format!("y={y:.2}"),
+        "wait=1".into(),
+    ];
+    send_args(client, &final_click)?;
+    Ok(())
+}
+
+fn collect_new_events(log: &Path, offset: &mut usize) -> Vec<String> {
+    let Ok(text) = fs::read_to_string(log) else {
+        return Vec::new();
+    };
+    let all: Vec<String> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("[studio-control] ").map(str::to_owned))
+        .collect();
+    if *offset >= all.len() {
+        return Vec::new();
+    }
+    let slice = all[*offset..].to_vec();
+    *offset = all.len();
+    slice
+}
+
+fn drive_interactive(
+    child: &mut Child,
+    client: &Client,
+    out: &Path,
+    workspace: &str,
+) -> Result<(), String> {
+    let root = env::var("SOLID_CAPTURE_ROOT").map_err(|e| e.to_string())?;
+    let log = Path::new(&root).join("logs/studio.log");
+    let mut event_offset = 0usize;
+    let mut seen_ready = std::collections::HashMap::<String, usize>::new();
+    let ready_msg = serde_json::json!({
+        "capture_root": root,
+        "out": out.display().to_string(),
+        "workspace": workspace,
+    });
+    println!("[interactive-ready] {ready_msg}");
+    let _ = std::io::stdout().flush();
+
+    let stdin = std::io::stdin();
+    for line_res in stdin.lock().lines() {
+        let raw = line_res.map_err(|e| e.to_string())?;
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line == "quit" {
+            println!("[reply] {{\"ok\":true,\"quit\":true}}");
+            let _ = std::io::stdout().flush();
+            break;
+        }
+        let outcome: Result<serde_json::Value, String> = (|| {
+            require_running(child, line)?;
+            if line == "inspect" || line == "inspect-3d" {
+                let _ = controls_with_mode(child, line == "inspect-3d")?;
+                let dir = Path::new(&root);
+                let new_events = collect_new_events(&log, &mut event_offset);
+                return Ok(serde_json::json!({
+                    "ok": true,
+                    "ui": dir.join("inspected.json").display().to_string(),
+                    "scene": dir.join("scene_state.json").display().to_string(),
+                    "events": new_events,
+                }));
+            }
+            if line == "wait-zoom" {
+                let deadline = Instant::now() + Duration::from_secs(30);
+                let mut settle_deadline: Option<Instant> = None;
+                loop {
+                    let s = read_scene_state(child, false)?;
+                    let busy = s["zoom_busy"].as_bool() == Some(true);
+                    let settled = s["zoom_settled"].as_bool() != Some(false);
+                    if !busy {
+                        if settled
+                            || settle_deadline.is_some_and(|d| Instant::now() > d)
+                        {
+                            let new_events = collect_new_events(&log, &mut event_offset);
+                            return Ok(serde_json::json!({"ok": true, "scene": s, "events": new_events}));
+                        }
+                        settle_deadline.get_or_insert_with(|| Instant::now() + Duration::from_secs(3));
+                        let _ = send_args(client, &["settled".into()]);
+                    }
+                    if Instant::now() > deadline {
+                        return Err("Timed out waiting for zoom_busy=false".into());
+                    }
+                    sleep(Duration::from_millis(60));
+                }
+            }
+            if let Some(ms) = line.strip_prefix('~') {
+                let value = ms.trim().parse::<u64>().map_err(|_| format!("Invalid delay {line}"))?;
+                sleep(Duration::from_millis(value));
+                return Ok(serde_json::json!({"ok": true}));
+            }
+            if let Some(event) = line.strip_prefix("until ") {
+                let event = event.trim();
+                let marker = format!("[studio-ready] {event}");
+                let failure = format!("[studio-failed] {event} ");
+                let count = seen_ready.entry(event.to_string()).or_default();
+                let deadline = Instant::now() + Duration::from_secs(60);
+                loop {
+                    require_running(child, line)?;
+                    let data = fs::read_to_string(&log).map_err(|e| e.to_string())?;
+                    if let Some(next) = data
+                        .lines()
+                        .filter(|s| s.ends_with(&marker) || s.starts_with(&failure))
+                        .nth(*count)
+                    {
+                        *count += 1;
+                        let failed = next.starts_with(&failure);
+                        let new_events = collect_new_events(&log, &mut event_offset);
+                        return Ok(serde_json::json!({
+                            "ok": !failed,
+                            "line": next,
+                            "events": new_events,
+                        }));
+                    }
+                    if Instant::now() > deadline {
+                        return Err(format!("Timed out waiting for [studio-ready] {event}"));
+                    }
+                    sleep(Duration::from_millis(100));
+                }
+            }
+            if let Some(name) = line.strip_prefix('@') {
+                if name.is_empty()
+                    || !name
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                {
+                    return Err(format!("Invalid capture name {name}"));
+                }
+                let file = out.join(format!("{name}.png"));
+                let args = vec![
+                    "grab".to_string(),
+                    format!("out={}", file.display()),
+                    "scale=1".to_string(),
+                ];
+                send_args(client, &args)?;
+                if !valid_frame(&file) {
+                    return Err(format!("Invalid frame {}", file.display()));
+                }
+                let ui_rows = controls(child)?;
+                let ui_path = file.with_extension("ui.json");
+                fs::write(&ui_path, serde_json::to_vec_pretty(&ui_rows).map_err(|e| e.to_string())?)
+                    .map_err(|e| e.to_string())?;
+                let scene_src = Path::new(&root).join("scene_state.json");
+                let scene_path = file.with_extension("scene.json");
+                if scene_src.is_file() {
+                    fs::copy(&scene_src, &scene_path).map_err(|e| e.to_string())?;
+                }
+                let new_events = collect_new_events(&log, &mut event_offset);
+                return Ok(serde_json::json!({
+                    "ok": true,
+                    "png": file.display().to_string(),
+                    "ui": ui_path.display().to_string(),
+                    "scene": scene_path.display().to_string(),
+                    "events": new_events,
+                }));
+            }
+            if let Some(id) = line.strip_prefix("!!") {
+                let (x, y) = find_widget_center(child, id, false, 6)?;
+                perform_click(client, x, y, true)?;
+                sleep(Duration::from_millis(60));
+                let new_events = collect_new_events(&log, &mut event_offset);
+                return Ok(serde_json::json!({"ok": true, "x": x, "y": y, "events": new_events}));
+            }
+            if let Some(id) = line.strip_prefix('!') {
+                let (x, y) = find_widget_center(child, id, false, 6)?;
+                perform_click(client, x, y, false)?;
+                sleep(Duration::from_millis(60));
+                let new_events = collect_new_events(&log, &mut event_offset);
+                return Ok(serde_json::json!({"ok": true, "x": x, "y": y, "events": new_events}));
+            }
+            if let Some(pid) = line.strip_prefix("3d-dblclick ") {
+                let (x, y, ghosted) = find_3d_part_center(child, pid.trim())?;
+                perform_click(client, x, y, true)?;
+                sleep(Duration::from_millis(80));
+                let new_events = collect_new_events(&log, &mut event_offset);
+                return Ok(serde_json::json!({"ok": true, "part_id": pid.trim(), "x": x, "y": y, "ghosted": ghosted, "events": new_events}));
+            }
+            if let Some(pid) = line.strip_prefix("3d-click ") {
+                let (x, y, ghosted) = find_3d_part_center(child, pid.trim())?;
+                perform_click(client, x, y, false)?;
+                sleep(Duration::from_millis(80));
+                let new_events = collect_new_events(&log, &mut event_offset);
+                return Ok(serde_json::json!({"ok": true, "part_id": pid.trim(), "x": x, "y": y, "ghosted": ghosted, "events": new_events}));
+            }
+            if let Some(rest) = line.strip_prefix("dblclick ") {
+                let coords: Vec<f64> = rest
+                    .split_whitespace()
+                    .filter_map(|s| s.parse::<f64>().ok())
+                    .collect();
+                if coords.len() != 2 {
+                    return Err(format!("Expected dblclick <x> <y>, got {line}"));
+                }
+                perform_click(client, coords[0], coords[1], true)?;
+                sleep(Duration::from_millis(80));
+                let new_events = collect_new_events(&log, &mut event_offset);
+                return Ok(serde_json::json!({"ok": true, "x": coords[0], "y": coords[1], "events": new_events}));
+            }
+            if let Some(text) = line.strip_prefix("type ") {
+                let args = vec![
+                    "text".to_string(),
+                    format!("t={}", text.replace("%APP%", workspace)),
+                    "wait=1".to_string(),
+                ];
+                send_args(client, &args)?;
+                sleep(Duration::from_millis(40));
+                let new_events = collect_new_events(&log, &mut event_offset);
+                return Ok(serde_json::json!({"ok": true, "events": new_events}));
+            }
+            let words: Vec<String> = line
+                .split_whitespace()
+                .map(|s| s.replace("%APP%", workspace))
+                .collect();
+            if words.len() == 2 && words.iter().all(|v| v.parse::<f64>().is_ok()) {
+                perform_click(client, words[0].parse().unwrap(), words[1].parse().unwrap(), false)?;
+                sleep(Duration::from_millis(60));
+                let new_events = collect_new_events(&log, &mut event_offset);
+                return Ok(serde_json::json!({"ok": true, "events": new_events}));
+            }
+            send_args(client, &words)?;
+            sleep(Duration::from_millis(50));
+            let new_events = collect_new_events(&log, &mut event_offset);
+            Ok(serde_json::json!({"ok": true, "events": new_events}))
+        })();
+        match outcome {
+            Ok(val) => println!("[reply] {val}"),
+            Err(err) => {
+                let new_events = collect_new_events(&log, &mut event_offset);
+                let val = serde_json::json!({"ok": false, "error": err, "events": new_events});
+                println!("[reply] {val}");
+            }
+        }
+        let _ = std::io::stdout().flush();
+    }
+    Ok(())
 }
 
 fn click_visible(
@@ -446,9 +785,15 @@ fn run() -> Result<(), String> {
     let out = env::var("SOLID_CAPTURE_DIR").unwrap();
     let workspace = env::var("SOLIDWORKS_HOME").unwrap();
     let log = Path::new(&root).join("logs/studio.log");
-    let script = match env::var_os("SOLID_CAPTURE_ACTIONS") {
-        Some(path) => fs::read_to_string(path).map_err(|e| e.to_string())?,
-        None => "~5000\n@startup\n".to_string(),
+    let interactive = env::var_os("SOLID_CAPTURE_ACTIONS")
+        .is_some_and(|v| v == "-");
+    let script = if interactive {
+        String::new()
+    } else {
+        match env::var_os("SOLID_CAPTURE_ACTIONS") {
+            Some(path) => fs::read_to_string(path).map_err(|e| e.to_string())?,
+            None => "~5000\n@startup\n".to_string(),
+        }
     };
     let file = fs::File::create(&log).map_err(|e| e.to_string())?;
     let mut command = Command::new(Path::new(&root).join("bin/solid-studio"));
@@ -470,13 +815,17 @@ fn run() -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let expected = script.trim_end().strip_suffix("\nexpect-exit");
     let result = connect(&mut child).and_then(|client| {
-        let result = drive(
-            &mut child,
-            &client,
-            expected.unwrap_or(&script),
-            Path::new(&out),
-            &workspace,
-        );
+        let result = if interactive {
+            drive_interactive(&mut child, &client, Path::new(&out), &workspace)
+        } else {
+            drive(
+                &mut child,
+                &client,
+                expected.unwrap_or(&script),
+                Path::new(&out),
+                &workspace,
+            )
+        };
         if expected.is_some() && result.is_ok() {
             client.close();
             return Ok(());
