@@ -59,6 +59,10 @@ pub struct FeaAssemblySummary {
     pub note: String,
     pub load_kg: f32,
     pub parts: HashMap<String, FeaPartStress>,
+    /// Per-part solver errors when a stress pass is incomplete (e.g. non-watertight
+    /// or disconnected shell). Keeps partial per-part stress visible without ever
+    /// marking the assembly `complete` or `all_safe`.
+    pub part_errors: std::collections::BTreeMap<String, String>,
     pub weakest_part_id: String,
     pub weakest_part_name: String,
     pub weakest_fos: f32,

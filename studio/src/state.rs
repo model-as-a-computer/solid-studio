@@ -1288,6 +1288,14 @@ impl StudioState {
         }
     }
 
+    fn begin_next_codex_message(&mut self) {
+        // When Codex emits a fresh agentMessage after a tool call, replace stale
+        // interim narration cleanly instead of concatenating paragraphs together.
+        if self.codex_stream_started {
+            self.codex_stream_started = false;
+        }
+    }
+
     fn append_codex_stream_delta(&mut self, delta: &str) {
         if delta.is_empty() {
             return;
@@ -1456,6 +1464,9 @@ impl StudioState {
             for ev in codex_events {
                 match ev {
                     CodexEvent::Status { .. } | CodexEvent::TurnStarted { .. } => {}
+                    CodexEvent::AgentMessageStarted { .. } => {
+                        self.begin_next_codex_message();
+                    }
                     CodexEvent::Activity { label, .. } => {
                         self.set_codex_stream_placeholder(&format!("Codex · {label}"));
                     }

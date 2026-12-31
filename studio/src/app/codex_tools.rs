@@ -251,6 +251,44 @@ fn parse_process_kind(s: &str) -> Option<ProcessKind> {
     }
 }
 
+fn build_fea_summary_json(state: &StudioState) -> Value {
+    let solved_parts: Vec<Value> = state
+        .fea_cache
+        .parts
+        .values()
+        .map(|p| {
+            json!({
+                "part_id": p.part_id,
+                "display_name": p.display_name,
+                "governing_stress_mpa": (p.governing_stress_mpa * 100.0).round() / 100.0,
+                "yield_mpa": p.yield_mpa,
+                "min_fos": (p.min_fos * 100.0).round() / 100.0,
+                "tip_deflection_mm": (p.tip_deflection_mm * 1000.0).round() / 1000.0,
+                "deflection_limit_mm": p.deflection_limit_mm,
+                "at_risk": p.at_risk,
+            })
+        })
+        .collect();
+    json!({
+        "complete": state.fea_cache.complete,
+        "load_kg": state.fea_load_kg,
+        "target_fos": state.fea_cache.target,
+        "solved_count": state.fea_cache.parts.len(),
+        "failed_count": state.fea_cache.part_errors.len(),
+        "weakest_part_id": state.fea_cache.weakest_part_id,
+        "weakest_part_name": state.fea_cache.weakest_part_name,
+        "weakest_fos": (state.fea_cache.weakest_fos * 100.0).round() / 100.0,
+        "peak_stress_mpa": (state.fea_cache.peak_stress_mpa * 100.0).round() / 100.0,
+        "risk_count": state.fea_cache.risk_count,
+        "fracture_count": state.fea_cache.fracture_count,
+        "all_safe": state.fea_cache.all_safe,
+        "note": state.fea_cache.note,
+        "label": state.fea_cache.label(),
+        "solved_parts": solved_parts,
+        "failed_parts": state.fea_cache.part_errors,
+    })
+}
+
 fn build_state_summary(state: &StudioState) -> Value {
     let ctx = state.context();
     let fdm_preview = match state.fdm_preview() {
@@ -362,20 +400,7 @@ fn build_state_summary(state: &StudioState) -> Value {
             "unit_budget_label": state.unit_budget_label(),
             "tooling_budget_label": state.tooling_budget_label(),
         },
-        "fea": {
-            "complete": state.fea_cache.complete,
-            "load_kg": state.fea_load_kg,
-            "target_fos": state.fea_cache.target,
-            "weakest_part_id": state.fea_cache.weakest_part_id,
-            "weakest_part_name": state.fea_cache.weakest_part_name,
-            "weakest_fos": (state.fea_cache.weakest_fos * 100.0).round() / 100.0,
-            "peak_stress_mpa": (state.fea_cache.peak_stress_mpa * 100.0).round() / 100.0,
-            "risk_count": state.fea_cache.risk_count,
-            "fracture_count": state.fea_cache.fracture_count,
-            "all_safe": state.fea_cache.all_safe,
-            "note": state.fea_cache.note,
-            "label": state.fea_cache.label(),
-        },
+        "fea": build_fea_summary_json(state),
         "fdm_slice": fdm_preview,
     })
 }
@@ -456,8 +481,10 @@ fn handle_inspect_model(
                         ],
                         "volume_cm3": (p.metrics.volume_cm3 * 100.0).round() / 100.0,
                         "watertight": p.metrics.printable_solid(),
+                        "boundary_edges": p.metrics.boundary_edges,
                         "current_price": p.current_price,
                         "fea": fea,
+                        "fea_error": state.fea_cache.part_errors.get(&p.part_id),
                     })
                 })
                 .collect();
@@ -871,20 +898,14 @@ fn handle_run_analysis(
                     })
                 });
             state.push_receipt(format!("✦ Codex 受力分析 · {load:.2} kg 热图已开启"));
+            let solving_async = state.fea_cache.note == "正在逐件求解";
+            let fea_detail = build_fea_summary_json(state);
             json!({
                 "kind": "fea_stress",
-                "load_kg": state.fea_load_kg,
-                "complete": state.fea_cache.complete,
-                "weakest_part_id": state.fea_cache.weakest_part_id,
-                "weakest_part_name": state.fea_cache.weakest_part_name,
-                "weakest_fos": (state.fea_cache.weakest_fos * 100.0).round() / 100.0,
-                "peak_stress_mpa": (state.fea_cache.peak_stress_mpa * 100.0).round() / 100.0,
-                "risk_count": state.fea_cache.risk_count,
-                "fracture_count": state.fea_cache.fracture_count,
-                "all_safe": state.fea_cache.all_safe,
+                "status": if solving_async { "solving_async" } else if state.fea_cache.complete { "complete" } else if !state.fea_cache.parts.is_empty() { "partial_results_visible" } else { "incomplete" },
                 "critical_check": state.fea_cache.critical_check(),
-                "note": state.fea_cache.note,
                 "selected_part_stress": part_stress,
+                "fea": fea_detail,
             })
         }
         "wall_sizing" => {
@@ -1273,7 +1294,7 @@ mod codex_tools_tests {
             st.graph.as_ref().unwrap().color_mode,
             ColorCodeMode::StressHeatmap
         );
-        assert_eq!(val["analysis"]["load_kg"], 2.0);
+        assert_eq!(val["analysis"]["fea"]["load_kg"], 2.0);
 
         // 4. Modify batch to 1000 and navigate to Allocate
         let (ok, _, _) = dispatch_state_tool(

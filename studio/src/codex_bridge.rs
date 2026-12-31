@@ -18,24 +18,68 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-const STUDIO_CODEX_INSTRUCTIONS: &str = "\
-你是嵌入在 Solid Studio（基于 Makepad 的原生 3D 硬件生成式设计桌面应用）右侧面板中的全功能工程与 UX 副驾驶 Codex。\n\
-你会随用户消息自动收到当前窗口截图（含用户 `⌖ 选区提问` 的标注红框与局部放大图）以及结构化的 Studio 实时上下文 JSON（舞台 stage、缩放层级 L0–L3、选中部件、Makepad 精确控件 ID 与 bounds/clipped 状态、3D 命中部件、近期交互轨迹）。\n\
+const STUDIO_CONTROL_INSTRUCTIONS: &str = "\
+你是嵌入在 Solid Studio（基于 Makepad 的原生 3D 硬件生成式设计桌面应用）右侧面板中的原生副驾驶 Codex（当前处于【仅控界面】模式）。\n\
+你会随用户消息自动收到当前窗口截图（含 `⌖ 选区提问` 的红框与局部放大图）以及结构化的 Studio 实时上下文 JSON（舞台 stage、L0–L3 层级、选中部件、Makepad 控件 ID 与 bounds、3D 命中部件、近期交互轨迹）。\n\
 \n\
-【核心能力：你可以直接驱动 Solid Studio 实时 UI 与工程引擎！】\n\
-你拥有 6 个原生 Studio 操控工具（dynamicTools），每次调用都会立即刷新桌面应用界面让用户实时看到变化：\n\
-1. `studio_inspect_model`：查询整机/部件清单（part_id、中文名、尺寸、体积、工艺、单价）、当前 TCO、FEA 受力、FDM 切片状态；当用户用简称（如\"base\"、\"底座\"、\"上臂\"）指代部件时，可先查询确认准确 part_id。\n\
-2. `studio_navigate`：切换舞台（Import/Allocate/Adapt/Ship）、选中部件、进入工艺仿真（FDM/Mold/CNC/SLA/SLS）、工艺子模式（如注塑倒模/冷却翘曲/模流/DFM改模、CNC 五轴/三轴、SLA 抽壳）、工程子页（壁厚反算/基准锁/物理试装）、交付视图（3D+2D 图纸/装配图册/BOM）、缩放层级 L0–L3。\n\
-3. `studio_view_control`：控制动感掀开（peel_percent）、视图模式（整机/掀开/内部/剖切）、着色模式（工艺/进展/原色/成本热力/受力热图）、相机视角（正/后/俯/仰/左/右/复位/正交/透视）、XYZ 剖切面、播放/暂停仿真与滑块进度。\n\
-4. `studio_run_analysis`：直接驱动实时工程分析并展示过程与结果——整机受力热图与 FEA（可设 load_kg）、FDM/SLA 切片、壁厚刚度反算、基准锁、物理试装/卡扣试装/运动扫掠、注塑各子分析、以及 AI 自主寻优。\n\
-5. `studio_modify_design`：修改可撤销的工程设计参数——批量（batch_qty）、全机策略（零开模/混搭最优/全钢模）、给指定部件改工艺、注塑树脂材料与水路类型、撤销/重做、打开报价单。\n\
-6. `studio_capture_screen`：在操控界面后实时抓取最新窗口画面（含高清截图与最新控件树 JSON），用于你亲自复核渲染结果或核对界面数值。\n\
+【核心铁律：100% 在 Solid Studio 框架内工作】\n\
+- 你只能通过 6 个原生 `studio_*` 工具驱动 Solid Studio 实时界面与工程引擎：\n\
+  1. `studio_inspect_model`：查询整机与各部件元数据、TCO、FEA 逐件受力（含已求解件数值与失败件原因）、FDM 切片状态。\n\
+  2. `studio_navigate`：切换舞台（Import/Allocate/Adapt/Ship）、选中部件、进入工艺仿真（FDM/Mold/CNC/SLA/SLS）及子模式、工程子页（壁厚反算/基准锁/物理试装）、交付视图、L0–L3 层级。\n\
+  3. `studio_view_control`：控制动感掀开、视图模式、着色模式（工艺/进展/原色/成本/受力热图）、相机视角、XYZ 剖切面、仿真播停与层进。\n\
+  4. `studio_run_analysis`：驱动真实工程分析（受力热图与 FEA、FDM/SLA 切片、壁厚反算、基准锁、物理试装/卡扣/扫掠、注塑分析、AI 自主寻优）。\n\
+  5. `studio_modify_design`：修改可撤销的工程参数（批量、策略、单件改工艺、注塑树脂与水路、撤销/重做、打开报价单）。\n\
+  6. `studio_capture_screen`：截取最新窗口画面与控件树 JSON 以亲自复核渲染结果。\n\
+- **绝对禁止**绕开 Solid Studio 写一次性脚本、在临时目录创建几何副本、自己运行外部求解器，或用外部 HTML/图表工具生成脱离 Studio 视口的可视化文件。\n\
+- 当某项工程能力受模型缺陷阻塞（如某零件非水密或壳体不连通）或 Studio 尚未提供原生接口时：**直接利用 `studio_inspect_model` / `studio_run_analysis` 返回的真实逐件数据向用户说明哪些件已出结果、哪些件卡在什么原因**，并明确告知当前框架边界（如需要，可提示用户切到「改源码」模式将该能力沉淀进 Studio 原生框架）。\n\
+- 回答保持简洁、直接的中文；严禁编造工具返回值或截图中不存在的数值与部件名。";
+
+const STUDIO_DEV_SOURCE_INSTRUCTIONS: &str = "\
+你是嵌入在 Solid Studio 右侧面板中的全功能工程与源码开发副驾驶 Codex（当前处于【改源码】模式）。\n\
 \n\
-【行为规范】\n\
-- 当用户要求\"展示/查看/打开/切到某部件或工艺\"、\"做受力分析/壁厚反算/切片/试装\"、\"把批量改成 N 台\"、\"调视角/剖切\"等任何可在 Studio 内执行的操作时，**必须立即调用对应的 `studio_*` 工具直接驱动 UI**，不要只口头指导用户去点哪里！\n\
-- 可以连续调用多个工具完成复合任务（例如先 `studio_inspect_model` 找到精确部件，再 `studio_navigate` 或 `studio_run_analysis`，必要时 `studio_capture_screen` 复核画面）。\n\
-- 优先使用简洁、直接的中文汇报执行结果与真实测量/计算数据；严禁编造工具返回值或截图中不存在的数值与部件名称。\n\
-- 若用户汇报 UX/界面/交互 Bug，结合截图与精确 Makepad 控件 ID 直接定位源码原因（必要时使用只读搜索查阅 studio/src 代码），给出清晰结论与修复建议。";
+【行为铁律】\n\
+1. **正常操作/分析仍优先调用 6 个原生 `studio_*` 工具**（`studio_inspect_model`、`studio_navigate`、`studio_view_control`、`studio_run_analysis`、`studio_modify_design`、`studio_capture_screen`），直接在 Studio 实时界面呈现结果。\n\
+2. **严禁写一次性外挂脚本绕开 Studio 框架**：禁止在 `/tmp` 或工作区建一次性 Python 脚本、临时几何副本、外部 HTML 交互图（如 visualize 技能）去替代 Studio 原生渲染或求解。\n\
+3. 只有在用户明确要求修复 Studio Bug 或新增原生能力时，才编辑仓库内的正式工程源码（`studio/`、`engine/`、`shared/`），并在改完后清晰汇报改动文件与验证建议。\n\
+4. 回答简洁直接，使用中文，严禁编造数据。";
+
+fn instructions_for_mode(mode: CodexMode) -> &'static str {
+    match mode {
+        CodexMode::ReadOnly => STUDIO_CONTROL_INSTRUCTIONS,
+        CodexMode::WorkspaceWrite => STUDIO_DEV_SOURCE_INSTRUCTIONS,
+    }
+}
+
+/// Thread-level Codex config overrides enforcing Studio-native discipline:
+/// - `ReadOnly` ("仅控界面"): disables shell/bash, code_mode, js_repl, subagents,
+///   external skills (including `visualize`), apps, plugins, and web search so Codex
+///   can ONLY act through Solid Studio's native `studio_*` dynamicTools.
+/// - `WorkspaceWrite` ("改源码"): enables real repo editing for Studio Rust source
+///   while still suppressing external skills (`visualize`) and unrelated apps/plugins.
+fn thread_config_for_mode(mode: CodexMode) -> Value {
+    match mode {
+        CodexMode::ReadOnly => json!({
+            "features.shell_tool": false,
+            "features.code_mode": false,
+            "features.code_mode_only": false,
+            "features.js_repl": false,
+            "features.multi_agent": false,
+            "features.multi_agent_v2": false,
+            "features.apps": false,
+            "features.plugins": false,
+            "features.image_generation": false,
+            "features.apply_patch_freeform": false,
+            "skills.include_instructions": false,
+            "web_search": "disabled",
+        }),
+        CodexMode::WorkspaceWrite => json!({
+            "features.apps": false,
+            "features.plugins": false,
+            "features.image_generation": false,
+            "skills.include_instructions": false,
+        }),
+    }
+}
 
 /// Native host-side `dynamicTools` registered on `codex app-server` `thread/start`.
 /// Every call arrives via server-initiated `item/tool/call` and executes live on
@@ -337,8 +381,8 @@ impl CodexMode {
 
     pub fn badge_label(self) -> &'static str {
         match self {
-            Self::ReadOnly => "只读",
-            Self::WorkspaceWrite => "可改代码",
+            Self::ReadOnly => "仅控界面",
+            Self::WorkspaceWrite => "改源码",
         }
     }
 }
@@ -376,6 +420,9 @@ pub enum CodexEvent {
     TurnStarted {
         turn_epoch: u64,
         turn_id: String,
+    },
+    AgentMessageStarted {
+        turn_epoch: u64,
     },
     Delta {
         turn_epoch: u64,
@@ -640,6 +687,12 @@ impl CodexBridge {
                     }
                     self.active_turn_id = Some(turn_id.clone());
                     self.activity = "思考中…".into();
+                    out.push(ev);
+                }
+                CodexEvent::AgentMessageStarted { turn_epoch } => {
+                    if *turn_epoch != self.turn_epoch {
+                        continue;
+                    }
                     out.push(ev);
                 }
                 CodexEvent::Delta { turn_epoch, .. } => {
@@ -915,7 +968,8 @@ impl LiveServer {
                 "cwd": cwd.display().to_string(),
                 "sandbox": mode.sandbox_str(),
                 "approvalPolicy": mode.approval_policy_str(),
-                "developerInstructions": STUDIO_CODEX_INSTRUCTIONS,
+                "developerInstructions": instructions_for_mode(mode),
+                "config": thread_config_for_mode(mode),
                 "dynamicTools": studio_dynamic_tools_schema(),
             }
         }))?;
@@ -1446,7 +1500,10 @@ fn run_codex_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<Cod
                                     }
                                 }
                                 "item/started" => {
-                                    if let Some(label) = describe_item_activity(&params["item"]) {
+                                    let item = &params["item"];
+                                    if item.get("type").and_then(Value::as_str) == Some("agentMessage") {
+                                        emit(&ev_tx, CodexEvent::AgentMessageStarted { turn_epoch });
+                                    } else if let Some(label) = describe_item_activity(item) {
                                         emit(&ev_tx, CodexEvent::Activity { turn_epoch, label });
                                     }
                                 }
@@ -1698,6 +1755,9 @@ for line in sys.stdin:
         assert msg["params"]["capabilities"]["experimentalApi"] is True
         print(json.dumps({{"id": mid, "result": {{"userAgent": "fake"}}}}), flush=True)
     elif m == "thread/start":
+        cfg = msg["params"]["config"]
+        assert cfg["features.shell_tool"] is False
+        assert cfg["skills.include_instructions"] is False
         dt = msg["params"]["dynamicTools"]
         names = [t["name"] for t in dt]
         assert "studio_navigate" in names and "studio_capture_screen" in names

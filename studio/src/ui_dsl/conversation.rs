@@ -48,7 +48,7 @@ macro_rules! studio_conversation_panel {
                     View{ width: Fill, height: 1 }
 
                     btn_codex_mode := SChipBtn{
-                        text: "只读"
+                        text: "仅控界面"
                         padding: Inset{left: 6, right: 6, top: 2, bottom: 2}
                         draw_bg +: { color: #x222a36, border_color: #x3e5576 }
                         draw_text +: { color: #x9cc2f5, font_size: 7.4 }

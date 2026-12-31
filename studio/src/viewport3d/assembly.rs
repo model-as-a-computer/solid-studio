@@ -474,7 +474,10 @@ impl SolidViewport3D {
             self.draw_solid.u_flags = vec4(0.0, sel, 0.0, 0.0);
             self.draw_solid.u_cut = u_cut;
             if self.zone_mode(){self.draw_solid.u_color=vec4(0.52,0.52,0.50,1.);}
-            let fea_on = if !self.zone_mode() && self.color_mode == ColorCodeMode::StressHeatmap && self.fea_summary.complete && part.fea_fos>0. {
+            let fea_on = if !self.zone_mode()
+                && self.color_mode == ColorCodeMode::StressHeatmap
+                && part.fea_fos > 0.
+            {
                 1.0
             } else {
                 0.0
@@ -708,8 +711,20 @@ impl SolidViewport3D {
                         let bh = 42.0f32;
                         let bx = (ox + rw - bw - 16.0).max(ox + 8.0);
                         let by = (oy + rh - 142.0).max(oy + 8.0);
-                        let hex=if self.fea_summary.all_safe{0x4ad888}else{0xf44e4a};
-                        let title=self.fea_summary.critical_check().unwrap_or_else(||format!("逐件静载 · {}",self.fea_summary.label()));
+                        let hex = if !self.fea_summary.complete {
+                            if self.fea_summary.risk_count > 0 { 0xf44e4a } else { 0xf2b544 }
+                        } else if self.fea_summary.all_safe {
+                            0x4ad888
+                        } else {
+                            0xf44e4a
+                        };
+                        let title = if !self.fea_summary.complete {
+                            format!("局部静载 · 已算 {} 件（整机未验证）", self.fea_summary.parts.len())
+                        } else {
+                            self.fea_summary
+                                .critical_check()
+                                .unwrap_or_else(|| format!("逐件静载 · {}", self.fea_summary.label()))
+                        };
                         let sub=format!("{} · {:.2}× · {:.1} MPa",truncate_cn(&wp.display_name,14),
                                     wp.fea_fos,wp.fea_sigma_mpa);
                         draw_callout_card(v, &mut labels, ax, ay, bx, by, bw, bh, hex, title, sub);
@@ -809,10 +824,19 @@ impl SolidViewport3D {
                     labels.push((lx + 10.0, ly + 69.0, "支持缩放至最小垫片".to_string(), 0x72dc9a, 7.8));
                 }
                 ColorCodeMode::StressHeatmap => {
+                    let hdr = if !self.fea_summary.complete && !self.fea_summary.parts.is_empty() {
+                        format!(
+                            "局部 {:.2} kg · 已算 {} 件（灰=未算）",
+                            self.fea_summary.load_kg,
+                            self.fea_summary.parts.len()
+                        )
+                    } else {
+                        format!("逐件 {:.2} kg · {:.2}×",self.fea_summary.load_kg,self.fea_summary.target)
+                    };
                     labels.push((
                         lx + 10.0,
                         ly + 8.0,
-                        format!("逐件 {:.2} kg · {:.2}×",self.fea_summary.load_kg,self.fea_summary.target),
+                        hdr,
                         0xd4d8e4,
                         7.9,
                     ));

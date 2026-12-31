@@ -107,18 +107,183 @@ impl StudioState {
         );
     }
 
+    fn verify_member_stress(
+        &self,
+        p: &PartNode,
+        id: &str,
+        row: &Value,
+        force: f64,
+        target: f32,
+    ) -> Result<[f32; 4], String> {
+        let r = &row["result"];
+        let spec = self.mechanical_spec(&p.part_id);
+        let b = spec.boundary;
+        let proc = p.assigned_process.wire_key();
+        let kind = solid_domain::ProcessKind::from_str_loose(proc).ok_or("未知制造工艺")?;
+        let material = spec.materials.structural(kind)?;
+        if row["process"] != proc
+            || r["part_id"] != *id
+            || r["material_id"] != material.material_id
+            || r["load_axis"] != b.force_axis
+            || !near(&r["yield_mpa"], material.yield_mpa)
+            || !near(&r["modulus_mpa"], material.modulus_mpa)
+            || !near(&r["load_n"], force)
+            || !near(&r["target_fos"], target as f64)
+            || !near(&r["deflection_limit_mm"], b.max_deflection_mm)
+            || (b.fixed != Face::Auto && r["fixed_end"] != b.fixed.label())
+            || (b.loaded != Face::Auto && r["load_face"] != b.loaded.label())
+            || [
+                "fixed_node_count",
+                "loaded_node_count",
+                "hex_element_count",
+                "pcg_iterations",
+            ]
+            .iter()
+            .any(|key| r[*key].as_u64().unwrap_or(0) == 0)
+            || !r["pcg_residual"]
+                .as_f64()
+                .is_some_and(|n| (0.0..=1e-5).contains(&n))
+        {
+            return Err(format!("{id} 静载求解未收敛或边界、材料与当前分配不符"));
+        }
+        let proof: solid_domain::FeaLoadReport =
+            serde_json::from_value(r.clone()).map_err(|e| e.to_string())?;
+        if !b.matches_field(&spatial::triangles(p)?, &proof)
+            || !proof.valid_strength(
+                proc,
+                p.metrics.bbox_size_mm.map(f64::from),
+                b.fdm_orientation_deg,
+            )
+            || (proof.verdict == "PASS")
+                != (proof.min_fos >= target as f64 && proof.max_disp_mm <= b.max_deflection_mm)
+        {
+            return Err(format!("{id} 安全系数、层间强度或变形判定冲突"));
+        }
+        Ok(proof.summary_values().map(|v| v as f32))
+    }
+
+    fn build_partial_summary(
+        &self,
+        values: &HashMap<String, [f32; 4]>,
+        part_errors: BTreeMap<String, String>,
+        body_count: usize,
+        problem: &str,
+    ) -> FeaAssemblySummary {
+        let mut out = self.fresh_summary(self.engineering_fingerprint());
+        out.part_errors = part_errors;
+        let Some(g) = &self.graph else {
+            out.note = problem.to_string();
+            return out;
+        };
+        let mut worst = 0.0f32;
+        let mut weakest = String::new();
+        for p in g.parts.iter().filter(|p| !p.is_purchased()) {
+            let Some(&[factor, stress, strength, disp]) = values.get(&p.part_id) else {
+                continue;
+            };
+            if [factor, stress, strength, disp]
+                .iter()
+                .any(|n| !n.is_finite() || *n <= 0.)
+                || (factor * stress - strength).abs() > strength * 1e-4
+            {
+                continue;
+            }
+            let limit = self.load_case(&p.part_id).max_deflection_mm as f32;
+            let usage = (out.target / factor).max(disp / limit);
+            let risk = factor < out.target || disp > limit;
+            if usage > worst {
+                worst = usage;
+                weakest = p.part_id.clone();
+            }
+            if out.parts.is_empty() || out.weakest_fos > factor {
+                out.weakest_fos = factor;
+            }
+            out.risk_count += usize::from(risk);
+            out.fracture_count += usize::from(factor < 1.);
+            out.peak_stress_mpa = out.peak_stress_mpa.max(stress);
+            out.parts.insert(
+                p.part_id.clone(),
+                FeaPartStress {
+                    part_id: p.part_id.clone(),
+                    display_name: p.display_name.clone(),
+                    min_fos: factor,
+                    governing_stress_mpa: stress,
+                    yield_mpa: strength,
+                    tip_deflection_mm: disp,
+                    stress_ratio: usage,
+                    deflection_limit_mm: limit,
+                    at_risk: risk,
+                    fracture_danger: factor < 1.,
+                },
+            );
+        }
+        if let Some(critical) = out.parts.get(&weakest) {
+            out.weakest_part_name = critical.display_name.clone();
+            out.weakest_part_id = weakest;
+        }
+        out.complete = false;
+        out.all_safe = false;
+        out.note = if out.parts.is_empty() {
+            problem.to_string()
+        } else {
+            format!("已求解 {}/{} 件（整机未验证）· {problem}", out.parts.len(), body_count)
+        };
+        out
+    }
+
     pub(super) fn resolve_stress(&mut self, reply: &Value) -> Result<String, String> {
         let g = self.graph.as_ref().ok_or("未载入工程")?;
         let force = self.fea_load_kg as f64 * 9.81;
         let target = self.advisor_goal.target_safety;
-        let bodies = g.parts.iter().filter(|p| !p.is_purchased());
+        let bodies: Vec<&PartNode> = g.parts.iter().filter(|p| !p.is_purchased()).collect();
+        let engine_to_local: HashMap<&str, &str> = self
+            .workspace
+            .part_map
+            .iter()
+            .map(|(local, eng)| (eng.as_str(), local.as_str()))
+            .collect();
         if reply["complete"] != true || !reply["errors"].as_object().is_some_and(|m| m.is_empty()) {
+            let mut part_errors = BTreeMap::new();
+            if let Some(errors) = reply["errors"].as_object() {
+                for (eng_id, msg) in errors {
+                    let local = engine_to_local
+                        .get(eng_id.as_str())
+                        .copied()
+                        .unwrap_or(eng_id.as_str());
+                    part_errors.insert(
+                        local.to_string(),
+                        msg.as_str().unwrap_or("缺少结果").to_string(),
+                    );
+                }
+            }
+            let mut partial_values = HashMap::new();
+            if reply["scope"] == "independent_member_static_load"
+                && near(&reply["load_n"], force)
+                && near(&reply["target_fos"], target as f64)
+            {
+                if let Some(members) = reply["members"].as_object() {
+                    for p in &bodies {
+                        if let Some(eng_id) = self.workspace.part_map.get(&p.part_id) {
+                            if let Some(row) = members.get(eng_id) {
+                                if let Ok(vals) =
+                                    self.verify_member_stress(p, eng_id, row, force, target)
+                                {
+                                    partial_values.insert(p.part_id.clone(), vals);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             let problem = reply["errors"]
                 .as_object()
                 .and_then(|errors| errors.iter().next())
                 .map(|(id, msg)| format!("{id} · {}", msg.as_str().unwrap_or("缺少结果")))
                 .unwrap_or_else(|| "没有可验证的自制件".into());
-            self.fea_cache.note = problem.clone();
+            let partial =
+                self.build_partial_summary(&partial_values, part_errors, bodies.len(), &problem);
+            self.tco_cache.safety_factor = 0.;
+            self.fea_cache = partial;
             return Err(problem);
         }
         if reply["scope"] != "independent_member_static_load"
@@ -126,55 +291,16 @@ impl StudioState {
             || !near(&reply["target_fos"], target as f64)
             || reply["members"]
                 .as_object()
-                .is_none_or(|m| m.len() != bodies.clone().count())
+                .is_none_or(|m| m.len() != bodies.len())
         {
             return Err("当前工况、载荷或零件数量与受力回执不符".into());
         }
         let mut values = HashMap::new();
-        for p in bodies {
+        for p in &bodies {
             let id = self.workspace.part_map.get(&p.part_id).ok_or("受力零件缺失")?;
             let row = &reply["members"][id];
-            let r = &row["result"];
-            let spec = self.mechanical_spec(&p.part_id);
-            let b = spec.boundary;
-            let proc = p.assigned_process.wire_key();
-            let kind = solid_domain::ProcessKind::from_str_loose(proc).ok_or("未知制造工艺")?;
-            let material = spec.materials.structural(kind)?;
-            if row["process"] != proc
-                || r["part_id"] != *id
-                || r["material_id"] != material.material_id
-                || r["load_axis"] != b.force_axis
-                || !near(&r["yield_mpa"], material.yield_mpa)
-                || !near(&r["modulus_mpa"], material.modulus_mpa)
-                || !near(&r["load_n"], force)
-                || !near(&r["target_fos"], target as f64)
-                || !near(&r["deflection_limit_mm"], b.max_deflection_mm)
-                || (b.fixed != Face::Auto && r["fixed_end"] != b.fixed.label())
-                || (b.loaded != Face::Auto && r["load_face"] != b.loaded.label())
-                || [
-                    "fixed_node_count",
-                    "loaded_node_count",
-                    "hex_element_count",
-                    "pcg_iterations",
-                ]
-                .iter()
-                .any(|key| r[*key].as_u64().unwrap_or(0) == 0)
-                || !r["pcg_residual"]
-                    .as_f64()
-                    .is_some_and(|n| (0.0..=1e-5).contains(&n))
-            {
-                return Err(format!("{id} 静载求解未收敛或边界、材料与当前分配不符"));
-            }
-            let proof: solid_domain::FeaLoadReport =
-                serde_json::from_value(r.clone()).map_err(|e| e.to_string())?;
-            if !b.matches_field(&spatial::triangles(p)?, &proof)
-                || !proof.valid_strength(proc, p.metrics.bbox_size_mm.map(f64::from), b.fdm_orientation_deg)
-                || (proof.verdict == "PASS")
-                    != (proof.min_fos >= target as f64 && proof.max_disp_mm <= b.max_deflection_mm)
-            {
-                return Err(format!("{id} 安全系数、层间强度或变形判定冲突"));
-            }
-            values.insert(p.part_id.clone(), proof.summary_values().map(|v| v as f32));
+            let vals = self.verify_member_stress(p, id, row, force, target)?;
+            values.insert(p.part_id.clone(), vals);
         }
         let out = self.assess(&values)?;
         if (reply["passed"] == true) != out.all_safe
