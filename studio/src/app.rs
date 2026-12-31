@@ -1703,6 +1703,7 @@ mod tests {
             include_str!("state/deliverables.rs"),
             include_str!("state/process_prep.rs"),
             include_str!("state/phase7.rs"),
+            include_str!("state/phase8.rs"),
             include_str!("state/repair.rs"),
             include_str!("state/playback.rs"),
             include_str!("state/selection.rs"),

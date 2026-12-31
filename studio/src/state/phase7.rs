@@ -238,6 +238,7 @@ impl StudioState {
     pub fn reset_kinematics_pose(&mut self) {
         self.phase7.joint_angles.clear();
         self.last_interference_parts.clear();
+        self.phase8.pose_fea_badge = None;
         self.phase7.kinematics_summary = "↺ 所有关节已归零（初始装配姿态）".into();
         self.push_receipt(self.phase7.kinematics_summary.clone());
     }

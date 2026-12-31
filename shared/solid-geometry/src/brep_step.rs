@@ -66,6 +66,67 @@ impl PartFeatureTree {
         }
     }
 
+    pub fn remove(&mut self, feature_id: u32) -> bool {
+        let before = self.nodes.len();
+        self.nodes.retain(|n| n.id != feature_id);
+        self.nodes.len() < before
+    }
+
+    /// Parametrically adjust the primary dimension of a feature node by `delta_mm`
+    /// (plate thickness, hole/cylinder/dowel diameter, shell/rib wall, trim depth, or uniform scale).
+    pub fn tweak_primary_param(&mut self, feature_id: u32, delta_mm: f32) -> Result<String, String> {
+        let Some(node) = self.nodes.iter_mut().find(|n| n.id == feature_id) else {
+            return Err(format!("未找到特征 #{feature_id}"));
+        };
+        let Some(op) = node.ops.first_mut() else {
+            return Err(format!("特征 #{feature_id} 不含可调参数"));
+        };
+        let new_summary = match op {
+            CadOp::AddPlate { face, thickness_mm, .. } => {
+                *thickness_mm = (*thickness_mm + delta_mm).clamp(0.5, 40.0);
+                format!("加厚板 {face} +{thickness_mm:.1}mm")
+            }
+            CadOp::DrillHole { diameter_mm, .. } => {
+                *diameter_mm = (*diameter_mm + delta_mm).clamp(1.0, 60.0);
+                format!("钻孔 Ø{diameter_mm:.1}mm")
+            }
+            CadOp::HollowShell { wall_mm, .. } => {
+                *wall_mm = (*wall_mm + delta_mm).clamp(0.8, 15.0);
+                format!("抽壳壁厚 {wall_mm:.1}mm")
+            }
+            CadOp::AddRib { thickness_mm, .. } => {
+                *thickness_mm = (*thickness_mm + delta_mm).clamp(0.8, 15.0);
+                format!("加强筋 {thickness_mm:.1}mm")
+            }
+            CadOp::AddCylinder { diameter_mm, .. } => {
+                *diameter_mm = (*diameter_mm + delta_mm).clamp(1.0, 120.0);
+                format!("加圆柱 Ø{diameter_mm:.1}mm")
+            }
+            CadOp::TrimPlane { side, trim_mm, .. } => {
+                let next = (trim_mm.unwrap_or(5.0) + delta_mm).clamp(0.5, 200.0);
+                *trim_mm = Some(next);
+                format!("平面裁切 {} {next:.1}mm", side.as_deref().unwrap_or("plane"))
+            }
+            CadOp::SplitHalf { axis, dowel_diameter_mm, .. } => {
+                let next = (dowel_diameter_mm.unwrap_or(3.0) + delta_mm).clamp(1.5, 20.0);
+                *dowel_diameter_mm = Some(next);
+                format!("沿 {axis} 轴拆分 (销 Ø{next:.1}mm)")
+            }
+            CadOp::Scale { factors, .. } => {
+                let mult = (1.0 + delta_mm * 0.05).clamp(0.5, 2.0);
+                for f in factors.iter_mut() {
+                    *f = (*f * mult).clamp(0.2, 5.0);
+                }
+                format!("缩放 {:.2}×", factors[0])
+            }
+            other => {
+                return Err(format!("特征 #{feature_id} ({other:?}) 暂不支持 ±mm 步进微调"));
+            }
+        };
+        node.summary = new_summary.clone();
+        Ok(new_summary)
+    }
+
     /// Replay all active (non-suppressed) parametric features cleanly on top of the base solid.
     pub fn replay(&self, base_tris: &[Triangle]) -> Result<Vec<Triangle>, String> {
         let mut cur = base_tris.to_vec();
@@ -1086,6 +1147,16 @@ mod tests {
         let replayed_no_plate = tree.replay(&bx).unwrap();
         let (_, hi) = crate::bounds(&replayed_no_plate).unwrap();
         assert!((hi[2] - 10.0).abs() < 0.1, "Expected height 10mm after suppressing +2mm plate, got {}", hi[2]);
+
+        // 4. Phase 8: Unsuppress f1, tweak +3mm -> 15mm total height, and remove f2!
+        assert!(tree.set_suppressed(f1, false));
+        let lbl = tree.tweak_primary_param(f1, 3.0).unwrap();
+        assert!(lbl.contains("5.0"), "label={lbl}");
+        let thicker = tree.replay(&bx).unwrap();
+        let (_, hi2) = crate::bounds(&thicker).unwrap();
+        assert!((hi2[2] - 15.0).abs() < 0.2, "Expected height 10+5=15mm, got {}", hi2[2]);
+        assert!(tree.remove(_f2));
+        assert_eq!(tree.nodes.len(), 1);
         let _ = apply_cad_ops; // keep import clean
     }
 }

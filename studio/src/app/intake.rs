@@ -340,14 +340,70 @@ impl App {
         let hit_active = !self.state.last_interference_parts.is_empty();
         self.ui.button(cx, ids!(btn_dcad_interference)).set_text(
             cx,
-            if hit_active {
-                "💥 清除碰撞高亮"
-            } else {
-                "💥 碰撞检测"
-            },
+            if hit_active { "💥 清除红显" } else { "💥 碰撞" },
         );
         let iw = self.ui.widget(cx, ids!(btn_dcad_interference));
         Self::style_layer_toggle(cx, &iw, hit_active);
+
+        let ruler_on = self.state.phase8.ruler_pick_mode;
+        let ruler_has_pins = self.state.phase8.ruler_pin_a.is_some();
+        self.ui.button(cx, ids!(btn_dcad_ruler)).set_text(
+            cx,
+            if ruler_on && !ruler_has_pins {
+                "📐 测距中…"
+            } else if ruler_has_pins {
+                "📐 清除标尺"
+            } else {
+                "📐 3D标尺"
+            },
+        );
+        let rw_btn = self.ui.widget(cx, ids!(btn_dcad_ruler));
+        Self::style_layer_toggle(cx, &rw_btn, ruler_on || ruler_has_pins);
+
+        // Phase 8: Visual Interactive Parametric Feature Tree sync
+        let feats = self.state.active_part_features();
+        let has_feats = !feats.is_empty();
+        self.ui
+            .view(cx, ids!(feat_tree_box))
+            .set_visible(cx, has_feats);
+        if has_feats {
+            let sel_idx = self
+                .state
+                .phase8
+                .selected_feature_idx
+                .min(feats.len() - 1);
+            let sel_sup = feats[sel_idx].suppressed;
+            self.ui
+                .button(cx, ids!(btn_feat_toggle))
+                .set_text(cx, if sel_sup { "👁 恢复" } else { "👁 抑制" });
+            let feat_row_ids = [
+                ids!(btn_feat_0),
+                ids!(btn_feat_1),
+                ids!(btn_feat_2),
+                ids!(btn_feat_3),
+            ];
+            for (idx, rid) in feat_row_ids.iter().enumerate() {
+                if let Some(node) = feats.get(idx) {
+                    let chk = if node.suppressed { "☐ [抑制]" } else { "☑" };
+                    let txt = format!(
+                        "{chk} #{} {}",
+                        node.id,
+                        truncate_label(&node.summary, 20)
+                    );
+                    self.ui.button(cx, *rid).set_visible(cx, true);
+                    self.ui.button(cx, *rid).set_text(cx, &txt);
+                    let w = self.ui.widget(cx, *rid);
+                    let accent = if node.suppressed {
+                        vec4(0.55, 0.58, 0.65, 1.0)
+                    } else {
+                        vec4(0.36, 0.72, 1.0, 1.0)
+                    };
+                    Self::style_variant_card(cx, &w, idx == sel_idx, accent);
+                } else {
+                    self.ui.button(cx, *rid).set_visible(cx, false);
+                }
+            }
+        }
 
         // Phase 7: URDF Multi-Joint Kinematics & Dynamic Collision Sweep Card
         let is_urdf = self
@@ -421,11 +477,14 @@ impl App {
             self.ui.button(cx, ids!(btn_kin_sweep)).set_text(
                 cx,
                 &if let Some(sec) = self.state.async_job_elapsed_secs() {
-                    format!("⏳ 扫描中 ({sec}s)…")
+                    format!("⏳ 扫描 ({sec}s)…")
                 } else {
-                    "🤖 全行程碰撞扫描".to_string()
+                    "🤖 碰撞扫描".to_string()
                 },
             );
+            let pfea_on = self.state.phase8.pose_fea_badge.is_some();
+            let kfw = self.ui.widget(cx, ids!(btn_kin_fea));
+            Self::style_layer_toggle(cx, &kfw, pfea_on);
             self.ui
                 .button(cx, ids!(btn_kin_cancel))
                 .set_visible(cx, running);

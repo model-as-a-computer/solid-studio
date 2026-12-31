@@ -379,6 +379,10 @@ pub struct SolidViewport3D {
     #[rust]
     kinematic_badge: Option<(String, String)>,
     #[rust]
+    ruler_3d: crate::state::phase8::Ruler3dOverlay,
+    #[rust]
+    pose_fea_badge: Option<(String, String)>,
+    #[rust]
     comparison:crate::state::TraceView,
     // ---- Shared Floor & Active Part Geometry (for Mold / CNC / SLA / Preview) ----
     #[rust]

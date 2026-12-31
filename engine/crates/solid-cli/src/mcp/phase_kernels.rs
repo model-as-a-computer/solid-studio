@@ -139,6 +139,13 @@ struct KinematicsSweepArgs<'a> {
     poses: Option<std::collections::HashMap<String, f64>>,
 }
 
+#[derive(Deserialize)]
+struct KinematicsPoseFeaArgs {
+    path: Option<PathBuf>,
+    poses: Option<std::collections::HashMap<String, f64>>,
+    payload_kg: Option<f64>,
+}
+
 impl McpServer {
     fn resolve_kernel_mesh(
         &self,
@@ -577,6 +584,50 @@ impl McpServer {
         }
         let steps = req.steps.unwrap_or(12).clamp(5, 36);
         let rep = kinematics::sweep_urdf_collisions(&model, &meshes, req.joint, steps, &base_pose)?;
+        serde_json::to_value(rep).map_err(|e| e.to_string().into())
+    }
+
+    pub(super) fn kinematics_pose_gravity_fea(&mut self, args: &Value) -> Result<Value, ToolError> {
+        let req: KinematicsPoseFeaArgs = input(args)?;
+        let asm = self
+            .session
+            .assembly
+            .as_ref()
+            .ok_or("Call cad_load_assembly on the URDF first before running pose-coupled gravity FEA")?;
+        let urdf_path = req.path.unwrap_or_else(|| PathBuf::from(&asm.source_path));
+        let xml = std::fs::read_to_string(&urdf_path)
+            .map_err(|e| format!("Failed to read URDF {}: {e}", urdf_path.display()))?;
+        let model = kinematics::parse_urdf_kinematics(&xml)?;
+
+        let mut meshes_with_dens = Vec::with_capacity(asm.parts.len());
+        for p in &asm.parts {
+            if let Ok(t) = read_triangles_from_path(Path::new(&p.meshbin_path)) {
+                let dens = match p.assigned_process {
+                    ProcessKind::Cnc => 2.70,
+                    ProcessKind::Mold => 1.15,
+                    ProcessKind::SlsMjf => 1.01,
+                    ProcessKind::Sla => 1.18,
+                    ProcessKind::Fdm => 1.24,
+                    _ => 3.50,
+                };
+                meshes_with_dens.push((p.part_id.clone(), t, dens));
+            }
+        }
+        let mut pose_map = std::collections::HashMap::new();
+        if let Some(poses) = req.poses {
+            for (jn, val) in poses {
+                if let Some(j) = model.joints.iter().find(|j| j.name == jn) {
+                    let q = if j.kind == "prismatic" {
+                        val.clamp(j.lower, j.upper)
+                    } else {
+                        val.to_radians().clamp(j.lower, j.upper)
+                    };
+                    pose_map.insert(jn, q);
+                }
+            }
+        }
+        let payload = req.payload_kg.unwrap_or(1.0).clamp(0.0, 20.0);
+        let rep = kinematics::analyze_pose_gravity_loads(&model, &meshes_with_dens, &pose_map, payload)?;
         serde_json::to_value(rep).map_err(|e| e.to_string().into())
     }
 }

@@ -75,6 +75,15 @@ impl App {
                         (std::collections::HashMap::new(), None)
                     };
                     vp.set_kinematic_transforms(kmats, kbadge);
+                    let (ruler_3d, pfea_badge) = if self.state.top_stage == TopStage::Import {
+                        (
+                            self.state.compute_ruler_3d_overlay(),
+                            self.state.phase8.pose_fea_badge.clone(),
+                        )
+                    } else {
+                        (Default::default(), None)
+                    };
+                    vp.set_phase8_overlays(ruler_3d, pfea_badge);
                     vp.sync_assembly(
                         cx,
                         g,

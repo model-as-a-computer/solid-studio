@@ -18,6 +18,15 @@ impl SolidViewport3D {
         self.kinematic_badge = badge;
     }
 
+    pub fn set_phase8_overlays(
+        &mut self,
+        ruler: crate::state::phase8::Ruler3dOverlay,
+        pose_fea_badge: Option<(String, String)>,
+    ) {
+        self.ruler_3d = ruler;
+        self.pose_fea_badge = pose_fea_badge;
+    }
+
     /// Synchronize multi-part `Assembly3D` (`1 Import` / `2 Allocate`).
     #[allow(clippy::too_many_arguments)]
     pub fn sync_assembly(
@@ -682,36 +691,135 @@ impl SolidViewport3D {
         let rw = rect.size.x as f32;
         let rh = rect.size.y as f32;
 
+        let mut hud_y = oy + 76.0;
         if !self.interference_parts.is_empty() && rw >= 280.0 {
             let bx = ox + 16.0;
-            let by = oy + 76.0;
-            draw_legend_box(v, bx, by, 268.0, 42.0);
+            draw_legend_box(v, bx, hud_y, 268.0, 42.0);
             labels.push((
                 bx + 10.0,
-                by + 7.0,
+                hud_y + 7.0,
                 format!("💥 3D 碰撞 X 光透视 · {} 个干涉件", self.interference_parts.len()),
                 0xff6a62,
                 8.0,
             ));
             labels.push((
                 bx + 10.0,
-                by + 24.0,
+                hud_y + 24.0,
                 "高亮红件存在实体重叠 · 点左侧可清除高亮".to_string(),
                 0xd8dce8,
                 7.4,
             ));
+            hud_y += 48.0;
         }
         if let Some((ktitle, ksub)) = &self.kinematic_badge {
             if rw >= 280.0 {
                 let bx = ox + 16.0;
-                let by = if self.interference_parts.is_empty() {
-                    oy + 76.0
-                } else {
-                    oy + 124.0
-                };
-                draw_legend_box(v, bx, by, 296.0, 42.0);
-                labels.push((bx + 10.0, by + 7.0, truncate_cn(ktitle, 30), 0x48e4e8, 8.0));
-                labels.push((bx + 10.0, by + 24.0, truncate_cn(ksub, 44), 0xd8dce8, 7.4));
+                draw_legend_box(v, bx, hud_y, 296.0, 42.0);
+                labels.push((bx + 10.0, hud_y + 7.0, truncate_cn(ktitle, 30), 0x48e4e8, 8.0));
+                labels.push((bx + 10.0, hud_y + 24.0, truncate_cn(ksub, 44), 0xd8dce8, 7.4));
+                hud_y += 48.0;
+            }
+        }
+        if let Some((ptitle, psub)) = &self.pose_fea_badge {
+            if rw >= 280.0 {
+                let bx = ox + 16.0;
+                draw_legend_box(v, bx, hud_y, 344.0, 42.0);
+                labels.push((bx + 10.0, hud_y + 7.0, truncate_cn(ptitle, 44), 0xffc456, 8.0));
+                labels.push((bx + 10.0, hud_y + 24.0, truncate_cn(psub, 52), 0xe6e8f0, 7.3));
+                hud_y += 48.0;
+            }
+        }
+        if self.ruler_3d.mode_active && self.ruler_3d.pin_b_scene.is_none() && rw >= 280.0 {
+            let bx = ox + 16.0;
+            draw_legend_box(v, bx, hud_y, 296.0, 42.0);
+            let t = if self.ruler_3d.pin_a_scene.is_some() {
+                self.ruler_3d.label.clone()
+            } else {
+                "📐 3D 标尺测距模式已开启".to_string()
+            };
+            let s = if self.ruler_3d.pin_a_scene.is_some() {
+                self.ruler_3d.sub_label.clone()
+            } else {
+                "请依次点击 3D 模型表面 2 个点量测距离".to_string()
+            };
+            labels.push((bx + 10.0, hud_y + 7.0, truncate_cn(&t, 32), 0xffd25a, 8.0));
+            labels.push((bx + 10.0, hud_y + 24.0, truncate_cn(&s, 42), 0xe2e6f0, 7.4));
+        }
+
+        // Phase 8: Live 3D Point-to-Point Measurement Ruler Overlay
+        if let Some(pa) = self.ruler_3d.pin_a_scene {
+            if let Some((ax, ay, _)) = project_to_screen(pa, view, proj, rect) {
+                v.clear();
+                v.circle(ax, ay, 6.2);
+                v.set_color_hex(0xffc842, 0.96);
+                v.stroke(2.0);
+                v.clear();
+                v.circle(ax, ay, 3.0);
+                v.set_color_hex(0xfff1b8, 1.0);
+                v.fill();
+                labels.push((ax + 9.0, ay - 10.0, "P1".to_string(), 0xffd86b, 7.8));
+
+                if let Some(pb) = self.ruler_3d.pin_b_scene {
+                    if let Some((bx2, by2, _)) = project_to_screen(pb, view, proj, rect) {
+                        v.clear();
+                        v.move_to(ax, ay);
+                        v.line_to(bx2, by2);
+                        v.set_color_hex(0xffc842, 0.95);
+                        v.stroke(2.4);
+
+                        v.clear();
+                        v.circle(bx2, by2, 6.2);
+                        v.set_color_hex(0xffc842, 0.96);
+                        v.stroke(2.0);
+                        v.clear();
+                        v.circle(bx2, by2, 3.0);
+                        v.set_color_hex(0xfff1b8, 1.0);
+                        v.fill();
+                        labels.push((bx2 + 9.0, by2 - 10.0, "P2".to_string(), 0xffd86b, 7.8));
+
+                        let mx = 0.5 * (ax + bx2);
+                        let my = 0.5 * (ay + by2);
+                        let bw = 204.0f32;
+                        let bh = 38.0f32;
+                        let card_x = (mx - bw * 0.5).clamp(ox + 16.0, (ox + rw - bw - 16.0).max(ox + 16.0));
+                        let card_y = (my - bh - 12.0).clamp(oy + 76.0, (oy + rh - bh - 72.0).max(oy + 76.0));
+                        draw_legend_box(v, card_x, card_y, bw, bh);
+                        labels.push((card_x + 9.0, card_y + 5.0, self.ruler_3d.label.clone(), 0xffd86b, 8.2));
+                        labels.push((card_x + 9.0, card_y + 21.0, self.ruler_3d.sub_label.clone(), 0xe0e4ef, 7.3));
+                    }
+                }
+            }
+        } else if let Some((o, ex, ey, ez, dims)) = self.ruler_3d.bbox_caliper {
+            // Phase 8: Live 3D Bounding-Box X×Y×Z Caliper Dimension Lines with High-Contrast Pill Labels
+            if let Some((ox2, oy2, _)) = project_to_screen(o, view, proj, rect) {
+                for (end_pt, hex, axis_lbl, val, off_x, off_y) in [
+                    (ex, 0xff7b73, "X", dims[0], 10.0f32, 6.0f32),
+                    (ey, 0x62f2a2, "Y", dims[1], -34.0, -20.0),
+                    (ez, 0x72c2ff, "Z", dims[2], -74.0, -6.0),
+                ] {
+                    if let Some((px, py, _)) = project_to_screen(end_pt, view, proj, rect) {
+                        v.clear();
+                        v.move_to(ox2, oy2);
+                        v.line_to(px, py);
+                        v.set_color_hex(hex, 0.98);
+                        v.stroke(2.4);
+                        v.clear();
+                        v.circle(px, py, 3.8);
+                        v.set_color_hex(hex, 1.0);
+                        v.fill();
+                        let txt = format!("{axis_lbl} {val:.1}mm");
+                        let pw = 72.0f32;
+                        let ph = 16.0f32;
+                        let lx = (0.5 * (ox2 + px) + off_x).clamp(ox + 10.0, ox + rw - pw - 10.0);
+                        let ly = (0.5 * (oy2 + py) + off_y).clamp(oy + 68.0, oy + rh - 76.0);
+                        draw_legend_box(v, lx, ly, pw, ph);
+                        labels.push((lx + 6.0, ly + 2.0, txt, hex, 7.6));
+                    }
+                }
+                v.clear();
+                v.circle(ox2, oy2, 4.0);
+                v.set_color_hex(0xffffff, 0.98);
+                v.fill();
             }
         }
 
@@ -752,6 +860,8 @@ impl SolidViewport3D {
             // LD-16: Clean Peel Callout (Top-Left clear air since Assembly Tree moved to Left Workbench!)
             if self.interference_parts.is_empty()
                 && self.kinematic_badge.is_none()
+                && self.pose_fea_badge.is_none()
+                && !self.ruler_3d.mode_active
                 && self.view_mode == PeelViewMode::Peel
                 && self.peel_factor > 0.08
             {

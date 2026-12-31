@@ -313,5 +313,28 @@
         }
       }
     }
+  },
+  {
+    "name": "kinematics_pose_gravity_fea",
+    "description": "Compute exact multi-body URDF gravitational and end-effector payload joint torques (axis motor torque and 3D structural bending moment in N*m) at any multi-joint pose, identify the worst-case gravity pose, and derive the pose-coupled equivalent FEA cantilever load.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Optional absolute path to URDF XML (defaults to active assembly source_path)"
+        },
+        "poses": {
+          "type": "object",
+          "description": "Optional joint poses map { joint_name: deg_or_mm } at which to compute gravitational bending moments"
+        },
+        "payload_kg": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 20.0,
+          "default": 1.0
+        }
+      }
+    }
   }
 ]

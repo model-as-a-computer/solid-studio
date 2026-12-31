@@ -56,6 +56,7 @@ mod print_preview;
 mod process_availability;
 pub(crate) mod process_prep;
 pub(crate) mod phase7;
+pub(crate) mod phase8;
 mod process_study;
 pub(crate) mod quotation;
 mod sourcing;
@@ -271,6 +272,7 @@ pub struct StudioState {
     pub phase4: process_prep::Phase4PrepState,
     pub phase5: deliverables::Phase5DeliverablesState,
     pub phase7: phase7::Phase7State,
+    pub phase8: phase8::Phase8State,
     pub last_interference_parts: std::collections::BTreeSet<String>,
     pub last_dcad_summary: String,
     // ---- Delivery, Discovery, Pure Octos Chat & Receipts ----
@@ -417,6 +419,7 @@ impl StudioState {
             phase4: process_prep::Phase4PrepState::default(),
             phase5: deliverables::Phase5DeliverablesState::default(),
             phase7: phase7::Phase7State::default(),
+            phase8: phase8::Phase8State::default(),
             last_interference_parts: std::collections::BTreeSet::new(),
             last_dcad_summary: String::new(),
             last_delivery: None,

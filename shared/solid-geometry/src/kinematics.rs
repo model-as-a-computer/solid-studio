@@ -880,6 +880,323 @@ pub fn sweep_urdf_collisions(
     })
 }
 
+// ============================================================================
+// Phase 8: Kinematics-Coupled Multi-Body Gravity & Payload FEA Torque Solver
+// ============================================================================
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct JointTorqueLoad {
+    pub joint_name: String,
+    pub kind: String,
+    pub child_link: String,
+    pub pose_value: f64,
+    pub pose_unit: String,
+    pub supported_link_count: usize,
+    pub downstream_mass_kg: f64,
+    pub payload_mass_kg: f64,
+    pub moment_arm_mm: f64,
+    /// Gravitational + payload torque projected onto the joint's motor/actuation axis (N·m).
+    pub axis_gravity_torque_nm: f64,
+    /// Full 3D structural bending/torsion moment magnitude at the joint housing (N·m).
+    pub total_bending_moment_nm: f64,
+    pub zero_pose_moment_nm: f64,
+    pub moment_amplification_vs_zero: f64,
+    pub equivalent_cantilever_load_kg: f64,
+    pub critical_part_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct KinematicPoseFeaReport {
+    pub robot_name: String,
+    pub payload_kg: f64,
+    pub total_assembly_mass_kg: f64,
+    pub active_joint_count: usize,
+    pub peak_joint_name: String,
+    pub peak_axis_torque_nm: f64,
+    pub peak_bending_moment_nm: f64,
+    pub governing_equivalent_load_kg: f64,
+    pub governing_part_id: String,
+    pub worst_gravity_joint: String,
+    pub worst_gravity_pose_deg: f64,
+    pub worst_gravity_moment_nm: f64,
+    pub joint_loads: Vec<JointTorqueLoad>,
+}
+
+fn mesh_mass_and_com(tris: &[Triangle], density_g_cm3: f64) -> (f64, [f64; 3]) {
+    let mut vol6 = 0.0f64;
+    let mut weighted_com = [0.0f64; 3];
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for t in tris {
+        let a = t[0].map(f64::from);
+        let b = t[1].map(f64::from);
+        let c = t[2].map(f64::from);
+        for p in [a, b, c] {
+            for k in 0..3 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+        let cross = [
+            b[1] * c[2] - b[2] * c[1],
+            b[2] * c[0] - b[0] * c[2],
+            b[0] * c[1] - b[1] * c[0],
+        ];
+        let v6 = a[0] * cross[0] + a[1] * cross[1] + a[2] * cross[2];
+        vol6 += v6;
+        for k in 0..3 {
+            weighted_com[k] += v6 * (a[k] + b[k] + c[k]) * 0.25;
+        }
+    }
+    let bbox_mid = if lo[0].is_finite() {
+        [0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1]), 0.5 * (lo[2] + hi[2])]
+    } else {
+        [0.0, 0.0, 0.0]
+    };
+    let vol_mm3 = (vol6.abs() / 6.0).max(if lo[0].is_finite() {
+        ((hi[0] - lo[0]) * (hi[1] - lo[1]) * (hi[2] - lo[2])).abs() * 0.12
+    } else {
+        0.0
+    });
+    let com = if vol6.abs() > 1e-6 {
+        [
+            weighted_com[0] / vol6,
+            weighted_com[1] / vol6,
+            weighted_com[2] / vol6,
+        ]
+    } else {
+        bbox_mid
+    };
+    // mm^3 -> cm^3 (/1000) * g/cm^3 -> g -> kg (/1000)
+    let mass_kg = (vol_mm3 * 1e-6 * density_g_cm3.max(0.2)).max(0.002);
+    (mass_kg, com)
+}
+
+fn cross64(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn rot_vec(m: &Mat4, v: [f64; 3]) -> [f64; 3] {
+    let r = &m.0;
+    [
+        r[0][0] * v[0] + r[0][1] * v[1] + r[0][2] * v[2],
+        r[1][0] * v[0] + r[1][1] * v[1] + r[1][2] * v[2],
+        r[2][0] * v[0] + r[2][1] * v[1] + r[2][2] * v[2],
+    ]
+}
+
+/// Compute exact multi-body gravity + payload joint reaction torques and pose-coupled FEA
+/// equivalent load amplification across all movable URDF joints at the live pose!
+pub fn analyze_pose_gravity_loads(
+    model: &UrdfKinematicsModel,
+    part_meshes_with_density: &[(String, Vec<Triangle>, f64)],
+    pose_rad_or_mm: &HashMap<String, f64>,
+    payload_kg: f64,
+) -> Result<KinematicPoseFeaReport, String> {
+    const G: f64 = 9.80665;
+    let movable = model.movable_joints();
+    if movable.is_empty() {
+        return Err("URDF 中未找到可活动关节，无法执行运动学耦合受力求解".into());
+    }
+    let payload = payload_kg.clamp(0.0, 20.0);
+
+    struct BodyMass {
+        part_id: String,
+        link_name: String,
+        mass_kg: f64,
+        zero_com_mm: [f64; 3],
+    }
+
+    let mut bodies: Vec<BodyMass> = Vec::with_capacity(part_meshes_with_density.len());
+    let mut total_mass_kg = 0.0f64;
+    for (pid, tris, dens) in part_meshes_with_density {
+        if tris.is_empty() {
+            continue;
+        }
+        let link = resolve_part_link(model, pid)
+            .unwrap_or(pid.as_str())
+            .to_string();
+        let (mass_kg, com) = mesh_mass_and_com(tris, *dens);
+        total_mass_kg += mass_kg;
+        bodies.push(BodyMass {
+            part_id: pid.clone(),
+            link_name: link,
+            mass_kg,
+            zero_com_mm: com,
+        });
+    }
+
+    let eval_joint_moment = |j: &UrdfJointSpec,
+                             desc: &HashSet<String>,
+                             pose: &HashMap<String, f64>,
+                             include_payload: f64|
+     -> (f64, f64, f64, f64, f64, String) {
+        let fk = model.forward_kinematics(pose);
+        let deltas = model.delta_transforms(pose);
+        let child_tf = fk.get(&j.child).copied().unwrap_or(Mat4::IDENTITY);
+        let pivot_mm = child_tf.transform_point64([0.0, 0.0, 0.0]);
+        let axis_w = rot_vec(&child_tf, j.axis);
+        let ax_len = (axis_w[0] * axis_w[0] + axis_w[1] * axis_w[1] + axis_w[2] * axis_w[2])
+            .sqrt()
+            .max(1e-9);
+        let axis_u = [axis_w[0] / ax_len, axis_w[1] / ax_len, axis_w[2] / ax_len];
+
+        let mut tau = [0.0f64; 3];
+        let mut down_mass = 0.0f64;
+        let mut farthest_dist_mm = 0.0f64;
+        let mut farthest_pt_mm = pivot_mm;
+        let mut critical_part = j.child.clone();
+
+        for b in &bodies {
+            if !desc.contains(&b.link_name) {
+                continue;
+            }
+            let dtf = deltas.get(&b.link_name).copied().unwrap_or(Mat4::IDENTITY);
+            let p_mm = dtf.transform_point64(b.zero_com_mm);
+            let r_m = [
+                (p_mm[0] - pivot_mm[0]) * 1e-3,
+                (p_mm[1] - pivot_mm[1]) * 1e-3,
+                (p_mm[2] - pivot_mm[2]) * 1e-3,
+            ];
+            let f_n = [0.0, 0.0, -b.mass_kg * G];
+            let t_i = cross64(r_m, f_n);
+            for k in 0..3 {
+                tau[k] += t_i[k];
+            }
+            down_mass += b.mass_kg;
+            let dist = ((p_mm[0] - pivot_mm[0]).powi(2)
+                + (p_mm[1] - pivot_mm[1]).powi(2)
+                + (p_mm[2] - pivot_mm[2]).powi(2))
+            .sqrt();
+            if dist >= farthest_dist_mm {
+                farthest_dist_mm = dist;
+                farthest_pt_mm = p_mm;
+            }
+            if b.link_name == j.child {
+                critical_part = b.part_id.clone();
+            }
+        }
+
+        // Apply external payload at the farthest downstream end-effector point (when subtree has >= 2 links)
+        let eff_payload = if desc.len() >= 2 && include_payload > 0.0 {
+            include_payload
+        } else {
+            0.0
+        };
+        if eff_payload > 0.0 {
+            let r_m = [
+                (farthest_pt_mm[0] - pivot_mm[0]) * 1e-3,
+                (farthest_pt_mm[1] - pivot_mm[1]) * 1e-3,
+                (farthest_pt_mm[2] - pivot_mm[2]) * 1e-3,
+            ];
+            let t_p = cross64(r_m, [0.0, 0.0, -eff_payload * G]);
+            for k in 0..3 {
+                tau[k] += t_p[k];
+            }
+        }
+
+        let axis_torque = (tau[0] * axis_u[0] + tau[1] * axis_u[1] + tau[2] * axis_u[2]).abs();
+        let total_bending = (tau[0] * tau[0] + tau[1] * tau[1] + tau[2] * tau[2]).sqrt();
+        let tot_m = (down_mass + eff_payload).max(1e-6);
+        let horiz_arm_mm = (total_bending / (tot_m * G)) * 1000.0;
+        (
+            down_mass,
+            eff_payload,
+            horiz_arm_mm,
+            axis_torque,
+            total_bending,
+            critical_part,
+        )
+    };
+
+    let zero_pose: HashMap<String, f64> = HashMap::new();
+    let mut joint_loads = Vec::with_capacity(movable.len());
+    let mut worst_grav_joint = movable[0].name.clone();
+    let mut worst_grav_deg = 0.0f64;
+    let mut worst_grav_nm = 0.0f64;
+
+    for j in &movable {
+        let desc = model.descendant_links(&j.name);
+        let (dm, ep, arm_mm, ax_nm, bend_nm, crit_pid) =
+            eval_joint_moment(j, &desc, pose_rad_or_mm, payload);
+        let (_, _, _, _, zero_nm, _) = eval_joint_moment(j, &desc, &zero_pose, payload);
+        let amp = if zero_nm > 1e-4 {
+            (bend_nm / zero_nm).clamp(0.1, 25.0)
+        } else if bend_nm > 1e-4 {
+            2.0
+        } else {
+            1.0
+        };
+        // Equivalent cantilever load on a 120mm nominal structural lever arm + self-weight contribution
+        let equiv_kg = ((bend_nm / (G * 0.12)).max(payload + dm * 0.5)).clamp(0.1, 20.0);
+        let q_cur = pose_rad_or_mm.get(&j.name).copied().unwrap_or(0.0);
+        let unit = if j.kind == "prismatic" { "mm" } else { "deg" }.to_string();
+
+        // Also sample 5 canonical angles to discover the worst-case gravity pose for this joint!
+        for frac in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+            let qv = if frac < 0.0 {
+                j.lower * (-frac)
+            } else {
+                j.upper * frac
+            };
+            let mut probe = pose_rad_or_mm.clone();
+            probe.insert(j.name.clone(), qv);
+            let (_, _, _, _, p_nm, _) = eval_joint_moment(j, &desc, &probe, payload);
+            if p_nm > worst_grav_nm {
+                worst_grav_nm = p_nm;
+                worst_grav_joint = j.name.clone();
+                worst_grav_deg = j.to_user_unit(qv);
+            }
+        }
+
+        let r2 = |v: f64| (v * 100.0).round() / 100.0;
+        let r3 = |v: f64| (v * 1000.0).round() / 1000.0;
+        joint_loads.push(JointTorqueLoad {
+            joint_name: j.name.clone(),
+            kind: j.kind.clone(),
+            child_link: j.child.clone(),
+            pose_value: j.to_user_unit(q_cur),
+            pose_unit: unit,
+            supported_link_count: desc.len(),
+            downstream_mass_kg: r3(dm),
+            payload_mass_kg: r3(ep),
+            moment_arm_mm: (arm_mm * 10.0).round() / 10.0,
+            axis_gravity_torque_nm: r3(ax_nm),
+            total_bending_moment_nm: r3(bend_nm),
+            zero_pose_moment_nm: r3(zero_nm),
+            moment_amplification_vs_zero: r2(amp),
+            equivalent_cantilever_load_kg: r2(equiv_kg),
+            critical_part_id: crit_pid,
+        });
+    }
+
+    joint_loads.sort_by(|a, b| {
+        b.total_bending_moment_nm
+            .partial_cmp(&a.total_bending_moment_nm)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let top = &joint_loads[0];
+    Ok(KinematicPoseFeaReport {
+        robot_name: model.robot_name.clone(),
+        payload_kg: (payload * 100.0).round() / 100.0,
+        total_assembly_mass_kg: (total_mass_kg * 1000.0).round() / 1000.0,
+        active_joint_count: pose_rad_or_mm.len(),
+        peak_joint_name: top.joint_name.clone(),
+        peak_axis_torque_nm: top.axis_gravity_torque_nm,
+        peak_bending_moment_nm: top.total_bending_moment_nm,
+        governing_equivalent_load_kg: top.equivalent_cantilever_load_kg,
+        governing_part_id: top.critical_part_id.clone(),
+        worst_gravity_joint: worst_grav_joint,
+        worst_gravity_pose_deg: worst_grav_deg,
+        worst_gravity_moment_nm: (worst_grav_nm * 1000.0).round() / 1000.0,
+        joint_loads,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -951,5 +1268,49 @@ mod tests {
         assert!(jr.recommended_safe_upper < hit.pose_value, "safe_upper={} hit={}", jr.recommended_safe_upper, hit.pose_value);
         assert!((jr.recommended_safe_lower - (-90.0)).abs() < 1.0, "negative side should stay clear!");
         assert!(!rep.reach_envelopes.is_empty());
+    }
+
+    #[test]
+    fn urdf_kinematics_gravity_torque_peaks_when_arm_horizontal() {
+        let urdf = r#"<?xml version="1.0"?>
+<robot name="pitch_arm">
+  <link name="base_link"/>
+  <link name="upper_arm"/>
+  <link name="hand"/>
+  <joint name="shoulder_pitch" type="revolute">
+    <parent link="base_link"/><child link="upper_arm"/>
+    <origin xyz="0 0 0.10" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.570796" upper="1.570796"/>
+  </joint>
+  <joint name="wrist_fixed" type="fixed">
+    <parent link="upper_arm"/><child link="hand"/>
+    <origin xyz="0 0 0.25" rpy="0 0 0"/>
+  </joint>
+</robot>"#;
+        let model = parse_urdf_kinematics(urdf).unwrap();
+        // Vertical arm at 0 deg: extends straight up along +Z (0 moment arm -> ~0 N·m!)
+        let parts = vec![
+            ("base_link".into(), box_tris([-40.0, -40.0, 0.0], [40.0, 40.0, 100.0]), 1.25),
+            ("upper_arm".into(), box_tris([-15.0, -15.0, 100.0], [15.0, 15.0, 320.0]), 2.70),
+            ("hand".into(), box_tris([-15.0, -15.0, 320.0], [15.0, 15.0, 380.0]), 1.25),
+        ];
+        let zero_rep = analyze_pose_gravity_loads(&model, &parts, &HashMap::new(), 1.0).unwrap();
+        let mut horiz = HashMap::new();
+        horiz.insert("shoulder_pitch".into(), std::f64::consts::FRAC_PI_2);
+        let horiz_rep = analyze_pose_gravity_loads(&model, &parts, &horiz, 1.0).unwrap();
+
+        assert!(
+            zero_rep.peak_axis_torque_nm < 0.05,
+            "Vertical arm should have ~0 gravity torque, got {}",
+            zero_rep.peak_axis_torque_nm
+        );
+        // Horizontal 250mm arm holding 1 kg payload + ~0.5 kg AL6061 arm -> > 2.5 N·m!
+        assert!(
+            horiz_rep.peak_axis_torque_nm > 2.5,
+            "Horizontal arm should have >2.5 N·m gravity torque, got {}",
+            horiz_rep.peak_axis_torque_nm
+        );
+        assert!(horiz_rep.governing_equivalent_load_kg > zero_rep.governing_equivalent_load_kg);
     }
 }

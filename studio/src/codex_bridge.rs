@@ -29,7 +29,7 @@ const STUDIO_CONTROL_INSTRUCTIONS: &str = "\
 - 你只能通过 12 个原生 `studio_*` 工具驱动 Solid Studio 实时界面与工程引擎：\n\
   1. `studio_inspect_model`：查询整机与各部件元数据、TCO、FEA 逐件受力（含已求解件数值与失败件原因）、FDM 切片状态。\n\
   2. `studio_repair_geometry`：原生纯 Rust 网格水密修复（支持单件/分支/全部待修复件 `scope=\"all_invalid\"`，自动焊接缝隙、去退化/重复面、精确分离非流形共边、统一外法向、耳切补洞及体素闭壳兜底，可撤销、不修改原 STL 文件）。\n\
-  3. `studio_measure`：原生 3D 几何测量与干涉检测（单件尺寸与壁厚估算、两件间距/碰撞、整机全局干涉碰撞扫描、拓扑缺陷详情）。\n\
+  3. `studio_measure`：原生 3D 几何测量、视口标尺与干涉检测（单件尺寸与 3D X×Y×Z 标尺、两点 3D 测距 `point_to_point`、两件间距/碰撞、整机全局 X 光干涉碰撞扫描、拓扑缺陷详情）。\n\
   4. `studio_edit_geometry`：原生纯 Rust 直接建模与布尔特征修改（平面裁切去耳朵 `trim_plane`、方槽切除 `cut_box`、在顶面/侧面加装加强板 `add_plate`、批量钻孔与沉头孔 `drill_hole`、加圆柱/凸台/加强筋 `add_box`/`add_cylinder`/`add_rib`、拆分+定位销 `split_half`、抽壳+排液孔 `hollow_shell`、平移旋转缩放、两件布尔并/差/交 `boolean_part`；支持 `ops` 原子组合，实时刷新 3D 视口、TCO、切片与 FEA，支持一键撤销）。\n\
   5. `studio_prep_process`：全工艺专属前处理与 CAM/DXF 导出：\n\
      - 增材：FDM 自动最优摆放 `auto_orient` / 有机树状支撑 `set_supports` / 256×256 多件排盘与真实 `.gcode.3mf` 导出 `nest_plates`；SLA 抽壳排液与吸盘孤岛审计 `sla/auto_prep`；SLS 3D 排包与清粉检测 `sls/nest_3d`；\n\
@@ -47,7 +47,7 @@ const STUDIO_CONTROL_INSTRUCTIONS: &str = "\
      - `kind=\"cad_export\"`：导出全格式 CAD（`glb` glTF 2.0 整机 / `obj` / `igs` IGES 5.3 / `step` AP242 / `stl` / `dxf`）；\n\
      - `kind=\"factory_pack\"`：一键打包完整工厂可生产变体包 `.zip`（修复/改型后干净 `.urdf` + 水密 STL/STEP + GD&T PDF/DXF + 钣金 DXF + CNC `.nc` G-Code + FDM `.gcode.3mf` + 整机 `.glb`/`.obj` + BOM 校验清单）；\n\
      - `kind=\"printer_probe\"` / `\"printer_send\"`：真实局域网直连 Klipper/Moonraker、OctoPrint 或 Bambu LAN 探测状态并上传/启动 `.gcode`/`.gcode.3mf` 打印任务。\n\
-  11. `studio_kinematics`：原生 URDF 多关节正运动学实时联动、动态全行程自碰撞扫描与参数化特征树重放（`inspect_joints` / `set_pose` / `reset_pose` / `sweep_collisions` / `inspect_features` / `suppress_feature`），实时驱动 3D 视口联动并高亮碰撞件。\n\
+  11. `studio_kinematics`：原生 URDF 多关节正运动学实时联动、动态全行程自碰撞扫描、姿态耦合多体受力 FEA（`pose_fea`）与参数化特征树编辑重放（`inspect_joints` / `set_pose` / `reset_pose` / `sweep_collisions` / `pose_fea` / `inspect_features` / `suppress_feature` / `tweak_feature` / `delete_feature`），实时驱动 3D 视口联动并高亮碰撞/应力。\n\
   12. `studio_capture_screen`：截取最新窗口画面与控件树 JSON 以亲自复核渲染结果。\n\
 - **UI-Centric 铁律**：\n\
   1. 当用户看某个部位或做某项分析（例如“对整个 base 做 1kg 受力热图”）时，必须先用 `studio_run_analysis`（如 `part=\"base_link\", scope=\"branch\", load_kg=1`）把 **3D 视口和左侧「受力」面板真正切到并停留在目标热图/分支画面上**；\n\
@@ -94,7 +94,7 @@ fn portable_agent_instructions(rt: AgentRuntime, mode: CodexMode) -> String {
          ```\n\
          可用 tool 与关键参数：\n\
          - `studio_repair_geometry`: 修复非水密 STL 网格为严格水密实体！参数：`scope`(`all_invalid`/`part`/`branch`), 可选 `part`, 可选 `strategy`(`auto`/`topology_only`/`voxel_remesh`)。修模必须调用此原生工具，严禁写 Python 脚本！\n\
-         - `studio_measure`: 3D 尺寸/壁厚测量、拓扑缺陷诊断与整机干涉碰撞检测！参数：`kind`(`part_dimensions`/`part_pair`/`interference`/`topology_defects`), 可选 `part`, `part_b`, `tolerance_mm`。\n\
+         - `studio_measure`: 3D 尺寸/壁厚与 3D 标尺测距、拓扑缺陷诊断与整机干涉碰撞检测！参数：`kind`(`part_dimensions`/`point_to_point`/`clear_ruler`/`part_pair`/`interference`/`topology_defects`), 可选 `part`, `part_b`, `point_a_mm`, `point_b_mm`, `tolerance_mm`。\n\
          - `studio_edit_geometry`: 直接建模与布尔特征修改（严禁写 Python 改模型！）：参数 `part` + `ops` 数组（支持 `trim_plane`、`cut_box`、`add_plate`、`add_box`、`add_cylinder`、`drill_hole` 批量孔/沉头孔、`add_rib`、`split_half`、`hollow_shell`、`translate`/`rotate`/`scale`），或 `op: \"boolean_part\"` + `other_part` + `mode`。\n\
          - `studio_prep_process`: 全工艺前处理与 CAM/DXF 导出：`process`(`fdm`/`sla`/`sls`/`cnc`/`mold`/`sheet_metal`/`vacuum_cast`), `action`(`auto_orient`/`set_supports`/`nest_plates`/`auto_prep`/`nest_3d`/`afr`/`gcode`/`dfm_audit`/`add_ribs`/`unfold`/`make_bracket`/`analyze`), 可选 `part`/`parts`/`material`/`thickness_mm`/`export_dxf`/`assign`/`resin`/`batch_qty`/`post_processor`/`export_plate_index`。\n\
          - `studio_run_analysis`: `kind` = `fea_stress` | `wall_sizing` | `datum_lock` | `physical_fit` | `fdm_slice` | `sla_slice` | `mold_demold` | `mold_cooling` | `moldflow` | `optimize`; 可选 `part`, `scope`(`assembly`/`branch`/`part`), `load_kg`（单位 kg）, `scenario`(`cantilever_load`/`torque`/`fastener_clamp`/`drop_enclosure`), `force_axis`(`±x`/`±y`/`±z`), `fixed_face`(`auto`/`bottom`/`left`/`right`/...)。\n\
@@ -102,7 +102,7 @@ fn portable_agent_instructions(rt: AgentRuntime, mode: CodexMode) -> String {
          - `studio_view_control`: `peel_percent`(0..100), `color_mode`(`process`/`progress`/`material`/`cost`/`stress`), `camera_view`(`front`/`top`/`home`/...)。\n\
          - `studio_modify_design`: `batch_qty`, `strategy`(`zero_mold`/`hybrid_optimal`/`all_steel`), `part`, `assign_process`(`fdm`/`mold`/`cnc`/`sla`/`sls`/`sheet_metal`/`vacuum_cast`), `open_quote`。\n\
          - `studio_export_deliverable`: 完整交付、解析 B-Rep STEP 与打印机直连：`kind`(`brep_step`/`drawing_gdt`/`cad_export`/`factory_pack`/`printer_probe`/`printer_send`), 可选 `part`/`format`(`glb`/`obj`/`igs`/`step`/`stl`/`dxf`)/`whole_assembly`/`section_axis`(`x`/`y`/`z`)/`surface_ra_um`/`general_tolerance`/`protocol`(`klipper`/`octoprint`/`bambu_lan`)/`host`/`port`/`api_key`/`access_code`/`file_path`/`start_print`。\n\
-         - `studio_kinematics`: URDF 多关节实时联动、动态全行程碰撞扫描与参数化特征树：`action`(`inspect_joints`/`set_pose`/`reset_pose`/`sweep_collisions`/`inspect_features`/`suppress_feature`), 可选 `joint`/`value`/`poses`/`steps`/`jump_to_worst`/`part`/`feature_id`/`suppressed`。\n\
+         - `studio_kinematics`: URDF 多关节实时联动、动态全行程碰撞扫描、姿态耦合受力 FEA 与参数化特征树：`action`(`inspect_joints`/`set_pose`/`reset_pose`/`sweep_collisions`/`pose_fea`/`inspect_features`/`suppress_feature`/`tweak_feature`/`delete_feature`), 可选 `joint`/`value`/`poses`/`steps`/`jump_to_worst`/`payload_kg`/`part`/`feature_id`/`suppressed`/`delta_mm`。\n\
          回答保持简洁、直接的中文，严禁编造上下文中不存在的数值。"
     )
 }
@@ -502,8 +502,8 @@ pub fn studio_dynamic_tools_schema() -> Value {
                 "properties": {
                     "kind": {
                         "type": "string",
-                        "enum": ["part_dimensions", "part_pair", "interference", "topology_defects"],
-                        "description": "Measurement operation: 'part_dimensions' (bbox, centroid, volume, min/median wall thickness), 'part_pair' (clearance & collision between two parts), 'interference' (whole-assembly collision sweep), or 'topology_defects' (exact open/non-manifold/flipped/degenerate counts)."
+                        "enum": ["part_dimensions", "point_to_point", "clear_ruler", "part_pair", "interference", "topology_defects"],
+                        "description": "Measurement operation: 'part_dimensions' (bbox + live 3D X/Y/Z caliper + wall thickness), 'point_to_point' (live glowing 3D ruler line between two mm points or parts), 'clear_ruler' (clear 3D ruler overlay), 'part_pair' (clearance & collision between two parts), 'interference' (whole-assembly X-ray collision sweep), or 'topology_defects' (exact open/non-manifold/flipped/degenerate counts)."
                     },
                     "part": {
                         "type": "string",
@@ -511,7 +511,21 @@ pub fn studio_dynamic_tools_schema() -> Value {
                     },
                     "part_b": {
                         "type": "string",
-                        "description": "Second part_id or fuzzy name hint when kind is 'part_pair'."
+                        "description": "Second part_id or fuzzy name hint when kind is 'part_pair' or 'point_to_point'."
+                    },
+                    "point_a_mm": {
+                        "type": "array",
+                        "items": { "type": "number" },
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "description": "Optional [x, y, z] start point in mm for 'point_to_point'."
+                    },
+                    "point_b_mm": {
+                        "type": "array",
+                        "items": { "type": "number" },
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "description": "Optional [x, y, z] end point in mm for 'point_to_point'."
                     },
                     "tolerance_mm": {
                         "type": "number",
@@ -683,17 +697,19 @@ pub fn studio_dynamic_tools_schema() -> Value {
             let mut props = serde_json::Map::new();
             props.insert("action".into(), json!({
                 "type": "string",
-                "enum": ["inspect_joints", "set_pose", "reset_pose", "sweep_collisions", "inspect_features", "suppress_feature"],
-                "description": "Phase 7 URDF kinematics & parametric feature tree action: `inspect_joints` (list movable joints & limits), `set_pose` (articulate one or multiple joints live in 3D Metal via `poses` map of joint->deg/mm), `reset_pose` (zero all joints), `sweep_collisions` (dynamic self-collision sweep across joint range + safe limits + 3D workspace reach envelope), `inspect_features` / `suppress_feature` (inspect or toggle parametric CAD feature tree replay)."
+                "enum": ["inspect_joints", "set_pose", "reset_pose", "sweep_collisions", "pose_fea", "inspect_features", "suppress_feature", "tweak_feature", "delete_feature"],
+                "description": "Phase 7/8 URDF kinematics, pose-coupled FEA & parametric feature tree action: `inspect_joints`, `set_pose`, `reset_pose`, `sweep_collisions`, `pose_fea` (multi-body gravity + payload torque at active pose coupled directly into live 3D Stress Heatmap), `inspect_features`, `suppress_feature`, `tweak_feature` (±mm dimension edit & replay), `delete_feature`."
             }));
             props.insert("joint".into(), json!({ "type": "string", "description": "Optional single joint name to sweep or pose." }));
             props.insert("value".into(), json!({ "type": "number", "description": "Single joint angle in deg (revolute) or mm (prismatic)." }));
             props.insert("poses".into(), json!({ "type": "object", "description": "Map of { joint_name: deg_or_mm } for simultaneous multi-joint FK articulation." }));
             props.insert("steps".into(), json!({ "type": "integer", "minimum": 5, "maximum": 36 }));
             props.insert("jump_to_worst".into(), json!({ "type": "boolean" }));
-            props.insert("part".into(), json!({ "type": "string", "description": "Target part_id for feature tree inspection/suppression." }));
+            props.insert("payload_kg".into(), json!({ "type": "number", "minimum": 0.0, "maximum": 20.0, "description": "End-effector payload in kg for `pose_fea`." }));
+            props.insert("part".into(), json!({ "type": "string", "description": "Target part_id for feature tree inspection/editing." }));
             props.insert("feature_id".into(), json!({ "type": "integer", "minimum": 1 }));
             props.insert("suppressed".into(), json!({ "type": "boolean" }));
+            props.insert("delta_mm".into(), json!({ "type": "number", "minimum": -50.0, "maximum": 50.0, "description": "Parametric dimension delta in mm for `tweak_feature`." }));
             json!({
                 "type": "function",
                 "name": "studio_kinematics",

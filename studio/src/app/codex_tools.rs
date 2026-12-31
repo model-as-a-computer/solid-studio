@@ -305,7 +305,7 @@ fn handle_measure(
                 return (false, json!({ "ok": false, "error": "未找到目标部件" }), fx);
             };
             state.select_part(&pid);
-            match state.run_part_measure_summary(&pid) {
+            match state.measure_part_with_3d_caliper(&pid) {
                 Ok(m) => (
                     true,
                     json!({ "ok": true, "kind": kind, "measurement": m, "live_state": build_state_summary(state) }),
@@ -313,6 +313,59 @@ fn handle_measure(
                 ),
                 Err(e) => (false, json!({ "ok": false, "error": e }), fx),
             }
+        }
+        "point_to_point" => {
+            let pa = resolve_or_active(state, "part").unwrap_or_else(|| "assembly".into());
+            let pb = args
+                .get("part_b")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .and_then(|h| resolve_part_id(state, h).0)
+                .unwrap_or_else(|| pa.clone());
+            let parse_pt = |key: &str| -> Option<[f32; 3]> {
+                let arr = args.get(key)?.as_array()?;
+                if arr.len() < 3 {
+                    return None;
+                }
+                Some([
+                    arr[0].as_f64()? as f32,
+                    arr[1].as_f64()? as f32,
+                    arr[2].as_f64()? as f32,
+                ])
+            };
+            let pt_from_part = |st: &StudioState, pid: &str, max_corner: bool| -> [f32; 3] {
+                st.graph
+                    .as_ref()
+                    .and_then(|g| g.parts.iter().find(|p| p.part_id == pid))
+                    .map(|p| {
+                        if max_corner {
+                            p.metrics.bbox_max_mm
+                        } else {
+                            [
+                                0.5 * (p.metrics.bbox_min_mm[0] + p.metrics.bbox_max_mm[0]),
+                                0.5 * (p.metrics.bbox_min_mm[1] + p.metrics.bbox_max_mm[1]),
+                                0.5 * (p.metrics.bbox_min_mm[2] + p.metrics.bbox_max_mm[2]),
+                            ]
+                        }
+                    })
+                    .unwrap_or([0.0, 0.0, 0.0])
+            };
+            let pt_a = parse_pt("point_a_mm").unwrap_or_else(|| pt_from_part(state, &pa, false));
+            let pt_b = parse_pt("point_b_mm").unwrap_or_else(|| pt_from_part(state, &pb, pa == pb));
+            let rep = state.set_ruler_points_mm(&pa, pt_a, &pb, pt_b);
+            (
+                true,
+                json!({ "ok": true, "kind": kind, "ruler": rep, "live_state": build_state_summary(state) }),
+                fx,
+            )
+        }
+        "clear_ruler" => {
+            state.clear_ruler_overlay();
+            (
+                true,
+                json!({ "ok": true, "kind": kind, "cleared": true, "live_state": build_state_summary(state) }),
+                fx,
+            )
         }
         "topology_defects" => {
             let Some(pid) = resolve_or_active(state, "part") else {
@@ -1047,6 +1100,65 @@ fn handle_kinematics(
                 .and_then(Value::as_bool)
                 .unwrap_or(true);
             state.toggle_feature_suppressed(&pid, fid, suppressed)
+        }
+        "tweak_feature" => {
+            let Some(pid) = resolve_part(state) else {
+                return (
+                    false,
+                    json!({ "ok": false, "error": "未找到目标部件以微调特征参数" }),
+                    fx,
+                );
+            };
+            let Some(fid) = args.get("feature_id").and_then(Value::as_u64).map(|v| v as u32) else {
+                return (
+                    false,
+                    json!({ "ok": false, "error": "tweak_feature 缺少 feature_id 参数" }),
+                    fx,
+                );
+            };
+            let delta = args
+                .get("delta_mm")
+                .and_then(Value::as_f64)
+                .unwrap_or(1.0) as f32;
+            state.tweak_feature_param(&pid, fid, delta)
+        }
+        "delete_feature" => {
+            let Some(pid) = resolve_part(state) else {
+                return (
+                    false,
+                    json!({ "ok": false, "error": "未找到目标部件以删除特征" }),
+                    fx,
+                );
+            };
+            let Some(fid) = args.get("feature_id").and_then(Value::as_u64).map(|v| v as u32) else {
+                return (
+                    false,
+                    json!({ "ok": false, "error": "delete_feature 缺少 feature_id 参数" }),
+                    fx,
+                );
+            };
+            state.delete_feature_node(&pid, fid)
+        }
+        "pose_fea" => {
+            if let Some(obj) = args.get("poses").and_then(Value::as_object) {
+                let mut map = std::collections::HashMap::new();
+                for (k, v) in obj {
+                    if let Some(num) = v.as_f64() {
+                        map.insert(k.clone(), num);
+                    }
+                }
+                if !map.is_empty() {
+                    if let Err(e) = state.set_multi_joint_pose(&map) {
+                        return (false, json!({ "ok": false, "error": e }), fx);
+                    }
+                }
+            }
+            let payload = args
+                .get("payload_kg")
+                .and_then(Value::as_f64)
+                .map(|v| v as f32)
+                .unwrap_or(state.fea_load_kg);
+            state.run_kinematic_pose_fea(payload)
         }
         other => Err(format!("不支持的 studio_kinematics 动作：{other}")),
     };
@@ -3033,6 +3145,42 @@ mod codex_tools_tests {
         );
         assert!(ok, "{r_rst}");
         assert_eq!(st.phase7.joint_angles.len(), 0);
+
+        // 5. Phase 8: Parametric feature tweak (+2mm) & delete replay, 3D point-to-point ruler, and pose-coupled gravity FEA!
+        let (ok, r_twk, _) = dispatch_state_tool(
+            &mut st,
+            "studio_kinematics",
+            &json!({ "action": "tweak_feature", "part": "chassis_base_link", "feature_id": 1, "delta_mm": 2.0 }),
+        );
+        assert!(ok, "{r_twk}");
+        let z_tweaked = st.graph.as_ref().unwrap().parts[0].metrics.bbox_size_mm[2];
+        assert!((z_tweaked - 22.0).abs() < 0.25, "expected 16+6=22mm after +2mm tweak, got {z_tweaked}");
+
+        let (ok, r_del, _) = dispatch_state_tool(
+            &mut st,
+            "studio_kinematics",
+            &json!({ "action": "delete_feature", "part": "chassis_base_link", "feature_id": 2 }),
+        );
+        assert!(ok, "{r_del}");
+        assert_eq!(r_del["kinematics"]["remaining_count"], 1);
+
+        let (ok, r_rul, _) = dispatch_state_tool(
+            &mut st,
+            "studio_measure",
+            &json!({ "kind": "point_to_point", "part": "chassis_base_link", "point_a_mm": [0.0, 0.0, 0.0], "point_b_mm": [30.0, 40.0, 0.0] }),
+        );
+        assert!(ok, "{r_rul}");
+        assert!((r_rul["ruler"]["distance_mm"].as_f64().unwrap() - 50.0).abs() < 0.05);
+        assert!(st.compute_ruler_3d_overlay().pin_b_scene.is_some());
+
+        let (ok, r_pfea, _) = dispatch_state_tool(
+            &mut st,
+            "studio_kinematics",
+            &json!({ "action": "pose_fea", "poses": { "arm_yaw": 45.0 }, "payload_kg": 1.0 }),
+        );
+        assert!(ok, "{r_pfea}");
+        assert!(r_pfea["kinematics"]["peak_bending_moment_nm"].as_f64().unwrap() > 0.0);
+        assert!(st.phase8.pose_fea_badge.is_some());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

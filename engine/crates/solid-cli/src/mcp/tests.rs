@@ -27,7 +27,7 @@ fn mcp_jsonrpc_full_31_tool_roundtrip_with_project_sandbox_3d_and_print_bay() {
         }))
         .is_none());
 
-    // 3. tools/list -> exact 75 v3.0.0 tools (65 core + 10 Phase 1-7 pure-Rust kernels)!
+    // 3. tools/list -> exact 76 v3.0.0 tools (65 core + 11 Phase 1-8 pure-Rust kernels)!
     let list = srv
         .handle_message(&json!({
             "jsonrpc": "2.0",
@@ -36,7 +36,7 @@ fn mcp_jsonrpc_full_31_tool_roundtrip_with_project_sandbox_3d_and_print_bay() {
         }))
         .unwrap();
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 75);
+    assert_eq!(tools.len(), 76);
 
     // 4. Security check: fs_write with no open project -> no_active_project
     let no_proj = srv
@@ -741,6 +741,16 @@ fn mcp_phase6_pure_rust_kernel_tools_roundtrip() {
     );
     assert_eq!(sweep["joints_swept"], 1);
     assert!(sweep["total_poses_evaluated"].as_u64().unwrap() >= 10);
+
+    // Phase 8: Kinematics-Coupled Multi-Body Gravity & Payload FEA Torque Solver
+    let pfea = call(
+        &mut server,
+        114,
+        "kinematics_pose_gravity_fea",
+        json!({"poses": {"shoulder_yaw": 45.0}, "payload_kg": 1.0}),
+    );
+    assert_eq!(pfea["peak_joint_name"], "shoulder_yaw");
+    assert!(pfea["governing_equivalent_load_kg"].as_f64().unwrap() > 0.0);
 
     let _ = std::fs::remove_dir_all(&ws);
 }

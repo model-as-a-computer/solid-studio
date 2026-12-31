@@ -32,7 +32,12 @@ impl App {
                         surface_mm,
                     } => {
                         if self.surface.is_some(){self.dismiss_surface(cx);}
-                        if self.state.top_stage == TopStage::Adapt
+                        if self.state.top_stage == TopStage::Import
+                            && self.state.phase8.ruler_pick_mode
+                            && !double_click
+                        {
+                            let _ = self.state.record_ruler_pick(&part_id, surface_mm);
+                        } else if self.state.top_stage == TopStage::Adapt
                             && self.state.adapt_scope == AdaptScopeMode::IndivisibleUnit
                         {
                             if double_click {
@@ -384,12 +389,21 @@ impl App {
         if self.ui.button(cx, ids!(btn_dcad_measure_part)).clicked(actions) {
             let pid = self.state.selected_part_id.clone();
             if !pid.is_empty() {
-                if let Err(e) = self.state.run_part_measure_summary(&pid) {
+                if let Err(e) = self.state.measure_part_with_3d_caliper(&pid) {
                     self.state.last_dcad_summary = format!("测量失败：{e}");
                     self.state.push_receipt(self.state.last_dcad_summary.clone());
                 }
                 dirty = true;
             }
+        }
+        if self.ui.button(cx, ids!(btn_dcad_ruler)).clicked(actions) {
+            if self.state.phase8.ruler_pick_mode || self.state.phase8.ruler_pin_a.is_some() {
+                self.state.clear_ruler_overlay();
+                self.state.last_dcad_summary = "已清除 3D 标尺与尺寸标注".into();
+            } else {
+                self.state.toggle_ruler_pick_mode();
+            }
+            dirty = true;
         }
         if self.ui.button(cx, ids!(btn_dcad_interference)).clicked(actions) {
             if !self.state.last_interference_parts.is_empty() {
@@ -431,7 +445,56 @@ impl App {
                 dirty = true;
             }
         }
-        // Phase 7: URDF Kinematics & Dynamic Collision Sweep UI Actions
+        for (idx, rid) in [
+            ids!(btn_feat_0),
+            ids!(btn_feat_1),
+            ids!(btn_feat_2),
+            ids!(btn_feat_3),
+        ]
+        .iter()
+        .enumerate()
+        {
+            if self.ui.button(cx, *rid).clicked(actions) {
+                self.state.select_feature_row(idx);
+                dirty = true;
+            }
+        }
+        if self.ui.button(cx, ids!(btn_feat_toggle)).clicked(actions) {
+            let pid = self.state.selected_part_id.clone();
+            if let Some(node) = self.state.selected_feature_node() {
+                if let Err(e) = self
+                    .state
+                    .toggle_feature_suppressed(&pid, node.id, !node.suppressed)
+                {
+                    self.state.last_dcad_summary = format!("特征重放失败：{e}");
+                    self.state.push_receipt(self.state.last_dcad_summary.clone());
+                }
+                dirty = true;
+            }
+        }
+        for (bid, delta) in [(ids!(btn_feat_minus), -1.0f32), (ids!(btn_feat_plus), 1.0f32)] {
+            if self.ui.button(cx, bid).clicked(actions) {
+                let pid = self.state.selected_part_id.clone();
+                if let Some(node) = self.state.selected_feature_node() {
+                    if let Err(e) = self.state.tweak_feature_param(&pid, node.id, delta) {
+                        self.state.last_dcad_summary = format!("特征微调失败：{e}");
+                        self.state.push_receipt(self.state.last_dcad_summary.clone());
+                    }
+                    dirty = true;
+                }
+            }
+        }
+        if self.ui.button(cx, ids!(btn_feat_delete)).clicked(actions) {
+            let pid = self.state.selected_part_id.clone();
+            if let Some(node) = self.state.selected_feature_node() {
+                if let Err(e) = self.state.delete_feature_node(&pid, node.id) {
+                    self.state.last_dcad_summary = format!("删除特征失败：{e}");
+                    self.state.push_receipt(self.state.last_dcad_summary.clone());
+                }
+                dirty = true;
+            }
+        }
+        // Phase 7 & 8: URDF Kinematics, Dynamic Collision Sweep & Pose-Coupled FEA Actions
         if self.ui.button(cx, ids!(btn_kin_prev)).clicked(actions) {
             self.state.step_selected_joint(-1);
             dirty = true;
@@ -460,6 +523,14 @@ impl App {
             if let Err(e) = self.state.start_kinematic_sweep_async() {
                 self.state.phase7.kinematics_summary = e.clone();
                 self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_kin_fea)).clicked(actions) {
+            let payload = self.state.fea_load_kg.clamp(0.1, 10.0);
+            if let Err(e) = self.state.run_kinematic_pose_fea(payload) {
+                self.state.phase7.kinematics_summary = format!("姿态受力求解失败：{e}");
+                self.state.push_receipt(self.state.phase7.kinematics_summary.clone());
             }
             dirty = true;
         }

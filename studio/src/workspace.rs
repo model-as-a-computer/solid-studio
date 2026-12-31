@@ -543,6 +543,7 @@ impl StudioState {
         self.phase4.last_mold_parting_part_id.clear();
         self.phase4.last_mold_parting_segments.clear();
         self.phase7 = super::phase7::Phase7State::default();
+        self.phase8 = super::phase8::Phase8State::default();
         self.last_interference_parts.clear();
         self.last_dcad_summary.clear();
         self.top_stage = restore.stage;

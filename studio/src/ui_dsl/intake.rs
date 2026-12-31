@@ -271,9 +271,10 @@ macro_rules! studio_intake_panel {
                         btn_dcad_undo := SChipBtn{ text: "↩ 撤销", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
                     }
                     View{
-                        width: Fill, height: Fit, flow: Right, spacing: 4
-                        btn_dcad_measure_part := SChipBtn{ width: Fill, text: "📏 测尺寸/壁厚", padding: Inset{left: 4, right: 4, top: 3, bottom: 3} }
-                        btn_dcad_interference := SChipBtn{ width: Fill, text: "💥 碰撞检测", padding: Inset{left: 4, right: 4, top: 3, bottom: 3} }
+                        width: Fill, height: Fit, flow: Right, spacing: 3
+                        btn_dcad_measure_part := SChipBtn{ width: Fill, text: "📏 测尺寸", padding: Inset{left: 3, right: 3, top: 3, bottom: 3} }
+                        btn_dcad_ruler := SChipBtn{ width: Fill, text: "📐 3D标尺", padding: Inset{left: 3, right: 3, top: 3, bottom: 3} }
+                        btn_dcad_interference := SChipBtn{ width: Fill, text: "💥 碰撞", padding: Inset{left: 3, right: 3, top: 3, bottom: 3} }
                     }
                     View{
                         width: Fill, height: Fit, flow: Right, spacing: 3
@@ -282,7 +283,27 @@ macro_rules! studio_intake_panel {
                         btn_dcad_hollow := SChipBtn{ width: Fill, text: "🫧 抽壳", padding: Inset{left: 3, right: 3, top: 2.5, bottom: 2.5} }
                         btn_dcad_split := SChipBtn{ width: Fill, text: "✂ 拆分", padding: Inset{left: 3, right: 3, top: 2.5, bottom: 2.5} }
                     }
-                    lbl_dcad_summary := SWrapMuted{ text: "选中部件后可一键测量、检测碰撞或做纯 Rust 直接建模。", draw_text +: { color: #xb8c7df, font_size: 7.3 } }
+                    feat_tree_box := View{
+                        visible: false
+                        width: Fill
+                        height: Fit
+                        flow: Down
+                        spacing: 3
+                        padding: Inset{top: 3}
+                        View{
+                            width: Fill, height: Fit, flow: Right, align: Align{y: 0.5}, spacing: 3
+                            SLabelDim{ width: Fill, text: "参数化特征树", draw_text +: { color: #x7ec5ff, font_size: 7.4 } }
+                            btn_feat_toggle := SChipBtn{ text: "👁 抑制", padding: Inset{left: 4, right: 4, top: 1.5, bottom: 1.5} }
+                            btn_feat_minus := SChipBtn{ text: "-1mm", padding: Inset{left: 4, right: 4, top: 1.5, bottom: 1.5} }
+                            btn_feat_plus := SChipBtn{ text: "+1mm", padding: Inset{left: 4, right: 4, top: 1.5, bottom: 1.5} }
+                            btn_feat_delete := SChipBtn{ text: "🗑", padding: Inset{left: 4, right: 4, top: 1.5, bottom: 1.5} }
+                        }
+                        btn_feat_0 := SRowBtn{ visible: false, text: "", padding: Inset{left: 6, right: 6, top: 2, bottom: 2} }
+                        btn_feat_1 := SRowBtn{ visible: false, text: "", padding: Inset{left: 6, right: 6, top: 2, bottom: 2} }
+                        btn_feat_2 := SRowBtn{ visible: false, text: "", padding: Inset{left: 6, right: 6, top: 2, bottom: 2} }
+                        btn_feat_3 := SRowBtn{ visible: false, text: "", padding: Inset{left: 6, right: 6, top: 2, bottom: 2} }
+                    }
+                    lbl_dcad_summary := SWrapMuted{ text: "选中部件后可一键测量、3D 标尺测距、检测碰撞或纯 Rust 直接建模。", draw_text +: { color: #xb8c7df, font_size: 7.3 } }
                 }
 
                 kinematics_card := SCard{
@@ -310,10 +331,11 @@ macro_rules! studio_intake_panel {
                         btn_kin_p100 := SChipBtn{ width: Fill, text: "+100%", padding: Inset{left: 2, right: 2, top: 2, bottom: 2} }
                     }
                     View{
-                        width: Fill, height: Fit, flow: Right, spacing: 4
-                        btn_kin_sweep := SChipBtn{ width: Fill, text: "🤖 全行程碰撞扫描", padding: Inset{left: 4, right: 4, top: 3, bottom: 3} }
-                        btn_kin_worst := SChipBtn{ text: "🎯 碰撞姿态", padding: Inset{left: 5, right: 5, top: 3, bottom: 3} }
-                        btn_kin_cancel := SChipBtn{ visible: false, text: "■ 停止", padding: Inset{left: 5, right: 5, top: 3, bottom: 3} }
+                        width: Fill, height: Fit, flow: Right, spacing: 3
+                        btn_kin_sweep := SChipBtn{ width: Fill, text: "🤖 碰撞扫描", padding: Inset{left: 3, right: 3, top: 3, bottom: 3} }
+                        btn_kin_fea := SChipBtn{ width: Fill, text: "⚡ 姿态受力", padding: Inset{left: 3, right: 3, top: 3, bottom: 3} }
+                        btn_kin_worst := SChipBtn{ visible: false, text: "🎯 碰撞姿态", padding: Inset{left: 4, right: 4, top: 3, bottom: 3} }
+                        btn_kin_cancel := SChipBtn{ visible: false, text: "■ 停止", padding: Inset{left: 4, right: 4, top: 3, bottom: 3} }
                     }
                     lbl_kin_summary := SWrapMuted{ text: "支持多关节实时 3D 联动与全行程自碰撞扫描（后台异步执行）。", draw_text +: { color: #xaad8de, font_size: 7.3 } }
                 }
