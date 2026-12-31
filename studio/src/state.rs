@@ -1408,12 +1408,19 @@ impl StudioState {
         let rt_name = self.codex_bridge.active_runtime_name();
         let model_lbl = self.codex_bridge.active_model_label();
         let mode_lbl = self.codex_bridge.mode.badge_label();
-        self.push_receipt(format!("✓ 已切换 Agent：{rt_name} · {model_lbl} · {mode_lbl}"));
+        let prof_tag = if profile.runtime == AgentRuntime::Octos {
+            format!(" ({})", self.codex_bridge.octos_profile)
+        } else {
+            String::new()
+        };
+        self.push_receipt(format!(
+            "✓ 已切换 Agent：{rt_name}{prof_tag} · {model_lbl} · {mode_lbl}"
+        ));
         if prev_rt != profile.runtime {
             self.push_chat(
                 false,
                 format!(
-                    "已切换本地 Agent 为 **{rt_name}**（模型：`{model_lbl}`，策略：`{mode_lbl}`）。可直接提问或驱动 Studio 界面。"
+                    "已切换本地 Agent 为 **{rt_name}{prof_tag}**（模型：`{model_lbl}`，策略：`{mode_lbl}`）。可直接提问或驱动 Studio 界面。"
                 ),
             );
         }

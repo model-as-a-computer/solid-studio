@@ -387,6 +387,138 @@ macro_rules! studio_dialogs_panel {
                         }
                     }
 
+                    // Octos-only Profile Selector & Inline Route Config Panel
+                    as_octos_panel := SCard{
+                        visible: false
+                        width: Fill
+                        spacing: 6
+                        padding: Inset{left: 11, right: 11, top: 9, bottom: 9}
+                        draw_bg +: {
+                            color: #x1a2029
+                            border_color: #x37475e
+                            border_radius: 6.0
+                        }
+                        View{
+                            width: Fill
+                            height: Fit
+                            flow: Right
+                            align: Align{y: 0.5}
+                            spacing: 6
+                            lbl_as_op_hdr := SLabelBold{
+                                width: Fill
+                                text: "Octos Profile 选择"
+                                draw_text +: { font_size: 8.4, color: #xdde6f5 }
+                            }
+                            btn_as_op_prev := SChipBtn{ text: "◀", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                            lbl_as_op_page := SLabelMuted{ text: "1/1", draw_text +: { font_size: 7.4 } }
+                            btn_as_op_next := SChipBtn{ text: "▶", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                            btn_as_op_migrate := SChipBtn{
+                                visible: false
+                                text: "导入旧版 v2"
+                                draw_bg +: { color: #x292418, border_color: #x8a6930 }
+                                draw_text +: { color: #xffd488, font_size: 7.5 }
+                            }
+                            btn_as_op_route_toggle := SChipBtn{
+                                text: "+ 配置路由"
+                                draw_bg +: { color: #x1d2b3a, border_color: #x3f6fa3 }
+                                draw_text +: { color: #x9ccbff, font_size: 7.5 }
+                            }
+                        }
+                        View{
+                            width: Fill
+                            height: Fit
+                            flow: Down
+                            spacing: 4
+                            View{
+                                width: Fill
+                                height: Fit
+                                flow: Right
+                                spacing: 6
+                                btn_as_op_0 := SVariantBtn{ width: Fill, text: "local", padding: Inset{left: 8, right: 8, top: 4, bottom: 4} }
+                                btn_as_op_1 := SVariantBtn{ width: Fill, text: "", padding: Inset{left: 8, right: 8, top: 4, bottom: 4} }
+                            }
+                            View{
+                                width: Fill
+                                height: Fit
+                                flow: Right
+                                spacing: 6
+                                btn_as_op_2 := SVariantBtn{ width: Fill, text: "", padding: Inset{left: 8, right: 8, top: 4, bottom: 4} }
+                                btn_as_op_3 := SVariantBtn{ width: Fill, text: "", padding: Inset{left: 8, right: 8, top: 4, bottom: 4} }
+                            }
+                        }
+                        lbl_as_op_summary := SLabelMuted{
+                            width: Fill
+                            text: ""
+                            draw_text +: { font_size: 7.4, color: #x94a8c7 }
+                        }
+
+                        // Collapsible Inline Octos Route Form (writes via OUP 3.0 `profile/llm/upsert`)
+                        as_octos_route_form := RoundedView{
+                            visible: false
+                            width: Fill
+                            height: Fit
+                            flow: Down
+                            spacing: 6
+                            padding: Inset{left: 9, right: 9, top: 8, bottom: 8}
+                            draw_bg +: {
+                                color: #x161b23
+                                border_size: 1.0
+                                border_color: #x3d587a
+                                border_radius: 5.0
+                            }
+                            View{
+                                width: Fill
+                                height: Fit
+                                flow: Right
+                                align: Align{y: 0.5}
+                                spacing: 5
+                                SLabelMuted{ text: "Provider", draw_text +: { font_size: 7.6 } }
+                                btn_as_or_prov_0 := SChipBtn{ width: Fill, text: "OpenAI" }
+                                btn_as_or_prov_1 := SChipBtn{ width: Fill, text: "OpenAI 兼容" }
+                                btn_as_or_prov_2 := SChipBtn{ width: Fill, text: "Anthropic" }
+                                btn_as_or_prov_3 := SChipBtn{ width: Fill, text: "Gemini" }
+                            }
+                            inp_as_or_url := TextInputFlat{
+                                width: Fill
+                                height: 27
+                                empty_text: "Base URL（如 http://127.0.0.1:8000/v1，官方默认可留空）"
+                            }
+                            View{
+                                width: Fill
+                                height: Fit
+                                flow: Right
+                                spacing: 6
+                                inp_as_or_model := TextInputFlat{
+                                    width: Fill
+                                    height: 27
+                                    empty_text: "模型 ID（如 DeepSeek-V4.1-Flash）"
+                                }
+                                inp_as_or_key := TextInputFlat{
+                                    width: Fill
+                                    height: 27
+                                    empty_text: "API Key（直写 ~/.octos，可留空）"
+                                }
+                            }
+                            View{
+                                width: Fill
+                                height: Fit
+                                flow: Right
+                                align: Align{y: 0.5}
+                                spacing: 6
+                                SLabelMuted{
+                                    width: Fill
+                                    text: "直调 OUP profile/llm/upsert 写入 ~/.octos/octos.db，Studio 不留存密钥。"
+                                    draw_text +: { font_size: 7.1 }
+                                }
+                                btn_as_or_cancel := SChipBtn{ text: "收起" }
+                                btn_as_or_save := SEmeraldBtn{
+                                    text: "写入 Octos 路由"
+                                    padding: Inset{left: 9, right: 9, top: 4, bottom: 4}
+                                }
+                            }
+                        }
+                    }
+
                     // Section 2: Model, Reasoning Effort & Policy
                     SLabelBold{
                         text: "2. 实时模型、推理强度与权限策略"

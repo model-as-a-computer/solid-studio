@@ -122,6 +122,12 @@ pub struct App {
     #[rust]
     agent_setup_notice: String,
     #[rust]
+    octos_profile_page: usize,
+    #[rust]
+    octos_route_form_open: bool,
+    #[rust]
+    octos_route_provider_idx: usize,
+    #[rust]
     visible_chat_indices: Vec<usize>,
     #[rust]
     copied_chat_feedback: Option<(usize, f64)>,

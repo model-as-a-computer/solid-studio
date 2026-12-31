@@ -2,17 +2,24 @@
 //!
 //! Mirrors the Aisle Studio / Hagency onboarding flow:
 //! - Parallel non-blocking local binary + auth/account + live model probing
-//! - Zero credentials stored by Solid Studio (strictly reuses each CLI's local login)
-//! - Instant live runtime, model, reasoning-effort, and permission switching
+//! - Octos 3.0 Profile selector, legacy v2 profile import (`octos migrate -y`),
+//!   and inline LLM route configuration via OUP 3.0 `profile/llm/upsert`
+//! - Zero credentials stored by Solid Studio (strictly reuses each CLI's local store)
 
 use super::*;
-use crate::agent_setup::{self, AgentRuntime};
+use crate::agent_setup::{self, AgentRuntime, OctosRouteDraft, OCTOS_PROVIDERS};
 
 impl App {
     pub(super) fn open_agent_setup(&mut self, cx: &mut Cx) {
         self.close_screen_picker(cx);
         self.agent_setup_draft = self.state.agent_profile.clone();
+        if self.agent_setup_draft.octos_profile.trim().is_empty() {
+            self.agent_setup_draft.octos_profile = "local".into();
+        }
         self.agent_setup_notice.clear();
+        self.octos_profile_page = 0;
+        self.octos_route_form_open = false;
+        self.octos_route_provider_idx = 1; // Default: OpenAI 兼容
         self.agent_setup_open = true;
         self.state
             .agent_probes
@@ -24,10 +31,20 @@ impl App {
     pub(super) fn close_agent_setup(&mut self, cx: &mut Cx) {
         self.agent_setup_open = false;
         self.agent_setup_notice.clear();
+        self.octos_route_form_open = false;
+        self.ui.text_input(cx, ids!(inp_as_or_key)).set_text(cx, "");
         self.ui
             .view(cx, ids!(agent_setup_modal))
             .set_visible(cx, false);
         self.ui.redraw(cx);
+    }
+
+    fn models_for_draft(&self, probe: &agent_setup::AgentProbe) -> Vec<(String, String)> {
+        if self.agent_setup_draft.runtime == AgentRuntime::Octos {
+            probe.models_for_octos_profile(&self.agent_setup_draft.octos_profile)
+        } else {
+            probe.available_models()
+        }
     }
 
     pub(super) fn sync_agent_setup(&mut self, cx: &mut Cx) {
@@ -36,6 +53,21 @@ impl App {
             .set_visible(cx, self.agent_setup_open);
         if !self.agent_setup_open {
             return;
+        }
+
+        if let Some(notice) = self.state.agent_probes.last_action_notice.take() {
+            self.agent_setup_notice = notice;
+            if self.agent_setup_draft.runtime == AgentRuntime::Octos {
+                let probe = self.state.agent_probes.probe_for(AgentRuntime::Octos);
+                let models = probe.models_for_octos_profile(&self.agent_setup_draft.octos_profile);
+                if let Some((first_m, _)) = models.first() {
+                    if self.agent_setup_draft.model.is_empty()
+                        || !models.iter().any(|(m, _)| m == &self.agent_setup_draft.model)
+                    {
+                        self.agent_setup_draft.model = first_m.clone();
+                    }
+                }
+            }
         }
 
         // Top summary badge across all 3 runtimes
@@ -113,13 +145,17 @@ impl App {
                 "正在探测账号与模型…".to_string()
             } else if probe.auth_verified {
                 let ver = probe.version.as_deref().unwrap_or("已验证");
-                let m_cnt = probe.live_models.len();
-                if m_cnt > 0 {
-                    format!("v{ver} · {m_cnt} 个实时模型")
-                } else if let Some(acct) = &probe.account_label {
-                    truncate_label(acct, 22)
+                if rt == AgentRuntime::Octos && !probe.octos_profiles.is_empty() {
+                    format!("v{ver} · {} 个 Profile", probe.octos_profiles.len())
                 } else {
-                    format!("v{ver} · 已就绪")
+                    let m_cnt = probe.live_models.len();
+                    if m_cnt > 0 {
+                        format!("v{ver} · {m_cnt} 个实时模型")
+                    } else if let Some(acct) = &probe.account_label {
+                        truncate_label(acct, 22)
+                    } else {
+                        format!("v{ver} · 已就绪")
+                    }
                 }
             } else if probe.installed {
                 let ver = probe.version.as_deref().unwrap_or("已安装");
@@ -191,12 +227,10 @@ impl App {
             .set_text(cx, &format!("传输协议：{}", rt.transport_summary()));
 
         let login_btn = self.ui.button(cx, ids!(btn_as_login));
-        login_btn.set_visible(cx, probe.installed);
+        login_btn.set_visible(cx, probe.installed && rt != AgentRuntime::Octos);
         login_btn.set_text(
             cx,
-            if rt == AgentRuntime::Octos {
-                "配置引导"
-            } else if probe.auth_verified {
+            if probe.auth_verified {
                 "切换账号"
             } else {
                 "登录账号"
@@ -206,18 +240,138 @@ impl App {
             .button(cx, ids!(btn_as_check))
             .set_visible(cx, probe.installed);
 
+        // Octos-only Profile Selector + Legacy v2 Migration + Inline Route Form
+        let show_octos = rt == AgentRuntime::Octos && probe.installed;
+        self.ui
+            .view(cx, ids!(as_octos_panel))
+            .set_visible(cx, show_octos);
+        if show_octos {
+            let profiles = &probe.octos_profiles;
+            let total_pages = profiles.len().div_ceil(4).max(1);
+            if self.octos_profile_page >= total_pages {
+                self.octos_profile_page = total_pages - 1;
+            }
+            let page_start = self.octos_profile_page * 4;
+            let show_pager = total_pages > 1;
+            self.ui
+                .button(cx, ids!(btn_as_op_prev))
+                .set_visible(cx, show_pager);
+            self.ui
+                .button(cx, ids!(btn_as_op_next))
+                .set_visible(cx, show_pager);
+            self.ui
+                .label(cx, ids!(lbl_as_op_page))
+                .set_visible(cx, show_pager);
+            if show_pager {
+                self.ui.label(cx, ids!(lbl_as_op_page)).set_text(
+                    cx,
+                    &format!("{}/{total_pages}", self.octos_profile_page + 1),
+                );
+            }
+            self.ui.label(cx, ids!(lbl_as_op_hdr)).set_text(
+                cx,
+                &format!(
+                    "Octos Profile（当前：{} · 共 {} 个）",
+                    self.agent_setup_draft.octos_profile,
+                    profiles.len().max(1)
+                ),
+            );
+
+            let has_v2 = probe.octos_legacy_v2_count > 0;
+            let mig_btn = self.ui.button(cx, ids!(btn_as_op_migrate));
+            mig_btn.set_visible(cx, has_v2);
+            mig_btn.set_enabled(cx, !self.state.agent_probes.octos_action_busy);
+            if has_v2 {
+                mig_btn.set_text(cx, &format!("导入旧版 v2 ({})", probe.octos_legacy_v2_count));
+            }
+            self.ui.button(cx, ids!(btn_as_op_route_toggle)).set_text(
+                cx,
+                if self.octos_route_form_open {
+                    "收起路由配置"
+                } else {
+                    "+ 配置路由"
+                },
+            );
+
+            let op_ids = [
+                ids!(btn_as_op_0),
+                ids!(btn_as_op_1),
+                ids!(btn_as_op_2),
+                ids!(btn_as_op_3),
+            ];
+            for (slot, btn_id) in op_ids.iter().enumerate() {
+                if let Some(info) = profiles.get(page_start + slot) {
+                    self.ui.button(cx, *btn_id).set_visible(cx, true);
+                    let active = self.agent_setup_draft.octos_profile == info.id;
+                    let m_cnt = info.models.len();
+                    let label = if m_cnt > 0 {
+                        format!("{} · {} 模型", truncate_label(&info.id, 18), m_cnt)
+                    } else {
+                        format!("{} · 无路由", truncate_label(&info.id, 18))
+                    };
+                    self.ui.button(cx, *btn_id).set_text(cx, &label);
+                    Self::style_variant_card(
+                        cx,
+                        &self.ui.widget(cx, *btn_id),
+                        active,
+                        vec4(0.31, 0.80, 0.54, 1.0),
+                    );
+                } else {
+                    self.ui.button(cx, *btn_id).set_visible(cx, false);
+                }
+            }
+
+            let summary = probe
+                .octos_profile_info(&self.agent_setup_draft.octos_profile)
+                .map(|info| {
+                    if info.routes_summary.is_empty() {
+                        format!("Profile `{}` 暂未绑定 LLM 路由，可点右上角「+ 配置路由」直接添加。", info.id)
+                    } else {
+                        format!("当前 Profile 路由：{}", truncate_label(&info.routes_summary, 78))
+                    }
+                })
+                .unwrap_or_else(|| "默认使用 `local` Profile".into());
+            self.ui
+                .label(cx, ids!(lbl_as_op_summary))
+                .set_text(cx, &summary);
+
+            self.ui
+                .view(cx, ids!(as_octos_route_form))
+                .set_visible(cx, self.octos_route_form_open);
+            if self.octos_route_form_open {
+                let prov_ids = [
+                    ids!(btn_as_or_prov_0),
+                    ids!(btn_as_or_prov_1),
+                    ids!(btn_as_or_prov_2),
+                    ids!(btn_as_or_prov_3),
+                ];
+                for (i, pid) in prov_ids.iter().enumerate() {
+                    if let Some((_, label)) = OCTOS_PROVIDERS.get(i) {
+                        self.ui.button(cx, *pid).set_text(cx, label);
+                        Self::style_layer_toggle(
+                            cx,
+                            &self.ui.widget(cx, *pid),
+                            self.octos_route_provider_idx == i,
+                        );
+                    }
+                }
+                self.ui
+                    .button(cx, ids!(btn_as_or_save))
+                    .set_enabled(cx, !self.state.agent_probes.octos_action_busy);
+            }
+        }
+
         // Live Discovered Model Selector (up to 4 choices in a 2x2 grid)
-        let models = probe.available_models();
+        let models = self.models_for_draft(&probe);
         let model_ids = [
             ids!(btn_as_model_0),
             ids!(btn_as_model_1),
             ids!(btn_as_model_2),
             ids!(btn_as_model_3),
         ];
-        let matched_any = models
-            .iter()
-            .take(4)
-            .any(|(id, _)| !self.agent_setup_draft.model.is_empty() && *id == self.agent_setup_draft.model);
+        let matched_any = models.iter().take(4).any(|(id, _)| {
+            !self.agent_setup_draft.model.is_empty() && *id == self.agent_setup_draft.model
+        });
         for (i, btn_id) in model_ids.iter().enumerate() {
             if let Some((id, label)) = models.get(i) {
                 self.ui.button(cx, *btn_id).set_visible(cx, true);
@@ -337,36 +491,136 @@ impl App {
             (AgentRuntime::Antigravity, ids!(btn_as_rt_agy)),
             (AgentRuntime::Octos, ids!(btn_as_rt_octos)),
         ] {
-            if self.ui.button(cx, btn_id).clicked(actions) {
-                if self.agent_setup_draft.runtime != rt {
-                    self.agent_setup_draft.runtime = rt;
-                    let models = self.state.agent_probes.probe_for(rt).available_models();
-                    self.agent_setup_draft.model = models
-                        .first()
-                        .map(|(id, _)| id.clone())
-                        .unwrap_or_default();
-                    let efforts = rt.efforts();
-                    if !efforts
-                        .iter()
-                        .any(|(code, _)| *code == self.agent_setup_draft.effort)
-                    {
-                        self.agent_setup_draft.effort = efforts
-                            .get(1)
-                            .or_else(|| efforts.first())
-                            .map(|(c, _)| (*c).to_string())
-                            .unwrap_or_else(|| "medium".into());
-                    }
-                    self.agent_setup_notice.clear();
-                    dirty = true;
+            if self.ui.button(cx, btn_id).clicked(actions) && self.agent_setup_draft.runtime != rt {
+                self.agent_setup_draft.runtime = rt;
+                self.octos_route_form_open = false;
+                let probe = self.state.agent_probes.probe_for(rt).clone();
+                let models = self.models_for_draft(&probe);
+                self.agent_setup_draft.model = models
+                    .first()
+                    .map(|(id, _)| id.clone())
+                    .unwrap_or_default();
+                let efforts = rt.efforts();
+                if !efforts
+                    .iter()
+                    .any(|(code, _)| *code == self.agent_setup_draft.effort)
+                {
+                    self.agent_setup_draft.effort = efforts
+                        .get(1)
+                        .or_else(|| efforts.first())
+                        .map(|(c, _)| (*c).to_string())
+                        .unwrap_or_else(|| "medium".into());
                 }
+                self.agent_setup_notice.clear();
+                dirty = true;
             }
         }
 
-        let probe_models = self
+        // Octos Profile Pagination, Selection, Legacy v2 Import & Inline Route Upsert
+        if self.agent_setup_draft.runtime == AgentRuntime::Octos {
+            let oct_probe = self.state.agent_probes.probe_for(AgentRuntime::Octos).clone();
+            let total_pages = oct_probe.octos_profiles.len().div_ceil(4).max(1);
+            if self.ui.button(cx, ids!(btn_as_op_prev)).clicked(actions) {
+                self.octos_profile_page = self.octos_profile_page.saturating_sub(1);
+                dirty = true;
+            }
+            if self.ui.button(cx, ids!(btn_as_op_next)).clicked(actions) {
+                self.octos_profile_page = (self.octos_profile_page + 1).min(total_pages - 1);
+                dirty = true;
+            }
+            let page_start = self.octos_profile_page * 4;
+            for (slot, btn_id) in [
+                ids!(btn_as_op_0),
+                ids!(btn_as_op_1),
+                ids!(btn_as_op_2),
+                ids!(btn_as_op_3),
+            ]
+            .iter()
+            .enumerate()
+            {
+                if self.ui.button(cx, *btn_id).clicked(actions) {
+                    if let Some(info) = oct_probe.octos_profiles.get(page_start + slot) {
+                        self.agent_setup_draft.octos_profile = info.id.clone();
+                        self.agent_setup_draft.model = info.default_model.clone();
+                        self.agent_setup_notice.clear();
+                        dirty = true;
+                    }
+                }
+            }
+            if self.ui.button(cx, ids!(btn_as_op_migrate)).clicked(actions) {
+                self.state
+                    .agent_probes
+                    .trigger_octos_migrate(paths::resolve_codex_cwd());
+                self.agent_setup_notice =
+                    "正在运行 `octos migrate -y` 导入旧版 v2 Profile 与路由…".into();
+                dirty = true;
+            }
+            if self
+                .ui
+                .button(cx, ids!(btn_as_op_route_toggle))
+                .clicked(actions)
+            {
+                self.octos_route_form_open = !self.octos_route_form_open;
+                dirty = true;
+            }
+            if self.ui.button(cx, ids!(btn_as_or_cancel)).clicked(actions) {
+                self.octos_route_form_open = false;
+                self.ui.text_input(cx, ids!(inp_as_or_key)).set_text(cx, "");
+                dirty = true;
+            }
+            for (i, pid) in [
+                ids!(btn_as_or_prov_0),
+                ids!(btn_as_or_prov_1),
+                ids!(btn_as_or_prov_2),
+                ids!(btn_as_or_prov_3),
+            ]
+            .iter()
+            .enumerate()
+            {
+                if self.ui.button(cx, *pid).clicked(actions) {
+                    self.octos_route_provider_idx = i;
+                    dirty = true;
+                }
+            }
+            if self.ui.button(cx, ids!(btn_as_or_save)).clicked(actions) {
+                let provider = OCTOS_PROVIDERS
+                    .get(self.octos_route_provider_idx)
+                    .map(|(code, _)| (*code).to_string())
+                    .unwrap_or_else(|| "openai_compatible".into());
+                let base_url = self.ui.text_input(cx, ids!(inp_as_or_url)).text();
+                let model = self.ui.text_input(cx, ids!(inp_as_or_model)).text();
+                let api_key = self.ui.text_input(cx, ids!(inp_as_or_key)).text();
+                if model.trim().is_empty() {
+                    self.agent_setup_notice =
+                        "请先填写模型 ID（例如 DeepSeek-V4.1-Flash 或 gpt-4o）。".into();
+                } else {
+                    // Immediately clear API key field from UI state; Studio never persists it.
+                    self.ui.text_input(cx, ids!(inp_as_or_key)).set_text(cx, "");
+                    self.agent_setup_draft.model = model.trim().to_string();
+                    self.octos_route_form_open = false;
+                    self.state.agent_probes.trigger_octos_upsert_route(
+                        OctosRouteDraft {
+                            profile_id: self.agent_setup_draft.octos_profile.clone(),
+                            provider,
+                            base_url,
+                            model,
+                            api_key,
+                        },
+                        paths::resolve_codex_cwd(),
+                    );
+                    self.agent_setup_notice =
+                        "正在通过 OUP 3.0 写入 ~/.octos/octos.db 并刷新模型列表…".into();
+                }
+                dirty = true;
+            }
+        }
+
+        let active_probe = self
             .state
             .agent_probes
             .probe_for(self.agent_setup_draft.runtime)
-            .available_models();
+            .clone();
+        let probe_models = self.models_for_draft(&active_probe);
         for (i, btn_id) in [
             ids!(btn_as_model_0),
             ids!(btn_as_model_1),

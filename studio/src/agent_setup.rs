@@ -111,6 +111,36 @@ impl AgentRuntime {
     }
 }
 
+/// Non-credential summary of a single Octos 3.0 profile and its live LLM routes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OctosProfileInfo {
+    pub id: String,
+    pub name: String,
+    pub default_model: String,
+    pub route_count: usize,
+    pub ready_routes: usize,
+    pub models: Vec<(String, String)>,
+    pub routes_summary: String,
+}
+
+/// Transient form draft for writing a route directly into Octos's own `~/.octos/octos.db`
+/// via OUP 3.0 `profile/llm/upsert`. Solid Studio NEVER persists `api_key` to disk.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OctosRouteDraft {
+    pub profile_id: String,
+    pub provider: String,
+    pub base_url: String,
+    pub model: String,
+    pub api_key: String,
+}
+
+pub const OCTOS_PROVIDERS: &[(&str, &str)] = &[
+    ("openai", "OpenAI"),
+    ("openai_compatible", "OpenAI 兼容"),
+    ("anthropic", "Anthropic"),
+    ("gemini", "Gemini"),
+];
+
 /// Non-credential local runtime discovery & live qualification status.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentProbe {
@@ -122,6 +152,8 @@ pub struct AgentProbe {
     pub account_label: Option<String>,
     pub auth_detail: String,
     pub live_models: Vec<(String, String)>,
+    pub octos_profiles: Vec<OctosProfileInfo>,
+    pub octos_legacy_v2_count: usize,
     pub probing: bool,
 }
 
@@ -142,6 +174,8 @@ impl AgentProbe {
                 format!("未检测到本机 `{}` 命令", runtime.default_binary())
             },
             live_models: Vec::new(),
+            octos_profiles: Vec::new(),
+            octos_legacy_v2_count: 0,
             probing: installed,
         }
     }
@@ -151,6 +185,27 @@ impl AgentProbe {
             return self.live_models.clone();
         }
         self.runtime.fallback_models()
+    }
+
+    pub fn octos_profile_info(&self, profile_id: &str) -> Option<&OctosProfileInfo> {
+        let target = if profile_id.trim().is_empty() {
+            "local"
+        } else {
+            profile_id.trim()
+        };
+        self.octos_profiles
+            .iter()
+            .find(|p| p.id == target)
+            .or_else(|| self.octos_profiles.first())
+    }
+
+    pub fn models_for_octos_profile(&self, profile_id: &str) -> Vec<(String, String)> {
+        if let Some(info) = self.octos_profile_info(profile_id) {
+            if !info.models.is_empty() {
+                return info.models.clone();
+            }
+        }
+        self.available_models()
     }
 
     pub fn status_tag(&self) -> &'static str {
@@ -174,6 +229,8 @@ pub struct AgentProfile {
     pub model: String,
     #[serde(default = "default_effort")]
     pub effort: String,
+    #[serde(default = "default_octos_profile")]
+    pub octos_profile: String,
     #[serde(default)]
     pub workspace_write: bool,
 }
@@ -182,12 +239,17 @@ fn default_effort() -> String {
     "medium".into()
 }
 
+fn default_octos_profile() -> String {
+    "local".into()
+}
+
 impl Default for AgentProfile {
     fn default() -> Self {
         Self {
             runtime: AgentRuntime::Codex,
             model: String::new(),
             effort: "medium".into(),
+            octos_profile: "local".into(),
             workspace_write: false,
         }
     }
@@ -529,59 +591,183 @@ pub(crate) fn parse_agy_models(session_resp: &Value) -> Vec<(String, String)> {
     out
 }
 
-pub(crate) fn parse_octos_routes(resp: &Value) -> (bool, Option<String>, String, Vec<(String, String)>) {
+pub(crate) fn resolve_octos_data_dir() -> Option<PathBuf> {
+    for var in ["SOLID_OCTOS_HOME", "OCTOS_DATA_DIR", "OCTOS_HOME"] {
+        if let Some(v) = std::env::var_os(var).filter(|s| !s.is_empty()) {
+            let p = PathBuf::from(v);
+            if p.is_dir() {
+                return Some(p);
+            }
+        }
+    }
+    paths::resolve_real_home()
+        .map(|h| h.join(".octos"))
+        .filter(|p| p.is_dir())
+}
+
+fn discover_octos_v3_profile_ids(data_dir: &Path) -> Vec<(String, String)> {
+    let db = data_dir.join("octos.db");
+    let mut out: Vec<(String, String)> = Vec::new();
+    if db.is_file() {
+        let query = "SELECT p.id, coalesce(nullif(p.name,''), p.id) FROM profiles p \
+                     UNION \
+                     SELECT r.profile_id, r.profile_id FROM llm_routes r \
+                     WHERE r.profile_id NOT IN (SELECT id FROM profiles) \
+                     ORDER BY 1;";
+        if let Ok(res) = Command::new("sqlite3")
+            .arg("-readonly")
+            .arg(&db)
+            .arg(query)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+        {
+            if res.status.success() {
+                let text = String::from_utf8_lossy(&res.stdout);
+                for line in text.lines() {
+                    let trimmed = line.trim();
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+                    let mut parts = trimmed.splitn(2, '|');
+                    let id = parts.next().unwrap_or("").trim();
+                    let name = parts.next().unwrap_or(id).trim();
+                    if !id.is_empty() && !out.iter().any(|(k, _)| k == id) {
+                        out.push((id.to_string(), name.to_string()));
+                    }
+                }
+            }
+        }
+    }
+    if let Some(pos) = out.iter().position(|(id, _)| id == "local") {
+        let local = out.remove(pos);
+        out.insert(0, local);
+    } else {
+        out.insert(0, ("local".into(), "Local Owner".into()));
+    }
+    out
+}
+
+pub(crate) fn count_unmigrated_octos_v2_profiles(
+    data_dir: &Path,
+    v3_ids: &[(String, String)],
+) -> usize {
+    let profiles_dir = data_dir.join("profiles");
+    let Ok(rd) = std::fs::read_dir(profiles_dir) else {
+        return 0;
+    };
+    let mut count = 0usize;
+    for entry in rd.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if stem == "admin" || stem == "octos" {
+            continue;
+        }
+        if !v3_ids.iter().any(|(id, _)| id == stem) {
+            count += 1;
+        }
+    }
+    count
+}
+
+pub(crate) fn parse_octos_profile_routes(
+    id: &str,
+    name: &str,
+    resp: &Value,
+) -> OctosProfileInfo {
     let mut models: Vec<(String, String)> = Vec::new();
     let default_model = resp
         .get("default_model")
         .and_then(Value::as_str)
-        .filter(|s| !s.is_empty());
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let mut route_count = 0usize;
     let mut ready_routes = 0usize;
+    let mut summary_parts: Vec<String> = Vec::new();
     if let Some(routes) = resp.get("routes").and_then(Value::as_array) {
+        route_count = routes.len();
         for r in routes {
             let has_key = r.get("has_api_key").and_then(Value::as_bool).unwrap_or(false);
             if has_key {
                 ready_routes += 1;
             }
+            if summary_parts.len() < 2 {
+                let prov = r
+                    .get("label")
+                    .or_else(|| r.get("provider"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("route");
+                let url = r.get("base_url").and_then(Value::as_str).unwrap_or("");
+                if !url.is_empty() {
+                    summary_parts.push(format!("{prov} ({url})"));
+                } else {
+                    summary_parts.push(prov.to_string());
+                }
+            }
             if let Some(arr) = r.get("models").and_then(Value::as_array) {
                 for m in arr {
-                    if let Some(id) = m.as_str().filter(|s| !s.is_empty()) {
-                        let lbl = if Some(id) == default_model {
-                            format!("{id} (默认)")
+                    if let Some(mid) = m.as_str().filter(|s| !s.is_empty()) {
+                        let lbl = if default_model.as_deref() == Some(mid) {
+                            format!("{mid} (默认)")
                         } else {
-                            id.to_string()
+                            mid.to_string()
                         };
-                        if !models.iter().any(|(k, _)| k == id) {
-                            models.push((id.to_string(), lbl));
+                        if !models.iter().any(|(k, _)| k == mid) {
+                            models.push((mid.to_string(), lbl));
                         }
                     }
                 }
             }
         }
     }
-    if let Some(dm) = default_model {
+    if let Some(dm) = &default_model {
         if let Some(pos) = models.iter().position(|(k, _)| k == dm) {
             let first = models.remove(pos);
             models.insert(0, first);
         } else {
-            models.insert(0, (dm.to_string(), format!("{dm} (默认)")));
+            models.insert(0, (dm.clone(), format!("{dm} (默认)")));
         }
     }
-    if ready_routes > 0 || !models.is_empty() {
-        let short_m = default_model
-            .or_else(|| models.first().map(|(id, _)| id.as_str()))
-            .unwrap_or("本地路由");
+    let resolved_default = default_model
+        .or_else(|| models.first().map(|(m, _)| m.clone()))
+        .unwrap_or_default();
+    OctosProfileInfo {
+        id: id.to_string(),
+        name: name.to_string(),
+        default_model: resolved_default,
+        route_count,
+        ready_routes,
+        models,
+        routes_summary: summary_parts.join(" · "),
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn parse_octos_routes(resp: &Value) -> (bool, Option<String>, String, Vec<(String, String)>) {
+    let info = parse_octos_profile_routes("local", "Local Owner", resp);
+    if info.ready_routes > 0 || !info.models.is_empty() {
+        let short_m = if !info.default_model.is_empty() {
+            info.default_model.as_str()
+        } else {
+            "本地路由"
+        };
         let short_disp: String = short_m.chars().take(28).collect();
         (
             true,
-            Some(format!("{ready_routes} 路可用 · {short_disp}")),
+            Some(format!("{} 路可用 · {short_disp}", info.ready_routes.max(info.route_count))),
             "已通过 octos serve --stdio profile/llm/list 验证".into(),
-            models,
+            info.models,
         )
     } else {
         (
             false,
             None,
-            "未检测到可用的本地 Octos 模型路由，请在终端运行 `octos init` 配置。".into(),
+            "未检测到可用的本地 Octos 模型路由，可点击「+ 配置路由」或「导入旧版 v2」完成配置。".into(),
             Vec::new(),
         )
     }
@@ -599,6 +785,8 @@ pub fn qualify_runtime_blocking(rt: AgentRuntime, cwd: &Path) -> AgentProbe {
             account_label: None,
             auth_detail: format!("本机未找到 `{}`，安装后点击「重新探测」。", rt.default_binary()),
             live_models: Vec::new(),
+            octos_profiles: Vec::new(),
+            octos_legacy_v2_count: 0,
             probing: false,
         };
     };
@@ -612,6 +800,8 @@ pub fn qualify_runtime_blocking(rt: AgentRuntime, cwd: &Path) -> AgentProbe {
         account_label: None,
         auth_detail: String::new(),
         live_models: Vec::new(),
+        octos_profiles: Vec::new(),
+        octos_legacy_v2_count: 0,
         probing: false,
     };
     match rt {
@@ -692,6 +882,16 @@ pub fn qualify_runtime_blocking(rt: AgentRuntime, cwd: &Path) -> AgentProbe {
             }
         }
         AgentRuntime::Octos => {
+            let data_dir = resolve_octos_data_dir();
+            let v3_ids = data_dir
+                .as_deref()
+                .map(discover_octos_v3_profile_ids)
+                .unwrap_or_else(|| vec![("local".into(), "Local Owner".into())]);
+            probe.octos_legacy_v2_count = data_dir
+                .as_deref()
+                .map(|d| count_unmigrated_octos_v2_profiles(d, &v3_ids))
+                .unwrap_or(0);
+
             let cwd_str = cwd.display().to_string();
             match ProbeRpc::spawn(
                 &bin_path,
@@ -700,22 +900,76 @@ pub fn qualify_runtime_blocking(rt: AgentRuntime, cwd: &Path) -> AgentProbe {
                 rt,
             ) {
                 Ok(mut rpc) => {
-                    match rpc.call(
-                        json!("1"),
-                        "profile/llm/list",
-                        json!({}),
-                        Duration::from_secs(10),
-                    ) {
-                        Ok(res) => {
-                            let (ok, lbl, detail, models) = parse_octos_routes(&res);
-                            probe.auth_verified = ok;
-                            probe.account_label = lbl;
-                            probe.auth_detail = detail;
-                            probe.live_models = models;
+                    let mut profiles = Vec::new();
+                    let mut rpc_failed: Option<String> = None;
+                    for (idx, (pid, pname)) in v3_ids.iter().take(24).enumerate() {
+                        let params = if pid == "local" {
+                            json!({})
+                        } else {
+                            json!({ "profile_id": pid })
+                        };
+                        match rpc.call(
+                            json!(format!("p-{idx}")),
+                            "profile/llm/list",
+                            params,
+                            Duration::from_secs(8),
+                        ) {
+                            Ok(res) => {
+                                let info = parse_octos_profile_routes(pid, pname, &res);
+                                if pid == "local" || info.route_count > 0 || !info.models.is_empty() {
+                                    profiles.push(info);
+                                }
+                            }
+                            Err(e) => {
+                                if idx == 0 {
+                                    rpc_failed = Some(e);
+                                    break;
+                                }
+                            }
                         }
-                        Err(e) => {
-                            probe.auth_detail = format!("Octos OUP 路由查询失败：{e}");
+                    }
+                    if let Some(e) = rpc_failed {
+                        probe.auth_detail = format!("Octos OUP 路由查询失败：{e}");
+                    } else {
+                        // Sort: keep `local` first, then profiles with models/routes
+                        profiles.sort_by(|a, b| {
+                            let a_local = a.id == "local";
+                            let b_local = b.id == "local";
+                            b_local
+                                .cmp(&a_local)
+                                .then_with(|| b.models.len().cmp(&a.models.len()))
+                                .then_with(|| a.id.cmp(&b.id))
+                        });
+                        let total_routes: usize = profiles.iter().map(|p| p.route_count).sum();
+                        let total_models: usize = profiles.iter().map(|p| p.models.len()).sum();
+                        if let Some(first) = profiles.first() {
+                            probe.live_models = first.models.clone();
                         }
+                        if total_routes > 0 || total_models > 0 {
+                            let first_m = profiles
+                                .first()
+                                .map(|p| p.default_model.as_str())
+                                .filter(|s| !s.is_empty())
+                                .unwrap_or("本地路由");
+                            let short_m: String = first_m.chars().take(24).collect();
+                            probe.auth_verified = true;
+                            probe.account_label = Some(format!(
+                                "{} Profile · {total_routes} 路 · {short_m}",
+                                profiles.len()
+                            ));
+                            probe.auth_detail = if probe.octos_legacy_v2_count > 0 {
+                                format!(
+                                    "已通过 OUP 3.0 验证（另发现 {} 个旧版 v2 Profile 可一键导入）",
+                                    probe.octos_legacy_v2_count
+                                )
+                            } else {
+                                "已通过 octos serve --stdio (OUP 3.0) 验证".into()
+                            };
+                        } else {
+                            probe.auth_detail =
+                                "未检测到 Octos 模型路由，可点击「+ 配置路由」或「导入旧版 v2」。".into();
+                        }
+                        probe.octos_profiles = profiles;
                     }
                 }
                 Err(e) => probe.auth_detail = format!("无法启动 octos serve：{e}"),
@@ -759,12 +1013,107 @@ pub fn start_runtime_login(rt: AgentRuntime, cwd: &Path) -> Result<String, Strin
     }
 }
 
+/// Runs `octos migrate -y` so legacy `~/.octos/profiles/*.json` v2 profiles and routes
+/// are cleanly imported into Octos 3.0's `~/.octos/octos.db`.
+pub fn migrate_octos_v2_blocking(cwd: &Path) -> Result<String, String> {
+    let Some(bin) = AgentRuntime::Octos.resolve_binary() else {
+        return Err("未检测到本机 `octos` 命令。".into());
+    };
+    let mut cmd = Command::new(&bin);
+    cmd.args(["migrate", "-y"])
+        .current_dir(cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    apply_runtime_env(&mut cmd, AgentRuntime::Octos);
+    let out = cmd
+        .output()
+        .map_err(|e| format!("无法执行 octos migrate：{e}"))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let msg = stderr.trim().if_empty_then(|| stdout.trim());
+        return Err(format!("Octos v2 导入失败：{msg}"));
+    }
+    Ok("✓ 已调用 `octos migrate -y` 导入旧版 v2 Profile 与模型路由，正在刷新列表…".into())
+}
+
+trait StrExt {
+    fn if_empty_then<'a>(&'a self, f: impl FnOnce() -> &'a str) -> &'a str;
+}
+impl StrExt for str {
+    fn if_empty_then<'a>(&'a self, f: impl FnOnce() -> &'a str) -> &'a str {
+        if self.is_empty() {
+            f()
+        } else {
+            self
+        }
+    }
+}
+
+/// Writes an LLM route directly into Octos 3.0's own `~/.octos/octos.db` via OUP `profile/llm/upsert`.
+/// Solid Studio never stores `draft.api_key` on disk.
+pub fn upsert_octos_route_blocking(draft: &OctosRouteDraft, cwd: &Path) -> Result<String, String> {
+    let Some(bin) = AgentRuntime::Octos.resolve_binary() else {
+        return Err("未检测到本机 `octos` 命令。".into());
+    };
+    let provider = if draft.provider.trim().is_empty() {
+        "openai_compatible"
+    } else {
+        draft.provider.trim()
+    };
+    let model = draft.model.trim();
+    if model.is_empty() {
+        return Err("请填写模型 ID（例如 DeepSeek-V4.1-Flash 或 gpt-4o）。".into());
+    }
+    let profile_id = if draft.profile_id.trim().is_empty() {
+        "local"
+    } else {
+        draft.profile_id.trim()
+    };
+    let cwd_str = cwd.display().to_string();
+    let mut rpc = ProbeRpc::spawn(
+        &bin,
+        &["serve", "--stdio", "--solo", "-w", &cwd_str],
+        cwd,
+        AgentRuntime::Octos,
+    )?;
+    let mut params = json!({
+        "profile_id": profile_id,
+        "provider": provider,
+        "label": format!("{provider} ({model})"),
+        "models": [model],
+        "is_default": true,
+    });
+    if !draft.base_url.trim().is_empty() {
+        params["base_url"] = json!(draft.base_url.trim());
+    }
+    if !draft.api_key.trim().is_empty() {
+        params["api_key"] = json!(draft.api_key.trim());
+    }
+    rpc.call(json!("u-1"), "profile/llm/upsert", params, Duration::from_secs(10))
+        .map_err(|e| format!("写入 Octos 路由失败：{e}"))?;
+    Ok(format!(
+        "✓ 已将 `{model}` 路由写入 Octos Profile `{profile_id}`（密钥由 ~/.octos/octos.db 管理，Studio 不留存）。"
+    ))
+}
+
 /// Non-blocking parallel probe manager updating `AgentProbe` for Codex, AGY, and Octos.
 pub struct AgentProbeManager {
     pub probes: [AgentProbe; 3],
-    rx: Receiver<AgentProbe>,
-    tx: Sender<AgentProbe>,
+    pub last_action_notice: Option<String>,
+    pub octos_action_busy: bool,
+    rx: Receiver<ProbeEvent>,
+    tx: Sender<ProbeEvent>,
     started_initial: bool,
+}
+
+enum ProbeEvent {
+    Probe(AgentProbe),
+    OctosActionDone {
+        probe: AgentProbe,
+        notice: String,
+    },
 }
 
 impl Default for AgentProbeManager {
@@ -776,6 +1125,8 @@ impl Default for AgentProbeManager {
                 AgentProbe::initial(AgentRuntime::Antigravity),
                 AgentProbe::initial(AgentRuntime::Octos),
             ],
+            last_action_notice: None,
+            octos_action_busy: false,
             rx,
             tx,
             started_initial: false,
@@ -817,21 +1168,65 @@ impl AgentProbeManager {
             .name(format!("solid-probe-{}", rt.default_binary()))
             .spawn(move || {
                 let result = qualify_runtime_blocking(rt, &cwd);
-                let _ = tx.send(result);
+                let _ = tx.send(ProbeEvent::Probe(result));
+                SignalToUI::set_ui_signal();
+            });
+    }
+
+    pub fn trigger_octos_migrate(&mut self, cwd: PathBuf) {
+        self.octos_action_busy = true;
+        self.probes[2].probing = true;
+        let tx = self.tx.clone();
+        let _ = std::thread::Builder::new()
+            .name("solid-octos-migrate".into())
+            .spawn(move || {
+                let notice = match migrate_octos_v2_blocking(&cwd) {
+                    Ok(ok) => ok,
+                    Err(e) => e,
+                };
+                let probe = qualify_runtime_blocking(AgentRuntime::Octos, &cwd);
+                let _ = tx.send(ProbeEvent::OctosActionDone { probe, notice });
+                SignalToUI::set_ui_signal();
+            });
+    }
+
+    pub fn trigger_octos_upsert_route(&mut self, draft: OctosRouteDraft, cwd: PathBuf) {
+        self.octos_action_busy = true;
+        self.probes[2].probing = true;
+        let tx = self.tx.clone();
+        let _ = std::thread::Builder::new()
+            .name("solid-octos-upsert".into())
+            .spawn(move || {
+                let notice = match upsert_octos_route_blocking(&draft, &cwd) {
+                    Ok(ok) => ok,
+                    Err(e) => e,
+                };
+                let probe = qualify_runtime_blocking(AgentRuntime::Octos, &cwd);
+                let _ = tx.send(ProbeEvent::OctosActionDone { probe, notice });
                 SignalToUI::set_ui_signal();
             });
     }
 
     pub fn poll(&mut self) -> bool {
         let mut dirty = false;
-        while let Ok(probe) = self.rx.try_recv() {
-            let idx = match probe.runtime {
-                AgentRuntime::Codex => 0,
-                AgentRuntime::Antigravity => 1,
-                AgentRuntime::Octos => 2,
-            };
-            self.probes[idx] = probe;
-            dirty = true;
+        while let Ok(ev) = self.rx.try_recv() {
+            match ev {
+                ProbeEvent::Probe(probe) => {
+                    let idx = match probe.runtime {
+                        AgentRuntime::Codex => 0,
+                        AgentRuntime::Antigravity => 1,
+                        AgentRuntime::Octos => 2,
+                    };
+                    self.probes[idx] = probe;
+                    dirty = true;
+                }
+                ProbeEvent::OctosActionDone { probe, notice } => {
+                    self.octos_action_busy = false;
+                    self.probes[2] = probe;
+                    self.last_action_notice = Some(notice);
+                    dirty = true;
+                }
+            }
         }
         dirty
     }
@@ -880,14 +1275,49 @@ mod tests {
     #[test]
     fn agent_profile_roundtrips_without_secrets() {
         let p = AgentProfile {
-            runtime: AgentRuntime::Antigravity,
-            model: "gemini-4-neon".into(),
+            runtime: AgentRuntime::Octos,
+            model: "DeepSeek-V4.1".into(),
             effort: "high".into(),
+            octos_profile: "oasp-ms001-qwen4".into(),
             workspace_write: false,
         };
         let encoded = serde_json::to_string(&p).unwrap();
         assert!(!encoded.contains("api_key") && !encoded.contains("token"));
         let decoded: AgentProfile = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded, p);
+    }
+
+    #[test]
+    fn parses_octos_profile_routes_and_counts_unmigrated_v2_profiles() {
+        let info = parse_octos_profile_routes(
+            "dev",
+            "Dev Profile",
+            &json!({
+                "default_model": "glm-5.3",
+                "routes": [
+                    {
+                        "label": "GLM Coding Plan",
+                        "base_url": "https://api.z.ai/v4",
+                        "has_api_key": true,
+                        "models": ["glm-5.3", "glm-5.4"]
+                    }
+                ]
+            }),
+        );
+        assert_eq!(info.id, "dev");
+        assert_eq!(info.default_model, "glm-5.3");
+        assert_eq!(info.route_count, 1);
+        assert_eq!(info.models.len(), 2);
+        assert!(info.routes_summary.contains("GLM Coding Plan"));
+
+        let dir = std::env::temp_dir().join(format!("solid-octos-v2-cnt-{}", std::process::id()));
+        let pdir = dir.join("profiles");
+        let _ = std::fs::create_dir_all(&pdir);
+        std::fs::write(pdir.join("dev.json"), "{}").unwrap();
+        std::fs::write(pdir.join("qwen4.json"), "{}").unwrap();
+        std::fs::write(pdir.join("admin.json"), "{}").unwrap();
+        let v3 = vec![("local".into(), "Local".into()), ("dev".into(), "dev".into())];
+        assert_eq!(count_unmigrated_octos_v2_profiles(&dir, &v3), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

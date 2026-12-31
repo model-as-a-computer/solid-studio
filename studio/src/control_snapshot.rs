@@ -226,6 +226,7 @@ impl App {
             "modal": modal,
             "agent_runtime": self.state.codex_bridge.active_runtime_name(),
             "agent_model": self.state.codex_bridge.model,
+            "octos_profile": self.state.codex_bridge.octos_profile,
             "parts_3d": parts_3d,
         });
         if let Ok(sbytes) = serde_json::to_vec(&scene_state) {

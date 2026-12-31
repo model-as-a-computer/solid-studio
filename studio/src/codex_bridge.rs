@@ -536,6 +536,7 @@ enum WorkerCmd {
         mode: CodexMode,
         model: String,
         effort: String,
+        octos_profile: String,
         cwd: PathBuf,
     },
     RespondApproval {
@@ -570,6 +571,7 @@ pub struct CodexBridge {
     pub runtime: AgentRuntime,
     pub model: String,
     pub effort: String,
+    pub octos_profile: String,
     pub mode: CodexMode,
     pub connected: bool,
     pub thread_id: Option<String>,
@@ -594,6 +596,11 @@ impl CodexBridge {
         let mut b = Self::new_with_runtime(profile.runtime, profile.runtime.resolve_binary());
         b.model = profile.model.clone();
         b.effort = profile.effort.clone();
+        b.octos_profile = if profile.octos_profile.trim().is_empty() {
+            "local".into()
+        } else {
+            profile.octos_profile.clone()
+        };
         b.mode = profile.mode();
         b
     }
@@ -613,6 +620,7 @@ impl CodexBridge {
             runtime,
             model: String::new(),
             effort: "medium".into(),
+            octos_profile: "local".into(),
             mode: CodexMode::ReadOnly,
             connected: false,
             thread_id: None,
@@ -668,15 +676,22 @@ impl CodexBridge {
         let runtime_changed = self.runtime != profile.runtime;
         let model_changed = self.model != profile.model;
         let mode_changed = self.mode != profile.mode();
+        let next_octos_profile = if profile.octos_profile.trim().is_empty() {
+            "local".to_string()
+        } else {
+            profile.octos_profile.trim().to_string()
+        };
+        let octos_prof_changed = self.octos_profile != next_octos_profile;
         self.runtime = profile.runtime;
         self.model = profile.model.clone();
         self.effort = profile.effort.clone();
+        self.octos_profile = next_octos_profile;
         self.mode = profile.mode();
         self.bin = profile.runtime.resolve_binary();
         self.last_error.clear();
         if runtime_changed || self.bin.is_none() {
             self.shutdown();
-        } else if model_changed || mode_changed {
+        } else if model_changed || mode_changed || octos_prof_changed {
             self.reset_thread();
         }
     }
@@ -732,6 +747,7 @@ impl CodexBridge {
         let mode = self.mode;
         let model = self.model.clone();
         let effort = self.effort.clone();
+        let octos_profile = self.octos_profile.clone();
         match self.ensure_worker() {
             Ok(tx) => {
                 if tx
@@ -741,6 +757,7 @@ impl CodexBridge {
                         mode,
                         model,
                         effort,
+                        octos_profile,
                         cwd,
                     })
                     .is_err()
@@ -1534,6 +1551,7 @@ fn run_codex_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<Cod
                 model,
                 effort,
                 cwd,
+                ..
             } => {
                 if server.is_none() {
                     match LiveServer::spawn(&bin) {
@@ -2225,6 +2243,7 @@ fn run_agy_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<Codex
                 model,
                 effort,
                 cwd,
+                ..
             } => {
                 if server.as_ref().is_some_and(|s| s.mode != mode) {
                     server = None;
@@ -2500,6 +2519,7 @@ struct LiveOctosServer {
     next_id: u64,
     session_seq: u64,
     session_id: Option<String>,
+    session_profile: String,
     session_cwd: Option<PathBuf>,
     active_turn_id: Option<String>,
     first_turn: bool,
@@ -2555,6 +2575,7 @@ impl LiveOctosServer {
             next_id: 3_000,
             session_seq: 1,
             session_id: None,
+            session_profile: String::new(),
             session_cwd: None,
             active_turn_id: None,
             first_turn: true,
@@ -2600,9 +2621,14 @@ impl LiveOctosServer {
         }
     }
 
-    fn ensure_session(&mut self, cwd: &Path) -> Result<String, String> {
+    fn ensure_session(&mut self, cwd: &Path, profile_id: &str) -> Result<String, String> {
+        let pid = if profile_id.trim().is_empty() {
+            "local"
+        } else {
+            profile_id.trim()
+        };
         if let Some(sid) = &self.session_id {
-            if self.session_cwd.as_deref() == Some(cwd) {
+            if self.session_cwd.as_deref() == Some(cwd) && self.session_profile == pid {
                 return Ok(sid.clone());
             }
         }
@@ -2615,15 +2641,16 @@ impl LiveOctosServer {
             "method": "session/open",
             "params": {
                 "session_id": sid,
-                "profile_id": "local",
+                "profile_id": pid,
                 "cwd": cwd.display().to_string(),
             }
         }))?;
         let resp = self.wait_for_id(&id, Duration::from_secs(20))?;
         if let Some(err) = resp.get("error") {
-            return Err(format!("创建 Octos 会话失败：{err}"));
+            return Err(format!("创建 Octos 会话失败（profile={pid}）：{err}"));
         }
         self.session_id = Some(sid.clone());
+        self.session_profile = pid.to_string();
         self.session_cwd = Some(cwd.to_path_buf());
         self.first_turn = true;
         Ok(sid)
@@ -2711,8 +2738,9 @@ fn run_octos_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<Cod
                 req,
                 mode,
                 model,
+                effort,
+                octos_profile,
                 cwd,
-                ..
             } => {
                 if server.is_none() {
                     match LiveOctosServer::spawn(&bin, &cwd) {
@@ -2751,7 +2779,7 @@ fn run_octos_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<Cod
                 let Some(srv) = server.as_mut() else {
                     continue;
                 };
-                let sid = match srv.ensure_session(&cwd) {
+                let sid = match srv.ensure_session(&cwd, &octos_profile) {
                     Ok(s) => {
                         emit(
                             &ev_tx,
@@ -2786,6 +2814,9 @@ fn run_octos_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<Cod
                 });
                 if !model.trim().is_empty() {
                     params["model"] = json!(model.trim());
+                }
+                if !effort.trim().is_empty() {
+                    params["effort"] = json!(effort.trim());
                 }
                 srv.active_turn_id = Some(turn_id.clone());
                 if let Err(err) = srv.send_json(&json!({
@@ -3356,6 +3387,7 @@ for line in sys.stdin:
     m = msg.get("method")
     mid = msg.get("id")
     if m == "session/open":
+        assert msg["params"]["profile_id"] == "oasp-ms001-qwen4"
         print(json.dumps({"id": mid, "result": {"created": True}}), flush=True)
     elif m == "turn/start":
         assert isinstance(msg["params"]["input"], str)
@@ -3370,6 +3402,7 @@ for line in sys.stdin:
         std::fs::set_permissions(&script, perms).unwrap();
 
         let mut bridge = CodexBridge::new_with_runtime(AgentRuntime::Octos, Some(script));
+        bridge.octos_profile = "oasp-ms001-qwen4".into();
         bridge.model = "DeepSeek-V4.1".into();
         bridge.send_turn(
             CodexTurnRequest {
