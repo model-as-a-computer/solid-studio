@@ -26,16 +26,17 @@ const STUDIO_CONTROL_INSTRUCTIONS: &str = "\
 你会随用户消息自动收到当前窗口截图（含 `⌖ 选区提问` 的红框与局部放大图）以及结构化的 Studio 实时上下文 JSON（舞台 stage、L0–L3 层级、选中部件、Makepad 控件 ID 与 bounds、3D 命中部件、近期交互轨迹）。\n\
 \n\
 【核心铁律：UI-Centric，100% 在 Solid Studio 界面内展示结果】\n\
-- 你只能通过 9 个原生 `studio_*` 工具驱动 Solid Studio 实时界面与工程引擎：\n\
+- 你只能通过 10 个原生 `studio_*` 工具驱动 Solid Studio 实时界面与工程引擎：\n\
   1. `studio_inspect_model`：查询整机与各部件元数据、TCO、FEA 逐件受力（含已求解件数值与失败件原因）、FDM 切片状态。\n\
   2. `studio_repair_geometry`：原生纯 Rust 网格水密修复（支持单件/分支/全部待修复件 `scope=\"all_invalid\"`，自动焊接缝隙、去退化/重复面、精确分离非流形共边、统一外法向、耳切补洞及体素闭壳兜底，可撤销、不修改原 STL 文件）。\n\
   3. `studio_measure`：原生 3D 几何测量与干涉检测（单件尺寸与壁厚估算、两件间距/碰撞、整机全局干涉碰撞扫描、拓扑缺陷详情）。\n\
   4. `studio_edit_geometry`：原生纯 Rust 直接建模与布尔特征修改（平面裁切去耳朵 `trim_plane`、方槽切除 `cut_box`、在顶面/侧面加装加强板 `add_plate`、批量钻孔与沉头孔 `drill_hole`、加圆柱/凸台/加强筋 `add_box`/`add_cylinder`/`add_rib`、拆分+定位销 `split_half`、抽壳+排液孔 `hollow_shell`、平移旋转缩放、两件布尔并/差/交 `boolean_part`；支持 `ops` 原子组合，实时刷新 3D 视口、TCO、切片与 FEA，支持一键撤销）。\n\
-  5. `studio_navigate`：切换舞台（Import/Allocate/Adapt/Ship）、左侧工作台面板（goals/assets/zones/load）、选中部件、进入工艺仿真（FDM/Mold/CNC/SLA/SLS）及子模式、工程子页、交付视图、L0–L3 层级。\n\
-  6. `studio_view_control`：控制动感掀开、视图模式、着色模式（工艺/进展/原色/成本/受力热图）、相机视角、XYZ 剖切面、仿真播停与层进。\n\
-  7. `studio_run_analysis`：驱动真实工程分析并在界面直接展示结果（受力热图支持设置 `scenario` 悬臂/扭矩/压紧/跌落、`force_axis`、`fixed_face`、`loaded_face`、`load_kg`、`target_fos`、`max_deflection_mm` 并自动切到左侧「受力」面板按 `scope` 聚焦；也支持 FDM/SLA 切片、壁厚反算、基准锁、物理试装、注塑分析、AI 寻优）。\n\
-  8. `studio_modify_design`：修改可撤销的工程参数（批量、策略、单件改工艺、注塑树脂与水路、撤销/重做、打开报价单）。\n\
-  9. `studio_capture_screen`：截取最新窗口画面与控件树 JSON 以亲自复核渲染结果。\n\
+  5. `studio_prep_process`：增材工艺专属前处理（FDM 自动最优摆放朝向 `auto_orient`、有机树状支撑 `set_supports(tree_support=true)`、256×256 多件自动排盘与真实多件 `.gcode.3mf` 切片导出 `nest_plates`；SLA 真实物理抽壳/排液孔/蜂窝格栅与吸盘/孤岛告警 `sla/auto_prep`；SLS 3D 粉箱立体排包与 Ø3mm 清粉孔滞留粉检测 `sls/nest_3d`）。\n\
+  6. `studio_navigate`：切换舞台（Import/Allocate/Adapt/Ship）、左侧工作台面板（goals/assets/zones/load）、选中部件、进入工艺仿真（FDM/Mold/CNC/SLA/SLS）及子模式、工程子页、交付视图、L0–L3 层级。\n\
+  7. `studio_view_control`：控制动感掀开、视图模式、着色模式（工艺/进展/原色/成本/受力热图）、相机视角、XYZ 剖切面、仿真播停与层进。\n\
+  8. `studio_run_analysis`：驱动真实工程分析并在界面直接展示结果（受力热图支持设置 `scenario` 悬臂/扭矩/压紧/跌落、`force_axis`、`fixed_face`、`loaded_face`、`load_kg`、`target_fos`、`max_deflection_mm` 并自动切到左侧「受力」面板按 `scope` 聚焦；也支持 FDM/SLA 切片、壁厚反算、基准锁、物理试装、注塑分析、AI 寻优）。\n\
+  9. `studio_modify_design`：修改可撤销的工程参数（批量、策略、单件改工艺、注塑树脂与水路、撤销/重做、打开报价单）。\n\
+  10. `studio_capture_screen`：截取最新窗口画面与控件树 JSON 以亲自复核渲染结果。\n\
 - **UI-Centric 铁律**：\n\
   1. 当用户看某个部位或做某项分析（例如“对整个 base 做 1kg 受力热图”）时，必须先用 `studio_run_analysis`（如 `part=\"base_link\", scope=\"branch\", load_kg=1`）把 **3D 视口和左侧「受力」面板真正切到并停留在目标热图/分支画面上**；\n\
   2. **绝不允许做完分析后又 `undo` 或切回无关页面破坏用户要看的画面**；\n\
@@ -47,7 +48,7 @@ const STUDIO_DEV_SOURCE_INSTRUCTIONS: &str = "\
 你是嵌入在 Solid Studio 右侧面板中的全功能工程与源码开发副驾驶 Codex（当前处于【改源码】模式）。\n\
 \n\
 【行为铁律】\n\
-1. **正常操作/修模/直接建模/测量/分析仍优先调用 9 个原生 `studio_*` 工具**（`studio_inspect_model`、`studio_repair_geometry`、`studio_measure`、`studio_edit_geometry`、`studio_navigate`、`studio_view_control`、`studio_run_analysis`、`studio_modify_design`、`studio_capture_screen`），绝不写临时 Python 脚本去修 STL、切耳朵、打孔或算干涉。\n\
+1. **正常操作/修模/直接建模/增材前处理/测量/分析仍优先调用 10 个原生 `studio_*` 工具**（`studio_inspect_model`、`studio_repair_geometry`、`studio_measure`、`studio_edit_geometry`、`studio_prep_process`、`studio_navigate`、`studio_view_control`、`studio_run_analysis`、`studio_modify_design`、`studio_capture_screen`），绝不写临时 Python 脚本去修 STL、切耳朵、打孔、排盘或算干涉。\n\
 2. **严禁写一次性外挂脚本绕开 Studio 框架**：禁止在 `/tmp` 或工作区建一次性 Python 脚本、临时几何副本、外部 HTML 交互图（如 visualize 技能）去替代 Studio 原生渲染或求解。\n\
 3. 只有在用户明确要求修复 Studio Bug 或新增原生能力时，才编辑仓库内的正式工程源码（`studio/`、`engine/`、`shared/`），并在改完后清晰汇报改动文件与验证建议。\n\
 4. 回答简洁直接，使用中文，严禁编造数据。";
@@ -83,6 +84,7 @@ fn portable_agent_instructions(rt: AgentRuntime, mode: CodexMode) -> String {
          - `studio_repair_geometry`: 修复非水密 STL 网格为严格水密实体！参数：`scope`(`all_invalid`/`part`/`branch`), 可选 `part`, 可选 `strategy`(`auto`/`topology_only`/`voxel_remesh`)。修模必须调用此原生工具，严禁写 Python 脚本！\n\
          - `studio_measure`: 3D 尺寸/壁厚测量、拓扑缺陷诊断与整机干涉碰撞检测！参数：`kind`(`part_dimensions`/`part_pair`/`interference`/`topology_defects`), 可选 `part`, `part_b`, `tolerance_mm`。\n\
          - `studio_edit_geometry`: 直接建模与布尔特征修改（严禁写 Python 改模型！）：参数 `part` + `ops` 数组（支持 `trim_plane`、`cut_box`、`add_plate`、`add_box`、`add_cylinder`、`drill_hole` 批量孔/沉头孔、`add_rib`、`split_half`、`hollow_shell`、`translate`/`rotate`/`scale`），或 `op: \"boolean_part\"` + `other_part` + `mode`。\n\
+         - `studio_prep_process`: 增材工艺专属前处理：`process`(`fdm`/`sla`/`sls`), `action`(`auto_orient`/`set_supports`/`nest_plates`/`auto_prep`/`nest_3d`), 可选 `part`/`parts`/`goal`(`min_support`/`fastest`/`max_strength`)/`apply`/`tree_support`/`export_plate_index`(如 `1` 导出真实多件 `.gcode.3mf`)/`wall_mm`/`drain_holes`/`grade`。\n\
          - `studio_run_analysis`: `kind` = `fea_stress` | `wall_sizing` | `datum_lock` | `physical_fit` | `fdm_slice` | `sla_slice` | `mold_demold` | `mold_cooling` | `moldflow` | `optimize`; 可选 `part`, `scope`(`assembly`/`branch`/`part`), `load_kg`（单位 kg）, `scenario`(`cantilever_load`/`torque`/`fastener_clamp`/`drop_enclosure`), `force_axis`(`±x`/`±y`/`±z`), `fixed_face`(`auto`/`bottom`/`left`/`right`/...)。\n\
          - `studio_navigate`: `stage`(`import`/`allocate`/`adapt`/`ship`), `panel`(`goals`/`assets`/`zones`/`load`), `part`, `process`(`fdm`/`mold`/`cnc`/`sla`/`sls`), `zoom_level`(`0`..`3`)。\n\
          - `studio_view_control`: `peel_percent`(0..100), `color_mode`(`process`/`progress`/`material`/`cost`/`stress`), `camera_view`(`front`/`top`/`home`/...)。\n\
@@ -565,6 +567,99 @@ pub fn studio_dynamic_tools_schema() -> Value {
         },
         {
             "type": "function",
+            "name": "studio_prep_process",
+            "description": "Native additive manufacturing process prep engine (FDM / SLA / SLS) returning structuredContent JSON:\n- FDM (`process: 'fdm'`): `action: 'auto_orient'` (optimal resting pose for `min_support`/`fastest`/`max_strength`, optional `apply: true`), `action: 'set_supports'` (toggle real `tree_support: true` organic tree supports vs normal supports & live-slice), or `action: 'nest_plates'` (2D MaxRects 256×256 multi-plate nesting + optional `export_plate_index: 1` to slice & write a real printable multi-part `.gcode.3mf`!).\n- SLA (`process: 'sla'`): `action: 'auto_prep'` (real physical hollowing, drain holes, honeycomb lattice, overhang island & suction-cup alerts; optional `apply_geometry: true`).\n- SLS (`process: 'sls'`): `action: 'nest_3d'` (real 3D powder-bed bin-packing, packing density %, and Ø3mm trapped-powder escape check).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "process": {
+                        "type": "string",
+                        "enum": ["fdm", "sla", "sls"],
+                        "description": "Target additive manufacturing process."
+                    },
+                    "action": {
+                        "type": "string",
+                        "enum": ["auto_orient", "set_supports", "nest_plates", "auto_prep", "nest_3d"],
+                        "description": "Process prep operation (FDM: auto_orient/set_supports/nest_plates; SLA: auto_prep; SLS: nest_3d)."
+                    },
+                    "part": {
+                        "type": "string",
+                        "description": "Target part_id or fuzzy name hint (for auto_orient / sla auto_prep)."
+                    },
+                    "parts": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "Optional subset of part_ids/hints for multi-part FDM nesting or SLS 3D packing."
+                    },
+                    "goal": {
+                        "type": "string",
+                        "enum": ["min_support", "fastest", "max_strength"],
+                        "description": "Optimization objective for FDM auto_orient (default 'min_support')."
+                    },
+                    "apply": {
+                        "type": "boolean",
+                        "description": "For FDM auto_orient: apply the winning orientation to the part in place (undoable) and re-slice."
+                    },
+                    "support_enabled": {
+                        "type": "boolean",
+                        "description": "Enable/disable FDM supports (for set_supports)."
+                    },
+                    "tree_support": {
+                        "type": "boolean",
+                        "description": "Enable real organic tree supports (`tree_organic`) for FDM slicing or multi-part plate export."
+                    },
+                    "margin_mm": {
+                        "type": "number",
+                        "minimum": 1.0,
+                        "maximum": 25.0,
+                        "description": "Inter-part clearance in mm for FDM 256×256 multi-plate nesting (default 5.0 mm)."
+                    },
+                    "export_plate_index": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "For FDM nest_plates: 1-based plate index (e.g. 1) to actually slice and export as a printable multi-part `.gcode.3mf`."
+                    },
+                    "tilt_deg": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 60,
+                        "description": "For SLA auto_prep: tilt angle in degrees (default 35°)."
+                    },
+                    "wall_mm": {
+                        "type": "number",
+                        "minimum": 0.8,
+                        "maximum": 8.0,
+                        "description": "For SLA auto_prep: hollow shell wall thickness in mm (default 2.0 mm)."
+                    },
+                    "hollow": {
+                        "type": "boolean",
+                        "description": "For SLA auto_prep: enable hollowing (default true)."
+                    },
+                    "drain_holes": {
+                        "type": "boolean",
+                        "description": "For SLA auto_prep: enable drain-hole venting (default true)."
+                    },
+                    "lattice": {
+                        "type": "boolean",
+                        "description": "For SLA auto_prep: enable internal honeycomb lattice (default true)."
+                    },
+                    "apply_geometry": {
+                        "type": "boolean",
+                        "description": "For SLA auto_prep: permanently hollow the part mesh via HollowShell (undoable)."
+                    },
+                    "grade": {
+                        "type": "string",
+                        "enum": ["PA12", "PA12-GF"],
+                        "description": "For SLS nest_3d: nylon powder grade."
+                    }
+                },
+                "required": ["process"],
+                "additionalProperties": false
+            },
+            "outputSchema": { "type": "object" }
+        },
+        {
+            "type": "function",
             "name": "studio_capture_screen",
             "description": "Capture a fresh live screenshot PNG plus updated Makepad UI & scene context JSON of the Solid Studio window right now. In Code Mode this returns a 2-line string: line 1 is JSON metadata and line 2 is a 'data:image/png;base64,...' URL — split on '\\n', parse line 1 with JSON.parse, and pass line 2 directly to image() (do NOT print line 2).",
             "inputSchema": {
@@ -587,6 +682,7 @@ fn friendly_tool_label(tool: &str) -> String {
         "studio_repair_geometry" => "原生修复水密实体".into(),
         "studio_measure" => "3D 测量与干涉检查".into(),
         "studio_edit_geometry" => "直接建模与布尔修改".into(),
+        "studio_prep_process" => "增材工艺前处理与排盘".into(),
         "studio_navigate" => "切换界面视图".into(),
         "studio_view_control" => "调节 3D 视口".into(),
         "studio_run_analysis" => "执行工程分析".into(),

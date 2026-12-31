@@ -218,6 +218,7 @@ impl StudioState {
         self.redo_stack.clear();
         self.repaired_meshes.clear();
         self.original_part_meshes.clear();
+        self.last_fdm_nest_summary.clear();
         self.close_guard_open = false;
         self.pending_close_action = PendingCloseAction::None;
         self.last_save_error.clear();

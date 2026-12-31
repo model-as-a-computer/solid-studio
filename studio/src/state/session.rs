@@ -307,6 +307,7 @@ impl StudioState {
         self.redo_stack.clear();
         self.repaired_meshes.clear();
         self.original_part_meshes.clear();
+        self.last_fdm_nest_summary.clear();
         self.fullscreen = false;
         self.screen = ScreenMode::Hub;
         self.refresh_hub_discovery();

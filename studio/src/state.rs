@@ -47,6 +47,7 @@ use std::sync::mpsc::{self, Receiver};
 mod session;
 mod selection;
 mod loading;
+mod additive_prep;
 pub(crate) mod cad_edit;
 mod repair;
 mod slicing;
@@ -239,6 +240,7 @@ pub struct StudioState {
     pub active_slice_summary: Option<FabSliceSummary>,
     pub active_layer: u32,
     pub active_move: u32,
+    pub last_fdm_nest_summary: String,
     pub move_playing: bool,
     pub bead_color_mode: BeadColorMode,
     pub slice_params: SliceParams,
@@ -382,6 +384,7 @@ impl StudioState {
             active_slice_summary: None,
             active_layer: 1,
             active_move: 1,
+            last_fdm_nest_summary: String::new(),
             move_playing: false,
             bead_color_mode: BeadColorMode::Role,
             slice_params: SliceParams::default(),

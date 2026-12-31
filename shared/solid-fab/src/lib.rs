@@ -88,7 +88,7 @@ pub fn slice_oriented(
     export: bool,
     deg: u16,
 ) -> Result<FabSliceBeadsReport, String> {
-    slice_controlled(req, mesh, material, export, deg, &|| false, &|_| {})
+    slice_controlled(req, mesh, material, export, deg, false, &|| false, &|_| {})
 }
 
 /// Interactive requests may be superseded while the planner is running.
@@ -111,7 +111,308 @@ pub fn preview_with_progress(
     cancelled: &(dyn Fn() -> bool + Sync),
     stage: &dyn Fn(SliceStage),
 ) -> Result<FabSliceBeadsReport, String> {
-    slice_controlled(req, mesh, material, false, deg, cancelled, stage)
+    slice_controlled(req, mesh, material, false, deg, false, cancelled, stage)
+}
+
+/// Interactive preview with selectable organic tree supports (`tree(auto)` / `tree_organic`)
+/// vs standard grid supports (`normal(auto)`).
+#[allow(clippy::too_many_arguments)]
+pub fn preview_with_support_style(
+    req: &FabSliceRequest<'_>,
+    mesh: Mesh,
+    material: &str,
+    deg: u16,
+    tree_support: bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
+    stage: &dyn Fn(SliceStage),
+) -> Result<FabSliceBeadsReport, String> {
+    slice_controlled(req, mesh, material, false, deg, tree_support, cancelled, stage)
+}
+
+/// Single nested part positioned onto a shared `256×256` FDM build plate.
+#[derive(Clone, Debug)]
+pub struct MultiPlatePart {
+    pub part_id: String,
+    pub mesh: Mesh,
+    /// Bottom-left X coordinate on the 256×256 bed (mm)
+    pub x_mm: f64,
+    /// Bottom-left Y coordinate on the 256×256 bed (mm)
+    pub y_mm: f64,
+    /// Optional 0° or 90° Z rotation around bed vertical axis
+    pub rot_z_deg: u16,
+}
+
+/// Slice multiple nested parts onto ONE shared `256×256` FDM build plate with optional organic
+/// tree supports and export a real Bambu-compatible multi-object `.gcode.3mf` + `.beads`!
+#[allow(clippy::too_many_arguments)]
+pub fn slice_multi_part_plate(
+    plate_name: &str,
+    parts: &[MultiPlatePart],
+    out_dir: &Path,
+    layer_height_mm: f32,
+    nozzle_mm: f32,
+    infill_pct: f32,
+    infill_pattern: &str,
+    wall_loops: usize,
+    support_enabled: bool,
+    tree_support: bool,
+    material: &str,
+) -> Result<FabSliceBeadsReport, String> {
+    if parts.is_empty() {
+        return Err("多件排盘切片至少需要 1 个零件".into());
+    }
+    std::fs::create_dir_all(out_dir)
+        .map_err(|e| format!("create_dir_all {}: {e}", out_dir.display()))?;
+    configure_planner();
+
+    let layer_h = layer_height_mm.clamp(0.08, 0.40);
+    let nozzle = nozzle_mm.clamp(0.20, 0.80);
+    let infill_pct = infill_pct.clamp(0.0, 100.0);
+    let wall_loops = wall_loops.clamp(1, 6);
+    let pattern = normalize_infill_pattern(infill_pattern);
+    let preset = filament(material)?;
+    let job = build_fab_job(
+        layer_h,
+        nozzle,
+        infill_pct,
+        pattern,
+        wall_loops,
+        support_enabled,
+        tree_support,
+        material,
+        &preset,
+    );
+    fab_tp::check(&job).map_err(|e| format!("makepad-fab-toolpath check failed: {e}"))?;
+
+    let mut objects: Vec<ObjectInput> = Vec::with_capacity(parts.len());
+    let mut plate_objs: Vec<PlateObject> = Vec::with_capacity(parts.len());
+    let mut global_lo = [f64::INFINITY; 3];
+    let mut global_hi = [f64::NEG_INFINITY; 3];
+
+    for (idx, item) in parts.iter().enumerate() {
+        let mut mesh = item.mesh.clone();
+        mesh.weld();
+        mesh.fix_orientation();
+        if mesh.tris.is_empty() {
+            return Err(format!("排盘零件 {} 网格为空", item.part_id));
+        }
+        // Apply 90° Z rotation if requested by MaxRects nesting
+        if item.rot_z_deg % 360 == 90 {
+            for p in &mut mesh.verts {
+                let (x, y) = (p[0], p[1]);
+                p[0] = -y;
+                p[1] = x;
+            }
+        }
+        let (lo, _hi) = mesh.bbox();
+        let shift = [item.x_mm - lo[0], item.y_mm - lo[1], -lo[2]];
+        for p in &mut mesh.verts {
+            p[0] += shift[0];
+            p[1] += shift[1];
+            p[2] += shift[2];
+        }
+        let (blo, bhi) = mesh.bbox();
+        if blo[0] < -0.5
+            || blo[1] < -0.5
+            || bhi[0] > BUILD_EDGE_MM + 0.5
+            || bhi[1] > BUILD_EDGE_MM + 0.5
+            || bhi[2] > BUILD_EDGE_MM + 0.5
+        {
+            return Err(format!(
+                "排盘零件 {} 坐标 ({:.1}..{:.1}, {:.1}..{:.1}, {:.1}..{:.1}) 超出 {BUILD_EDGE_MM} mm 平台",
+                item.part_id, blo[0], bhi[0], blo[1], bhi[1], blo[2], bhi[2]
+            ));
+        }
+        for k in 0..3 {
+            global_lo[k] = global_lo[k].min(blo[k]);
+            global_hi[k] = global_hi[k].max(bhi[k]);
+        }
+        plate_objs.push(PlateObject {
+            identify_id: 100 + idx as u32,
+            name: item.part_id.clone(),
+            bbox: [blo[0], blo[1], bhi[0], bhi[1]],
+            area: ((bhi[0] - blo[0]) * (bhi[1] - blo[1])).max(1.0),
+        });
+        objects.push(ObjectInput {
+            name: item.part_id.clone(),
+            source: Box::new(MeshSource::new(mesh)),
+            filament: 0,
+            overrides: Vec::new(),
+        });
+    }
+
+    let never = || false;
+    let ctl = fab_tp::par::Ctl {
+        cancel: Some(&never),
+        ..Default::default()
+    };
+    let mut toolpaths = fab_tp::generate_ctl(ctl, &objects, &job)
+        .map_err(|e| format!("多件排盘切片规划失败：{e:?}"))?;
+    if toolpaths.np_blocks.is_empty() && toolpaths.objects.iter().all(|o| o.embeds.is_empty()) {
+        toolpaths
+            .layers
+            .retain(|layer| layer.objects.iter().any(|part| part.has_paths()));
+        for (i, layer) in toolpaths.layers.iter_mut().enumerate() {
+            layer.index = i;
+        }
+    }
+    if toolpaths.layers.is_empty() {
+        return Err("多件排盘生成了 0 层刀路".into());
+    }
+
+    let gcode_out = gcode_writer::write(&toolpaths, &job, "Solid Studio 3.0 (Makepad Fab)", &never);
+    let mut beads: Vec<Sbd1BeadSeg> = Vec::with_capacity(gcode_out.timeline.move_count());
+    let mut role_counts = FabBeadRoleCounts::default();
+    let mut layer_move_counts: Vec<u32> = Vec::new();
+    let mut bead_min = [f32::MAX; 3];
+    let mut bead_max = [f32::MIN; 3];
+
+    let min_print_layer = gcode_out
+        .timeline
+        .moves()
+        .filter(|m| classify_move(m).map(|(k, _)| k == 0).unwrap_or(false))
+        .map(|m| m.layer)
+        .min()
+        .unwrap_or(0);
+
+    for m in gcode_out.timeline.moves() {
+        let Some((kind_u8, role_u8)) = classify_move(m) else {
+            continue;
+        };
+        if m.layer < min_print_layer {
+            continue;
+        }
+        let dx = m.p1[0] - m.p0[0];
+        let dy = m.p1[1] - m.p0[1];
+        let dz = m.p1[2] - m.p0[2];
+        if dx * dx + dy * dy + dz * dz < 1e-8 {
+            continue;
+        }
+        let li = (m.layer - min_print_layer) as usize;
+        if li >= layer_move_counts.len() {
+            layer_move_counts.resize(li + 1, 0);
+        }
+        let move_in_layer = layer_move_counts[li].min(u16::MAX as u32) as u16;
+        layer_move_counts[li] = layer_move_counts[li].saturating_add(1);
+        let width_mm = if kind_u8 == 0 {
+            if m.width > 0.01 { m.width } else { nozzle * 1.05 }
+        } else {
+            0.0
+        };
+        let height_mm = if m.height > 0.01 { m.height } else { layer_h };
+        let speed_mm_s = m.f_cmd.max(m.v_cruise).round().clamp(1.0, 65535.0) as u16;
+        if kind_u8 == 0 {
+            for p in [m.p0, m.p1] {
+                for k in 0..3 {
+                    bead_min[k] = bead_min[k].min(p[k]);
+                    bead_max[k] = bead_max[k].max(p[k]);
+                }
+            }
+        }
+        match role_u8 {
+            0 => role_counts.outer_wall += 1,
+            1 => role_counts.inner_wall += 1,
+            2 => role_counts.infill += 1,
+            3 => role_counts.support += 1,
+            4 => role_counts.travel += 1,
+            5 => role_counts.top_bottom += 1,
+            _ => role_counts.skirt_brim += 1,
+        }
+        beads.push(Sbd1BeadSeg {
+            p0: m.p0,
+            p1: m.p1,
+            width_mm,
+            height_mm,
+            layer_idx: li.min(u16::MAX as usize) as u16,
+            move_in_layer,
+            role: role_u8,
+            kind: kind_u8,
+            speed_mm_s,
+        });
+    }
+    if bead_min[0] == f32::MAX {
+        bead_min = global_lo.map(|v| v as f32);
+        bead_max = global_hi.map(|v| v as f32);
+    }
+
+    let layer_count = toolpaths.layers.len() as u32;
+    let total_moves = beads.len() as u32;
+    let safe_id = sanitize_stem(plate_name);
+    let beads_path = out_dir.join(format!("{safe_id}.beads"));
+    let gcode_path = out_dir.join(format!("{safe_id}.gcode"));
+    let gcode_3mf_path = out_dir.join(format!("{safe_id}.gcode.3mf"));
+
+    let sbd1_bytes = encode_sbd1(layer_count, layer_h, nozzle, bead_min, bead_max, &beads);
+    let beads_sha256 = sha256_hex(&sbd1_bytes);
+    atomic_write(&beads_path, &sbd1_bytes)?;
+    let beads_size_bytes = sbd1_bytes.len() as u64;
+
+    let fixed_gcode_text = normalize_gcode_filament_cm3_header(&gcode_out.text);
+    atomic_write(&gcode_path, fixed_gcode_text.as_bytes())?;
+
+    let layer_filaments = gcode_writer::layer_sets(&toolpaths);
+    let moves_refs: Vec<MovesRef<'_>> = gcode_out
+        .timeline
+        .parts
+        .iter()
+        .map(|chunk| MovesRef::Records(chunk.as_slice()))
+        .collect();
+    let timestamp = solid_geometry::timestamp::now_utc();
+    let pkg_input = PackageInput {
+        job: &job,
+        gcode: &fixed_gcode_text,
+        stats: &gcode_out.stats,
+        moves: moves_refs,
+        objects: &plate_objs,
+        layer_filaments: &layer_filaments,
+        client_version: "0.6.0",
+        application: "Solid Studio 3.0 (Makepad Fab)",
+        printer_model_id: "BL-P001",
+        date: &timestamp[..10],
+    };
+    let g3mf_bytes =
+        fab_pkg::build(&pkg_input).map_err(|e| format!("makepad-fab-package build failed: {e}"))?;
+    let gcode_3mf_sha256 = sha256_hex(&g3mf_bytes);
+    atomic_write(&gcode_3mf_path, &g3mf_bytes)?;
+
+    let filament_g_raw: f64 = gcode_out.stats.filament_g.iter().sum();
+    let filament_g = if filament_g_raw > 0.01 {
+        (filament_g_raw * 100.0).round() / 100.0
+    } else {
+        let fil_mm: f64 = gcode_out.stats.filament_mm.iter().sum();
+        let vol_cm3 = fil_mm * std::f64::consts::PI * (1.75_f64 * 0.5).powi(2) / 1000.0;
+        ((vol_cm3 * preset.density_g_cm3) * 100.0).round() / 100.0
+    };
+    let print_time_min = ((gcode_out.stats.total_time / 60.0).max(0.5) * 10.0).round() / 10.0;
+    let material_cost_cny = ((filament_g * preset.price_per_kg / 1000.) * 100.0).round() / 100.0;
+
+    Ok(FabSliceBeadsReport {
+        slicer_engine: if tree_support {
+            "makepad-fab-slicer+tree_organic+multi_plate".to_string()
+        } else {
+            "makepad-fab-slicer+normal+multi_plate".to_string()
+        },
+        part_id: plate_name.to_string(),
+        beads_path: beads_path.display().to_string(),
+        beads_size_bytes,
+        beads_sha256,
+        gcode_path: gcode_path.display().to_string(),
+        gcode_3mf_path: gcode_3mf_path.display().to_string(),
+        gcode_3mf_sha256,
+        layer_count,
+        total_moves,
+        layer_move_counts,
+        filament_g,
+        print_time_min,
+        material_cost_cny,
+        has_overhang_supports: role_counts.support > 0,
+        infill_pattern: pattern.to_string(),
+        layer_height_mm: layer_h,
+        nozzle_mm: nozzle,
+        bbox_min_mm: bead_min,
+        bbox_max_mm: bead_max,
+        role_counts,
+    })
 }
 
 fn planner_threads(budget: usize, requested: Option<usize>) -> usize {
@@ -131,12 +432,14 @@ fn configure_planner() {
     });
 }
 
+#[allow(clippy::too_many_arguments)]
 fn slice_controlled(
     req: &FabSliceRequest<'_>,
     mut mesh: Mesh,
     material: &str,
     export: bool,
     deg: u16,
+    tree_support: bool,
     cancelled: &(dyn Fn() -> bool + Sync),
     stage: &dyn Fn(SliceStage),
 ) -> Result<FabSliceBeadsReport, String> {
@@ -193,6 +496,7 @@ fn slice_controlled(
         pattern,
         wall_loops,
         req.support_enabled,
+        tree_support,
         material,
         &preset,
     );
@@ -526,6 +830,7 @@ fn normalize_infill_pattern(raw: &str) -> &'static str {
 
 pub use solid_geometry::printing::{filament, Filament};
 
+#[allow(clippy::too_many_arguments)]
 fn build_fab_job(
     layer_h: f32,
     nozzle: f32,
@@ -533,6 +838,7 @@ fn build_fab_job(
     pattern: &str,
     wall_loops: usize,
     support_enabled: bool,
+    tree_support: bool,
     material: &str,
     preset: &Filament,
 ) -> Job {
@@ -580,11 +886,15 @@ fn build_fab_job(
         ("internal_solid_infill_pattern", "monotonic"),
         ("wall_generator", "classic"),
         ("enable_support", if support_enabled { "1" } else { "0" }),
-        ("support_type", "normal(auto)"),
+        ("support_type", if tree_support { "tree(auto)" } else { "normal(auto)" }),
+        ("support_style", if tree_support { "tree_organic" } else { "default" }),
         ("support_threshold_angle", "30"),
         ("support_top_z_distance", "0.2"),
+        ("support_bottom_z_distance", "0.2"),
         ("support_object_xy_distance", "0.35"),
         ("support_interface_top_layers", "2"),
+        ("support_base_pattern", "rectilinear"),
+        ("support_interface_pattern", "rectilinear"),
         ("support_base_pattern_spacing", "2.5"),
         ("support_interface_spacing", "0.5"),
         ("brim_type", "no_brim"),
@@ -673,7 +983,7 @@ pub fn check_virtual_package(
     if !(0.2..=0.8).contains(&nozzle) {
         return Err(format!("Unsupported nozzle {nozzle}"));
     }
-    let cfg = build_fab_job(0.2, nozzle, 20., "grid", 2, false, material, &preset).cfg;
+    let cfg = build_fab_job(0.2, nozzle, 20., "grid", 2, false, false, material, &preset).cfg;
     let get = |key: &str| cfg.get(key).map(|v| v.as_vec()).unwrap_or_default();
     let profile = MachineProfile::from_settings(&get, vec![]).map_err(|e| e.message())?;
     let job = validate_job(bytes, &profile, name).map_err(|e| e.message())?;
@@ -893,7 +1203,7 @@ mod tests {
             assert_eq!(setup.trays[0].material.as_deref(), Some(material));
             assert_eq!(job.job.facts().first_layer_z, 0.2);
             let gc = std::fs::read_to_string(&r.gcode_path).unwrap();
-            let cfg = build_fab_job(0.20, nozzle, 20., "grid", 2, false, material, &preset).cfg;
+            let cfg = build_fab_job(0.20, nozzle, 20., "grid", 2, false, false, material, &preset).cfg;
             let lookup = |key: &str| cfg.get(key).map(|v| v.as_vec()).unwrap_or_default();
             let profile = MachineProfile::from_settings(&lookup, vec![]).unwrap();
             let invalid = gc.replacen("M204 S1250", "M204 S8000", 1);
@@ -973,6 +1283,106 @@ mod tests {
             .contains("256 mm"));
         assert_eq!(std::fs::read(&vertical.beads_path).unwrap(), bytes);
         assert_eq!(vertical_axis([12., 20., 4.], 90), Ok(1));
+        std::fs::remove_dir_all(out).unwrap();
+    }
+
+    #[test]
+    fn multi_part_plate_with_organic_tree_supports_exports_valid_gcode_3mf() {
+        let out = std::env::temp_dir().join(format!("solid_fab_tree_plate_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&out);
+        let box_at = |lo: [f64; 3], hi: [f64; 3]| -> Mesh {
+            let verts = vec![
+                [lo[0], lo[1], lo[2]],
+                [hi[0], lo[1], lo[2]],
+                [hi[0], hi[1], lo[2]],
+                [lo[0], hi[1], lo[2]],
+                [lo[0], lo[1], hi[2]],
+                [hi[0], lo[1], hi[2]],
+                [hi[0], hi[1], hi[2]],
+                [lo[0], hi[1], hi[2]],
+            ];
+            let tris = vec![
+                [0, 2, 1], [0, 3, 2],
+                [4, 5, 6], [4, 6, 7],
+                [0, 1, 5], [0, 5, 4],
+                [2, 3, 7], [2, 7, 6],
+                [1, 2, 6], [1, 6, 5],
+                [3, 0, 4], [3, 4, 7],
+            ];
+            Mesh { verts, tris, ..Mesh::default() }
+        };
+        // Part 1: T-overhang bracket (needs organic tree support under overhang!)
+        let stem = solid_geometry::cad_ops::apply_cad_op(
+            &[
+                [[6.0, 0.0, 0.0], [12.0, 12.0, 0.0], [12.0, 0.0, 0.0]],
+                [[6.0, 0.0, 0.0], [6.0, 12.0, 0.0], [12.0, 12.0, 0.0]],
+                [[6.0, 0.0, 10.0], [12.0, 0.0, 10.0], [12.0, 12.0, 10.0]],
+                [[6.0, 0.0, 10.0], [12.0, 12.0, 10.0], [6.0, 12.0, 10.0]],
+                [[6.0, 0.0, 0.0], [12.0, 0.0, 0.0], [12.0, 0.0, 10.0]],
+                [[6.0, 0.0, 0.0], [12.0, 0.0, 10.0], [6.0, 0.0, 10.0]],
+                [[12.0, 12.0, 0.0], [6.0, 12.0, 0.0], [6.0, 12.0, 10.0]],
+                [[12.0, 12.0, 0.0], [6.0, 12.0, 10.0], [12.0, 12.0, 10.0]],
+                [[12.0, 0.0, 0.0], [12.0, 12.0, 0.0], [12.0, 12.0, 10.0]],
+                [[12.0, 0.0, 0.0], [12.0, 12.0, 10.0], [12.0, 0.0, 10.0]],
+                [[6.0, 12.0, 0.0], [6.0, 0.0, 0.0], [6.0, 0.0, 10.0]],
+                [[6.0, 12.0, 0.0], [6.0, 0.0, 10.0], [6.0, 12.0, 10.0]],
+            ],
+            &solid_geometry::cad_ops::CadOp::AddBox {
+                min_mm: Some([0.0, 0.0, 7.0]),
+                max_mm: Some([22.0, 12.0, 10.0]),
+                center_mm: None,
+                size_mm: None,
+            },
+        )
+        .unwrap()
+        .triangles;
+        let mut t_mesh = Mesh::default();
+        for t in stem {
+            let base = t_mesh.verts.len() as u32;
+            for p in t {
+                t_mesh.verts.push([f64::from(p[0]), f64::from(p[1]), f64::from(p[2])]);
+            }
+            t_mesh.tris.push([base, base + 1, base + 2]);
+        }
+
+        let parts = vec![
+            MultiPlatePart {
+                part_id: "overhang_bracket".into(),
+                mesh: t_mesh,
+                x_mm: 20.0,
+                y_mm: 20.0,
+                rot_z_deg: 0,
+            },
+            MultiPlatePart {
+                part_id: "spacer_block".into(),
+                mesh: box_at([0.0, 0.0, 0.0], [18.0, 14.0, 6.0]),
+                x_mm: 60.0,
+                y_mm: 20.0,
+                rot_z_deg: 90,
+            },
+        ];
+
+        let rep = slice_multi_part_plate(
+            "plate_1",
+            &parts,
+            &out,
+            0.20,
+            0.40,
+            20.0,
+            "gyroid",
+            2,
+            true,
+            true,
+            "PETG-CF",
+        )
+        .expect("multi-part plate with organic tree support must succeed");
+
+        assert!(rep.slicer_engine.contains("tree_organic"));
+        assert!(rep.layer_count >= 45);
+        assert!(rep.role_counts.support > 0, "Expected real organic tree support beads!");
+        assert!(Path::new(&rep.gcode_3mf_path).is_file());
+        let g3mf_bytes = std::fs::read(&rep.gcode_3mf_path).unwrap();
+        crate::plate_archive::preflight(&g3mf_bytes).expect("valid .gcode.3mf archive");
         std::fs::remove_dir_all(out).unwrap();
     }
 }

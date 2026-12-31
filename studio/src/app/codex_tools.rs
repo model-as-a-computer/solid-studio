@@ -153,6 +153,7 @@ pub(crate) fn dispatch_state_tool(
         "studio_repair_geometry" => handle_repair_geometry(state, args),
         "studio_measure" => handle_measure(state, args),
         "studio_edit_geometry" => handle_edit_geometry(state, args),
+        "studio_prep_process" => handle_prep_process(state, args),
         "studio_navigate" => handle_navigate(state, args),
         "studio_view_control" => handle_view_control(state, args),
         "studio_run_analysis" => handle_run_analysis(state, args),
@@ -486,6 +487,153 @@ fn handle_edit_geometry(
             json!({
                 "ok": true,
                 "edit": rep,
+                "live_state": build_state_summary(state),
+            }),
+            fx,
+        ),
+        Err(e) => (false, json!({ "ok": false, "error": e }), fx),
+    }
+}
+
+fn handle_prep_process(
+    state: &mut StudioState,
+    args: &Value,
+) -> (bool, Value, ToolUiSideEffects) {
+    use solid_geometry::additive_prep::FdmOrientGoal;
+    let fx = ToolUiSideEffects::default();
+    if state.graph.is_none() {
+        return (false, json!({ "ok": false, "error": "尚未载入模型" }), fx);
+    }
+
+    let process = args
+        .get("process")
+        .and_then(Value::as_str)
+        .unwrap_or("fdm")
+        .trim()
+        .to_ascii_lowercase();
+    let action = args
+        .get("action")
+        .and_then(Value::as_str)
+        .unwrap_or(match process.as_str() {
+            "sla" => "auto_prep",
+            "sls" => "nest_3d",
+            _ => "nest_plates",
+        })
+        .trim()
+        .to_ascii_lowercase();
+
+    let resolve_single = |st: &StudioState| -> Option<String> {
+        args.get("part")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .and_then(|h| resolve_part_id(st, h).0)
+            .or_else(|| (!st.selected_part_id.is_empty()).then(|| st.selected_part_id.clone()))
+    };
+    let resolve_list = |st: &StudioState| -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some(arr) = args.get("parts").and_then(Value::as_array) {
+            for item in arr {
+                if let Some(h) = item.as_str().filter(|s| !s.trim().is_empty()) {
+                    if let Some(pid) = resolve_part_id(st, h).0 {
+                        if !out.contains(&pid) {
+                            out.push(pid);
+                        }
+                    }
+                }
+            }
+        }
+        out
+    };
+
+    let result = match (process.as_str(), action.as_str()) {
+        ("fdm", "auto_orient") => {
+            let Some(pid) = resolve_single(state) else {
+                return (false, json!({ "ok": false, "error": "未找到目标部件" }), fx);
+            };
+            let goal = match args
+                .get("goal")
+                .and_then(Value::as_str)
+                .unwrap_or("min_support")
+                .to_ascii_lowercase()
+                .as_str()
+            {
+                "fastest" => FdmOrientGoal::Fastest,
+                "max_strength" => FdmOrientGoal::MaxStrength,
+                _ => FdmOrientGoal::MinSupport,
+            };
+            let apply = args.get("apply").and_then(Value::as_bool).unwrap_or(true);
+            state.auto_orient_fdm_part(&pid, goal, apply)
+        }
+        ("fdm", "set_supports") => {
+            let enabled = args
+                .get("support_enabled")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let tree = args
+                .get("tree_support")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            if let Some(pid) = resolve_single(state) {
+                state.select_part(&pid);
+            }
+            state.set_fdm_support_mode(enabled, tree);
+            Ok(json!({
+                "process": "fdm",
+                "action": "set_supports",
+                "part_id": state.selected_part_id,
+                "support_enabled": state.slice_params.support_enabled,
+                "tree_support": state.slice_params.tree_support,
+                "support_style": if !enabled { "disabled" } else if tree { "tree_organic" } else { "normal" },
+            }))
+        }
+        ("fdm", "nest_plates") => {
+            let part_ids = resolve_list(state);
+            let margin = args
+                .get("margin_mm")
+                .and_then(Value::as_f64)
+                .map(|v| v as f32)
+                .unwrap_or(5.0);
+            let export_plate = args
+                .get("export_plate_index")
+                .and_then(Value::as_u64)
+                .map(|v| v as usize);
+            let tree_override = args.get("tree_support").and_then(Value::as_bool);
+            if let Some(tree) = tree_override {
+                state.slice_params.tree_support = tree;
+            }
+            state.nest_fdm_assembly_plates(&part_ids, [256.0; 3], margin, export_plate, tree_override)
+        }
+        ("sla", _) => {
+            let Some(pid) = resolve_single(state) else {
+                return (false, json!({ "ok": false, "error": "未找到目标 SLA 部件" }), fx);
+            };
+            let tilt = args.get("tilt_deg").and_then(Value::as_f64).map(|v| v as f32);
+            let wall = args.get("wall_mm").and_then(Value::as_f64).unwrap_or(2.0);
+            let hollow = args.get("hollow").and_then(Value::as_bool).unwrap_or(true);
+            let drain = args.get("drain_holes").and_then(Value::as_bool).unwrap_or(true);
+            let lattice = args.get("lattice").and_then(Value::as_bool).unwrap_or(true);
+            let apply_geo = args
+                .get("apply_geometry")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            state.prep_sla_part(&pid, tilt, wall, hollow, drain, lattice, apply_geo)
+        }
+        ("sls", _) => {
+            let part_ids = resolve_list(state);
+            let grade = args.get("grade").and_then(Value::as_str);
+            state.prep_sls_3d_pack(&part_ids, grade)
+        }
+        _ => Err(format!("不支持的增材前处理组合：{process}/{action}")),
+    };
+
+    match result {
+        Ok(prep) => (
+            true,
+            json!({
+                "ok": true,
+                "process": process,
+                "action": action,
+                "prep": prep,
                 "live_state": build_state_summary(state),
             }),
             fx,
@@ -1929,6 +2077,117 @@ mod codex_tools_tests {
         assert!(ok);
         let restored_vol = st.graph.as_ref().unwrap().parts[0].metrics.volume_cm3;
         assert!((restored_vol - 120.0).abs() < 0.2, "restored={restored_vol}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn studio_prep_process_fdm_sla_sls_works_end_to_end() {
+        let dir = std::env::temp_dir().join(format!(
+            "solid_studio_phase3_prep_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let make_box = |lx: f32, ly: f32, lz: f32| {
+            solid_geometry::cad_ops::apply_cad_op(
+                &[
+                    [[0.0, 0.0, 0.0], [lx, ly, 0.0], [lx, 0.0, 0.0]],
+                    [[0.0, 0.0, 0.0], [0.0, ly, 0.0], [lx, ly, 0.0]],
+                    [[0.0, 0.0, lz], [lx, 0.0, lz], [lx, ly, lz]],
+                    [[0.0, 0.0, lz], [lx, ly, lz], [0.0, ly, lz]],
+                    [[0.0, 0.0, 0.0], [lx, 0.0, 0.0], [lx, 0.0, lz]],
+                    [[0.0, 0.0, 0.0], [lx, 0.0, lz], [0.0, 0.0, lz]],
+                    [[lx, ly, 0.0], [0.0, ly, 0.0], [0.0, ly, lz]],
+                    [[lx, ly, 0.0], [0.0, ly, lz], [lx, ly, lz]],
+                    [[lx, 0.0, 0.0], [lx, ly, 0.0], [lx, ly, lz]],
+                    [[lx, 0.0, 0.0], [lx, ly, lz], [lx, 0.0, lz]],
+                    [[0.0, ly, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, lz]],
+                    [[0.0, ly, 0.0], [0.0, 0.0, lz], [0.0, ly, lz]],
+                ],
+                &solid_geometry::cad_ops::CadOp::Translate {
+                    delta_mm: [0.0, 0.0, 0.0],
+                },
+            )
+            .unwrap()
+            .triangles
+        };
+
+        let box_a = make_box(24.0, 18.0, 10.0);
+        let box_b = make_box(20.0, 16.0, 12.0);
+        let path_a = dir.join("part_a.meshbin");
+        let path_b = dir.join("part_b.meshbin");
+        crate::cad_loader::triangles_to_trimesh(&box_a)
+            .write_meshbin(&path_a)
+            .unwrap();
+        crate::cad_loader::triangles_to_trimesh(&box_b)
+            .write_meshbin(&path_b)
+            .unwrap();
+
+        let mut st = sample_state();
+        if let Some(g) = &mut st.graph {
+            g.parts[0].meshbin_path = path_a.display().to_string();
+            g.parts[0].metrics =
+                crate::cad_loader::compute_part_metrics(&box_a, &g.parts[0].part_id, None);
+            g.parts[0].assigned_process = ProcessKind::Fdm;
+            g.parts[1].meshbin_path = path_b.display().to_string();
+            g.parts[1].metrics =
+                crate::cad_loader::compute_part_metrics(&box_b, &g.parts[1].part_id, None);
+            g.parts[1].assigned_process = ProcessKind::Fdm;
+            g.parts.truncate(2);
+            g.recompute_rollup();
+        }
+
+        // 1. FDM organic tree supports + auto-orient
+        let (ok, r_sup, _) = dispatch_state_tool(
+            &mut st,
+            "studio_prep_process",
+            &json!({ "process": "fdm", "action": "set_supports", "support_enabled": true, "tree_support": true }),
+        );
+        assert!(ok, "{r_sup}");
+        assert!(st.slice_params.tree_support);
+
+        let (ok, r_ori, _) = dispatch_state_tool(
+            &mut st,
+            "studio_prep_process",
+            &json!({ "process": "fdm", "action": "auto_orient", "part": "chassis_base_link", "goal": "fastest", "apply": true }),
+        );
+        assert!(ok, "{r_ori}");
+        assert_eq!(r_ori["prep"]["applied"], true);
+
+        // 2. FDM 256×256 multi-part plate nesting + real `.gcode.3mf` export!
+        let (ok, r_nest, _) = dispatch_state_tool(
+            &mut st,
+            "studio_prep_process",
+            &json!({ "process": "fdm", "action": "nest_plates", "export_plate_index": 1, "tree_support": true }),
+        );
+        assert!(ok, "{r_nest}");
+        assert_eq!(r_nest["prep"]["nesting"]["plate_count"], 1);
+        assert_eq!(r_nest["prep"]["nesting"]["packed_part_count"], 2);
+        let g3mf = r_nest["prep"]["exported_plate"]["gcode_3mf_path"]
+            .as_str()
+            .unwrap();
+        assert!(std::path::Path::new(g3mf).is_file(), "missing 3mf: {g3mf}");
+
+        // 3. SLA hollow + drain holes + suction-cup / island audit
+        let (ok, r_sla, _) = dispatch_state_tool(
+            &mut st,
+            "studio_prep_process",
+            &json!({ "process": "sla", "action": "auto_prep", "part": "chassis_base_link", "tilt_deg": 35, "wall_mm": 2.0, "hollow": true, "drain_holes": true }),
+        );
+        assert!(ok, "{r_sla}");
+        assert!(r_sla["prep"]["physical_layers"].as_u64().unwrap() > 100);
+
+        // 4. SLS 3D bin-packing + Ø3mm powder-escape audit
+        let (ok, r_sls, _) = dispatch_state_tool(
+            &mut st,
+            "studio_prep_process",
+            &json!({ "process": "sls", "action": "nest_3d", "grade": "PA12-GF" }),
+        );
+        assert!(ok, "{r_sls}");
+        assert_eq!(r_sls["prep"]["tray_count"], 1);
+        assert_eq!(r_sls["prep"]["packed_part_count"], 2);
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

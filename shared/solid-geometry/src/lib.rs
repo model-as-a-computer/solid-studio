@@ -380,6 +380,7 @@ pub mod machining;
 pub mod printing;
 pub mod timestamp;
 
+pub mod additive_prep;
 pub mod cad_ops;
 pub mod detail;
 pub mod measure;

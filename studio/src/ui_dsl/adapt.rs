@@ -151,6 +151,17 @@ macro_rules! studio_adapt_panel {
                             btn_fdm_grid := SChipBtn{ width: Fill, text: "网格" }
                             btn_fdm_sup := SChipBtn{ width: Fill, text: "支撑 ✓" }
                         }
+                        View{
+                            width: Fill, height: Fit, flow: Right, spacing: 4
+                            btn_fdm_tree_sup := SChipBtn{ width: Fill, text: "树状支撑" }
+                            btn_fdm_auto_orient := SChipBtn{ width: Fill, text: "🧭 最优摆放" }
+                            btn_fdm_auto_nest := SChipBtn{ width: Fill, text: "📦 多件排盘" }
+                        }
+                        lbl_fdm_nest_summary := SWrapMuted{
+                            visible: false
+                            text: ""
+                            draw_text +: { color: #x7dd4ff, font_size: 7.4 }
+                        }
                     }
 
                     fdm_path_layers := SCard{

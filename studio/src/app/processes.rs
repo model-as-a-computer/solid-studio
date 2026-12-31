@@ -106,14 +106,33 @@ impl App {
         let w30 = self.ui.widget(cx, ids!(btn_fdm_infill_30));
         let wgr = self.ui.widget(cx, ids!(btn_fdm_grid));
         let wsu = self.ui.widget(cx, ids!(btn_fdm_sup));
+        let wtr = self.ui.widget(cx, ids!(btn_fdm_tree_sup));
         Self::style_layer_toggle(cx, &w20, sp.infill_pattern == "gyroid" && (sp.infill_pct - 20.0).abs() < 2.0);
         Self::style_layer_toggle(cx, &w30, sp.infill_pattern == "gyroid" && (sp.infill_pct - 30.0).abs() < 2.0);
         Self::style_layer_toggle(cx, &wgr, sp.infill_pattern == "grid");
         Self::style_layer_toggle(cx, &wsu, sp.support_enabled);
+        Self::style_layer_toggle(cx, &wtr, sp.support_enabled && sp.tree_support);
         self.ui.button(cx, ids!(btn_fdm_sup)).set_text(
             cx,
             if sp.support_enabled { "支撑 ✓" } else { "支撑 ✕" },
         );
+        self.ui.button(cx, ids!(btn_fdm_tree_sup)).set_text(
+            cx,
+            if sp.support_enabled && sp.tree_support {
+                "树状支撑 ✓"
+            } else {
+                "树状支撑"
+            },
+        );
+        let has_nest = !self.state.last_fdm_nest_summary.is_empty();
+        self.ui
+            .widget(cx, ids!(lbl_fdm_nest_summary))
+            .set_visible(cx, has_nest);
+        if has_nest {
+            self.ui
+                .label(cx, ids!(lbl_fdm_nest_summary))
+                .set_text(cx, &self.state.last_fdm_nest_summary);
+        }
 
         let fl = self.state.fdm_layers;
         for (on, id, name) in [

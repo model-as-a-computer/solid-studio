@@ -23,6 +23,7 @@ impl FdmVariant {
                 infill_pattern: pattern.into(),
                 wall_loops,
                 support_enabled,
+                tree_support: false,
             },
         )
     }

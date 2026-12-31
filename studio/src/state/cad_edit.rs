@@ -68,7 +68,7 @@ pub(crate) fn face_label_zh(face: &Face) -> String {
 }
 
 impl StudioState {
-    fn commit_edited_part_triangles(
+    pub(crate) fn commit_edited_part_triangles(
         &mut self,
         part_id: &str,
         new_tris: Vec<solid_geometry::Triangle>,

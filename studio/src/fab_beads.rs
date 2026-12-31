@@ -19,6 +19,8 @@ pub struct SliceParams {
     pub infill_pattern: String,
     pub wall_loops: u32,
     pub support_enabled: bool,
+    #[serde(default)]
+    pub tree_support: bool,
 }
 
 impl Default for SliceParams {
@@ -30,6 +32,7 @@ impl Default for SliceParams {
             infill_pattern: "gyroid".to_string(),
             wall_loops: 4,
             support_enabled: true,
+            tree_support: false,
         }
     }
 }
@@ -242,7 +245,7 @@ pub(crate) fn run_slice(id:&str,path:&std::path::Path,mesh:&TriMesh,params:&Slic
     let req=solid_fab::FabSliceRequest{part_id:id,input_mesh_path:path,out_dir:&dir,
         layer_height_mm:params.layer_height_mm,nozzle_mm:params.nozzle_mm,infill_pct:params.infill_pct,
         infill_pattern:&params.infill_pattern,wall_loops:params.wall_loops as usize,support_enabled:params.support_enabled};
-    let r=solid_fab::preview_with_progress(&req,input,&key.material,key.orientation_deg,cancelled,report)?;
+    let r=solid_fab::preview_with_support_style(&req,input,&key.material,key.orientation_deg,params.tree_support,cancelled,report)?;
     if cancelled(){return Err("切片已取消".into());}
     let bytes=std::fs::read(&r.beads_path).map_err(|e|e.to_string())?;
     if digest_bytes(&bytes)!=r.beads_sha256{return Err("切片校验失败".into());}

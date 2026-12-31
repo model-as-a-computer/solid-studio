@@ -197,6 +197,30 @@ impl App {
             self.state.toggle_fdm_support();
             dirty = true;
         }
+        if self.ui.button(cx, ids!(btn_fdm_tree_sup)).clicked(actions) {
+            self.state.toggle_fdm_tree_support();
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_fdm_auto_orient)).clicked(actions) {
+            let pid = self.state.selected_part_id.clone();
+            if let Err(e) = self.state.auto_orient_fdm_part(
+                &pid,
+                solid_geometry::additive_prep::FdmOrientGoal::MinSupport,
+                true,
+            ) {
+                self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_fdm_auto_nest)).clicked(actions) {
+            if let Err(e) = self
+                .state
+                .nest_fdm_assembly_plates(&[], [256.0; 3], 5.0, None, None)
+            {
+                self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
         if self.ui.button(cx, ids!(btn_flay_outer)).clicked(actions) {
             self.state.fdm_layers.show_outer_wall = !self.state.fdm_layers.show_outer_wall;
             dirty = true;
