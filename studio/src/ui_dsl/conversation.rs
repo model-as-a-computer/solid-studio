@@ -210,22 +210,40 @@ macro_rules! studio_conversation_panel {
                     btn_opt_plan_2 := SVariantBtn{ text: "应用方案 C", padding: Inset{left: 8, right: 8, top: 4, bottom: 4} }
                 }
 
-                // Interactive Codex Command / Patch Approval Card
+                // Interactive Agent Command / Patch Approval Card (bounded scroll so buttons NEVER clip)
                 codex_approval_panel := SCard{
                     visible: false
-                    width: Fill, height: Fit, flow: Down, spacing: 5
+                    width: Fill, height: Fit, flow: Down, spacing: 6
                     draw_bg +: { color: #x2c2219, border_color: #x9c6d33, border_radius: 6.0 }
                     lbl_codex_approval_title := SLabelBold{
-                        text: "Codex 请求执行权限"
+                        width: Fill
+                        text: "请求执行权限"
                         draw_text +: { color: #xffcf86, font_size: 8.2 }
                     }
-                    lbl_codex_approval_detail := SWrap{
-                        text: ""
-                        draw_text +: { color: #xe8dfd2, font_size: 7.9 }
+                    RoundedView{
+                        width: Fill
+                        height: 108
+                        padding: Inset{left: 6, right: 6, top: 4, bottom: 4}
+                        draw_bg +: { color: #x1d1712, border_size: 1.0, border_color: #x5c4223, border_radius: 4.0 }
+                        ScrollYView{
+                            width: Fill
+                            height: Fill
+                            lbl_codex_approval_detail := SWrap{
+                                text: ""
+                                draw_text +: { color: #xe8dfd2, font_size: 7.7 }
+                            }
+                        }
                     }
                     View{
-                        width: Fill, height: Fit, flow: Right, spacing: 8
+                        width: Fill, height: Fit, flow: Right, align: Align{y: 0.5}, spacing: 6
                         btn_codex_deny := SBtn{ text: "拒绝" }
+                        View{ width: Fill, height: 1 }
+                        btn_codex_approve_all := SChipBtn{
+                            visible: false
+                            text: "全部允许"
+                            draw_bg +: { color: #x1c3326, border_color: #x3c8259 }
+                            draw_text +: { color: #x83e8ae, font_size: 7.7 }
+                        }
                         btn_codex_approve := SEmeraldBtn{ text: "允许本次" }
                     }
                 }

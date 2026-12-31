@@ -363,6 +363,10 @@ impl App {
             self.state.codex_bridge.respond_approval(true);
             dirty = true;
         }
+        if self.ui.button(cx, ids!(btn_codex_approve_all)).clicked(actions) {
+            self.state.codex_bridge.respond_all_approvals(true);
+            dirty = true;
+        }
         if self.ui.button(cx, ids!(btn_codex_deny)).clicked(actions) {
             self.state.codex_bridge.respond_approval(false);
             dirty = true;

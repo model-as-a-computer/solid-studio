@@ -808,6 +808,29 @@ impl CodexBridge {
         }
     }
 
+    pub fn respond_all_approvals(&mut self, accept: bool) {
+        if self.pending_approvals.is_empty() {
+            return;
+        }
+        let decision = if accept { "accept" } else { "decline" };
+        let count = self.pending_approvals.len();
+        if let Some(tx) = &self.cmd_tx {
+            while let Some(pending) = self.pending_approvals.pop_front() {
+                let _ = tx.send(WorkerCmd::RespondApproval {
+                    rpc_id: pending.rpc_id,
+                    decision,
+                });
+            }
+        } else {
+            self.pending_approvals.clear();
+        }
+        self.activity = if accept {
+            format!("已批量允许 {count} 项操作，继续执行…")
+        } else {
+            format!("已拒绝 {count} 项操作，继续…")
+        };
+    }
+
     pub fn respond_tool_call_json(&mut self, rpc_id: Value, success: bool, value: Value) {
         if let Some(tx) = &self.cmd_tx {
             let payload = if success {
@@ -1467,10 +1490,17 @@ fn parse_approval_request(msg: &Value) -> Option<PendingApproval> {
                 .get("reason")
                 .and_then(Value::as_str)
                 .unwrap_or("");
+            let single_line: String = cmd
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .chars()
+                .take(40)
+                .collect();
             Some(PendingApproval {
                 rpc_id,
                 method: method.into(),
-                summary: format!("命令审批: {}", cmd.chars().take(48).collect::<String>()),
+                summary: format!("命令审批: {single_line}"),
                 detail: if reason.is_empty() {
                     cmd
                 } else {
@@ -2195,11 +2225,18 @@ fn parse_agy_permission_request(
             }
         }
     }
+    let one_line: String = title
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(36)
+        .collect();
     let approval = PendingApproval {
         rpc_id,
         method: "session/request_permission".into(),
-        summary: format!("AGY 权限确认: {}", title.chars().take(42).collect::<String>()),
-        detail: format!("{title} ({kind})"),
+        summary: format!("AGY 权限确认: {one_line}"),
+        detail: format!("{title}\n({kind})"),
     };
     Some((approval, allow_opt, reject_opt))
 }

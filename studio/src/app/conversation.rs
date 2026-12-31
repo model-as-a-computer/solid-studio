@@ -165,7 +165,7 @@ impl App {
                 .set_text(cx, &act);
         }
 
-        // Tool approval card (FIFO queue: never drops parallel permission requests)
+        // Tool approval card (FIFO queue + bounded scroll so buttons are ALWAYS visible)
         let approval = codex.current_approval();
         let approval_count = codex.pending_approvals.len();
         self.ui
@@ -183,6 +183,11 @@ impl App {
             self.ui
                 .label(cx, ids!(lbl_codex_approval_detail))
                 .set_text(cx, &ap.detail);
+            let all_btn = self.ui.button(cx, ids!(btn_codex_approve_all));
+            all_btn.set_visible(cx, approval_count > 1);
+            if approval_count > 1 {
+                all_btn.set_text(cx, &format!("全部允许 ({approval_count})"));
+            }
         }
 
         // Screen selections attachment chips
