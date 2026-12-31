@@ -55,6 +55,7 @@ mod slicing;
 mod print_preview;
 mod process_availability;
 pub(crate) mod process_prep;
+pub(crate) mod phase7;
 mod process_study;
 pub(crate) mod quotation;
 mod sourcing;
@@ -269,6 +270,7 @@ pub struct StudioState {
     pub sla: SlaStageState,
     pub phase4: process_prep::Phase4PrepState,
     pub phase5: deliverables::Phase5DeliverablesState,
+    pub phase7: phase7::Phase7State,
     pub last_interference_parts: std::collections::BTreeSet<String>,
     pub last_dcad_summary: String,
     // ---- Delivery, Discovery, Pure Octos Chat & Receipts ----
@@ -414,6 +416,7 @@ impl StudioState {
             sla: SlaStageState::default(),
             phase4: process_prep::Phase4PrepState::default(),
             phase5: deliverables::Phase5DeliverablesState::default(),
+            phase7: phase7::Phase7State::default(),
             last_interference_parts: std::collections::BTreeSet::new(),
             last_dcad_summary: String::new(),
             last_delivery: None,
@@ -1646,6 +1649,9 @@ impl StudioState {
 
     pub fn poll_live_bridges(&mut self) -> bool {
         let mut changed = false;
+        if self.poll_async_job() {
+            changed = true;
+        }
         // A terminated worker must not strand a launch request. The next
         // ordinary import must be independent of these arguments.
         match self.step_rx.as_ref().map(|rx| rx.try_recv()) {

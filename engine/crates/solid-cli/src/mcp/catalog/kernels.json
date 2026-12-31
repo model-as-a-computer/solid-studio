@@ -260,5 +260,58 @@
         }
       }
     }
+  },
+  {
+    "name": "brep_export_analytic_step",
+    "description": "Export a true pure-Rust Analytic B-Rep AP242 STEP (.step) solid by merging coplanar triangle patches into PLANE faces with inner hole loops (FACE_BOUND) and fitting smooth cylindrical bands into analytic CYLINDRICAL_SURFACE + CIRCLE entities inside MANIFOLD_SOLID_BREP.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "part_id": {
+          "type": "string",
+          "description": "Part ID in the currently loaded assembly (optional if mesh_path is provided)"
+        },
+        "mesh_path": {
+          "type": "string",
+          "description": "Absolute path to an STL or meshbin file within the workspace"
+        },
+        "out_dir": {
+          "type": "string",
+          "description": "Optional directory to write <part>_brep.step"
+        }
+      }
+    }
+  },
+  {
+    "name": "kinematics_urdf_collision_sweep",
+    "description": "Parse a URDF kinematic tree, compute multi-joint forward kinematics, sweep movable joints across their [lower, upper] limits to detect dynamic self-collisions (separated from static zero-pose overlaps), recommend collision-free joint limits, and report 3D workspace reach envelopes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Optional absolute path to URDF XML (defaults to the active assembly source_path)"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["sweep", "inspect_joints"],
+          "default": "sweep"
+        },
+        "joint": {
+          "type": "string",
+          "description": "Optional single joint name to sweep (omit to sweep all movable joints)"
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 36,
+          "default": 12
+        },
+        "poses": {
+          "type": "object",
+          "description": "Optional base joint poses map { joint_name: deg_or_mm } held during sweep"
+        }
+      }
+    }
   }
 ]

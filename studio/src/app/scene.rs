@@ -62,7 +62,19 @@ impl App {
                     let unknown=crate::model::FeaAssemblySummary::default();
                     let fea=if preview.is_some(){stress.as_ref().unwrap_or(&unknown)}else{&self.state.fea_cache};
                     vp.sync_comparison(self.state.trade_trace());
-                    vp.set_interference_parts(&self.state.last_interference_parts);
+                    let empty_hits = std::collections::BTreeSet::new();
+                    let active_hits = if self.state.top_stage == TopStage::Import {
+                        &self.state.last_interference_parts
+                    } else {
+                        &empty_hits
+                    };
+                    vp.set_interference_parts(active_hits);
+                    let (kmats, kbadge) = if self.state.top_stage == TopStage::Import {
+                        self.state.compute_live_part_transforms()
+                    } else {
+                        (std::collections::HashMap::new(), None)
+                    };
+                    vp.set_kinematic_transforms(kmats, kbadge);
                     vp.sync_assembly(
                         cx,
                         g,

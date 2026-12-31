@@ -155,6 +155,7 @@ pub(crate) fn dispatch_state_tool(
         "studio_edit_geometry" => handle_edit_geometry(state, args),
         "studio_prep_process" => handle_prep_process(state, args),
         "studio_export_deliverable" => handle_export_deliverable(state, args),
+        "studio_kinematics" => handle_kinematics(state, args),
         "studio_navigate" => handle_navigate(state, args),
         "studio_view_control" => handle_view_control(state, args),
         "studio_run_analysis" => handle_run_analysis(state, args),
@@ -791,6 +792,12 @@ fn handle_export_deliverable(
     };
 
     let result: Result<Value, String> = match kind.as_str() {
+        "brep_step" => {
+            let Some(pid) = resolve_part(state) else {
+                return (false, json!({ "ok": false, "error": "未找到目标解析 STEP 部件" }), fx);
+            };
+            state.export_analytic_brep_step_part(&pid)
+        }
         "drawing_gdt" => {
             let Some(pid) = resolve_part(state) else {
                 return (false, json!({ "ok": false, "error": "未找到目标工程图部件" }), fx);
@@ -890,6 +897,167 @@ fn handle_export_deliverable(
                 "ok": true,
                 "kind": kind,
                 "deliverable": deliverable,
+                "live_state": build_state_summary(state),
+            }),
+            fx,
+        ),
+        Err(e) => (false, json!({ "ok": false, "error": e }), fx),
+    }
+}
+
+fn handle_kinematics(
+    state: &mut StudioState,
+    args: &Value,
+) -> (bool, Value, ToolUiSideEffects) {
+    let fx = ToolUiSideEffects::default();
+    let action = args
+        .get("action")
+        .and_then(Value::as_str)
+        .unwrap_or("inspect_joints")
+        .trim()
+        .to_ascii_lowercase();
+
+    let resolve_part = |st: &StudioState| -> Option<String> {
+        args.get("part")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .and_then(|h| resolve_part_id(st, h).0)
+            .or_else(|| (!st.selected_part_id.is_empty()).then(|| st.selected_part_id.clone()))
+    };
+
+    let result: Result<Value, String> = match action.as_str() {
+        "inspect_joints" => match state.ensure_urdf_kinematics().cloned() {
+            Ok(model) => {
+                let movable = model.movable_joints();
+                let joints: Vec<Value> = movable
+                    .iter()
+                    .map(|j| {
+                        let cur = state
+                            .phase7
+                            .joint_angles
+                            .get(&j.name)
+                            .copied()
+                            .unwrap_or(0.0);
+                        json!({
+                            "name": j.name,
+                            "kind": j.kind,
+                            "parent": j.parent,
+                            "child": j.child,
+                            "unit": if j.kind == "prismatic" { "mm" } else { "deg" },
+                            "lower": j.to_user_unit(j.lower),
+                            "upper": j.to_user_unit(j.upper),
+                            "current": j.to_user_unit(cur),
+                            "current_display": j.display_value(cur),
+                        })
+                    })
+                    .collect();
+                Ok(json!({
+                    "robot_name": model.robot_name,
+                    "link_count": model.links.len(),
+                    "movable_count": joints.len(),
+                    "active_joint_count": state.phase7.joint_angles.len(),
+                    "joints": joints,
+                }))
+            }
+            Err(e) => Err(e),
+        },
+        "set_pose" => {
+            let mut map = std::collections::HashMap::new();
+            if let Some(obj) = args.get("poses").and_then(Value::as_object) {
+                for (k, v) in obj {
+                    if let Some(num) = v.as_f64() {
+                        map.insert(k.clone(), num);
+                    }
+                }
+            }
+            if let Some(j) = args
+                .get("joint")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+            {
+                let v = args
+                    .get("value")
+                    .or_else(|| args.get("value_deg"))
+                    .or_else(|| args.get("value_mm"))
+                    .and_then(Value::as_f64)
+                    .ok_or_else(|| "set_pose 需要提供 value（deg/mm）或 poses 映射".to_string());
+                match v {
+                    Ok(num) => {
+                        map.insert(j.trim().to_string(), num);
+                    }
+                    Err(e) => return (false, json!({ "ok": false, "error": e }), fx),
+                }
+            }
+            if map.is_empty() {
+                Err("set_pose 需要提供 `joint`+`value` 或 `poses` 对象".into())
+            } else {
+                state.set_multi_joint_pose(&map)
+            }
+        }
+        "reset_pose" => {
+            state.reset_kinematics_pose();
+            Ok(json!({
+                "reset": true,
+                "active_joint_count": state.phase7.joint_angles.len(),
+            }))
+        }
+        "sweep_collisions" => {
+            let joint = args
+                .get("joint")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty());
+            let steps = args
+                .get("steps")
+                .and_then(Value::as_u64)
+                .map(|v| (v as usize).clamp(5, 36))
+                .unwrap_or(12);
+            let jump = args
+                .get("jump_to_worst")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            state.run_kinematic_collision_sweep(joint, steps, jump)
+        }
+        "inspect_features" => {
+            let Some(pid) = resolve_part(state) else {
+                return (
+                    false,
+                    json!({ "ok": false, "error": "未找到目标部件以查看特征树" }),
+                    fx,
+                );
+            };
+            Ok(state.inspect_part_features(&pid))
+        }
+        "suppress_feature" => {
+            let Some(pid) = resolve_part(state) else {
+                return (
+                    false,
+                    json!({ "ok": false, "error": "未找到目标部件以切换特征抑制" }),
+                    fx,
+                );
+            };
+            let Some(fid) = args.get("feature_id").and_then(Value::as_u64).map(|v| v as u32) else {
+                return (
+                    false,
+                    json!({ "ok": false, "error": "suppress_feature 缺少 feature_id 参数" }),
+                    fx,
+                );
+            };
+            let suppressed = args
+                .get("suppressed")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            state.toggle_feature_suppressed(&pid, fid, suppressed)
+        }
+        other => Err(format!("不支持的 studio_kinematics 动作：{other}")),
+    };
+
+    match result {
+        Ok(kinematics) => (
+            true,
+            json!({
+                "ok": true,
+                "action": action,
+                "kinematics": kinematics,
                 "live_state": build_state_summary(state),
             }),
             fx,
@@ -1158,6 +1326,11 @@ fn build_state_summary(state: &StudioState) -> Value {
         },
         "fea": build_fea_summary_json(state),
         "fdm_slice": fdm_preview,
+        "kinematics": {
+            "movable_joint_count": state.phase7.kinematics.as_ref().map_or(0, |m| m.movable_joints().len()),
+            "active_joint_count": state.phase7.joint_angles.len(),
+            "async_job_active": state.phase7.job_active,
+        },
     })
 }
 
@@ -2692,6 +2865,174 @@ mod codex_tools_tests {
         assert!(ok, "{r_sd}");
         assert_eq!(r_sd["deliverable"]["sent"], true);
         srv.join().unwrap();
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn studio_kinematics_brep_step_and_feature_tree_phase7_work_end_to_end() {
+        let dir = std::env::temp_dir().join(format!(
+            "solid_studio_phase7_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let make_box = |x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32| {
+            vec![
+                [[x0, y0, z0], [x1, y1, z0], [x1, y0, z0]],
+                [[x0, y0, z0], [x0, y1, z0], [x1, y1, z0]],
+                [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1]],
+                [[x0, y0, z1], [x1, y1, z1], [x0, y1, z1]],
+                [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1]],
+                [[x0, y0, z0], [x1, y0, z1], [x0, y0, z1]],
+                [[x1, y1, z0], [x0, y1, z0], [x0, y1, z1]],
+                [[x1, y1, z0], [x0, y1, z1], [x1, y1, z1]],
+                [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1]],
+                [[x1, y0, z0], [x1, y1, z1], [x1, y0, z1]],
+                [[x0, y1, z0], [x0, y0, z0], [x0, y0, z1]],
+                [[x0, y1, z0], [x0, y0, z1], [x0, y1, z1]],
+            ]
+        };
+
+        let base_tris = make_box(0.0, 0.0, 0.0, 80.0, 60.0, 16.0);
+        let wall_tris = make_box(120.0, -30.0, 0.0, 150.0, 90.0, 120.0);
+        let arm_tris = make_box(20.0, 20.0, 20.0, 110.0, 40.0, 40.0);
+
+        let p_base = dir.join("base.meshbin");
+        let p_wall = dir.join("wall.meshbin");
+        let p_arm = dir.join("arm.meshbin");
+        crate::cad_loader::triangles_to_trimesh(&base_tris).write_meshbin(&p_base).unwrap();
+        crate::cad_loader::triangles_to_trimesh(&wall_tris).write_meshbin(&p_wall).unwrap();
+        crate::cad_loader::triangles_to_trimesh(&arm_tris).write_meshbin(&p_arm).unwrap();
+
+        let urdf_path = dir.join("kin_bot.urdf");
+        std::fs::write(
+            &urdf_path,
+            r#"<robot name="kin_bot">
+  <link name="chassis_base_link"/>
+  <link name="guard_wall_link"/>
+  <link name="swing_arm_link"/>
+  <joint name="wall_fixed" type="fixed">
+    <parent link="chassis_base_link"/><child link="guard_wall_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+  <joint name="arm_yaw" type="revolute">
+    <parent link="chassis_base_link"/><child link="swing_arm_link"/>
+    <origin xyz="0.03 0.03 0.03" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1.2" upper="1.2" effort="10" velocity="2"/>
+  </joint>
+</robot>"#,
+        )
+        .unwrap();
+
+        let mut st = sample_state();
+        if let Some(g) = &mut st.graph {
+            g.source_path = urdf_path.display().to_string();
+            g.parts[0].part_id = "chassis_base_link".into();
+            g.parts[0].meshbin_path = p_base.display().to_string();
+            g.parts[0].metrics =
+                crate::cad_loader::compute_part_metrics(&base_tris, "chassis_base_link", None);
+            g.parts[1].part_id = "guard_wall_link".into();
+            g.parts[1].meshbin_path = p_wall.display().to_string();
+            g.parts[1].metrics =
+                crate::cad_loader::compute_part_metrics(&wall_tris, "guard_wall_link", None);
+            if g.parts.len() >= 3 {
+                g.parts[2].part_id = "swing_arm_link".into();
+                g.parts[2].meshbin_path = p_arm.display().to_string();
+                g.parts[2].metrics =
+                    crate::cad_loader::compute_part_metrics(&arm_tris, "swing_arm_link", None);
+                g.parts.truncate(3);
+            }
+            g.recompute_rollup();
+        }
+        st.select_part("chassis_base_link");
+
+        // 1. Direct CAD edits -> automatically populate replayable Parametric Feature Tree
+        let (ok, r_ed, _) = dispatch_state_tool(
+            &mut st,
+            "studio_edit_geometry",
+            &json!({
+                "part": "chassis_base_link",
+                "ops": [
+                    { "op": "add_plate", "face": "top", "thickness_mm": 4.0 },
+                    { "op": "drill_hole", "axis": "z", "center_mm": [40.0, 30.0, 10.0], "diameter_mm": 8.0 }
+                ]
+            }),
+        );
+        assert!(ok, "{r_ed}");
+
+        let (ok, r_ft, _) = dispatch_state_tool(
+            &mut st,
+            "studio_kinematics",
+            &json!({ "action": "inspect_features", "part": "chassis_base_link" }),
+        );
+        assert!(ok, "{r_ft}");
+        assert_eq!(r_ft["kinematics"]["nodes"].as_array().unwrap().len(), 2);
+
+        // 2. Analytic B-Rep AP242 STEP export recognizes PLANEs + CYLINDRICAL_SURFACE + CIRCLE!
+        let (ok, r_step, _) = dispatch_state_tool(
+            &mut st,
+            "studio_export_deliverable",
+            &json!({ "kind": "brep_step", "part": "chassis_base_link" }),
+        );
+        assert!(ok, "{r_step}");
+        assert!(r_step["deliverable"]["planar_face_count"].as_u64().unwrap() >= 6);
+        assert!(r_step["deliverable"]["cylindrical_face_count"].as_u64().unwrap() >= 1);
+        let step_fp = r_step["deliverable"]["path"].as_str().unwrap();
+        let step_txt = std::fs::read_to_string(step_fp).unwrap();
+        assert!(step_txt.contains("MANIFOLD_SOLID_BREP"));
+        assert!(step_txt.contains("CYLINDRICAL_SURFACE"));
+        assert!(step_txt.contains("CIRCLE"));
+
+        // 3. Suppress feature #2 (drill_hole) and replay tree -> restores solid plate without hole!
+        let (ok, r_sup, _) = dispatch_state_tool(
+            &mut st,
+            "studio_kinematics",
+            &json!({ "action": "suppress_feature", "part": "chassis_base_link", "feature_id": 2, "suppressed": true }),
+        );
+        assert!(ok, "{r_sup}");
+        assert_eq!(r_sup["kinematics"]["suppressed"], true);
+        let z_after = st.graph.as_ref().unwrap().parts[0].metrics.bbox_size_mm[2];
+        assert!((z_after - 20.0).abs() < 0.25, "expected 16+4=20mm after suppressing hole only, got {z_after}");
+
+        // 4. URDF Kinematics: inspect joints -> live multi-joint pose -> dynamic collision sweep -> reset!
+        let (ok, r_j, _) = dispatch_state_tool(
+            &mut st,
+            "studio_kinematics",
+            &json!({ "action": "inspect_joints" }),
+        );
+        assert!(ok, "{r_j}");
+        assert_eq!(r_j["kinematics"]["movable_count"], 1);
+        assert_eq!(r_j["kinematics"]["joints"][0]["name"], "arm_yaw");
+
+        let (ok, r_p, _) = dispatch_state_tool(
+            &mut st,
+            "studio_kinematics",
+            &json!({ "action": "set_pose", "poses": { "arm_yaw": 35.0 } }),
+        );
+        assert!(ok, "{r_p}");
+        let (mats, badge) = st.compute_live_part_transforms();
+        assert!(mats.contains_key("swing_arm_link"));
+        assert!(badge.is_some());
+
+        let (ok, r_sw, _) = dispatch_state_tool(
+            &mut st,
+            "studio_kinematics",
+            &json!({ "action": "sweep_collisions", "steps": 12, "jump_to_worst": true }),
+        );
+        assert!(ok, "{r_sw}");
+        assert_eq!(r_sw["kinematics"]["joints_swept"], 1);
+        assert!(r_sw["kinematics"]["total_poses_evaluated"].as_u64().unwrap() >= 12);
+
+        let (ok, r_rst, _) = dispatch_state_tool(
+            &mut st,
+            "studio_kinematics",
+            &json!({ "action": "reset_pose" }),
+        );
+        assert!(ok, "{r_rst}");
+        assert_eq!(st.phase7.joint_angles.len(), 0);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

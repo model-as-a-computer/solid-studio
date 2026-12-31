@@ -27,7 +27,7 @@ fn mcp_jsonrpc_full_31_tool_roundtrip_with_project_sandbox_3d_and_print_bay() {
         }))
         .is_none());
 
-    // 3. tools/list -> exact 73 v3.0.0 tools (65 core + 8 Phase 1-5 pure-Rust kernels)!
+    // 3. tools/list -> exact 75 v3.0.0 tools (65 core + 10 Phase 1-7 pure-Rust kernels)!
     let list = srv
         .handle_message(&json!({
             "jsonrpc": "2.0",
@@ -36,7 +36,7 @@ fn mcp_jsonrpc_full_31_tool_roundtrip_with_project_sandbox_3d_and_print_bay() {
         }))
         .unwrap();
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 73);
+    assert_eq!(tools.len(), 75);
 
     // 4. Security check: fs_write with no open project -> no_active_project
     let no_proj = srv
@@ -682,6 +682,65 @@ fn mcp_phase6_pure_rust_kernel_tools_roundtrip() {
     );
     assert!(Path::new(glb["path"].as_str().unwrap()).is_file());
     assert!(glb["size_bytes"].as_u64().unwrap() > 100);
+
+    // Phase 7: Analytic B-Rep AP242 STEP (PLANE + CYLINDRICAL_SURFACE + CIRCLE)
+    let brep = call(
+        &mut server,
+        110,
+        "brep_export_analytic_step",
+        json!({"mesh_path": edited_stl, "out_dir": out_dir}),
+    );
+    assert!(brep["planar_face_count"].as_u64().unwrap() >= 6);
+    assert!(brep["cylindrical_face_count"].as_u64().unwrap() >= 1);
+    let brep_path = Path::new(brep["step_path"].as_str().unwrap());
+    assert!(brep_path.is_file());
+    let brep_txt = std::fs::read_to_string(brep_path).unwrap();
+    assert!(brep_txt.contains("MANIFOLD_SOLID_BREP"));
+    assert!(brep_txt.contains("CYLINDRICAL_SURFACE"));
+
+    // Phase 7: URDF Kinematics joint inspection & collision sweep
+    let urdf_path = ws.join("mini_arm.urdf");
+    std::fs::write(
+        &urdf_path,
+        format!(
+            r#"<robot name="mini_arm">
+  <link name="base_link"><visual><geometry><mesh filename="{}" scale="0.001 0.001 0.001"/></geometry></visual></link>
+  <link name="arm_link"><visual><geometry><mesh filename="{}" scale="0.001 0.001 0.001"/></geometry></visual></link>
+  <joint name="shoulder_yaw" type="revolute">
+    <parent link="base_link"/><child link="arm_link"/>
+    <origin xyz="0.04 0 0.02" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1.5" upper="1.5" effort="10" velocity="2"/>
+  </joint>
+</robot>"#,
+            stl_path.display(),
+            edited_stl.display()
+        ),
+    )
+    .unwrap();
+    let jinfo = call(
+        &mut server,
+        111,
+        "kinematics_urdf_collision_sweep",
+        json!({"path": urdf_path, "mode": "inspect_joints"}),
+    );
+    assert_eq!(jinfo["movable_count"], 1);
+    assert_eq!(jinfo["joints"][0]["name"], "shoulder_yaw");
+
+    let _ = call(
+        &mut server,
+        112,
+        "cad_load_assembly",
+        json!({"path": urdf_path, "batch_qty": 10, "out_dir": ws.join("asm_cache")}),
+    );
+    let sweep = call(
+        &mut server,
+        113,
+        "kinematics_urdf_collision_sweep",
+        json!({"mode": "sweep", "steps": 10}),
+    );
+    assert_eq!(sweep["joints_swept"], 1);
+    assert!(sweep["total_poses_evaluated"].as_u64().unwrap() >= 10);
 
     let _ = std::fs::remove_dir_all(&ws);
 }

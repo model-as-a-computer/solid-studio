@@ -401,6 +401,16 @@ impl App {
             }
             dirty = true;
         }
+        if self.ui.button(cx, ids!(btn_dcad_brep_step)).clicked(actions) {
+            let pid = self.state.selected_part_id.clone();
+            if !pid.is_empty() {
+                if let Err(e) = self.state.export_analytic_brep_step_part(&pid) {
+                    self.state.last_dcad_summary = format!("B-Rep STEP 导出失败：{e}");
+                    self.state.push_receipt(self.state.last_dcad_summary.clone());
+                }
+                dirty = true;
+            }
+        }
         if self.ui.button(cx, ids!(btn_dcad_undo)).clicked(actions) {
             if self.state.undo_engineering_change() {
                 self.state.last_dcad_summary = "↩ 已撤销上一步直接建模/工程修改".into();
@@ -420,6 +430,46 @@ impl App {
                 }
                 dirty = true;
             }
+        }
+        // Phase 7: URDF Kinematics & Dynamic Collision Sweep UI Actions
+        if self.ui.button(cx, ids!(btn_kin_prev)).clicked(actions) {
+            self.state.step_selected_joint(-1);
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_kin_next)).clicked(actions) {
+            self.state.step_selected_joint(1);
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_kin_reset)).clicked(actions) {
+            self.state.reset_kinematics_pose();
+            dirty = true;
+        }
+        for (btn, ratio) in [
+            (ids!(btn_kin_m100), -1.0f64),
+            (ids!(btn_kin_m50), -0.5),
+            (ids!(btn_kin_0), 0.0),
+            (ids!(btn_kin_p50), 0.5),
+            (ids!(btn_kin_p100), 1.0),
+        ] {
+            if self.ui.button(cx, btn).clicked(actions) {
+                self.state.set_selected_joint_ratio(ratio);
+                dirty = true;
+            }
+        }
+        if self.ui.button(cx, ids!(btn_kin_sweep)).clicked(actions) {
+            if let Err(e) = self.state.start_kinematic_sweep_async() {
+                self.state.phase7.kinematics_summary = e.clone();
+                self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_kin_worst)).clicked(actions) {
+            self.state.jump_to_worst_collision_pose();
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_kin_cancel)).clicked(actions) {
+            self.state.cancel_async_job();
+            dirty = true;
         }
         dirty
     }

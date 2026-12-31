@@ -375,6 +375,10 @@ pub struct SolidViewport3D {
     #[rust]
     interference_parts: std::collections::BTreeSet<String>,
     #[rust]
+    part_kinematic_mats: std::collections::HashMap<String, Mat4f>,
+    #[rust]
+    kinematic_badge: Option<(String, String)>,
+    #[rust]
     comparison:crate::state::TraceView,
     // ---- Shared Floor & Active Part Geometry (for Mold / CNC / SLA / Preview) ----
     #[rust]

@@ -3,11 +3,12 @@
 
 use super::*;
 use solid_domain::solid_geometry::{
+    brep_step,
     cad_ops::{self, CadOp},
     cnc_cam::{self, CncCamRequest, CncMaterial, PostProcessor},
     drawing_2d::{self, Drawing2dRequest},
     interop::{self, InteropPart},
-    measure,
+    kinematics, measure,
     mold_dfm::{self, MoldDfmRequest},
     repair::{self, RepairOptions, RepairStrategy},
     sheet_metal::{self, SheetMaterial, SheetMetalRequest},
@@ -120,6 +121,22 @@ struct DrawingInteropArgs<'a> {
     material_label: Option<&'a str>,
     process_label: Option<&'a str>,
     out_dir: Option<PathBuf>,
+}
+
+#[derive(Deserialize)]
+struct BrepStepArgs<'a> {
+    part_id: Option<&'a str>,
+    mesh_path: Option<PathBuf>,
+    out_dir: Option<PathBuf>,
+}
+
+#[derive(Deserialize)]
+struct KinematicsSweepArgs<'a> {
+    path: Option<PathBuf>,
+    mode: Option<&'a str>,
+    joint: Option<&'a str>,
+    steps: Option<usize>,
+    poses: Option<std::collections::HashMap<String, f64>>,
 }
 
 impl McpServer {
@@ -463,5 +480,103 @@ impl McpServer {
             "dxf_size_bytes": rep.dxf_content.len(),
             "dxf_sha256": rep.dxf_sha256,
         }))
+    }
+
+    pub(super) fn brep_export_analytic_step(&mut self, args: &Value) -> Result<Value, ToolError> {
+        let req: BrepStepArgs = input(args)?;
+        let (label, tris) = self.resolve_kernel_mesh(req.part_id, req.mesh_path.as_deref())?;
+        let rep = brep_step::export_analytic_brep_step(&tris, &label)?;
+        let mut step_path: Option<String> = None;
+        if let Some(dir) = req.out_dir {
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let p = dir.join(format!("{}_brep.step", kernel_slug(&label)));
+            std::fs::write(&p, &rep.step_content).map_err(|e| e.to_string())?;
+            step_path = Some(p.display().to_string());
+        }
+        Ok(json!({
+            "part_id": label,
+            "step_path": step_path,
+            "input_triangle_count": rep.input_triangle_count,
+            "planar_face_count": rep.planar_face_count,
+            "cylindrical_face_count": rep.cylindrical_face_count,
+            "freeform_face_count": rep.freeform_face_count,
+            "total_advanced_faces": rep.total_advanced_faces,
+            "compression_ratio": rep.compression_ratio,
+            "recognized_cylinders": rep.recognized_cylinders,
+            "step_size_bytes": rep.step_size_bytes,
+            "step_sha256": rep.step_sha256,
+        }))
+    }
+
+    pub(super) fn kinematics_urdf_collision_sweep(
+        &mut self,
+        args: &Value,
+    ) -> Result<Value, ToolError> {
+        let req: KinematicsSweepArgs = input(args)?;
+        let urdf_path = if let Some(p) = req.path {
+            p
+        } else {
+            let asm = self
+                .session
+                .assembly
+                .as_ref()
+                .ok_or("No active assembly loaded; supply URDF path or call cad_load_assembly first")?;
+            PathBuf::from(&asm.source_path)
+        };
+        let xml = std::fs::read_to_string(&urdf_path)
+            .map_err(|e| format!("Failed to read URDF {}: {e}", urdf_path.display()))?;
+        let model = kinematics::parse_urdf_kinematics(&xml)?;
+        let mode = req.mode.unwrap_or("sweep").trim().to_ascii_lowercase();
+        if mode == "inspect_joints" {
+            let joints: Vec<Value> = model
+                .movable_joints()
+                .into_iter()
+                .map(|j| {
+                    json!({
+                        "name": j.name,
+                        "kind": j.kind,
+                        "parent": j.parent,
+                        "child": j.child,
+                        "unit": if j.kind == "prismatic" { "mm" } else { "deg" },
+                        "lower": j.to_user_unit(j.lower),
+                        "upper": j.to_user_unit(j.upper),
+                    })
+                })
+                .collect();
+            return Ok(json!({
+                "robot_name": model.robot_name,
+                "link_count": model.links.len(),
+                "movable_count": joints.len(),
+                "joints": joints,
+            }));
+        }
+
+        let asm = self
+            .session
+            .assembly
+            .as_ref()
+            .ok_or("Call cad_load_assembly on the URDF first before sweeping collisions")?;
+        let mut meshes = Vec::with_capacity(asm.parts.len());
+        for p in &asm.parts {
+            if let Ok(t) = read_triangles_from_path(Path::new(&p.meshbin_path)) {
+                meshes.push((p.part_id.clone(), t));
+            }
+        }
+        let mut base_pose = std::collections::HashMap::new();
+        if let Some(poses) = req.poses {
+            for (jn, val) in poses {
+                if let Some(j) = model.joints.iter().find(|j| j.name == jn) {
+                    let q = if j.kind == "prismatic" {
+                        val.clamp(j.lower, j.upper)
+                    } else {
+                        val.to_radians().clamp(j.lower, j.upper)
+                    };
+                    base_pose.insert(jn, q);
+                }
+            }
+        }
+        let steps = req.steps.unwrap_or(12).clamp(5, 36);
+        let rep = kinematics::sweep_urdf_collisions(&model, &meshes, req.joint, steps, &base_pose)?;
+        serde_json::to_value(rep).map_err(|e| e.to_string().into())
     }
 }

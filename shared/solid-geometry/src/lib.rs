@@ -381,11 +381,13 @@ pub mod printing;
 pub mod timestamp;
 
 pub mod additive_prep;
+pub mod brep_step;
 pub mod cad_ops;
 pub mod cnc_cam;
 pub mod detail;
 pub mod drawing_2d;
 pub mod interop;
+pub mod kinematics;
 pub mod measure;
 pub mod mold_dfm;
 pub mod printer_link;

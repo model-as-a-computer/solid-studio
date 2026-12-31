@@ -1039,7 +1039,7 @@ fn v26_sla_slice_tiles_sld1_stdio_jsonrpc_roundtrip() {
 
     assert_eq!(lines[0]["result"]["serverInfo"]["version"], "3.0.0");
     let tools = lines[1]["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 73);
+    assert_eq!(tools.len(), 75);
     assert!(tools.iter().any(|t| t["name"] == "sla_slice_tiles"));
 
     // Bottom-Up MSLA SLD1 verification

@@ -174,7 +174,7 @@ impl StudioState {
         })
     }
 
-    /// Apply one or more direct CAD modeling operations to a part (atomic undoable edit).
+    /// Apply one or more direct CAD modeling operations to a part (atomic undoable edit + parametric feature tree).
     pub fn edit_part_geometry(
         &mut self,
         part_id: &str,
@@ -182,7 +182,43 @@ impl StudioState {
     ) -> Result<CadEditReport, String> {
         let tris = self.read_part_triangles(part_id)?;
         let res = cad_ops::apply_cad_ops(&tris, ops)?;
-        self.commit_edited_part_triangles(part_id, res.triangles, res.method, res.summary)
+        let report =
+            self.commit_edited_part_triangles(part_id, res.triangles, res.method.clone(), res.summary.clone())?;
+        let tree = self
+            .phase7
+            .feature_trees
+            .entry(part_id.to_string())
+            .or_insert_with(|| solid_geometry::brep_step::PartFeatureTree::new(part_id));
+        for op in ops {
+            let (tag, label) = match op {
+                CadOp::AddPlate { face, thickness_mm, .. } => {
+                    ("add_plate", format!("加厚板 {face} +{thickness_mm:.1}mm"))
+                }
+                CadOp::DrillHole { diameter_mm, .. } => {
+                    ("drill_hole", format!("钻孔 Ø{diameter_mm:.1}mm"))
+                }
+                CadOp::AddBox { .. } => ("add_box", "加装长方体特征".into()),
+                CadOp::CutBox { .. } => ("cut_box", "方槽切除".into()),
+                CadOp::AddCylinder { diameter_mm, .. } => {
+                    ("add_cylinder", format!("加圆柱 Ø{diameter_mm:.1}mm"))
+                }
+                CadOp::AddRib { thickness_mm, .. } => {
+                    ("add_rib", format!("加强筋 {thickness_mm:.1}mm"))
+                }
+                CadOp::TrimPlane { side, .. } => {
+                    ("trim_plane", format!("平面裁切 {}", side.as_deref().unwrap_or("plane")))
+                }
+                CadOp::HollowShell { wall_mm, .. } => {
+                    ("hollow_shell", format!("抽壳壁厚 {wall_mm:.1}mm"))
+                }
+                CadOp::SplitHalf { axis, .. } => ("split_half", format!("沿 {axis} 轴拆分")),
+                CadOp::Translate { .. } => ("translate", "平移变换".into()),
+                CadOp::Rotate { .. } => ("rotate", "旋转变换".into()),
+                CadOp::Scale { .. } => ("scale", "缩放变换".into()),
+            };
+            tree.push(tag, label, vec![op.clone()]);
+        }
+        Ok(report)
     }
 
     /// 1-click UI direct CAD operations on the currently selected part (atomic undoable, watertight).

@@ -67,6 +67,9 @@ pub struct EngineeringUndoSnapshot {
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub specialty_assignments:
         std::collections::BTreeMap<String, super::process_prep::SpecialtyProcessAssignment>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub feature_trees:
+        std::collections::BTreeMap<String, solid_geometry::brep_step::PartFeatureTree>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -378,6 +381,7 @@ impl StudioState {
             process_plans: self.engineering.plans.clone(),
             repaired_meshes: self.repaired_meshes.clone(),
             specialty_assignments: self.phase4.specialty_assignments.clone(),
+            feature_trees: self.phase7.feature_trees.clone(),
         })
     }
 
@@ -476,6 +480,7 @@ impl StudioState {
         ] = s.mold_edits;
         self.restore_controls();
         self.phase4.specialty_assignments = s.specialty_assignments;
+        self.phase7.feature_trees = s.feature_trees;
         if self.repaired_meshes != s.repaired_meshes
             || !self.repaired_meshes.is_empty()
             || !s.repaired_meshes.is_empty()
@@ -537,6 +542,7 @@ impl StudioState {
         self.phase4.specialty_assignments.clear();
         self.phase4.last_mold_parting_part_id.clear();
         self.phase4.last_mold_parting_segments.clear();
+        self.phase7 = super::phase7::Phase7State::default();
         self.last_interference_parts.clear();
         self.last_dcad_summary.clear();
         self.top_stage = restore.stage;

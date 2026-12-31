@@ -6,6 +6,18 @@ impl SolidViewport3D {
         self.interference_parts = parts.clone();
     }
 
+    pub fn set_kinematic_transforms(
+        &mut self,
+        mats: std::collections::HashMap<String, [f32; 16]>,
+        badge: Option<(String, String)>,
+    ) {
+        self.part_kinematic_mats.clear();
+        for (pid, arr) in mats {
+            self.part_kinematic_mats.insert(pid, Mat4f { v: arr });
+        }
+        self.kinematic_badge = badge;
+    }
+
     /// Synchronize multi-part `Assembly3D` (`1 Import` / `2 Allocate`).
     #[allow(clippy::too_many_arguments)]
     pub fn sync_assembly(
@@ -451,12 +463,58 @@ impl SolidViewport3D {
         }
     }
 
+    #[inline]
+    fn part_model_matrix(&self, part: &GpuPartMesh) -> Mat4f {
+        let trans = Mat4f::translation(vec3(
+            part.current_offset[0],
+            part.current_offset[1],
+            part.current_offset[2],
+        ));
+        if let Some(km) = self.part_kinematic_mats.get(&part.part_id) {
+            mat4_mul(&trans, km)
+        } else {
+            trans
+        }
+    }
+
+    #[inline]
+    fn transformed_centroid(
+        part: &GpuPartMesh,
+        kmats: &std::collections::HashMap<String, Mat4f>,
+    ) -> [f32; 3] {
+        let c = part.centroid_world;
+        let base = if let Some(km) = kmats.get(&part.part_id) {
+            let m = &km.v; // column-major 4x4
+            [
+                m[0] * c[0] + m[4] * c[1] + m[8] * c[2] + m[12],
+                m[1] * c[0] + m[5] * c[1] + m[9] * c[2] + m[13],
+                m[2] * c[0] + m[6] * c[1] + m[10] * c[2] + m[14],
+            ]
+        } else {
+            c
+        };
+        [
+            base[0] + part.current_offset[0],
+            base[1] + part.current_offset[1],
+            base[2] + part.current_offset[2],
+        ]
+    }
+
     pub(super) fn draw_assembly_scene(&mut self, cx: &mut Cx2d) {
         let plane=self.section_plane();
         let u_cut=plane.map(|p|p.uniform()).unwrap_or_else(||vec4(0.,10.,0.,0.));
+        let xray_interference = !self.interference_parts.is_empty()
+            && !self.zone_mode()
+            && self.color_mode != ColorCodeMode::StressHeatmap;
 
         for part in &self.gpu_parts {
             if self.ghosted(&part.part_id) || self.view_mode == PeelViewMode::Interior && part.is_outer_cover {
+                continue;
+            }
+            // In Interference X-Ray mode, draw ONLY the colliding parts as opaque glowing crimson first,
+            // then render all non-colliding context parts as semi-transparent X-ray ghosts so internal
+            // collisions (e.g. gripper inside chassis cross-beam) shine right through the housing!
+            if xray_interference && !self.interference_parts.contains(&part.part_id) {
                 continue;
             }
             let sel = if part.part_id == self.selected_part_id
@@ -466,20 +524,9 @@ impl SolidViewport3D {
             } else {
                 0.0
             };
-            self.draw_solid.model = Mat4f::translation(vec3(
-                part.current_offset[0],
-                part.current_offset[1],
-                part.current_offset[2],
-            ));
-            let base_col = if !self.interference_parts.is_empty()
-                && !self.zone_mode()
-                && self.color_mode != ColorCodeMode::StressHeatmap
-            {
-                if self.interference_parts.contains(&part.part_id) {
-                    vec4(0.98, 0.22, 0.18, 1.0)
-                } else {
-                    vec4(0.36, 0.40, 0.46, 1.0)
-                }
+            self.draw_solid.model = self.part_model_matrix(part);
+            let base_col = if xray_interference {
+                vec4(1.0, 0.20, 0.16, 1.0)
             } else {
                 vec4(
                     part.color_rgba[0],
@@ -504,16 +551,24 @@ impl SolidViewport3D {
             self.draw_solid.draw(cx, &part.geom);
         }
 
-        if self.view_mode == PeelViewMode::Interior {
+        if xray_interference {
+            for part in &self.gpu_parts {
+                if self.ghosted(&part.part_id)
+                    || self.interference_parts.contains(&part.part_id)
+                {
+                    continue;
+                }
+                self.draw_ghost.model = self.part_model_matrix(part);
+                self.draw_ghost.u_clip = vec4(0.0, 0.0, 0.0, 0.0);
+                self.draw_ghost.u_tint = vec4(0.46, 0.54, 0.68, 0.20);
+                self.draw_ghost.draw(cx, &part.geom);
+            }
+        } else if self.view_mode == PeelViewMode::Interior {
             for part in &self.gpu_parts {
                 if !part.is_outer_cover || self.ghosted(&part.part_id) {
                     continue;
                 }
-                self.draw_ghost.model = Mat4f::translation(vec3(
-                    part.current_offset[0],
-                    part.current_offset[1],
-                    part.current_offset[2],
-                ));
+                self.draw_ghost.model = self.part_model_matrix(part);
                 self.draw_ghost.u_clip = vec4(0.0, 0.0, 0.0, 0.0);
                 self.draw_ghost.u_tint = vec4(0.54, 0.66, 0.84, 0.24);
                 self.draw_ghost.draw(cx, &part.geom);
@@ -522,8 +577,7 @@ impl SolidViewport3D {
             self.draw_section_cap(cx,plane);
             for part in &self.gpu_parts {
                 if self.ghosted(&part.part_id){continue;}
-                let [x,y,z]=part.current_offset;
-                self.draw_ghost.model=Mat4f::translation(vec3(x,y,z));
+                self.draw_ghost.model = self.part_model_matrix(part);
                 self.draw_ghost.u_clip = vec4(1.0, u_cut.y, u_cut.x, -u_cut.w);
                 self.draw_ghost.u_tint = vec4(0.32, 0.38, 0.48, 0.14);
                 self.draw_ghost.draw(cx, &part.geom);
@@ -631,21 +685,34 @@ impl SolidViewport3D {
         if !self.interference_parts.is_empty() && rw >= 280.0 {
             let bx = ox + 16.0;
             let by = oy + 76.0;
-            draw_legend_box(v, bx, by, 232.0, 42.0);
+            draw_legend_box(v, bx, by, 268.0, 42.0);
             labels.push((
                 bx + 10.0,
                 by + 7.0,
-                format!("💥 3D 碰撞高亮 · {} 个干涉件", self.interference_parts.len()),
+                format!("💥 3D 碰撞 X 光透视 · {} 个干涉件", self.interference_parts.len()),
                 0xff6a62,
                 8.0,
             ));
             labels.push((
                 bx + 10.0,
                 by + 24.0,
-                "红色件存在实体重叠 · 点左侧可清除高亮".to_string(),
+                "高亮红件存在实体重叠 · 点左侧可清除高亮".to_string(),
                 0xd8dce8,
                 7.4,
             ));
+        }
+        if let Some((ktitle, ksub)) = &self.kinematic_badge {
+            if rw >= 280.0 {
+                let bx = ox + 16.0;
+                let by = if self.interference_parts.is_empty() {
+                    oy + 76.0
+                } else {
+                    oy + 124.0
+                };
+                draw_legend_box(v, bx, by, 296.0, 42.0);
+                labels.push((bx + 10.0, by + 7.0, truncate_cn(ktitle, 30), 0x48e4e8, 8.0));
+                labels.push((bx + 10.0, by + 24.0, truncate_cn(ksub, 44), 0xd8dce8, 7.4));
+            }
         }
 
         if self.allocate_mode {
@@ -683,7 +750,11 @@ impl SolidViewport3D {
             }
         } else {
             // LD-16: Clean Peel Callout (Top-Left clear air since Assembly Tree moved to Left Workbench!)
-            if self.interference_parts.is_empty() && self.view_mode == PeelViewMode::Peel && self.peel_factor > 0.08 {
+            if self.interference_parts.is_empty()
+                && self.kinematic_badge.is_none()
+                && self.view_mode == PeelViewMode::Peel
+                && self.peel_factor > 0.08
+            {
                 if let Some(cover) = self
                     .gpu_parts
                     .iter()
@@ -775,28 +846,33 @@ impl SolidViewport3D {
                     .find(|p| p.part_id == self.selected_part_id)
                     .or_else(|| self.gpu_parts.iter().find(|p| p.is_tiny_hardware))
                 {
-                    let p_world = [
-                        fp.centroid_world[0] + fp.current_offset[0],
-                        fp.centroid_world[1] + fp.current_offset[1],
-                        fp.centroid_world[2] + fp.current_offset[2],
-                    ];
+                    let p_world = Self::transformed_centroid(fp, &self.part_kinematic_mats);
                     if let Some((ax, ay, _)) = project_to_screen(p_world, view, proj, rect) {
                         let bw = 216.0f32;
                         let bh = 42.0f32;
                         let bx = (ox + rw - bw - 16.0).max(ox + 260.0);
                         let by = (oy + rh - 142.0).max(oy + 160.0);
-                        let (title, sub) = if fp.is_tiny_hardware {
+                        let is_hit = self.interference_parts.contains(&fp.part_id);
+                        let (accent_hex, title, sub) = if is_hit {
                             (
+                                0xff5a52,
+                                format!("💥 {} · 动态碰撞件", truncate_cn(&fp.display_name, 13)),
+                                "红显实体存在碰撞干涉 · 可微调限位".to_string(),
+                            )
+                        } else if fp.is_tiny_hardware {
+                            (
+                                0x58dd92,
                                 format!("● {} · 外购件", truncate_cn(&fp.display_name, 12)),
                                 "双击试算自制 · 保留外购选择".to_string(),
                             )
                         } else {
                             (
+                                0x58dd92,
                                 format!("● {} · 已选中", truncate_cn(&fp.display_name, 14)),
                                 "双击下钻 · Esc 返回上一级".to_string(),
                             )
                         };
-                        draw_callout_card(v, &mut labels, ax, ay, bx, by, bw, bh, 0x58dd92, title, sub);
+                        draw_callout_card(v, &mut labels, ax, ay, bx, by, bw, bh, accent_hex, title, sub);
                     }
                 }
             }

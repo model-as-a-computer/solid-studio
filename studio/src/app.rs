@@ -423,7 +423,10 @@ impl App {
                 .unwrap_or(model_txt);
             self.ui.button(cx,ids!(btn_document)).set_text(cx,&format!("{caption} ▾"));
 
-            let rollup_txt = if self.state.exporting_in_progress {
+            let rollup_txt = if self.state.phase7.job_active {
+                let sec = self.state.async_job_elapsed_secs().unwrap_or(0);
+                format!("⏳ {} ({sec}s)", self.state.phase7.job_label)
+            } else if self.state.exporting_in_progress {
                 "● 后台按制造单元导出中…".to_string()
             } else if let FdmPreview::Running(seconds) = self.state.fdm_preview() {
                 format!("● 正在切片 · {seconds} 秒")
@@ -1222,7 +1225,6 @@ impl MatchEvent for App {
             ("glb", true, ids!(btn_exp_glb)),
             ("obj", true, ids!(btn_exp_obj)),
             ("igs", false, ids!(btn_exp_igs)),
-            ("step", false, ids!(btn_exp_step)),
         ] {
             if self.ui.button(cx, id).clicked(actions) {
                 if let Err(e) = self.state.export_cad_format(fmt, None, all) {
@@ -1230,6 +1232,13 @@ impl MatchEvent for App {
                 }
                 dirty = true;
             }
+        }
+        if self.ui.button(cx, ids!(btn_exp_step)).clicked(actions) {
+            let pid = self.state.selected_part_id.clone();
+            if let Err(e) = self.state.export_analytic_brep_step_part(&pid) {
+                self.state.push_receipt(e);
+            }
+            dirty = true;
         }
         if self.ui.button(cx, ids!(btn_exp_factory_pack)).clicked(actions) {
             if let Err(e) = self.state.export_complete_factory_pack(None) {
@@ -1693,6 +1702,7 @@ mod tests {
             include_str!("state/cad_edit.rs"),
             include_str!("state/deliverables.rs"),
             include_str!("state/process_prep.rs"),
+            include_str!("state/phase7.rs"),
             include_str!("state/repair.rs"),
             include_str!("state/playback.rs"),
             include_str!("state/selection.rs"),

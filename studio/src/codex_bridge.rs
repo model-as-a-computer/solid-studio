@@ -26,7 +26,7 @@ const STUDIO_CONTROL_INSTRUCTIONS: &str = "\
 你会随用户消息自动收到当前窗口截图（含 `⌖ 选区提问` 的红框与局部放大图）以及结构化的 Studio 实时上下文 JSON（舞台 stage、L0–L3 层级、选中部件、Makepad 控件 ID 与 bounds、3D 命中部件、近期交互轨迹）。\n\
 \n\
 【核心铁律：UI-Centric，100% 在 Solid Studio 界面内展示结果】\n\
-- 你只能通过 11 个原生 `studio_*` 工具驱动 Solid Studio 实时界面与工程引擎：\n\
+- 你只能通过 12 个原生 `studio_*` 工具驱动 Solid Studio 实时界面与工程引擎：\n\
   1. `studio_inspect_model`：查询整机与各部件元数据、TCO、FEA 逐件受力（含已求解件数值与失败件原因）、FDM 切片状态。\n\
   2. `studio_repair_geometry`：原生纯 Rust 网格水密修复（支持单件/分支/全部待修复件 `scope=\"all_invalid\"`，自动焊接缝隙、去退化/重复面、精确分离非流形共边、统一外法向、耳切补洞及体素闭壳兜底，可撤销、不修改原 STL 文件）。\n\
   3. `studio_measure`：原生 3D 几何测量与干涉检测（单件尺寸与壁厚估算、两件间距/碰撞、整机全局干涉碰撞扫描、拓扑缺陷详情）。\n\
@@ -41,12 +41,14 @@ const STUDIO_CONTROL_INSTRUCTIONS: &str = "\
   7. `studio_view_control`：控制动感掀开、视图模式、着色模式（工艺/进展/原色/成本/受力热图）、相机视角、XYZ 剖切面、仿真播停与层进。\n\
   8. `studio_run_analysis`：驱动真实工程分析并在界面直接展示结果（受力热图支持设置 `scenario` 悬臂/扭矩/压紧/跌落、`force_axis`、`fixed_face`、`loaded_face`、`load_kg`、`target_fos`、`max_deflection_mm` 并自动切到左侧「受力」面板按 `scope` 聚焦；也支持 FDM/SLA 切片、壁厚反算、基准锁、物理试装、注塑分析、AI 寻优）。\n\
   9. `studio_modify_design`：修改可撤销的工程参数（批量、策略、单件改工艺、注塑树脂与水路、撤销/重做、打开报价单）。\n\
-  10. `studio_export_deliverable`：一站式交付、工程图、全格式互操作与真实打印机直连：\n\
+  10. `studio_export_deliverable`：一站式交付、解析 B-Rep STEP、工程图、全格式互操作与真实打印机直连：\n\
+     - `kind=\"brep_step\"`：纯 Rust 解析实体 AP242 STEP 导出（平面合并 + 圆柱孔拟合 `PLANE` / `CYLINDRICAL_SURFACE` / `CIRCLE` + `MANIFOLD_SOLID_BREP`）；\n\
      - `kind=\"drawing_gdt\"`：生成带三视图 + 45° 剖面线剖视图 A-A + ISO 1101 GD&T 与 Ra 粗糙度的完整 A3 矢量 `.pdf` 与 AutoCAD `.dxf` 工程图；\n\
      - `kind=\"cad_export\"`：导出全格式 CAD（`glb` glTF 2.0 整机 / `obj` / `igs` IGES 5.3 / `step` AP242 / `stl` / `dxf`）；\n\
      - `kind=\"factory_pack\"`：一键打包完整工厂可生产变体包 `.zip`（修复/改型后干净 `.urdf` + 水密 STL/STEP + GD&T PDF/DXF + 钣金 DXF + CNC `.nc` G-Code + FDM `.gcode.3mf` + 整机 `.glb`/`.obj` + BOM 校验清单）；\n\
      - `kind=\"printer_probe\"` / `\"printer_send\"`：真实局域网直连 Klipper/Moonraker、OctoPrint 或 Bambu LAN 探测状态并上传/启动 `.gcode`/`.gcode.3mf` 打印任务。\n\
-  11. `studio_capture_screen`：截取最新窗口画面与控件树 JSON 以亲自复核渲染结果。\n\
+  11. `studio_kinematics`：原生 URDF 多关节正运动学实时联动、动态全行程自碰撞扫描与参数化特征树重放（`inspect_joints` / `set_pose` / `reset_pose` / `sweep_collisions` / `inspect_features` / `suppress_feature`），实时驱动 3D 视口联动并高亮碰撞件。\n\
+  12. `studio_capture_screen`：截取最新窗口画面与控件树 JSON 以亲自复核渲染结果。\n\
 - **UI-Centric 铁律**：\n\
   1. 当用户看某个部位或做某项分析（例如“对整个 base 做 1kg 受力热图”）时，必须先用 `studio_run_analysis`（如 `part=\"base_link\", scope=\"branch\", load_kg=1`）把 **3D 视口和左侧「受力」面板真正切到并停留在目标热图/分支画面上**；\n\
   2. **绝不允许做完分析后又 `undo` 或切回无关页面破坏用户要看的画面**；\n\
@@ -58,7 +60,7 @@ const STUDIO_DEV_SOURCE_INSTRUCTIONS: &str = "\
 你是嵌入在 Solid Studio 右侧面板中的全功能工程与源码开发副驾驶 Codex（当前处于【改源码】模式）。\n\
 \n\
 【行为铁律】\n\
-1. **正常操作/修模/直接建模/全工艺前处理/交付导出/测量/分析仍优先调用 11 个原生 `studio_*` 工具**（`studio_inspect_model`、`studio_repair_geometry`、`studio_measure`、`studio_edit_geometry`、`studio_prep_process`、`studio_export_deliverable`、`studio_navigate`、`studio_view_control`、`studio_run_analysis`、`studio_modify_design`、`studio_capture_screen`），绝不写临时 Python 脚本去修 STL、切耳朵、打孔、排盘、出工程图或导出文件。\n\
+1. **正常操作/修模/直接建模/全工艺前处理/运动学联动/交付导出/测量/分析仍优先调用 12 个原生 `studio_*` 工具**（`studio_inspect_model`、`studio_repair_geometry`、`studio_measure`、`studio_edit_geometry`、`studio_prep_process`、`studio_export_deliverable`、`studio_kinematics`、`studio_navigate`、`studio_view_control`、`studio_run_analysis`、`studio_modify_design`、`studio_capture_screen`），绝不写临时 Python 脚本去修 STL、切耳朵、打孔、排盘、出工程图或导出文件。\n\
 2. **严禁写一次性外挂脚本绕开 Studio 框架**：禁止在 `/tmp` 或工作区建一次性 Python 脚本、临时几何副本、外部 HTML 交互图（如 visualize 技能）去替代 Studio 原生渲染或求解。\n\
 3. 只有在用户明确要求修复 Studio Bug 或新增原生能力时，才编辑仓库内的正式工程源码（`studio/`、`engine/`、`shared/`），并在改完后清晰汇报改动文件与验证建议。\n\
 4. 回答简洁直接，使用中文，严禁编造数据。";
@@ -99,7 +101,8 @@ fn portable_agent_instructions(rt: AgentRuntime, mode: CodexMode) -> String {
          - `studio_navigate`: `stage`(`import`/`allocate`/`adapt`/`ship`), `panel`(`goals`/`assets`/`zones`/`load`), `part`, `process`(`fdm`/`mold`/`cnc`/`sla`/`sls`/`sheet_metal`/`vacuum_cast`), `zoom_level`(`0`..`3`)。\n\
          - `studio_view_control`: `peel_percent`(0..100), `color_mode`(`process`/`progress`/`material`/`cost`/`stress`), `camera_view`(`front`/`top`/`home`/...)。\n\
          - `studio_modify_design`: `batch_qty`, `strategy`(`zero_mold`/`hybrid_optimal`/`all_steel`), `part`, `assign_process`(`fdm`/`mold`/`cnc`/`sla`/`sls`/`sheet_metal`/`vacuum_cast`), `open_quote`。\n\
-         - `studio_export_deliverable`: 完整交付与打印机直连：`kind`(`drawing_gdt`/`cad_export`/`factory_pack`/`printer_probe`/`printer_send`), 可选 `part`/`format`(`glb`/`obj`/`igs`/`step`/`stl`/`dxf`)/`whole_assembly`/`section_axis`(`x`/`y`/`z`)/`surface_ra_um`/`general_tolerance`/`protocol`(`klipper`/`octoprint`/`bambu_lan`)/`host`/`port`/`api_key`/`access_code`/`file_path`/`start_print`。\n\
+         - `studio_export_deliverable`: 完整交付、解析 B-Rep STEP 与打印机直连：`kind`(`brep_step`/`drawing_gdt`/`cad_export`/`factory_pack`/`printer_probe`/`printer_send`), 可选 `part`/`format`(`glb`/`obj`/`igs`/`step`/`stl`/`dxf`)/`whole_assembly`/`section_axis`(`x`/`y`/`z`)/`surface_ra_um`/`general_tolerance`/`protocol`(`klipper`/`octoprint`/`bambu_lan`)/`host`/`port`/`api_key`/`access_code`/`file_path`/`start_print`。\n\
+         - `studio_kinematics`: URDF 多关节实时联动、动态全行程碰撞扫描与参数化特征树：`action`(`inspect_joints`/`set_pose`/`reset_pose`/`sweep_collisions`/`inspect_features`/`suppress_feature`), 可选 `joint`/`value`/`poses`/`steps`/`jump_to_worst`/`part`/`feature_id`/`suppressed`。\n\
          回答保持简洁、直接的中文，严禁编造上下文中不存在的数值。"
     )
 }
@@ -643,8 +646,8 @@ pub fn studio_dynamic_tools_schema() -> Value {
             let mut props = serde_json::Map::new();
             props.insert("kind".into(), json!({
                 "type": "string",
-                "enum": ["drawing_gdt", "cad_export", "factory_pack", "printer_probe", "printer_send"],
-                "description": "Deliverable action: `drawing_gdt` (3-view + hatched Section A-A + GD&T/Ra PDF+DXF), `cad_export` (glb/obj/igs/step/stl/dxf), `factory_pack` (complete clean URDF+STEP+GD&T+DXF+NC+3MF+GLB ZIP), `printer_probe` / `printer_send` (real Klipper/OctoPrint/Bambu LAN direct link)."
+                "enum": ["drawing_gdt", "cad_export", "brep_step", "factory_pack", "printer_probe", "printer_send"],
+                "description": "Deliverable action: `drawing_gdt` (3-view + hatched Section A-A + GD&T/Ra PDF+DXF), `brep_step` (Analytic B-Rep AP242 STEP with PLANE + CYLINDRICAL_SURFACE + CIRCLE), `cad_export` (glb/obj/igs/step/stl/dxf), `factory_pack` (complete clean URDF+STEP+GD&T+DXF+NC+3MF+GLB ZIP), `printer_probe` / `printer_send` (real Klipper/OctoPrint/Bambu LAN direct link)."
             }));
             props.insert("part".into(), json!({ "type": "string", "description": "Target part_id or fuzzy name hint." }));
             props.insert("format".into(), json!({ "type": "string", "enum": ["glb", "obj", "igs", "step", "stl", "dxf"] }));
@@ -676,6 +679,34 @@ pub fn studio_dynamic_tools_schema() -> Value {
                 "outputSchema": { "type": "object" }
             })
         },
+        {
+            let mut props = serde_json::Map::new();
+            props.insert("action".into(), json!({
+                "type": "string",
+                "enum": ["inspect_joints", "set_pose", "reset_pose", "sweep_collisions", "inspect_features", "suppress_feature"],
+                "description": "Phase 7 URDF kinematics & parametric feature tree action: `inspect_joints` (list movable joints & limits), `set_pose` (articulate one or multiple joints live in 3D Metal via `poses` map of joint->deg/mm), `reset_pose` (zero all joints), `sweep_collisions` (dynamic self-collision sweep across joint range + safe limits + 3D workspace reach envelope), `inspect_features` / `suppress_feature` (inspect or toggle parametric CAD feature tree replay)."
+            }));
+            props.insert("joint".into(), json!({ "type": "string", "description": "Optional single joint name to sweep or pose." }));
+            props.insert("value".into(), json!({ "type": "number", "description": "Single joint angle in deg (revolute) or mm (prismatic)." }));
+            props.insert("poses".into(), json!({ "type": "object", "description": "Map of { joint_name: deg_or_mm } for simultaneous multi-joint FK articulation." }));
+            props.insert("steps".into(), json!({ "type": "integer", "minimum": 5, "maximum": 36 }));
+            props.insert("jump_to_worst".into(), json!({ "type": "boolean" }));
+            props.insert("part".into(), json!({ "type": "string", "description": "Target part_id for feature tree inspection/suppression." }));
+            props.insert("feature_id".into(), json!({ "type": "integer", "minimum": 1 }));
+            props.insert("suppressed".into(), json!({ "type": "boolean" }));
+            json!({
+                "type": "function",
+                "name": "studio_kinematics",
+                "description": "Native Phase 7 URDF Multi-Joint Forward Kinematics, Dynamic Swept Collision Audit & Parametric Feature Tree tool returning structuredContent JSON and live-articulating the 3D Metal viewport.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": Value::Object(props),
+                    "required": ["action"],
+                    "additionalProperties": false
+                },
+                "outputSchema": { "type": "object" }
+            })
+        },
         json!({
             "type": "function",
             "name": "studio_capture_screen",
@@ -701,7 +732,8 @@ fn friendly_tool_label(tool: &str) -> String {
         "studio_measure" => "3D 测量与干涉检查".into(),
         "studio_edit_geometry" => "直接建模与布尔修改".into(),
         "studio_prep_process" => "全工艺前处理与 CAM/DXF 导出".into(),
-        "studio_export_deliverable" => "导出工程图 / 工厂包 / 直连打印机".into(),
+        "studio_export_deliverable" => "导出工程图 / B-Rep STEP / 工厂包 / 直连打印机".into(),
+        "studio_kinematics" => "URDF 运动学联动与动态碰撞扫描".into(),
         "studio_navigate" => "切换界面视图".into(),
         "studio_view_control" => "调节 3D 视口".into(),
         "studio_run_analysis" => "执行工程分析".into(),

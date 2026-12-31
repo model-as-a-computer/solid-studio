@@ -79,7 +79,7 @@ impl From<PrintBayError> for ToolError {
 }
 
 /// Stateful JSON-RPC 2.0 MCP Server implementing `initialize`, `tools/list`, and `tools/call`
-/// for all 73 v3.0 (`v3.0.0`) tools (65 core + 8 Phase 1-5 pure-Rust CAD/CAM/DFM/Interop kernels).
+/// for all 75 v3.0 (`v3.0.0`) tools (65 core + 10 Phase 1-7 pure-Rust CAD/CAM/DFM/Interop/B-Rep/Kinematics kernels).
 #[derive(Default)]
 pub struct McpServer {
     pub session: EngineSession,
@@ -413,6 +413,8 @@ impl McpServer {
             "sheet_metal_unfold_dxf" => self.sheet_metal_unfold_dxf(args),
             "vacuum_cast_crossover" => self.vacuum_cast_crossover(args),
             "drawing_gdt_and_interop_export" => self.drawing_gdt_and_interop_export(args),
+            "brep_export_analytic_step" => self.brep_export_analytic_step(args),
+            "kinematics_urdf_collision_sweep" => self.kinematics_urdf_collision_sweep(args),
             other => Err(format!("Unknown MCP tool '{}'", other).into()),
         }
     }

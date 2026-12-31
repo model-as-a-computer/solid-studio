@@ -310,10 +310,22 @@ impl App {
             );
         }
 
-        // Phase 6: Direct CAD & 3D Measurement card sync
+        // Phase 6 & 7: Direct CAD, Parametric Feature Tree & 3D Measurement card sync
+        let feat_cnt = self
+            .state
+            .phase7
+            .feature_trees
+            .get(&self.state.selected_part_id)
+            .map_or(0, |t| t.nodes.iter().filter(|n| !n.suppressed).count());
+        let dcad_hdr = if feat_cnt > 0 {
+            format!("直接建模与 3D 测量 · {feat_cnt} 特征")
+        } else {
+            "直接建模与 3D 测量".to_string()
+        };
+        self.ui.label(cx, ids!(lbl_dcad_hdr)).set_text(cx, &dcad_hdr);
         let dcad_txt = if self.state.last_dcad_summary.is_empty() {
             format!(
-                "已选 {} · 可直接测量尺寸/壁厚、碰撞高亮或纯 Rust 实体编辑。",
+                "已选 {} · 可直接测量尺寸/壁厚、碰撞高亮、纯 Rust 建模或导出解析 B-Rep STEP。",
                 truncate_label(&self.state.selected_part_id, 18)
             )
         } else {
@@ -336,6 +348,124 @@ impl App {
         );
         let iw = self.ui.widget(cx, ids!(btn_dcad_interference));
         Self::style_layer_toggle(cx, &iw, hit_active);
+
+        // Phase 7: URDF Multi-Joint Kinematics & Dynamic Collision Sweep Card
+        let is_urdf = self
+            .state
+            .graph
+            .as_ref()
+            .is_some_and(|g| {
+                let s = g.source_path.to_ascii_lowercase();
+                s.ends_with(".urdf") || s.ends_with(".xml")
+            });
+        if is_urdf && self.state.phase7.kinematics.is_none() {
+            let _ = self.state.ensure_urdf_kinematics();
+        }
+        let has_joints = self
+            .state
+            .phase7
+            .kinematics
+            .as_ref()
+            .is_some_and(|m| !m.movable_joints().is_empty());
+        self.ui
+            .view(cx, ids!(kinematics_card))
+            .set_visible(cx, has_joints);
+        if has_joints {
+            if let Some(j) = self.state.active_kinematics_joint() {
+                let total_j = self
+                    .state
+                    .phase7
+                    .kinematics
+                    .as_ref()
+                    .map_or(1, |m| m.movable_joints().len());
+                let q = self
+                    .state
+                    .phase7
+                    .joint_angles
+                    .get(&j.name)
+                    .copied()
+                    .unwrap_or(0.0);
+                self.ui.label(cx, ids!(lbl_kin_joint)).set_text(
+                    cx,
+                    &format!(
+                        "{}/{total_j} {} · {}",
+                        self.state.phase7.selected_joint_idx + 1,
+                        truncate_label(&j.name, 14),
+                        j.display_value(q)
+                    ),
+                );
+                let ratio_approx = if q.abs() < 1e-5 {
+                    0.0
+                } else if q < 0.0 && j.lower.abs() > 1e-6 {
+                    -(q / j.lower).clamp(0.0, 1.0)
+                } else if q > 0.0 && j.upper.abs() > 1e-6 {
+                    (q / j.upper).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                for (target_r, bid) in [
+                    (-1.0f64, ids!(btn_kin_m100)),
+                    (-0.5, ids!(btn_kin_m50)),
+                    (0.0, ids!(btn_kin_0)),
+                    (0.5, ids!(btn_kin_p50)),
+                    (1.0, ids!(btn_kin_p100)),
+                ] {
+                    let w = self.ui.widget(cx, bid);
+                    Self::style_layer_toggle(cx, &w, (ratio_approx - target_r).abs() < 0.12);
+                }
+            }
+            let running = self.state.phase7.job_active;
+            self.ui
+                .button(cx, ids!(btn_kin_sweep))
+                .set_enabled(cx, !running);
+            self.ui.button(cx, ids!(btn_kin_sweep)).set_text(
+                cx,
+                &if let Some(sec) = self.state.async_job_elapsed_secs() {
+                    format!("⏳ 扫描中 ({sec}s)…")
+                } else {
+                    "🤖 全行程碰撞扫描".to_string()
+                },
+            );
+            self.ui
+                .button(cx, ids!(btn_kin_cancel))
+                .set_visible(cx, running);
+            let has_worst = self
+                .state
+                .phase7
+                .last_sweep
+                .as_ref()
+                .is_some_and(|s| !s.worst_colliding_parts.is_empty());
+            let show_worst = has_worst && !running;
+            self.ui
+                .button(cx, ids!(btn_kin_worst))
+                .set_visible(cx, show_worst);
+            self.ui
+                .button(cx, ids!(btn_kin_worst))
+                .set_enabled(cx, show_worst);
+            if show_worst {
+                let ww = self.ui.widget(cx, ids!(btn_kin_worst));
+                Self::style_pill(
+                    cx,
+                    &ww,
+                    vec4(0.32, 0.11, 0.14, 1.0),
+                    vec4(0.86, 0.28, 0.34, 0.95),
+                    vec4(1.0, 0.78, 0.80, 1.0),
+                );
+            }
+            let ksum = if self.state.phase7.kinematics_summary.is_empty() {
+                format!(
+                    "已加载 {} 个活动关节 · 点击下方百分比实时驱动 3D 机械臂或扫描碰撞。",
+                    self.state
+                        .phase7
+                        .kinematics
+                        .as_ref()
+                        .map_or(0, |m| m.movable_joints().len())
+                )
+            } else {
+                self.state.phase7.kinematics_summary.clone()
+            };
+            self.ui.label(cx, ids!(lbl_kin_summary)).set_text(cx, &ksum);
+        }
     }
 
     pub(super) fn sync_wb_allocate(&mut self, cx: &mut Cx) {
