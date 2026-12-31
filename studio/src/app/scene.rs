@@ -205,6 +205,7 @@ impl App {
                 };
                 match self.state.adapt_process {
                     AdaptProcess::Fdm => {
+                        vp.set_preview_overlay(None);
                         if let Some(beads) = self.state.active_beads.as_ref().filter(|_| self.state.current_fdm_slice()) {
                             let infill_lbl = self
                                 .state
@@ -329,6 +330,16 @@ impl App {
                         );
                     }
                     AdaptProcess::SheetMetal => {
+                        let sub = if !self.state.phase4.sheet_summary.is_empty() {
+                            self.state.phase4.sheet_summary.clone()
+                        } else {
+                            "支持 K 因子折弯展开、PEM 压铆映射与激光 DXF 导出".into()
+                        };
+                        vp.set_preview_overlay(Some((
+                            format!("● 钣金折弯 · {}", self.state.phase4.sheet_material.label()),
+                            sub,
+                            0x66bdff,
+                        )));
                         vp.sync_part_preview(
                             cx,
                             &part.meshbin_path,
@@ -343,6 +354,16 @@ impl App {
                         );
                     }
                     AdaptProcess::VacuumCast => {
+                        let sub = if !self.state.phase4.vacuum_summary.is_empty() {
+                            self.state.phase4.vacuum_summary.clone()
+                        } else {
+                            "小批量聚氨酯硅胶复模成本、模数与注塑拐点评估".into()
+                        };
+                        vp.set_preview_overlay(Some((
+                            format!("● 硅胶复模 · {}", self.state.phase4.vacuum_resin.label()),
+                            sub,
+                            0xf4b644,
+                        )));
                         vp.sync_part_preview(
                             cx,
                             &part.meshbin_path,

@@ -556,16 +556,18 @@ impl SolidViewport3D {
                         (seg[1][2] - mz) / k + part_eject_y,
                         (my - seg[1][1]) / k,
                     ];
-                    if let (Some((x0, y0, _)), Some((x1, y1, _))) = (
+                    if let (Some((x0, y0, z0)), Some((x1, y1, z1))) = (
                         project_to_screen(a, view, proj, rect),
                         project_to_screen(b, view, proj, rect),
                     ) {
-                        v.move_to(x0, y0);
-                        v.line_to(x1, y1);
+                        if z0 < 1.0 && z1 < 1.0 && (x1 - x0).hypot(y1 - y0) < 95.0 {
+                            v.move_to(x0, y0);
+                            v.line_to(x1, y1);
+                        }
                     }
                 }
-                v.set_color_hex(0x40f0ff, 0.94);
-                v.stroke(2.2);
+                v.set_color_hex(0x40f0ff, 0.85);
+                v.stroke(1.9);
             }
 
             // LD-17 Demold Callouts (Upper Cavity, Side Sliders, Parting Line + Ejector Pins)
@@ -610,7 +612,7 @@ impl SolidViewport3D {
                         40.0,
                         0xb084f8,
                         "● 侧滑块抽芯示意".to_string(),
-                        "侧耳倒扣逼出滑块 · 切 M-B 可免".to_string(),
+                        "倒扣特征需侧向抽芯 · 可切 M-B 评估直出".to_string(),
                     );
                 }
             }

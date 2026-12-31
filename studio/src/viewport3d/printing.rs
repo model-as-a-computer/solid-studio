@@ -2,6 +2,10 @@
 use super::*;
 
 impl SolidViewport3D {
+    pub fn set_preview_overlay(&mut self, overlay: Option<(String, String, u32)>) {
+        self.preview_overlay = overlay;
+    }
+
     /// Instant 0ms single-part 3D preview on the PEI build plate while background FabWorker slices.
     #[allow(clippy::too_many_arguments)]
     pub fn sync_part_preview(
@@ -360,11 +364,12 @@ impl SolidViewport3D {
 
     pub(super) fn draw_beads_overlay(&mut self, cx: &mut Cx2d, rect: Rect, view: &Mat4f, proj: &Mat4f) {
         let Some(beads) = &self.beads_data else {
+            let ox = rect.pos.x as f32;
+            let oy = rect.pos.y as f32;
+            let rh = rect.size.y as f32;
             if self.slicing_in_progress {
                 let v = &mut self.draw_vec;
                 v.begin();
-                let ox = rect.pos.x as f32;
-                let oy = rect.pos.y as f32;
                 draw_legend_box(v, ox + 16.0, oy + 62.0, 280.0, 44.0);
                 v.end(cx);
                 let labels = vec![
@@ -383,6 +388,40 @@ impl SolidViewport3D {
                         7.8,
                     ),
                 ];
+                self.flush_labels(cx, labels);
+            } else if let Some((title, sub, hex)) = self.preview_overlay.clone() {
+                let v = &mut self.draw_vec;
+                v.begin();
+                let mut labels: Vec<(f32, f32, String, u32, f32)> = Vec::new();
+                let top_anchor = [0.0f32, self.active_part_height.max(0.18) * 0.82, 0.0];
+                if let Some((ax, ay, _)) = project_to_screen(top_anchor, view, proj, rect) {
+                    draw_callout_card_left(
+                        v,
+                        &mut labels,
+                        ax,
+                        ay,
+                        ox + 16.0,
+                        oy + 74.0,
+                        276.0,
+                        42.0,
+                        hex,
+                        truncate_cn(&title, 28),
+                        truncate_cn(&sub, 34),
+                    );
+                }
+                let lx = ox + 14.0;
+                let ly = oy + rh - 114.0;
+                draw_legend_box(v, lx, ly, 292.0, 56.0);
+                labels.push((lx + 10.0, ly + 8.0, truncate_cn(&title, 32), hex, 8.0));
+                labels.push((lx + 10.0, ly + 26.0, truncate_cn(&sub, 38), 0xd8dce8, 7.5));
+                labels.push((
+                    lx + 10.0,
+                    ly + 41.0,
+                    "左键旋转 · 滚轮缩放 · 左侧参数调整后实时重算".to_string(),
+                    0x98a4bc,
+                    7.2,
+                ));
+                v.end(cx);
                 self.flush_labels(cx, labels);
             }
             return;

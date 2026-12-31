@@ -632,10 +632,11 @@ impl IsoDrawingView {
             let pad=if i==0{10.}else{0.};
             cell(&mut self.draw_text,cx,ix+starts[i]+pad,hdr_y+6.,starts[i+1]-starts[i]-pad-6.,title);
         }
-        let row_h = ((rh-126.)/6.-6.).clamp(24.,38.);
         let buckets = self.buckets.clone();
-        for (idx, b) in buckets.iter().take(6).enumerate() {
-            let ry = hdr_y + 30.0 + idx as f32 * (row_h + 6.0);
+        let row_cnt = buckets.len().clamp(6, 8) as f32;
+        let row_h = ((rh - 126.0) / row_cnt - 5.0).clamp(21.0, 36.0);
+        for (idx, b) in buckets.iter().take(8).enumerate() {
+            let ry = hdr_y + 30.0 + idx as f32 * (row_h + 5.0);
             self.draw_box(
                 cx,
                 [ix, ry, iw, row_h],

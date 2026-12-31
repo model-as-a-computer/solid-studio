@@ -59,9 +59,10 @@ impl App {
             },
         );
 
+        let display_buckets = self.state.ship_display_buckets();
         let rows = crate::ui_dsl::ship::ROWS;
         for (i, id) in rows.iter().enumerate() {
-            if let Some(b) = self.state.advisor_result.buckets.get(i).filter(|b|b.part_count>0) {
+            if let Some(b) = display_buckets.get(i).filter(|b| b.part_count > 0) {
                 let mark = if i == self.state.selected_ship_bucket { "▸ " } else { "· " };
                 self.ui.button(cx, *id).set_visible(cx, true);
                 self.ui.button(cx, *id).set_text(
@@ -70,7 +71,7 @@ impl App {
                         "{}0{} {} [{}件] {}",
                         mark,
                         i + 1,
-                        truncate_label(&b.label, 9),
+                        truncate_label(&b.label, 10),
                         b.part_count,
                         if inspection {"待估".to_string()} else {format!("¥{}",format_cny(b.unit_cost_cny))}
                     ),
@@ -80,8 +81,11 @@ impl App {
             }
         }
         for &cid in crate::ui_dsl::ship::CATEGORIES {
-            self.ui.label(cx,cid).set_text(cx,"");
+            self.ui.widget(cx, cid).set_visible(cx, false);
+            self.ui.label(cx, cid).set_text(cx, "");
         }
+        let show_deliv_card = self.state.exporting_in_progress || ready.is_some();
+        self.ui.view(cx, ids!(ship_deliv_card)).set_visible(cx, show_deliv_card);
         if self.state.exporting_in_progress {
             self.ui
                 .label(cx, ids!(lbl_ship_total_badge))
@@ -109,6 +113,7 @@ impl App {
                         format!("{:.1} KB", kb)
                     };
                     let mark = if c.validated { "✓" } else { "·" };
+                    self.ui.widget(cx, *cid).set_visible(cx, true);
                     self.ui.label(cx, *cid).set_text(
                         cx,
                         &format!("{mark} {} ({}) · {} 份 · {sz}", c.label_zh, c.ext_tag, c.file_count),

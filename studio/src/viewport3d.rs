@@ -416,6 +416,8 @@ pub struct SolidViewport3D {
     #[rust]
     bay_report: Option<String>,
     #[rust]
+    preview_overlay: Option<(String, String, u32)>,
+    #[rust]
     active_layer: u32,
     #[rust]
     active_move: u32,

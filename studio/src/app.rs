@@ -344,7 +344,7 @@ impl App {
                     cx,
                     self.state.ship_view_mode,
                     sheet,
-                    self.state.advisor_result.buckets.clone(),
+                    self.state.ship_display_buckets(),
                     self.state.tco_cache.unpriced,
                     self.state.tco_cache.active_unit_tco_cny,
                     self.state.tco_cache.active_tooling_cny,
@@ -431,12 +431,16 @@ impl App {
                 match self.state.top_stage {
                     TopStage::Allocate if g.invalid_solids()>0 =>
                         format!("{} 件需修复 · 整机待估",g.invalid_solids()),
-                    TopStage::Allocate => format!(
-                        "{} 台 · 单台 ¥{} · 静载 {}",
-                        self.state.batch_qty,
-                        format_cny(self.state.tco_cache.active_unit_tco_cny),
-                        self.state.fea_cache.label()
-                    ),
+                    TopStage::Allocate => {
+                        let fea_raw = self.state.fea_cache.label();
+                        let fea_short = fea_raw.split(" · ").next().unwrap_or(&fea_raw);
+                        format!(
+                            "{}台 · ¥{} · 静载 {}",
+                            self.state.batch_qty,
+                            format_cny(self.state.tco_cache.active_unit_tco_cny),
+                            fea_short
+                        )
+                    }
                     TopStage::Adapt => format!("● 3 Adapt · {}",self.state.adapt_caption()),
                     TopStage::Import | TopStage::Ship => format!(
                         "● 定型 {}/{} ({}%) · {} 单元",

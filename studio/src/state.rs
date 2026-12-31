@@ -582,15 +582,34 @@ impl StudioState {
 
         // Project selected part (or selected Ship bucket hero part) to live Paper-Style ISO 2D Blueprint
         let draw_part = if self.top_stage == TopStage::Ship {
-            let target_proc = self
-                .advisor_result
-                .buckets
-                .get(self.selected_ship_bucket)
-                .map(|b| b.process);
-            target_proc
-                .and_then(|pr| g.part_by_id(&self.selected_part_id).filter(|p|p.assigned_process==pr)
-                    .or_else(||g.parts.iter().find(|p|p.assigned_process==pr)))
-
+            let buckets = self.ship_display_buckets();
+            let target_bucket = buckets.get(self.selected_ship_bucket);
+            if let Some(b) = target_bucket {
+                let is_sm = b.label.starts_with("钣金");
+                let is_vc = b.label.starts_with("硅胶");
+                let matches = |p: &PartNode| -> bool {
+                    if is_sm {
+                        self.phase4
+                            .specialty_assignments
+                            .get(&p.part_id)
+                            .is_some_and(|s| s.process == "sheet_metal")
+                    } else if is_vc {
+                        self.phase4
+                            .specialty_assignments
+                            .get(&p.part_id)
+                            .is_some_and(|s| s.process != "sheet_metal")
+                    } else {
+                        p.assigned_process == b.process
+                            && !self.phase4.specialty_assignments.contains_key(&p.part_id)
+                    }
+                };
+                g.part_by_id(&self.selected_part_id)
+                    .filter(|p| matches(p))
+                    .or_else(|| g.parts.iter().find(|p| matches(p)))
+                    .or(hero_part)
+            } else {
+                hero_part
+            }
         } else {
             hero_part
         };
@@ -607,11 +626,24 @@ impl StudioState {
                 self.batch_qty,
                 self.physical_fit.yield_label(),
             );
-            self.active_drawing.material_spec=self.material_for(dp.assigned_process);
+            if let Some(spec) = self.phase4.specialty_assignments.get(&dp.part_id) {
+                self.active_drawing.material_spec = spec.material_label.clone();
+                if let Some(first_note) = self.active_drawing.tech_notes.first_mut() {
+                    *first_note = format!("{} · 单位 mm", spec.process_label);
+                }
+            } else {
+                self.active_drawing.material_spec = self.material_for(dp.assigned_process);
+            }
             let rev=self.engineering_fingerprint();
             let position=g.parts.iter().position(|p|p.part_id==dp.part_id).unwrap_or(0)+1;
             self.active_drawing.operation=prior_operation.filter(|page|page.revision==rev);
-            self.active_drawing.drawing_code=format!("{}-{position:03}-{}",dp.assigned_process.short_tag(),rev.get(..8).unwrap_or(""));
+            let proc_tag = self
+                .phase4
+                .specialty_assignments
+                .get(&dp.part_id)
+                .map(|s| s.process_label.as_str())
+                .unwrap_or_else(|| dp.assigned_process.short_tag());
+            self.active_drawing.drawing_code=format!("{proc_tag}-{position:03}-{}",rev.get(..8).unwrap_or(""));
             self.active_drawing.engine_id=self.workspace.part_map.get(&dp.part_id).cloned().unwrap_or_else(||dp.part_id.clone());
             if let Some(parent)=dp.parent_id.as_ref().filter(|id|*id!=&dp.part_id && g.part_by_id(id).is_some()){
                 self.active_drawing.assembly_steps.push((format!("上级零件 · {parent}"),
@@ -672,27 +704,130 @@ impl StudioState {
         self.push_receipt(format!("✓ 交付审验视图切换：{}", mode.label()));
     }
 
+    /// Process ledger buckets for `4 Ship` (left list & BOM table), separating committed
+    /// Phase 4 specialty assignments (`钣金折弯` / `硅胶复模`) cleanly from fallback CNC/Mold buckets.
+    pub fn ship_display_buckets(&self) -> Vec<crate::v3_engine::ProcessLedgerBucket> {
+        let mut buckets = self.advisor_result.buckets.clone();
+        if self.phase4.specialty_assignments.is_empty() {
+            return buckets;
+        }
+        let Some(g) = &self.graph else {
+            return buckets;
+        };
+        let batch = self.batch_qty.max(1) as f64;
+        let total_unit = self.tco_cache.active_unit_tco_cny.max(0.01);
+
+        let mut sm_cnt = 0usize;
+        let mut sm_unit = 0.0f64;
+        let mut sm_tool = 0.0f64;
+        let mut vc_cnt = 0usize;
+        let mut vc_unit = 0.0f64;
+        let mut vc_tool = 0.0f64;
+
+        for (pid, spec) in &self.phase4.specialty_assignments {
+            let Some(p) = g.part_by_id(pid) else {
+                continue;
+            };
+            let combined = g
+                .units
+                .iter()
+                .any(|u| u.unit_id == p.unit_id && u.locked_indivisible && u.part_ids.len() > 1);
+            let (base_cost, base_tool) = p.price_at(p.assigned_process, batch, combined);
+            if let Some(b) = buckets.iter_mut().find(|b| b.process == p.assigned_process) {
+                b.part_count = b.part_count.saturating_sub(1);
+                b.unit_cost_cny = (b.unit_cost_cny - base_cost).max(0.0);
+                b.tooling_cost_cny = (b.tooling_cost_cny - base_tool).max(0.0);
+            }
+            if spec.process == "sheet_metal" {
+                sm_cnt += 1;
+                sm_unit += spec.unit_cost_cny;
+                sm_tool += spec.tooling_cost_cny;
+            } else {
+                vc_cnt += 1;
+                vc_unit += spec.unit_cost_cny;
+                vc_tool += spec.tooling_cost_cny;
+            }
+        }
+        if sm_cnt > 0 {
+            buckets.push(crate::v3_engine::ProcessLedgerBucket {
+                process: ProcessKind::Cnc,
+                label: "钣金折弯 · DXF".into(),
+                part_count: sm_cnt,
+                share_pct: ((sm_unit / total_unit) * 100.0).round().clamp(0.0, 100.0) as u8,
+                unit_cost_cny: (sm_unit * 100.0).round() / 100.0,
+                tooling_cost_cny: (sm_tool * 100.0).round() / 100.0,
+                file_format_hint: "激光展开图 .dxf + 折弯表 + PEM 清单".into(),
+            });
+        }
+        if vc_cnt > 0 {
+            buckets.push(crate::v3_engine::ProcessLedgerBucket {
+                process: ProcessKind::Mold,
+                label: "硅胶复模 · PU".into(),
+                part_count: vc_cnt,
+                share_pct: ((vc_unit / total_unit) * 100.0).round().clamp(0.0, 100.0) as u8,
+                unit_cost_cny: (vc_unit * 100.0).round() / 100.0,
+                tooling_cost_cny: (vc_tool * 100.0).round() / 100.0,
+                file_format_hint: "母模 STEP/STL + 硅胶模浇注工艺单".into(),
+            });
+        }
+        for b in &mut buckets {
+            b.unit_cost_cny = (b.unit_cost_cny * 100.0).round() / 100.0;
+            b.share_pct = ((b.unit_cost_cny / total_unit) * 100.0)
+                .round()
+                .clamp(0.0, 100.0) as u8;
+        }
+        buckets
+    }
+
     pub fn select_ship_bucket(&mut self, bucket_idx: usize) {
-        if !self.advisor_result.buckets.get(bucket_idx).is_some_and(|b|b.part_count>0) {return;}
-        let process=self.advisor_result.buckets[bucket_idx].process;
-        if let Some(g)=&self.graph {
-            let parts=g.parts.iter().filter(|p|p.assigned_process==process).collect::<Vec<_>>();
-            if parts.is_empty(){return;}
-            let idx=if bucket_idx==self.selected_ship_bucket{
-                parts.iter().position(|p|p.part_id==self.active_drawing.part_id).map_or(0,|i|(i+1)%parts.len())
-            }else{0};
-            self.selected_part_id=parts[idx].part_id.clone();
-            self.expanded_unit_id=parts[idx].unit_id.clone();
+        let buckets = self.ship_display_buckets();
+        let Some(bucket) = buckets.get(bucket_idx).filter(|b| b.part_count > 0).cloned() else {
+            return;
+        };
+        let is_sm = bucket.label.starts_with("钣金");
+        let is_vc = bucket.label.starts_with("硅胶");
+        if let Some(g) = &self.graph {
+            let parts = g
+                .parts
+                .iter()
+                .filter(|p| {
+                    if is_sm {
+                        self.phase4
+                            .specialty_assignments
+                            .get(&p.part_id)
+                            .is_some_and(|s| s.process == "sheet_metal")
+                    } else if is_vc {
+                        self.phase4
+                            .specialty_assignments
+                            .get(&p.part_id)
+                            .is_some_and(|s| s.process != "sheet_metal")
+                    } else {
+                        p.assigned_process == bucket.process
+                            && !self.phase4.specialty_assignments.contains_key(&p.part_id)
+                    }
+                })
+                .collect::<Vec<_>>();
+            if parts.is_empty() {
+                return;
+            }
+            let idx = if bucket_idx == self.selected_ship_bucket {
+                parts
+                    .iter()
+                    .position(|p| p.part_id == self.active_drawing.part_id)
+                    .map_or(0, |i| (i + 1) % parts.len())
+            } else {
+                0
+            };
+            self.selected_part_id = parts[idx].part_id.clone();
+            self.expanded_unit_id = parts[idx].unit_id.clone();
         }
         self.selected_ship_bucket = bucket_idx;
         self.restore_controls();
         self.refresh_v3_analyses();
-        if let Some(b) = self.advisor_result.buckets.get(self.selected_ship_bucket) {
-            self.push_receipt(format!(
-                "✓ 2D 工程图聚焦：{}（{} · {}）",
-                self.active_drawing.part_name, b.label, self.active_drawing.drawing_code
-            ));
-        }
+        self.push_receipt(format!(
+            "✓ 2D 工程图聚焦：{}（{} · {}）",
+            self.active_drawing.part_name, bucket.label, self.active_drawing.drawing_code
+        ));
     }
 
     pub fn toggle_sls_nesting(&mut self) {
@@ -983,9 +1118,23 @@ impl StudioState {
         self.stop_all_playback();
         self.screen = ScreenMode::Workspace;
         self.top_stage = TopStage::Ship;
-        self.selected_ship_bucket=self.active_part().and_then(|p|
-            self.advisor_result.buckets.iter().position(|b|b.process==p.assigned_process && b.part_count>0))
-            .or_else(||self.advisor_result.buckets.iter().position(|b|b.part_count>0)).unwrap_or(0);
+        let display_buckets = self.ship_display_buckets();
+        self.selected_ship_bucket = self
+            .active_part()
+            .and_then(|p| {
+                if let Some(spec) = self.phase4.specialty_assignments.get(&p.part_id) {
+                    let prefix = if spec.process == "sheet_metal" { "钣金" } else { "硅胶" };
+                    display_buckets
+                        .iter()
+                        .position(|b| b.label.starts_with(prefix) && b.part_count > 0)
+                } else {
+                    display_buckets
+                        .iter()
+                        .position(|b| b.process == p.assigned_process && b.part_count > 0)
+                }
+            })
+            .or_else(|| display_buckets.iter().position(|b| b.part_count > 0))
+            .unwrap_or(0);
         if self.current_report("datum_lock_and_offset").is_none(){self.request_datums();}
         if self.current_report("assembly_verify_deformed_fit").is_none(){self.request_fit();}
         self.refresh_v3_analyses();

@@ -207,6 +207,6 @@ macro_rules! studio_ship_panel {
 studio_ship_panel! {
     left: [gate_0, gate_1, gate_2, gate_3]
     right: [gate_4, gate_5, gate_6, gate_7]
-    rows: [ship_row_0, ship_row_1, ship_row_2, ship_row_3, ship_row_4, ship_row_5]
+    rows: [ship_row_0, ship_row_1, ship_row_2, ship_row_3, ship_row_4, ship_row_5, ship_row_6, ship_row_7]
     categories: [lbl_ship_cat_0, lbl_ship_cat_1, lbl_ship_cat_2, lbl_ship_cat_3, lbl_ship_cat_4, lbl_ship_cat_5, lbl_ship_cat_6]
 }
