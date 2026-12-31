@@ -106,6 +106,7 @@ impl McpServer {
                     fields["scale_batch"] = json!({"type":"integer","minimum":1});
                 }
                 fields["studio_processes"] = json!({"type":"object"});
+                fields["studio_mesh_overrides"] = json!({"type":"object"});
                 fields["geometry_changes"] = json!({"type":"object"});
                 fields["studio_quotes"] = json!({"type":"object"});
                 fields["studio_units"] = json!({"type":"array"});

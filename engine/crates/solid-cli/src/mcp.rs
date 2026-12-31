@@ -288,6 +288,27 @@ impl McpServer {
         let processes =
             serde_json::from_value(args["studio_processes"].clone()).map_err(|e| e.to_string())?;
         bind_assignments(&mut snapshot, Some(&processes), Some(&revision))?;
+        if let Some(mesh_map) = args
+            .get("studio_mesh_overrides")
+            .and_then(|v| v.as_object())
+        {
+            for (part_id, path_val) in mesh_map {
+                let Some(path_str) = path_val.as_str() else {
+                    continue;
+                };
+                if let Some(part) = snapshot.parts.iter_mut().find(|p| p.part_id == *part_id) {
+                    let tris = solid_ingest::indexed_mesh::read_mm(Path::new(path_str))?;
+                    let mut m = solid_ingest::assembly::compute_part_metrics(
+                        &tris,
+                        &part.part_id,
+                        &part.source_mesh_path,
+                    );
+                    m.mesh_sha256 = Some(solid_ingest::indexed_mesh::mesh_digest(&tris));
+                    part.meshbin_path = path_str.to_string();
+                    part.metrics = m;
+                }
+            }
+        }
         solid_deliver::release::apply_quotes(&mut snapshot, &args["studio_quotes"])?;
         let saved = self.session.assembly.replace(snapshot);
         // A revision-bound request is an inspection. In particular, the

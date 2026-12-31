@@ -338,6 +338,15 @@ impl Access {
                         check_tree(&p)?;
                     }
                 }
+                "studio_mesh_overrides" => {
+                    for v in value
+                        .as_object()
+                        .ok_or("Expected studio_mesh_overrides object")?
+                        .values()
+                    {
+                        self.check(&path(v)?, Use::Read)?;
+                    }
+                }
                 "workspace" if name == "project_save" => {
                     self.check(&path(&value["path"])?, Use::Project)?;
                     self.model(&path(&value["design"]["source_path"])?)?;

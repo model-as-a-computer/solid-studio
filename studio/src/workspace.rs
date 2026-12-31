@@ -470,7 +470,10 @@ impl StudioState {
             self.mold.morph_shell_uniform,
         ] = s.mold_edits;
         self.restore_controls();
-        if self.repaired_meshes != s.repaired_meshes {
+        if self.repaired_meshes != s.repaired_meshes
+            || !self.repaired_meshes.is_empty()
+            || !s.repaired_meshes.is_empty()
+        {
             self.sync_repaired_meshes_from_snapshot(s.repaired_meshes);
         }
         if let Some(g) = &mut self.graph {

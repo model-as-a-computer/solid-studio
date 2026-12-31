@@ -250,6 +250,27 @@ impl App {
                 let w = self.ui.widget(cx, id);
                 Self::style_layer_toggle(cx, &w, (self.state.fea_load_kg - kg).abs() < 0.0001);
             }
+            let active_case = self.state.load_case(&self.state.selected_part_id);
+            for (sc, id) in [
+                ("cantilever_load", ids!(btn_fea_sc_cantilever)),
+                ("torque", ids!(btn_fea_sc_torque)),
+                ("fastener_clamp", ids!(btn_fea_sc_clamp)),
+                ("drop_enclosure", ids!(btn_fea_sc_drop)),
+            ] {
+                let w = self.ui.widget(cx, id);
+                Self::style_layer_toggle(cx, &w, active_case.scenario == sc);
+            }
+            self.ui.button(cx, ids!(btn_fea_fixed_cycle)).set_text(
+                cx,
+                &format!(
+                    "固定: {}",
+                    crate::state::cad_edit::face_label_zh(&active_case.fixed)
+                ),
+            );
+            self.ui.button(cx, ids!(btn_fea_axis_cycle)).set_text(
+                cx,
+                &format!("方向: {}", active_case.force_axis.to_uppercase()),
+            );
             self.ui.button(cx, ids!(btn_fea_upgrade_cnc)).set_text(
                 cx,
                 if !fea.complete{"重新求解"}else if safe {"满足当前载荷和变形限值"}else{"未达标件改为 CNC 并复核"},

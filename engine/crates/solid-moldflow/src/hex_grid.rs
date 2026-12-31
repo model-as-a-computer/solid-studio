@@ -14,6 +14,33 @@ pub(super) fn dimensions(span: [f64; 3]) -> [usize; 3] {
     [nx, ny, nz]
 }
 
+/// Adaptive finer grid dimensions for thin-walled or multi-feature parts where the
+/// fast Tier-1 grid cannot resolve a continuous load path.
+pub(super) fn dimensions_for_target(
+    span: [f64; 3],
+    target_longest: f64,
+    max_axis: usize,
+) -> [usize; 3] {
+    let max_s = span[0].max(span[1]).max(span[2]).max(1.0);
+    let mut dims = [
+        ((span[0] / max_s * target_longest).round() as usize).clamp(3, max_axis),
+        ((span[1] / max_s * target_longest).round() as usize).clamp(3, max_axis),
+        ((span[2] / max_s * target_longest).round() as usize).clamp(3, max_axis),
+    ];
+    // Cap total cell budget at ~3,200 cells so SSOR-PCG stays interactive (< 1s)
+    while dims[0] * dims[1] * dims[2] > 3200 {
+        if let Some(k) = (0..3).max_by_key(|&i| dims[i]) {
+            if dims[k] <= 4 {
+                break;
+            }
+            dims[k] -= 1;
+        } else {
+            break;
+        }
+    }
+    dims
+}
+
 /// Give bending at least four elements through the short dimension,
 /// independent of the CAD axis order. Limit cost for nearly cubic solids.
 /// The thermal solver refines *these same* cells in all three directions.

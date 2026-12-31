@@ -420,20 +420,42 @@ pub(crate) fn loads(
     force: f64,
 ) -> Result<Loads, String> {
     let (fixed, loaded) = case.resolved(mesh)?;
-    let resolve = |f: &Face| -> Result<Vec<usize>, String> {
+    let resolve = |f: &Face, min_nodes: usize| -> Result<Vec<usize>, String> {
         if let Face::Pick { face, point_mm } = f {
             return picked_nodes(mesh, nodes, cell, *face, *point_mm);
         }
         let (k, min) = f.direction().ok_or("约束面无效")?;
         let pos = bounds[usize::from(!min)][k];
-        Ok(nodes
+        let mut hits: Vec<usize> = nodes
             .iter()
             .enumerate()
             .filter_map(|(i, p)| ((p[k] - pos).abs() < 0.01 * cell[k]).then_some(i))
-            .collect())
+            .collect();
+        if hits.len() < min_nodes && !nodes.is_empty() {
+            // Fall back to actual structural node extremum when minor islands were
+            // pruned or curved/tapered ends don't populate >=3 nodes on exact bbox plane.
+            let extreme = if min {
+                nodes.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min)
+            } else {
+                nodes.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max)
+            };
+            hits = nodes
+                .iter()
+                .enumerate()
+                .filter_map(|(i, p)| ((p[k] - extreme).abs() < 0.01 * cell[k]).then_some(i))
+                .collect();
+            if hits.len() < min_nodes {
+                hits = nodes
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, p)| ((p[k] - extreme).abs() < 0.55 * cell[k]).then_some(i))
+                    .collect();
+            }
+        }
+        Ok(hits)
     };
-    let root = resolve(&fixed)?;
-    let mut applied = resolve(&loaded)?;
+    let root = resolve(&fixed, 3)?;
+    let mut applied = resolve(&loaded, 1)?;
     if root.len() < 3 || applied.is_empty() || root.iter().any(|i| applied.contains(i)) {
         return Err("固定面和受力面重叠，或网格无法分辨边界".into());
     }

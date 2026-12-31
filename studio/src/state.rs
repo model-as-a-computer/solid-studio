@@ -47,6 +47,7 @@ use std::sync::mpsc::{self, Receiver};
 mod session;
 mod selection;
 mod loading;
+pub(crate) mod cad_edit;
 mod repair;
 mod slicing;
 mod print_preview;

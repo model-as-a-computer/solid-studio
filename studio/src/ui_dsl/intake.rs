@@ -233,6 +233,18 @@ macro_rules! studio_intake_panel {
                         btn_fea_10 := SChipBtn{ width: Fill, text: "1.0 kg", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
                         btn_fea_20 := SChipBtn{ width: Fill, text: "2.0 kg", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
                     }
+                    View{
+                        width: Fill, height: Fit, flow: Right, align: Align{y: 0.5}, spacing: 3
+                        btn_fea_sc_cantilever := SChipBtn{ width: Fill, text: "悬臂", padding: Inset{left: 3, right: 3, top: 2, bottom: 2} }
+                        btn_fea_sc_torque := SChipBtn{ width: Fill, text: "扭矩", padding: Inset{left: 3, right: 3, top: 2, bottom: 2} }
+                        btn_fea_sc_clamp := SChipBtn{ width: Fill, text: "压紧", padding: Inset{left: 3, right: 3, top: 2, bottom: 2} }
+                        btn_fea_sc_drop := SChipBtn{ width: Fill, text: "跌落", padding: Inset{left: 3, right: 3, top: 2, bottom: 2} }
+                    }
+                    View{
+                        width: Fill, height: Fit, flow: Right, align: Align{y: 0.5}, spacing: 3
+                        btn_fea_fixed_cycle := SChipBtn{ width: Fill, text: "固定: 自动", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
+                        btn_fea_axis_cycle := SChipBtn{ width: Fit, text: "方向: -Z", padding: Inset{left: 6, right: 6, top: 2, bottom: 2} }
+                    }
                     lbl_fea_weakest := SLabelDim{ text: "最薄弱部件 · 峰值 0 MPa", draw_text +: { font_size: 7.6 } }
                     lbl_fea_breakdown := SWrap{
                         visible: false

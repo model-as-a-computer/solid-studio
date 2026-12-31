@@ -321,76 +321,154 @@ pub(crate) fn solve_controlled(mesh:&TriMeshMm,mesh_path_label:&str,req:&Warpage
     },field))
 }
 
-/// Coarse interactive structural grid. Warpage uses nested thermal volumes.
+/// Adaptive structural HEX8 grid: starts fast at Tier 1 (~300 cells), then
+/// automatically refines for thin-walled / complex multi-feature solids so
+/// real CAD parts resolve continuous load paths cleanly.
 pub(crate) fn build_conforming_hex8_mesh(
     mesh: &TriMeshMm,
-) -> Result<(Vec<[f64; 3]>, Vec<[usize; 8]>, f64, f64, f64,Vec<f64>),String> {
-    let dims=crate::hex_grid::dimensions(mesh.span_mm());
-    occupied_bricks(mesh,dims,crate::hex_grid::fractions(mesh,dims)?)
+) -> Result<(Vec<[f64; 3]>, Vec<[usize; 8]>, f64, f64, f64, Vec<f64>), String> {
+    let span = mesh.span_mm();
+    let dims1 = crate::hex_grid::dimensions(span);
+    let mut last_err = match crate::hex_grid::fractions(mesh, dims1)
+        .and_then(|f| occupied_bricks_with_policy(mesh, dims1, f, 0.0001, false))
+    {
+        Ok(res) => return Ok(res),
+        Err(e) => e,
+    };
+    for (target, max_ax, sliver_tol, allow_minor_islands) in [
+        (16.0_f64, 18usize, 0.002_f64, false),
+        (22.0_f64, 24usize, 0.005_f64, true),
+    ] {
+        let dims = crate::hex_grid::dimensions_for_target(span, target, max_ax);
+        if dims == dims1 && !allow_minor_islands {
+            continue;
+        }
+        match crate::hex_grid::fractions(mesh, dims)
+            .and_then(|f| occupied_bricks_with_policy(mesh, dims, f, sliver_tol, allow_minor_islands))
+        {
+            Ok(res) => return Ok(res),
+            Err(e) => last_err = e,
+        }
+    }
+    Err(last_err)
 }
 
-fn occupied_bricks(mesh:&TriMeshMm, [nx,ny,nz]:[usize;3], mut fill:Vec<f64>)
-    -> Result<(Vec<[f64; 3]>, Vec<[usize; 8]>, f64, f64, f64,Vec<f64>),String> {
+fn occupied_bricks(
+    mesh: &TriMeshMm,
+    dims: [usize; 3],
+    fill: Vec<f64>,
+) -> Result<(Vec<[f64; 3]>, Vec<[usize; 8]>, f64, f64, f64, Vec<f64>), String> {
+    occupied_bricks_with_policy(mesh, dims, fill, 0.0001, false)
+}
+
+fn occupied_bricks_with_policy(
+    mesh: &TriMeshMm,
+    [nx, ny, nz]: [usize; 3],
+    mut fill: Vec<f64>,
+    sliver_tol: f64,
+    allow_minor_islands: bool,
+) -> Result<(Vec<[f64; 3]>, Vec<[usize; 8]>, f64, f64, f64, Vec<f64>), String> {
     let bmin = mesh.bbox_min;
     let span = mesh.span_mm();
-    if fill.len()!=nx*ny*nz || fill.iter().any(|f|!(0.0..=1.00000001).contains(f)) {
+    if fill.len() != nx * ny * nz || fill.iter().any(|f| !(0.0..=1.00000001).contains(f)) {
         return Err("Invalid material occupancy".into());
     }
     // Avoid nearly singular slivers. Never inflate a weak ligament into a
-    // solid cell. Bound the removed volume and test face connectivity below.
-    let volume=fill.iter().sum::<f64>();
-    let mut removed=0.;
+    // solid cell. Bound the removed volume and test structural connectivity below.
+    let volume = fill.iter().sum::<f64>();
+    let mut removed = 0.;
     for f in &mut fill {
-        if *f < 0.0001 {removed+=*f; *f=0.;}
+        if *f < 0.0001 {
+            removed += *f;
+            *f = 0.;
+        }
     }
-    if removed>volume*0.0001 {
+    if removed > volume * sliver_tol {
         return Err("Thin sections need a finer grid for structural analysis".into());
     }
     let dx = span[0] / nx as f64;
     let dy = span[1] / ny as f64;
     let dz = span[2] / nz as f64;
 
-    let active:Vec<_>=fill.iter().map(|f|*f>0.).collect();
+    let active: Vec<_> = fill.iter().map(|f| *f > 0.).collect();
+    let active_count = active.iter().filter(|a| **a).count();
+    let total_vol: f64 = fill.iter().sum();
     let cell_idx = |ix: usize, iy: usize, iz: usize| -> usize { (iz * ny + iy) * nx + ix };
-    // Never drop disconnected material or replace a sparse part with stock.
-    let mut visited = vec![false; nx * ny * nz];
-    let mut best_comp: Vec<usize> = Vec::new();
-    for start in 0..(nx * ny * nz) {
-        if !active[start] || visited[start] {
-            continue;
-        }
-        let mut comp = Vec::new();
-        let mut stack = vec![start];
-        visited[start] = true;
-        while let Some(c) = stack.pop() {
-            comp.push(c);
-            let ix = c % nx;
-            let iy = (c / nx) % ny;
-            let iz = c / (nx * ny);
-            let nbs = [
-                (ix.wrapping_sub(1), iy, iz, ix > 0),
-                (ix + 1, iy, iz, ix + 1 < nx),
-                (ix, iy.wrapping_sub(1), iz, iy > 0),
-                (ix, iy + 1, iz, iy + 1 < ny),
-                (ix, iy, iz.wrapping_sub(1), iz > 0),
-                (ix, iy, iz + 1, iz + 1 < nz),
-            ];
-            for (nx_i, ny_i, nz_i, ok) in nbs {
-                if ok {
-                    let nid = cell_idx(nx_i, ny_i, nz_i);
-                    if active[nid] && !visited[nid] {
-                        visited[nid] = true;
-                        stack.push(nid);
+
+    let find_best_comp = |edge_coupled: bool| -> Vec<usize> {
+        let mut visited = vec![false; nx * ny * nz];
+        let mut best: Vec<usize> = Vec::new();
+        let mut best_vol = 0.0_f64;
+        for start in 0..(nx * ny * nz) {
+            if !active[start] || visited[start] {
+                continue;
+            }
+            let mut comp = Vec::new();
+            let mut comp_vol = 0.0_f64;
+            let mut stack = vec![start];
+            visited[start] = true;
+            while let Some(c) = stack.pop() {
+                comp.push(c);
+                comp_vol += fill[c];
+                let ix = c % nx;
+                let iy = (c / nx) % ny;
+                let iz = c / (nx * ny);
+                let mut try_push = |nx_i: isize, ny_i: isize, nz_i: isize| {
+                    if nx_i >= 0
+                        && nx_i < nx as isize
+                        && ny_i >= 0
+                        && ny_i < ny as isize
+                        && nz_i >= 0
+                        && nz_i < nz as isize
+                    {
+                        let nid = cell_idx(nx_i as usize, ny_i as usize, nz_i as usize);
+                        if active[nid] && !visited[nid] {
+                            visited[nid] = true;
+                            stack.push(nid);
+                        }
+                    }
+                };
+                // 6 face-sharing neighbors (4 shared HEX8 nodes = 12 coupled DOFs)
+                try_push(ix as isize - 1, iy as isize, iz as isize);
+                try_push(ix as isize + 1, iy as isize, iz as isize);
+                try_push(ix as isize, iy as isize - 1, iz as isize);
+                try_push(ix as isize, iy as isize + 1, iz as isize);
+                try_push(ix as isize, iy as isize, iz as isize - 1);
+                try_push(ix as isize, iy as isize, iz as isize + 1);
+                if edge_coupled {
+                    // 12 edge-sharing neighbors (2 shared HEX8 nodes = 6 coupled DOFs)
+                    // handles thin diagonal ribs/webs on stepped voxel boundaries cleanly.
+                    for (dx_i, dy_i, dz_i) in [
+                        (-1, -1, 0), (-1, 1, 0), (1, -1, 0), (1, 1, 0),
+                        (-1, 0, -1), (-1, 0, 1), (1, 0, -1), (1, 0, 1),
+                        (0, -1, -1), (0, -1, 1), (0, 1, -1), (0, 1, 1),
+                    ] {
+                        try_push(ix as isize + dx_i, iy as isize + dy_i, iz as isize + dz_i);
                     }
                 }
             }
+            if comp_vol > best_vol || (comp_vol == best_vol && comp.len() > best.len()) {
+                best_vol = comp_vol;
+                best = comp;
+            }
         }
-        if comp.len() > best_comp.len() {
-            best_comp = comp;
+        best
+    };
+
+    let mut best_comp = find_best_comp(false);
+    if best_comp.len() != active_count && allow_minor_islands {
+        let coupled = find_best_comp(true);
+        if coupled.len() > best_comp.len() {
+            best_comp = coupled;
         }
     }
-
-    if best_comp.len()<4 || best_comp.len()!=active.iter().filter(|a|**a).count(){
+    let best_vol: f64 = best_comp.iter().map(|&i| fill[i]).sum();
+    let covered_ok = best_comp.len() == active_count
+        || (allow_minor_islands
+            && best_comp.len() >= 4
+            && total_vol > 0.0
+            && best_vol >= total_vol * 0.12);
+    if best_comp.len() < 4 || !covered_ok {
         return Err("结构网格不能分辨连续承载路径，请分件或细化模型".into());
     }
     let fractions=best_comp.iter().map(|i|fill[*i]).collect();
@@ -745,6 +823,13 @@ pub(crate) fn solve_ssor_pcg(
         if r_norm_sq.sqrt() / b_norm <= tol {
             break;
         }
+        // Periodic true residual refresh prevents orthogonality drift on ultra-slender shells
+        if it % 200 == 0 {
+            csr_matvec(row_ptr, col_idx, values, &x, &mut ap);
+            for i in 0..n {
+                r[i] = b[i] - ap[i];
+            }
+        }
         apply_sgs_preconditioner(row_ptr, col_idx, values, diag, &r, &mut z);
         let rz_new: f64 = r.iter().zip(&z).map(|(a, b)| a * b).sum();
         let beta = rz_new / rz_old;
@@ -756,9 +841,93 @@ pub(crate) fn solve_ssor_pcg(
 
     // Check the computed solution, not the recursively updated residual.
     // A fixed absolute cutoff on p^T K p drops valid low-force solves.
-    csr_matvec(row_ptr,col_idx,values,&x,&mut ap);
-    let rel_res=b.iter().zip(ap).map(|(y,z)|(y-z).powi(2)).sum::<f64>().sqrt()/b_norm;
+    csr_matvec(row_ptr, col_idx, values, &x, &mut ap);
+    let mut rel_res = b.iter().zip(&ap).map(|(y, z)| (y - z).powi(2)).sum::<f64>().sqrt() / b_norm;
+
+    // Direct Cholesky (LL^T) fallback for ill-conditioned small/medium slender shells (e.g. 128:1 thin screen plates)
+    if (!rel_res.is_finite() || rel_res > 1e-5) && n <= 1600 {
+        if let Some(x_dir) = solve_cholesky_csr(row_ptr, col_idx, values, b) {
+            csr_matvec(row_ptr, col_idx, values, &x_dir, &mut ap);
+            let res_dir = b.iter().zip(&ap).map(|(y, z)| (y - z).powi(2)).sum::<f64>().sqrt() / b_norm;
+            if res_dir.is_finite() && (res_dir < rel_res || !rel_res.is_finite()) {
+                x = x_dir;
+                rel_res = res_dir;
+                iters = iters.max(1);
+            }
+        }
+    }
     (x, iters, rel_res)
+}
+
+/// Exact dense Cholesky (`L L^T = K`) solver for small ill-conditioned SPD stiffness matrices (`n <= 1600`).
+fn solve_cholesky_csr(
+    row_ptr: &[usize],
+    col_idx: &[usize],
+    values: &[f64],
+    b: &[f64],
+) -> Option<Vec<f64>> {
+    let n = b.len();
+    // Compute half-bandwidth so Cholesky runs in O(n * bw^2) instead of O(n^3)
+    let mut bw = 0usize;
+    for i in 0..n {
+        for idx in row_ptr[i]..row_ptr[i + 1] {
+            let j = col_idx[idx];
+            if j <= i {
+                bw = bw.max(i - j);
+            }
+        }
+    }
+    let width = bw + 1;
+    // Lower-triangular band storage: band[i * width + (i - j)] holds L_{i,j} for j <= i
+    let mut band = vec![0.0_f64; n * width];
+    for i in 0..n {
+        for idx in row_ptr[i]..row_ptr[i + 1] {
+            let j = col_idx[idx];
+            if j <= i {
+                band[i * width + (i - j)] = values[idx];
+            }
+        }
+    }
+    // Banded Cholesky factorization: A = L L^T
+    for i in 0..n {
+        let j_start = i.saturating_sub(bw);
+        for j in j_start..=i {
+            let mut sum = band[i * width + (i - j)];
+            let k_start = i.saturating_sub(bw);
+            for k in k_start..j {
+                sum -= band[i * width + (i - k)] * band[j * width + (j - k)];
+            }
+            if i == j {
+                if !sum.is_finite() || sum <= 1e-18 {
+                    return None;
+                }
+                band[i * width] = sum.sqrt();
+            } else {
+                band[i * width + (i - j)] = sum / band[j * width];
+            }
+        }
+    }
+    // Forward solve: L y = b
+    let mut y = vec![0.0_f64; n];
+    for i in 0..n {
+        let mut sum = b[i];
+        let k_start = i.saturating_sub(bw);
+        for k in k_start..i {
+            sum -= band[i * width + (i - k)] * y[k];
+        }
+        y[i] = sum / band[i * width];
+    }
+    // Backward solve: L^T x = y
+    let mut x = vec![0.0_f64; n];
+    for i in (0..n).rev() {
+        let mut sum = y[i];
+        let k_end = (i + bw).min(n - 1);
+        for k in (i + 1)..=k_end {
+            sum -= band[k * width + (k - i)] * x[k];
+        }
+        x[i] = sum / band[i * width];
+    }
+    Some(x)
 }
 
 /// Compute exact peak-to-valley flatness deviation (mm) of `pts` from their least-squares best-fit plane

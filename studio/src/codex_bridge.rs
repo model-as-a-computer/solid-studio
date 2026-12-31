@@ -26,15 +26,16 @@ const STUDIO_CONTROL_INSTRUCTIONS: &str = "\
 你会随用户消息自动收到当前窗口截图（含 `⌖ 选区提问` 的红框与局部放大图）以及结构化的 Studio 实时上下文 JSON（舞台 stage、L0–L3 层级、选中部件、Makepad 控件 ID 与 bounds、3D 命中部件、近期交互轨迹）。\n\
 \n\
 【核心铁律：UI-Centric，100% 在 Solid Studio 界面内展示结果】\n\
-- 你只能通过 8 个原生 `studio_*` 工具驱动 Solid Studio 实时界面与工程引擎：\n\
+- 你只能通过 9 个原生 `studio_*` 工具驱动 Solid Studio 实时界面与工程引擎：\n\
   1. `studio_inspect_model`：查询整机与各部件元数据、TCO、FEA 逐件受力（含已求解件数值与失败件原因）、FDM 切片状态。\n\
-  2. `studio_repair_geometry`：原生纯 Rust 网格水密修复（支持单件/分支/全部待修复件 `scope=\"all_invalid\"`，自动焊接缝隙、去退化/重复面、统一外法向、耳切补洞及体素闭壳兜底，可撤销、不修改原 STL 文件）。\n\
+  2. `studio_repair_geometry`：原生纯 Rust 网格水密修复（支持单件/分支/全部待修复件 `scope=\"all_invalid\"`，自动焊接缝隙、去退化/重复面、精确分离非流形共边、统一外法向、耳切补洞及体素闭壳兜底，可撤销、不修改原 STL 文件）。\n\
   3. `studio_measure`：原生 3D 几何测量与干涉检测（单件尺寸与壁厚估算、两件间距/碰撞、整机全局干涉碰撞扫描、拓扑缺陷详情）。\n\
-  4. `studio_navigate`：切换舞台（Import/Allocate/Adapt/Ship）、左侧工作台面板（goals/assets/zones/load）、选中部件、进入工艺仿真（FDM/Mold/CNC/SLA/SLS）及子模式、工程子页、交付视图、L0–L3 层级。\n\
-  5. `studio_view_control`：控制动感掀开、视图模式、着色模式（工艺/进展/原色/成本/受力热图）、相机视角、XYZ 剖切面、仿真播停与层进。\n\
-  6. `studio_run_analysis`：驱动真实工程分析并在界面直接展示结果（受力热图会自动切到左侧「受力」面板并按 `scope` 聚焦整机/分支/单件；也支持 FDM/SLA 切片、壁厚反算、基准锁、物理试装、注塑分析、AI 寻优）。\n\
-  7. `studio_modify_design`：修改可撤销的工程参数（批量、策略、单件改工艺、注塑树脂与水路、撤销/重做、打开报价单）。\n\
-  8. `studio_capture_screen`：截取最新窗口画面与控件树 JSON 以亲自复核渲染结果。\n\
+  4. `studio_edit_geometry`：原生纯 Rust 直接建模与布尔特征修改（平面裁切去耳朵 `trim_plane`、方槽切除 `cut_box`、在顶面/侧面加装加强板 `add_plate`、批量钻孔与沉头孔 `drill_hole`、加圆柱/凸台/加强筋 `add_box`/`add_cylinder`/`add_rib`、拆分+定位销 `split_half`、抽壳+排液孔 `hollow_shell`、平移旋转缩放、两件布尔并/差/交 `boolean_part`；支持 `ops` 原子组合，实时刷新 3D 视口、TCO、切片与 FEA，支持一键撤销）。\n\
+  5. `studio_navigate`：切换舞台（Import/Allocate/Adapt/Ship）、左侧工作台面板（goals/assets/zones/load）、选中部件、进入工艺仿真（FDM/Mold/CNC/SLA/SLS）及子模式、工程子页、交付视图、L0–L3 层级。\n\
+  6. `studio_view_control`：控制动感掀开、视图模式、着色模式（工艺/进展/原色/成本/受力热图）、相机视角、XYZ 剖切面、仿真播停与层进。\n\
+  7. `studio_run_analysis`：驱动真实工程分析并在界面直接展示结果（受力热图支持设置 `scenario` 悬臂/扭矩/压紧/跌落、`force_axis`、`fixed_face`、`loaded_face`、`load_kg`、`target_fos`、`max_deflection_mm` 并自动切到左侧「受力」面板按 `scope` 聚焦；也支持 FDM/SLA 切片、壁厚反算、基准锁、物理试装、注塑分析、AI 寻优）。\n\
+  8. `studio_modify_design`：修改可撤销的工程参数（批量、策略、单件改工艺、注塑树脂与水路、撤销/重做、打开报价单）。\n\
+  9. `studio_capture_screen`：截取最新窗口画面与控件树 JSON 以亲自复核渲染结果。\n\
 - **UI-Centric 铁律**：\n\
   1. 当用户看某个部位或做某项分析（例如“对整个 base 做 1kg 受力热图”）时，必须先用 `studio_run_analysis`（如 `part=\"base_link\", scope=\"branch\", load_kg=1`）把 **3D 视口和左侧「受力」面板真正切到并停留在目标热图/分支画面上**；\n\
   2. **绝不允许做完分析后又 `undo` 或切回无关页面破坏用户要看的画面**；\n\
@@ -46,7 +47,7 @@ const STUDIO_DEV_SOURCE_INSTRUCTIONS: &str = "\
 你是嵌入在 Solid Studio 右侧面板中的全功能工程与源码开发副驾驶 Codex（当前处于【改源码】模式）。\n\
 \n\
 【行为铁律】\n\
-1. **正常操作/修模/测量/分析仍优先调用 8 个原生 `studio_*` 工具**（`studio_inspect_model`、`studio_repair_geometry`、`studio_measure`、`studio_navigate`、`studio_view_control`、`studio_run_analysis`、`studio_modify_design`、`studio_capture_screen`），绝不写临时 Python 脚本去修 STL 或算干涉。\n\
+1. **正常操作/修模/直接建模/测量/分析仍优先调用 9 个原生 `studio_*` 工具**（`studio_inspect_model`、`studio_repair_geometry`、`studio_measure`、`studio_edit_geometry`、`studio_navigate`、`studio_view_control`、`studio_run_analysis`、`studio_modify_design`、`studio_capture_screen`），绝不写临时 Python 脚本去修 STL、切耳朵、打孔或算干涉。\n\
 2. **严禁写一次性外挂脚本绕开 Studio 框架**：禁止在 `/tmp` 或工作区建一次性 Python 脚本、临时几何副本、外部 HTML 交互图（如 visualize 技能）去替代 Studio 原生渲染或求解。\n\
 3. 只有在用户明确要求修复 Studio Bug 或新增原生能力时，才编辑仓库内的正式工程源码（`studio/`、`engine/`、`shared/`），并在改完后清晰汇报改动文件与验证建议。\n\
 4. 回答简洁直接，使用中文，严禁编造数据。";
@@ -81,7 +82,8 @@ fn portable_agent_instructions(rt: AgentRuntime, mode: CodexMode) -> String {
          可用 tool 与关键参数：\n\
          - `studio_repair_geometry`: 修复非水密 STL 网格为严格水密实体！参数：`scope`(`all_invalid`/`part`/`branch`), 可选 `part`, 可选 `strategy`(`auto`/`topology_only`/`voxel_remesh`)。修模必须调用此原生工具，严禁写 Python 脚本！\n\
          - `studio_measure`: 3D 尺寸/壁厚测量、拓扑缺陷诊断与整机干涉碰撞检测！参数：`kind`(`part_dimensions`/`part_pair`/`interference`/`topology_defects`), 可选 `part`, `part_b`, `tolerance_mm`。\n\
-         - `studio_run_analysis`: `kind` = `fea_stress` | `wall_sizing` | `datum_lock` | `physical_fit` | `fdm_slice` | `sla_slice` | `mold_demold` | `mold_cooling` | `moldflow` | `optimize`; 可选 `part`, `scope`(`assembly`/`branch`/`part`), `load_kg`（单位 kg，如 500g = `0.5`）。\n\
+         - `studio_edit_geometry`: 直接建模与布尔特征修改（严禁写 Python 改模型！）：参数 `part` + `ops` 数组（支持 `trim_plane`、`cut_box`、`add_plate`、`add_box`、`add_cylinder`、`drill_hole` 批量孔/沉头孔、`add_rib`、`split_half`、`hollow_shell`、`translate`/`rotate`/`scale`），或 `op: \"boolean_part\"` + `other_part` + `mode`。\n\
+         - `studio_run_analysis`: `kind` = `fea_stress` | `wall_sizing` | `datum_lock` | `physical_fit` | `fdm_slice` | `sla_slice` | `mold_demold` | `mold_cooling` | `moldflow` | `optimize`; 可选 `part`, `scope`(`assembly`/`branch`/`part`), `load_kg`（单位 kg）, `scenario`(`cantilever_load`/`torque`/`fastener_clamp`/`drop_enclosure`), `force_axis`(`±x`/`±y`/`±z`), `fixed_face`(`auto`/`bottom`/`left`/`right`/...)。\n\
          - `studio_navigate`: `stage`(`import`/`allocate`/`adapt`/`ship`), `panel`(`goals`/`assets`/`zones`/`load`), `part`, `process`(`fdm`/`mold`/`cnc`/`sla`/`sls`), `zoom_level`(`0`..`3`)。\n\
          - `studio_view_control`: `peel_percent`(0..100), `color_mode`(`process`/`progress`/`material`/`cost`/`stress`), `camera_view`(`front`/`top`/`home`/...)。\n\
          - `studio_modify_design`: `batch_qty`, `strategy`(`zero_mold`/`hybrid_optimal`/`all_steel`), `part`, `assign_process`, `open_quote`。\n\
@@ -342,6 +344,43 @@ pub fn studio_dynamic_tools_schema() -> Value {
                         "maximum": 20,
                         "description": "Applied payload in kg for fea_stress or wall_sizing."
                     },
+                    "scenario": {
+                        "type": "string",
+                        "enum": ["cantilever_load", "torque", "fastener_clamp", "drop_enclosure", "internal_pressure", "custom"],
+                        "description": "Optional FEA load scenario for fea_stress."
+                    },
+                    "force_axis": {
+                        "type": "string",
+                        "enum": ["+x", "-x", "+y", "-y", "+z", "-z"],
+                        "description": "Optional FEA force/torque axis direction."
+                    },
+                    "fixed_face": {
+                        "type": "string",
+                        "enum": ["auto", "min_x", "max_x", "min_y", "max_y", "min_z", "max_z", "left", "right", "back", "front", "bottom", "top"],
+                        "description": "Optional FEA fixed support face selector."
+                    },
+                    "loaded_face": {
+                        "type": "string",
+                        "enum": ["auto", "min_x", "max_x", "min_y", "max_y", "min_z", "max_z", "left", "right", "back", "front", "bottom", "top"],
+                        "description": "Optional FEA loaded face selector."
+                    },
+                    "target_fos": {
+                        "type": "number",
+                        "minimum": 1.0,
+                        "maximum": 10.0,
+                        "description": "Optional target minimum safety factor."
+                    },
+                    "max_deflection_mm": {
+                        "type": "number",
+                        "minimum": 0.05,
+                        "maximum": 25.0,
+                        "description": "Optional allowable deflection limit in mm."
+                    },
+                    "fdm_orientation_deg": {
+                        "type": "integer",
+                        "enum": [0, 90],
+                        "description": "Optional FDM build orientation angle (0 = flat, 90 = upright)."
+                    },
                     "infill_pct": {
                         "type": "number",
                         "minimum": 5,
@@ -472,6 +511,60 @@ pub fn studio_dynamic_tools_schema() -> Value {
         },
         {
             "type": "function",
+            "name": "studio_edit_geometry",
+            "description": "Native pure-Rust direct CAD modeling & CSG boolean engine (guaranteed watertight, atomic undoable, non-destructive to original STL/STEP files, live 3D viewport + TCO + slicer + FEA sync). Supports single op or multi-op batch `ops`: `trim_plane` (cut ears/overhangs by side+trim_mm or plane), `cut_box`, `add_plate` (e.g. +2mm top deck plate), `add_box`, `add_cylinder`, `drill_hole` (single or batch `centers_mm` M3/M4 holes with optional counterbore), `add_rib`, `split_half` (with optional dowel alignment pins), `hollow_shell` (uniform wall + drain hole), `translate`/`rotate`/`scale`, or `boolean_part` (union/subtract/intersect with another part). Always measure part bbox first via `studio_measure` when placing exact coordinates. Returns structuredContent JSON diff.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "part": {
+                        "type": "string",
+                        "description": "Target part_id or fuzzy name hint (defaults to selected part)."
+                    },
+                    "ops": {
+                        "type": "array",
+                        "description": "Atomic sequence of CAD feature operations to apply in order (e.g. [{\"op\":\"cut_box\",...}, {\"op\":\"add_plate\",\"face\":\"top\",\"thickness_mm\":2.0}, {\"op\":\"drill_hole\",\"centers_mm\":[[x1,y1,0],[x2,y2,0]],\"diameter_mm\":3.2}]).",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "op": {
+                                    "type": "string",
+                                    "enum": [
+                                        "translate", "rotate", "scale", "trim_plane",
+                                        "add_box", "add_plate", "cut_box", "add_cylinder",
+                                        "drill_hole", "add_rib", "split_half", "hollow_shell"
+                                    ]
+                                }
+                            },
+                            "required": ["op"],
+                            "additionalProperties": true
+                        }
+                    },
+                    "op": {
+                        "type": "string",
+                        "enum": [
+                            "translate", "rotate", "scale", "trim_plane",
+                            "add_box", "add_plate", "cut_box", "add_cylinder",
+                            "drill_hole", "add_rib", "split_half", "hollow_shell",
+                            "boolean_part"
+                        ],
+                        "description": "Shorthand for a single CAD op (or `boolean_part` with `other_part` and `mode`)."
+                    },
+                    "other_part": {
+                        "type": "string",
+                        "description": "Second part_id or fuzzy name when `op == 'boolean_part'`."
+                    },
+                    "mode": {
+                        "type": "string",
+                        "enum": ["union", "subtract", "intersect"],
+                        "description": "Boolean mode when `op == 'boolean_part'`."
+                    }
+                },
+                "additionalProperties": true
+            },
+            "outputSchema": { "type": "object" }
+        },
+        {
+            "type": "function",
             "name": "studio_capture_screen",
             "description": "Capture a fresh live screenshot PNG plus updated Makepad UI & scene context JSON of the Solid Studio window right now. In Code Mode this returns a 2-line string: line 1 is JSON metadata and line 2 is a 'data:image/png;base64,...' URL — split on '\\n', parse line 1 with JSON.parse, and pass line 2 directly to image() (do NOT print line 2).",
             "inputSchema": {
@@ -493,6 +586,7 @@ fn friendly_tool_label(tool: &str) -> String {
         "studio_inspect_model" => "读取模型数据".into(),
         "studio_repair_geometry" => "原生修复水密实体".into(),
         "studio_measure" => "3D 测量与干涉检查".into(),
+        "studio_edit_geometry" => "直接建模与布尔修改".into(),
         "studio_navigate" => "切换界面视图".into(),
         "studio_view_control" => "调节 3D 视口".into(),
         "studio_run_analysis" => "执行工程分析".into(),

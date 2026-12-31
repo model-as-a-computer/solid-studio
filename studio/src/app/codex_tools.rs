@@ -152,6 +152,7 @@ pub(crate) fn dispatch_state_tool(
         "studio_inspect_model" => handle_inspect_model(state, args),
         "studio_repair_geometry" => handle_repair_geometry(state, args),
         "studio_measure" => handle_measure(state, args),
+        "studio_edit_geometry" => handle_edit_geometry(state, args),
         "studio_navigate" => handle_navigate(state, args),
         "studio_view_control" => handle_view_control(state, args),
         "studio_run_analysis" => handle_run_analysis(state, args),
@@ -381,6 +382,115 @@ fn handle_measure(
             json!({ "ok": false, "error": format!("unsupported measure kind: {other}") }),
             fx,
         ),
+    }
+}
+
+fn handle_edit_geometry(
+    state: &mut StudioState,
+    args: &Value,
+) -> (bool, Value, ToolUiSideEffects) {
+    use solid_geometry::cad_ops::{BoolOp, CadOp};
+    let fx = ToolUiSideEffects::default();
+    if state.graph.is_none() {
+        return (false, json!({ "ok": false, "error": "尚未载入模型" }), fx);
+    }
+
+    let pid = args
+        .get("part")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .and_then(|h| resolve_part_id(state, h).0)
+        .or_else(|| (!state.selected_part_id.is_empty()).then(|| state.selected_part_id.clone()));
+    let Some(pid) = pid else {
+        return (false, json!({ "ok": false, "error": "未找到目标部件（请提供 part 参数）" }), fx);
+    };
+
+    // Part-with-part CSG Boolean path
+    if args
+        .get("op")
+        .and_then(Value::as_str)
+        .is_some_and(|s| s.eq_ignore_ascii_case("boolean_part"))
+    {
+        let Some(other_hint) = args
+            .get("other_part")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+        else {
+            return (
+                false,
+                json!({ "ok": false, "error": "boolean_part 模式需要提供 other_part 参数" }),
+                fx,
+            );
+        };
+        let Some(other_pid) = resolve_part_id(state, other_hint).0 else {
+            return (
+                false,
+                json!({ "ok": false, "error": format!("未找到第二个部件：{other_hint}") }),
+                fx,
+            );
+        };
+        let mode = match args
+            .get("mode")
+            .and_then(Value::as_str)
+            .unwrap_or("subtract")
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "union" => BoolOp::Union,
+            "intersect" => BoolOp::Intersect,
+            _ => BoolOp::Subtract,
+        };
+        return match state.boolean_part_with_part(&pid, &other_pid, mode) {
+            Ok(rep) => (
+                true,
+                json!({
+                    "ok": true,
+                    "edit": rep,
+                    "live_state": build_state_summary(state),
+                }),
+                fx,
+            ),
+            Err(e) => (false, json!({ "ok": false, "error": e }), fx),
+        };
+    }
+
+    // Single op shorthand or multi-op atomic batch
+    let ops_res: Result<Vec<CadOp>, String> = if let Some(arr) = args.get("ops").and_then(Value::as_array) {
+        arr.iter()
+            .enumerate()
+            .map(|(i, item)| {
+                serde_json::from_value::<CadOp>(item.clone())
+                    .map_err(|e| format!("ops[{i}] 参数格式错误：{e}"))
+            })
+            .collect()
+    } else if args.get("op").is_some() {
+        let mut single = args.clone();
+        if let Some(obj) = single.as_object_mut() {
+            obj.remove("part");
+        }
+        serde_json::from_value::<CadOp>(single)
+            .map(|op| vec![op])
+            .map_err(|e| format!("op 参数格式错误：{e}"))
+    } else {
+        Err("请提供 ops 数组或单步 op 参数".into())
+    };
+
+    let ops = match ops_res {
+        Ok(v) => v,
+        Err(e) => return (false, json!({ "ok": false, "error": e }), fx),
+    };
+
+    match state.edit_part_geometry(&pid, &ops) {
+        Ok(rep) => (
+            true,
+            json!({
+                "ok": true,
+                "edit": rep,
+                "live_state": build_state_summary(state),
+            }),
+            fx,
+        ),
+        Err(e) => (false, json!({ "ok": false, "error": e }), fx),
     }
 }
 
@@ -1155,7 +1265,42 @@ fn handle_run_analysis(
             } else if state.context().level > 0 {
                 state.zoom_to(0, "");
             }
-            state.set_fea_load_kg(load);
+
+            let scenario_arg = args.get("scenario").and_then(Value::as_str);
+            let axis_arg = args.get("force_axis").and_then(Value::as_str);
+            let fixed_arg = args.get("fixed_face").and_then(Value::as_str);
+            let loaded_arg = args.get("loaded_face").and_then(Value::as_str);
+            let fos_arg = args.get("target_fos").and_then(Value::as_f64).map(|v| v as f32);
+            let disp_arg = args.get("max_deflection_mm").and_then(Value::as_f64);
+            let fdm_deg_arg = args.get("fdm_orientation_deg").and_then(Value::as_u64).map(|v| v as u16);
+
+            let has_custom_bc = scenario_arg.is_some()
+                || axis_arg.is_some()
+                || fixed_arg.is_some()
+                || loaded_arg.is_some()
+                || fos_arg.is_some()
+                || disp_arg.is_some()
+                || fdm_deg_arg.is_some();
+
+            let boundary_applied = if has_custom_bc {
+                match state.configure_fea_boundary(
+                    resolved_part.as_deref(),
+                    scenario_arg,
+                    axis_arg,
+                    fixed_arg,
+                    loaded_arg,
+                    Some(load),
+                    fos_arg,
+                    disp_arg,
+                    fdm_deg_arg,
+                ) {
+                    Ok(v) => Some(v),
+                    Err(e) => return (false, json!({ "ok": false, "error": e }), ToolUiSideEffects::default()),
+                }
+            } else {
+                state.set_fea_load_kg(load);
+                None
+            };
             state.refresh_v3_analyses();
             let part_stress = resolved_part
                 .as_deref()
@@ -1180,6 +1325,7 @@ fn handle_run_analysis(
             json!({
                 "kind": "fea_stress",
                 "status": if solving_async { "solving_async" } else if state.fea_cache.complete { "complete" } else if !state.fea_cache.parts.is_empty() { "partial_results_visible" } else { "incomplete" },
+                "boundary_case": boundary_applied,
                 "critical_check": state.fea_cache.critical_check(),
                 "selected_part_stress": part_stress,
                 "fea": fea_detail,
@@ -1686,6 +1832,103 @@ mod codex_tools_tests {
         let (ok, _, _) = dispatch_state_tool(&mut st, "studio_modify_design", &json!({ "undo": true }));
         assert!(ok);
         assert_eq!(st.graph.as_ref().unwrap().invalid_solids(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn studio_edit_geometry_and_fea_boundary_tools_work_and_undo_cleanly() {
+        let dir = std::env::temp_dir().join(format!(
+            "solid_studio_phase2_cad_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let base = solid_geometry::cad_ops::apply_cad_op(
+            &[
+                [[0.0, 0.0, 0.0], [100.0, 60.0, 0.0], [100.0, 0.0, 0.0]],
+                [[0.0, 0.0, 0.0], [0.0, 60.0, 0.0], [100.0, 60.0, 0.0]],
+                [[0.0, 0.0, 20.0], [100.0, 0.0, 20.0], [100.0, 60.0, 20.0]],
+                [[0.0, 0.0, 20.0], [100.0, 60.0, 20.0], [0.0, 60.0, 20.0]],
+                [[0.0, 0.0, 0.0], [100.0, 0.0, 0.0], [100.0, 0.0, 20.0]],
+                [[0.0, 0.0, 0.0], [100.0, 0.0, 20.0], [0.0, 0.0, 20.0]],
+                [[100.0, 60.0, 0.0], [0.0, 60.0, 0.0], [0.0, 60.0, 20.0]],
+                [[100.0, 60.0, 0.0], [0.0, 60.0, 20.0], [100.0, 60.0, 20.0]],
+                [[100.0, 0.0, 0.0], [100.0, 60.0, 0.0], [100.0, 60.0, 20.0]],
+                [[100.0, 0.0, 0.0], [100.0, 60.0, 20.0], [100.0, 0.0, 20.0]],
+                [[0.0, 60.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 20.0]],
+                [[0.0, 60.0, 0.0], [0.0, 0.0, 20.0], [0.0, 60.0, 20.0]],
+            ],
+            &solid_geometry::cad_ops::CadOp::Translate {
+                delta_mm: [0.0, 0.0, 0.0],
+            },
+        )
+        .unwrap()
+        .triangles;
+        let path_a = dir.join("base.meshbin");
+        crate::cad_loader::triangles_to_trimesh(&base)
+            .write_meshbin(&path_a)
+            .unwrap();
+
+        let mut st = sample_state();
+        if let Some(g) = &mut st.graph {
+            g.parts[0].meshbin_path = path_a.display().to_string();
+            g.parts[0].metrics =
+                crate::cad_loader::compute_part_metrics(&base, &g.parts[0].part_id, None);
+            g.recompute_rollup();
+        }
+        let orig_vol = st.graph.as_ref().unwrap().parts[0].metrics.volume_cm3;
+        assert!((orig_vol - 120.0).abs() < 0.2);
+
+        // 1. Atomic multi-op direct CAD edit: trim 20mm ear + add 2mm top plate + drill 4x M3 holes!
+        let (ok, rep, _) = dispatch_state_tool(
+            &mut st,
+            "studio_edit_geometry",
+            &json!({
+                "part": "chassis_base_link",
+                "ops": [
+                    { "op": "trim_plane", "side": "max_x", "trim_mm": 20.0 },
+                    { "op": "add_plate", "face": "top", "thickness_mm": 2.0 },
+                    {
+                        "op": "drill_hole",
+                        "axis": "z",
+                        "diameter_mm": 3.2,
+                        "centers_mm": [[12.0, 12.0, 0.0], [68.0, 12.0, 0.0], [68.0, 48.0, 0.0], [12.0, 48.0, 0.0]]
+                    }
+                ]
+            }),
+        );
+        assert!(ok, "edit failed: {rep}");
+        assert_eq!(rep["edit"]["is_watertight"], true);
+        assert_eq!(rep["edit"]["boundary_edges"], 0);
+        let new_z = st.graph.as_ref().unwrap().parts[0].metrics.bbox_size_mm[2];
+        assert!((new_z - 22.0).abs() < 0.2, "new_z={new_z}");
+
+        // 2. Configure custom FEA boundary via studio_run_analysis
+        let (ok, fea_rep, _) = dispatch_state_tool(
+            &mut st,
+            "studio_run_analysis",
+            &json!({
+                "kind": "fea_stress",
+                "part": "chassis_base_link",
+                "scenario": "torque",
+                "force_axis": "+z",
+                "fixed_face": "bottom",
+                "load_kg": 1.5
+            }),
+        );
+        assert!(ok, "fea boundary failed: {fea_rep}");
+        assert_eq!(fea_rep["analysis"]["boundary_case"]["scenario"], "torque");
+        assert_eq!(fea_rep["analysis"]["boundary_case"]["fixed_face"], "min_z");
+        assert!((st.fea_load_kg - 1.5).abs() < 1e-3);
+
+        // 3. Undo twice -> restores original boundary AND original 120 cm³ geometry!
+        let (ok, _, _) = dispatch_state_tool(&mut st, "studio_modify_design", &json!({ "undo": true }));
+        assert!(ok);
+        let (ok, _, _) = dispatch_state_tool(&mut st, "studio_modify_design", &json!({ "undo": true }));
+        assert!(ok);
+        let restored_vol = st.graph.as_ref().unwrap().parts[0].metrics.volume_cm3;
+        assert!((restored_vol - 120.0).abs() < 0.2, "restored={restored_vol}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

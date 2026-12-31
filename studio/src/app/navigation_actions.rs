@@ -342,6 +342,37 @@ impl App {
             self.state.set_fea_load_kg(2.0);
             dirty = true;
         }
+        for (sc, id) in [
+            ("cantilever_load", ids!(btn_fea_sc_cantilever)),
+            ("torque", ids!(btn_fea_sc_torque)),
+            ("fastener_clamp", ids!(btn_fea_sc_clamp)),
+            ("drop_enclosure", ids!(btn_fea_sc_drop)),
+        ] {
+            if self.ui.button(cx, id).clicked(actions) {
+                if let Err(e) = self.state.configure_fea_boundary(
+                    None,
+                    Some(sc),
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                ) {
+                    self.state.push_receipt(e);
+                }
+                dirty = true;
+            }
+        }
+        if self.ui.button(cx, ids!(btn_fea_fixed_cycle)).clicked(actions) {
+            self.state.cycle_active_fea_fixed_face();
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_fea_axis_cycle)).clicked(actions) {
+            self.state.cycle_active_fea_force_axis();
+            dirty = true;
+        }
         if self.ui.button(cx, ids!(btn_fea_upgrade_cnc)).clicked(actions) {
             self.state.strengthen_risky_parts_to_cnc();
             dirty = true;

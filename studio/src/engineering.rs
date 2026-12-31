@@ -382,6 +382,17 @@ impl StudioState {
                     }
                 }
                 args["studio_processes"] = json!(overrides);
+                if !self.repaired_meshes.is_empty() {
+                    let mut mesh_overrides = BTreeMap::new();
+                    for (local_id, mesh_path) in &self.repaired_meshes {
+                        if let Some(eng_id) = self.workspace.part_map.get(local_id) {
+                            mesh_overrides.insert(eng_id, mesh_path.as_str());
+                        }
+                    }
+                    if !mesh_overrides.is_empty() {
+                        args["studio_mesh_overrides"] = json!(mesh_overrides);
+                    }
+                }
                 let Ok(edits) = self.geometry_changes() else {
                     self.analysis_error(tool, req.per_part, "几何修改与零件对应失败".into());
                     continue;
