@@ -184,7 +184,6 @@ impl App {
                     ids!(btn_fdm_noz_04), ids!(btn_fdm_noz_06), ids!(btn_fdm_fil_petg),
                     ids!(btn_fdm_fil_pla), ids!(btn_fdm_infill_20), ids!(btn_fdm_infill_30),
                     ids!(btn_fdm_grid), ids!(btn_fdm_sup), ids!(btn_fdm_tree_sup),
-                    ids!(btn_fdm_auto_orient), ids!(btn_fdm_auto_nest),
                 ],
                 AdaptProcess::Sla => &[
                     ids!(btn_sla_arch_msla), ids!(btn_sla_arch_laser), ids!(btn_slay_drain),
