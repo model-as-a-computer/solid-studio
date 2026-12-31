@@ -210,6 +210,11 @@ macro_rules! studio_intake_panel {
                         btn_fea_20 := SChipBtn{ width: Fill, text: "2.0 kg", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
                     }
                     lbl_fea_weakest := SLabelDim{ text: "最薄弱部件 · 峰值 0 MPa", draw_text +: { font_size: 7.6 } }
+                    lbl_fea_breakdown := SWrap{
+                        visible: false
+                        text: ""
+                        draw_text +: { color: #xcbd3e3, font_size: 7.3 }
+                    }
                     btn_fea_upgrade_cnc := SChipBtn{
                         width: Fill
                         text: "⚡ 一键 CNC 金属强化高危件"

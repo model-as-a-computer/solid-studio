@@ -2,8 +2,33 @@
 //! screen-selection chips, engineering receipts, and proposals.
 use super::*;
 use crate::codex_bridge::CodexMode;
+use crate::dock_splitter::DockSplitterAction;
 
 impl App {
+    pub(super) fn handle_dock_splitter_actions(&mut self, cx: &mut Cx, actions: &Actions) -> bool {
+        let uid = self.ui.widget(cx, ids!(ai_dock_splitter)).widget_uid();
+        let mut handled = false;
+        for action in actions {
+            let Some(wa) = action.as_widget_action() else {
+                continue;
+            };
+            if wa.widget_uid != uid {
+                continue;
+            }
+            match wa.cast::<DockSplitterAction>() {
+                DockSplitterAction::DragToX(x) => {
+                    self.set_chat_dock_width_from_x(cx, x);
+                    handled = true;
+                }
+                DockSplitterAction::Reset => {
+                    self.reset_chat_dock_width(cx);
+                    handled = true;
+                }
+                DockSplitterAction::None => {}
+            }
+        }
+        handled
+    }
     fn sync_receipts(&self, cx: &mut Cx) {
         let slots = [
             (ids!(receipt_0), ids!(lbl_receipt_0)),
@@ -244,7 +269,7 @@ impl App {
                 self.ui
                     .label(cx, *wid)
                     .set_text(cx, if msg.from_user { "你" } else { "Codex" });
-                self.ui.label(cx, *tid).set_text(cx, &msg.text);
+                self.ui.widget(cx, *tid).set_text(cx, &msg.text);
                 let bw = self.ui.widget(cx, *bid);
                 if msg.from_user {
                     Self::style_box(

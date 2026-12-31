@@ -276,6 +276,9 @@ impl App {
         self.ui
             .view(cx, ids!(left_workbench))
             .set_visible(cx, show_left);
+        self.ui
+            .widget(cx, ids!(ai_dock_splitter))
+            .set_visible(cx, show_right);
         self.ui.view(cx, ids!(ai_dock)).set_visible(cx, show_right);
         self.ui
             .view(cx, ids!(allocate_tco_dock))
@@ -857,6 +860,9 @@ impl MatchEvent for App {
 
     fn handle_actions(&mut self, cx: &mut Cx, actions: &Actions) {
         self.observe_actions(actions);
+        if self.handle_dock_splitter_actions(cx, actions) {
+            return;
+        }
         if self.handle_screen_picker_actions(cx, actions) {
             return;
         }
@@ -1287,6 +1293,7 @@ impl AppMain for App {
         crate::monte_carlo_chart::script_mod(vm);
         crate::drawing_view::script_mod(vm);
         crate::viewport3d::script_mod(vm);
+        crate::dock_splitter::script_mod(vm);
         crate::screen_picker::script_mod(vm);
         crate::ui_dsl::script_mod(vm);
         crate::script_mod(vm)
@@ -1481,6 +1488,7 @@ mod tests {
             include_str!("sla_slicer.rs"),
             include_str!("octos_bridge.rs"),
             include_str!("codex_bridge.rs"),
+            include_str!("dock_splitter.rs"),
             include_str!("screen_capture.rs"),
             include_str!("screen_picker.rs"),
             include_str!("app/codex_screen.rs"),

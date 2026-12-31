@@ -6,6 +6,7 @@ use super::*;
 pub(super) struct Layout {
     pub width: f64,
     prefer_chat: bool,
+    pub custom_chat_width: Option<f64>,
 }
 
 impl Default for Layout {
@@ -13,6 +14,7 @@ impl Default for Layout {
         Self {
             width: 1440.,
             prefer_chat: false,
+            custom_chat_width: None,
         }
     }
 }
@@ -22,6 +24,17 @@ impl Layout {
     /// used by the narrow workflow. The compact controls start below it.
     fn chat_width(self) -> f64 {
         (self.width - 692.).clamp(332., 336.)
+    }
+
+    fn effective_chat_width(self, left_open: bool) -> f64 {
+        match self.custom_chat_width {
+            Some(custom) => {
+                let left_w = if left_open { 308. } else { 0. };
+                let max_w = (self.width - left_w - 400.).clamp(336., 760.);
+                custom.clamp(280., max_w)
+            }
+            None => self.chat_width(),
+        }
     }
     fn one_pane(self) -> bool {
         self.width < 1392.
@@ -92,15 +105,39 @@ impl App {
                 .set_text(cx, if compact { short } else { long });
         }
     }
+    pub(super) fn set_chat_dock_width_from_x(&mut self, cx: &mut Cx, abs_x: f64) {
+        let (left, right) = self.panes();
+        if !right {
+            return;
+        }
+        let left_w = if left { 308. } else { 0. };
+        let max_w = (self.layout.width - left_w - 400.).clamp(336., 760.);
+        let desired = (self.layout.width - abs_x).clamp(280., max_w);
+        self.layout.custom_chat_width = Some(desired);
+        self.fit_stage(cx);
+        self.ui.redraw(cx);
+    }
+
+    pub(super) fn reset_chat_dock_width(&mut self, cx: &mut Cx) {
+        self.layout.custom_chat_width = None;
+        self.fit_stage(cx);
+        self.ui.redraw(cx);
+    }
+
     pub(super) fn fit_stage(&self, cx: &mut Cx) {
         let (left, right) = self.panes();
-        let chat = self.layout.chat_width();
+        let chat = self.layout.effective_chat_width(left);
+        self.ui
+            .widget(cx, ids!(ai_dock_splitter))
+            .set_visible(cx, right);
         if right {
             let width = Size::Fixed(chat);
             let mut dock = self.ui.widget(cx, ids!(ai_dock));
             script_apply_eval!(cx, dock, {width: #(width)});
         }
-        let room = self.layout.width - if left { 308. } else { 0. } - if right { chat } else { 0. };
+        let splitter_w = if right { 6. } else { 0. };
+        let room =
+            self.layout.width - if left { 308. } else { 0. } - if right { chat } else { 0. } - splitter_w;
         let stage = self.state.top_stage;
         let adapt = stage == TopStage::Adapt;
         let ship = stage == TopStage::Ship;
@@ -166,7 +203,11 @@ mod tests {
             1024., 1026., 1028., 1152., 1167., 1168., 1180., 1280., 1391., 1392., 1440., 1920.,
         ] {
             for prefer_chat in [true, false] {
-                let layout = Layout { width, prefer_chat };
+                let layout = Layout {
+                    width,
+                    prefer_chat,
+                    custom_chat_width: None,
+                };
                 if width >= 1028. {
                     assert_eq!(layout.chat_width(), 336.);
                 }

@@ -106,17 +106,36 @@ impl App {
             self.state.part_show_all_units || !self.state.part_filter_query.trim().is_empty(),
         );
 
+        let is_stress = g.color_mode == ColorCodeMode::StressHeatmap;
         let part_ids = crate::ui_dsl::intake::PARTS;
         for (i, id) in part_ids.iter().enumerate() {
             if let Some(p) = filtered.get(start + i) {
-                let badge = if p.is_purchased() {
-                    if self.state.purchase_spec(&p.part_id).is_empty() {"规格待核"} else {"已核规格"}
+                let badge = if is_stress {
+                    if let Some(fs) = self.state.fea_cache.parts.get(&p.part_id) {
+                        if fs.at_risk {
+                            if fs.tip_deflection_mm > fs.deflection_limit_mm {
+                                format!("🔴 {:.1}mm", fs.tip_deflection_mm)
+                            } else {
+                                format!("🔴 {:.2}×", fs.min_fos)
+                            }
+                        } else {
+                            format!("🟢 {:.1}×", fs.min_fos)
+                        }
+                    } else if self.state.fea_cache.part_errors.contains_key(&p.part_id) {
+                        "⚪ 受阻".into()
+                    } else if p.is_purchased() {
+                        "外购".into()
+                    } else {
+                        "⚪ 待算".into()
+                    }
+                } else if p.is_purchased() {
+                    if self.state.purchase_spec(&p.part_id).is_empty() {"规格待核".into()} else {"已核规格".into()}
                 } else {
-                    p.decision_state.short_label()
+                    p.decision_state.short_label().into()
                 };
                 let txt = format!(
                     "  · {}  ({})",
-                    truncate_label(self.state.member_caption(p), 16),
+                    truncate_label(self.state.member_caption(p), 14),
                     badge
                 );
                 self.ui.button(cx, *id).set_visible(cx, true);
@@ -133,7 +152,6 @@ impl App {
             }
         }
 
-        let is_stress = g.color_mode == ColorCodeMode::StressHeatmap;
         self.ui
             .view(cx, ids!(sel_unit_card))
             .set_visible(cx, !is_stress);
@@ -169,11 +187,53 @@ impl App {
             Self::style_text_color(cx, &fw, accent_txt);
             self.ui.label(cx, ids!(lbl_fea_title)).set_text(
                 cx,
-                &if !fea.complete{"逐件静载 · 未验证".into()}else if safe {"逐件静载 · 达标".into()}
-                    else{format!("逐件静载 · {} 件未达标",fea.risk_count)},
+                &if !fea.complete && !fea.parts.is_empty() {
+                    format!("局部 {} 件 · {} 风险", fea.parts.len(), fea.risk_count)
+                } else if !fea.complete {
+                    "逐件静载 · 未验证".into()
+                } else if safe {
+                    "逐件静载 · 达标".into()
+                } else {
+                    format!("逐件静载 · {} 件未达标", fea.risk_count)
+                },
             );
             self.ui.label(cx, ids!(lbl_fea_fos)).set_text(cx, &fea.label());
-            self.ui.label(cx, ids!(lbl_fea_weakest)).set_text(cx,&truncate_label(&fea.note,31));
+            self.ui.label(cx, ids!(lbl_fea_weakest)).set_text(cx,&truncate_label(&fea.note,34));
+            let mut rows_sorted: Vec<&crate::model::FeaPartStress> = fea.parts.values().collect();
+            rows_sorted.sort_by(|a, b| {
+                b.stress_ratio
+                    .partial_cmp(&a.stress_ratio)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            let show_breakdown = !rows_sorted.is_empty() || !fea.part_errors.is_empty();
+            self.ui
+                .label(cx, ids!(lbl_fea_breakdown))
+                .set_visible(cx, show_breakdown);
+            if show_breakdown {
+                let mut lines: Vec<String> = rows_sorted
+                    .iter()
+                    .take(4)
+                    .map(|p| {
+                        let icon = if p.at_risk { "🔴" } else { "🟢" };
+                        format!(
+                            "{icon} {} · {:.2}× · {:.1}MPa · {:.2}mm",
+                            truncate_label(&p.part_id, 13),
+                            p.min_fos,
+                            p.governing_stress_mpa,
+                            p.tip_deflection_mm
+                        )
+                    })
+                    .collect();
+                if rows_sorted.len() > 4 {
+                    lines.push(format!("… 其余 {} 件已求解", rows_sorted.len() - 4));
+                }
+                if !fea.part_errors.is_empty() {
+                    lines.push(format!("⚪ {} 件几何/网格受阻（灰显）", fea.part_errors.len()));
+                }
+                self.ui
+                    .label(cx, ids!(lbl_fea_breakdown))
+                    .set_text(cx, &lines.join("\n"));
+            }
             for (kg, id) in [
                 (0.5f32, ids!(btn_fea_05)),
                 (1.0, ids!(btn_fea_10)),

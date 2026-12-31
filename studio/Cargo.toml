@@ -17,7 +17,7 @@ path = "src/main.rs"
 [dependencies]
 # All three project directories use the same Makepad root. The JIT launcher
 # provides it in a private overlay. The DevHub copy is derived at staging.
-makepad-widgets = { path = "../makepad/widgets", default-features = false }
+makepad-widgets = { path = "../makepad/widgets", default-features = false, features = ["rich_text"] }
 fab-controls = { path = "../makepad/apps/apps/fab/controls" }
 makepad-fab-settings = { path = "../makepad/apps/apps/fab/settings" }
 makepad-fab-slicer = { path = "../makepad/apps/apps/fab/slicer" }

@@ -7,6 +7,7 @@ pub mod app;
 pub mod cad_loader;
 pub mod codex_bridge;
 pub mod dial_gauge;
+pub mod dock_splitter;
 pub mod drawing_view;
 pub mod fab_beads;
 pub mod model;

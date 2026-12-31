@@ -535,6 +535,7 @@ fn handle_navigate(
     let sla_sub = args.get("sla_sub_mode").and_then(Value::as_str).map(str::to_ascii_lowercase);
     let ship_view = args.get("ship_view").and_then(Value::as_str).map(str::to_ascii_lowercase);
     let scope_arg = args.get("scope").and_then(Value::as_str).map(str::to_ascii_lowercase);
+    let panel_arg = args.get("panel").and_then(Value::as_str).map(str::to_ascii_lowercase);
     let zoom_level = args.get("zoom_level").and_then(Value::as_u64).map(|v| v.min(3) as u8);
 
     // Infer target process from explicit sub-mode if `process` was omitted.
@@ -647,6 +648,30 @@ fn handle_navigate(
         };
         state.set_adapt_scope(scope);
         actions_taken.push(format!("范围 {:?}", scope));
+    }
+
+    if let Some(panel) = panel_arg.as_deref() {
+        state.left_open = true;
+        match panel {
+            "goals" => {
+                state.set_panel(crate::state::brief::Panel::Goals);
+                actions_taken.push("面板: 目标".into());
+            }
+            "assets" | "tree" => {
+                state.set_panel(crate::state::brief::Panel::Assets);
+                actions_taken.push("面板: 装配树".into());
+            }
+            "zones" => {
+                state.set_panel(crate::state::brief::Panel::Zones);
+                actions_taken.push("面板: 区域".into());
+            }
+            "load" | "fea" => {
+                state.set_panel(crate::state::brief::Panel::Assets);
+                state.set_color_mode(ColorCodeMode::StressHeatmap);
+                actions_taken.push("面板: 受力".into());
+            }
+            _ => {}
+        }
     }
 
     if let Some(zl) = zoom_level {
@@ -867,14 +892,31 @@ fn handle_run_analysis(
                 .and_then(Value::as_f64)
                 .map(|v| (v as f32).clamp(0.01, 20.0))
                 .unwrap_or(state.fea_load_kg);
+            let scope_arg = args
+                .get("scope")
+                .and_then(Value::as_str)
+                .map(str::to_ascii_lowercase);
             if !matches!(state.top_stage, TopStage::Import | TopStage::Allocate) {
                 state.enter_import_stage();
             }
-            if resolved_part.is_none() && state.context().level > 0 {
-                state.zoom_to(0, "");
-            }
+            // Open Studio's native `受力` left workbench (Panel::Assets + StressHeatmap) so
+            // per-part FEA cards & colored stress badges appear right beside the 3D heatmap!
+            state.left_open = true;
+            state.set_panel(crate::state::brief::Panel::Assets);
             if let Some(pid) = resolved_part.as_deref() {
                 state.select_part(pid);
+                let target_zoom = match scope_arg.as_deref() {
+                    Some("assembly") => 0u8,
+                    Some("part") => 3u8,
+                    _ => 1u8, // Default: focus the part's L1 subsystem/branch (e.g. entire base)!
+                };
+                if target_zoom == 0 {
+                    state.zoom_to(0, "");
+                } else {
+                    state.zoom_to(target_zoom, pid);
+                }
+            } else if state.context().level > 0 {
+                state.zoom_to(0, "");
             }
             state.set_fea_load_kg(load);
             state.refresh_v3_analyses();

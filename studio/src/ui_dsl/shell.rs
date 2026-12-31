@@ -156,6 +156,7 @@ script_mod! {
                     wb_ship := SolidShipping{}
                 }
                 stage_col := SolidStage{}
+                ai_dock_splitter := DockSplitter{}
                 ai_dock := SolidConversation{}
             }
         }

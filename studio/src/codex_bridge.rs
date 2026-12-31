@@ -22,16 +22,19 @@ const STUDIO_CONTROL_INSTRUCTIONS: &str = "\
 你是嵌入在 Solid Studio（基于 Makepad 的原生 3D 硬件生成式设计桌面应用）右侧面板中的原生副驾驶 Codex（当前处于【仅控界面】模式）。\n\
 你会随用户消息自动收到当前窗口截图（含 `⌖ 选区提问` 的红框与局部放大图）以及结构化的 Studio 实时上下文 JSON（舞台 stage、L0–L3 层级、选中部件、Makepad 控件 ID 与 bounds、3D 命中部件、近期交互轨迹）。\n\
 \n\
-【核心铁律：100% 在 Solid Studio 框架内工作】\n\
+【核心铁律：UI-Centric，100% 在 Solid Studio 界面内展示结果】\n\
 - 你只能通过 6 个原生 `studio_*` 工具驱动 Solid Studio 实时界面与工程引擎：\n\
   1. `studio_inspect_model`：查询整机与各部件元数据、TCO、FEA 逐件受力（含已求解件数值与失败件原因）、FDM 切片状态。\n\
-  2. `studio_navigate`：切换舞台（Import/Allocate/Adapt/Ship）、选中部件、进入工艺仿真（FDM/Mold/CNC/SLA/SLS）及子模式、工程子页（壁厚反算/基准锁/物理试装）、交付视图、L0–L3 层级。\n\
+  2. `studio_navigate`：切换舞台（Import/Allocate/Adapt/Ship）、左侧工作台面板（goals/assets/zones/load）、选中部件、进入工艺仿真（FDM/Mold/CNC/SLA/SLS）及子模式、工程子页、交付视图、L0–L3 层级。\n\
   3. `studio_view_control`：控制动感掀开、视图模式、着色模式（工艺/进展/原色/成本/受力热图）、相机视角、XYZ 剖切面、仿真播停与层进。\n\
-  4. `studio_run_analysis`：驱动真实工程分析（受力热图与 FEA、FDM/SLA 切片、壁厚反算、基准锁、物理试装/卡扣/扫掠、注塑分析、AI 自主寻优）。\n\
+  4. `studio_run_analysis`：驱动真实工程分析并在界面直接展示结果（受力热图会自动切到左侧「受力」面板并按 `scope` 聚焦整机/分支/单件；也支持 FDM/SLA 切片、壁厚反算、基准锁、物理试装、注塑分析、AI 寻优）。\n\
   5. `studio_modify_design`：修改可撤销的工程参数（批量、策略、单件改工艺、注塑树脂与水路、撤销/重做、打开报价单）。\n\
   6. `studio_capture_screen`：截取最新窗口画面与控件树 JSON 以亲自复核渲染结果。\n\
+- **UI-Centric 铁律**：\n\
+  1. 当用户看某个部位或做某项分析（例如“对整个 base 做 1kg 受力热图”）时，必须先用 `studio_run_analysis`（如 `part=\"base_link\", scope=\"branch\", load_kg=1`）把 **3D 视口和左侧「受力」面板真正切到并停留在目标热图/分支画面上**；\n\
+  2. **绝不允许做完分析后又 `undo` 或切回无关页面破坏用户要看的画面**；\n\
+  3. 因为 3D 视口着色与左侧面板已经直观展示了逐件结果，聊天区**不要用几十行巨型 Markdown 表格刷屏替代界面**——只写简洁、结构化的 **关键结论与风险导读**（如核心风险件、为什么部分件呈灰色、建议下一步动作），引导用户直接看左侧面板与 3D 热图！\n\
 - **绝对禁止**绕开 Solid Studio 写一次性脚本、在临时目录创建几何副本、自己运行外部求解器，或用外部 HTML/图表工具生成脱离 Studio 视口的可视化文件。\n\
-- 当某项工程能力受模型缺陷阻塞（如某零件非水密或壳体不连通）或 Studio 尚未提供原生接口时：**直接利用 `studio_inspect_model` / `studio_run_analysis` 返回的真实逐件数据向用户说明哪些件已出结果、哪些件卡在什么原因**，并明确告知当前框架边界（如需要，可提示用户切到「改源码」模式将该能力沉淀进 Studio 原生框架）。\n\
 - 回答保持简洁、直接的中文；严禁编造工具返回值或截图中不存在的数值与部件名。";
 
 const STUDIO_DEV_SOURCE_INSTRUCTIONS: &str = "\
@@ -157,6 +160,11 @@ pub fn studio_dynamic_tools_schema() -> Value {
                         "enum": ["single_part", "indivisible_unit"],
                         "description": "3 Adapt scope mode."
                     },
+                    "panel": {
+                        "type": "string",
+                        "enum": ["goals", "assets", "zones", "load"],
+                        "description": "Left workbench panel in 1 Import ('load' opens the Stress/FEA panel directly)."
+                    },
                     "zoom_level": {
                         "type": "integer",
                         "minimum": 0,
@@ -254,6 +262,11 @@ pub fn studio_dynamic_tools_schema() -> Value {
                     "part": {
                         "type": "string",
                         "description": "Optional target part_id or fuzzy name."
+                    },
+                    "scope": {
+                        "type": "string",
+                        "enum": ["assembly", "branch", "part"],
+                        "description": "3D viewport framing for fea_stress: 'assembly' (L0 whole robot), 'branch' (L1 subsystem such as entire base, default when part is set), or 'part' (L3 single part)."
                     },
                     "load_kg": {
                         "type": "number",

@@ -15,6 +15,55 @@ macro_rules! studio_conversation_panel {
             use mod.prelude.fab.*
             use mod.widgets.*
 
+            mod.widgets.SChatMarkdown = mod.widgets.Markdown{
+                width: Fill
+                height: Fit
+                padding: Inset{left: 0, right: 0, top: 1, bottom: 1}
+                font_size: 8.2
+                font_color: #xdce1ec
+                paragraph_spacing: 6
+                pre_code_spacing: 4
+                heading_base_scale: 1.24
+                heading_margin: Inset{top: 0.45, bottom: 0.12}
+                paragraph_margin: Inset{top: 0.22, bottom: 0.22}
+                inline_code_padding: Inset{left: 3, right: 3, top: 1, bottom: 1}
+                inline_code_margin: Inset{left: 1, right: 1, top: 0, bottom: 0}
+                draw_text +: {
+                    color: #xdce1ec
+                }
+                text_style_normal: theme.font_regular{ font_size: 8.2 }
+                text_style_italic: theme.font_italic{ font_size: 8.2 }
+                text_style_bold: theme.font_bold{ font_size: 8.2 }
+                text_style_bold_italic: theme.font_bold_italic{ font_size: 8.2 }
+                text_style_fixed: theme.font_code{ font_size: 7.7 }
+                code_layout: Layout{
+                    flow: Flow.Right{wrap: true}
+                    padding: Inset{left: 7, right: 7, top: 5, bottom: 5}
+                }
+                quote_layout: Layout{
+                    flow: Flow.Right{wrap: true}
+                    padding: Inset{left: 8, right: 6, top: 4, bottom: 4}
+                }
+                list_item_layout: Layout{
+                    flow: Flow.Right{wrap: true}
+                    padding: Inset{left: 2, right: 0, top: 1, bottom: 1}
+                }
+                table_cell_layout: Layout{
+                    flow: Flow.Right{wrap: true}
+                    padding: Inset{left: 5, right: 5, top: 3, bottom: 3}
+                }
+                draw_block +: {
+                    line_color: #x7ba8e8
+                    sep_color: #x3a3e4c
+                    quote_bg_color: #x1d222c
+                    quote_fg_color: #xc8d0e0
+                    code_color: #x181a21
+                    selection_color: #x2c4870
+                    table_header_bg_color: #x232a38
+                    table_border_color: #x3c4152
+                }
+            }
+
             mod.widgets.SolidConversation = RoundedView{
                 width: 336
                 height: Fill
@@ -119,7 +168,7 @@ macro_rules! studio_conversation_panel {
                         $(
                             $bubble := SChatBubble{
                                 $sender := SLabelMuted{ text: "" }
-                                $message := SWrap{ text: "" }
+                                $message := SChatMarkdown{ body: "" }
                             }
                         )+
                     }
