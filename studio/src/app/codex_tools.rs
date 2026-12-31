@@ -29,11 +29,10 @@ impl App {
     pub(super) fn cancel_pending_tool_capture(&mut self, cx: &mut Cx, reason: &str) {
         if let Some(prev) = self.pending_tool_capture.take() {
             cx.cancel_frame_capture(prev.capture_id);
-            self.state.codex_bridge.respond_tool_call(
+            self.state.codex_bridge.respond_tool_call_json(
                 prev.rpc_id,
                 false,
-                json!({ "ok": false, "error": reason }).to_string(),
-                None,
+                json!({ "ok": false, "error": reason }),
             );
         }
     }
@@ -89,10 +88,9 @@ impl App {
         self.sync_ui(cx);
         cx.redraw_all();
 
-        let text = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into());
         self.state
             .codex_bridge
-            .respond_tool_call(req.rpc_id, ok, text, None);
+            .respond_tool_call_json(req.rpc_id, ok, payload);
     }
 
     fn poll_pending_tool_capture(&mut self, cx: &mut Cx) -> bool {

@@ -89,7 +89,7 @@ pub fn studio_dynamic_tools_schema() -> Value {
         {
             "type": "function",
             "name": "studio_inspect_model",
-            "description": "Inspect the currently loaded Solid Studio 3D assembly, stage, active part, TCO summary, FEA stress summary, FDM/SLA slice status, manufacturing units, and matching parts list. Call this whenever you need exact part_ids, dimensions, costs, or engineering metrics.",
+            "description": "Inspect the currently loaded Solid Studio 3D assembly, stage, active part, TCO summary, FEA stress summary (including solved_parts and failed_parts), FDM/SLA slice status, manufacturing units, and matching parts list. Returns a JSON object directly (structuredContent).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -103,12 +103,13 @@ pub fn studio_dynamic_tools_schema() -> Value {
                     }
                 },
                 "additionalProperties": false
-            }
+            },
+            "outputSchema": { "type": "object" }
         },
         {
             "type": "function",
             "name": "studio_navigate",
-            "description": "Drive the live Solid Studio desktop UI to any stage (Import/Allocate/Adapt/Ship), part (fuzzy or exact match), manufacturing process simulation (FDM/Mold/CNC/SLA/SLS), engineering sub-tab (wall_sizing/datum_lock/physical_fit), process sub-mode, shipping view, scope, or L0-L3 zoom level.",
+            "description": "Drive the live Solid Studio desktop UI to any stage (Import/Allocate/Adapt/Ship), part (fuzzy or exact match), manufacturing process simulation (FDM/Mold/CNC/SLA/SLS), engineering sub-tab (wall_sizing/datum_lock/physical_fit), process sub-mode, shipping view, scope, or L0-L3 zoom level. Returns a JSON object directly (structuredContent).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -164,12 +165,13 @@ pub fn studio_dynamic_tools_schema() -> Value {
                     }
                 },
                 "additionalProperties": false
-            }
+            },
+            "outputSchema": { "type": "object" }
         },
         {
             "type": "function",
             "name": "studio_view_control",
-            "description": "Control the live 3D viewport appearance and playback: explode/peel percentage, full/peel/interior/section view mode, color coding (process/progress/material/cost/stress), camera presets & projection, XYZ section plane, simulation play/pause, phase scrubber, and FDM layer.",
+            "description": "Control the live 3D viewport appearance and playback: explode/peel percentage, full/peel/interior/section view mode, color coding (process/progress/material/cost/stress), camera presets & projection, XYZ section plane, simulation play/pause, phase scrubber, and FDM layer. Returns a JSON object directly (structuredContent).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -220,12 +222,13 @@ pub fn studio_dynamic_tools_schema() -> Value {
                     }
                 },
                 "additionalProperties": false
-            }
+            },
+            "outputSchema": { "type": "object" }
         },
         {
             "type": "function",
             "name": "studio_run_analysis",
-            "description": "Execute a real Solid Studio engineering analysis or process simulation in the live UI and return the resulting metrics: FEA stress heatmap (with load_kg), wall sizing, datum lock, physical fit / snap / sweep, FDM or SLA slicing, mold analyses, or autonomous multi-plan optimizer.",
+            "description": "Execute a real Solid Studio engineering analysis or process simulation in the live UI and return structured JSON results (structuredContent): FEA stress heatmap (with load_kg), wall sizing, datum lock, physical fit / snap / sweep, FDM or SLA slicing, mold analyses, or autonomous multi-plan optimizer.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -276,12 +279,13 @@ pub fn studio_dynamic_tools_schema() -> Value {
                 },
                 "required": ["kind"],
                 "additionalProperties": false
-            }
+            },
+            "outputSchema": { "type": "object" }
         },
         {
             "type": "function",
             "name": "studio_modify_design",
-            "description": "Apply undoable engineering/manufacturing changes directly to the live project: batch quantity, global manufacturing strategy, per-part process assignment, mold resin/cooling type, undo/redo, or open the quote sheet.",
+            "description": "Apply undoable engineering/manufacturing changes directly to the live project: batch quantity, global manufacturing strategy, per-part process assignment, mold resin/cooling type, undo/redo, or open the quote sheet. Returns a JSON object directly (structuredContent).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -324,12 +328,13 @@ pub fn studio_dynamic_tools_schema() -> Value {
                     }
                 },
                 "additionalProperties": false
-            }
+            },
+            "outputSchema": { "type": "object" }
         },
         {
             "type": "function",
             "name": "studio_capture_screen",
-            "description": "Capture a fresh live screenshot PNG plus updated Makepad UI & scene context JSON of the Solid Studio window right now so you can visually verify what is rendered on screen.",
+            "description": "Capture a fresh live screenshot PNG plus updated Makepad UI & scene context JSON of the Solid Studio window right now. In Code Mode this returns a 2-line string: line 1 is JSON metadata and line 2 is a 'data:image/png;base64,...' URL — split on '\\n', parse line 1 with JSON.parse, and pass line 2 directly to image() (do NOT print line 2).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -461,12 +466,20 @@ enum WorkerCmd {
     RespondToolCall {
         rpc_id: Value,
         success: bool,
-        text: String,
-        image_png_path: Option<PathBuf>,
+        payload: ToolCallReplyPayload,
     },
     Interrupt,
     ResetThread,
     Shutdown,
+}
+
+enum ToolCallReplyPayload {
+    Structured(Value),
+    Error(String),
+    ContentWithImage {
+        text: String,
+        image_png_path: Option<PathBuf>,
+    },
 }
 
 pub struct CodexBridge {
@@ -610,6 +623,26 @@ impl CodexBridge {
         }
     }
 
+    pub fn respond_tool_call_json(&mut self, rpc_id: Value, success: bool, value: Value) {
+        if let Some(tx) = &self.cmd_tx {
+            let payload = if success {
+                ToolCallReplyPayload::Structured(value)
+            } else {
+                let err = value
+                    .get("error")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| value.to_string());
+                ToolCallReplyPayload::Error(err)
+            };
+            let _ = tx.send(WorkerCmd::RespondToolCall {
+                rpc_id,
+                success,
+                payload,
+            });
+        }
+    }
+
     pub fn respond_tool_call(
         &mut self,
         rpc_id: Value,
@@ -621,8 +654,10 @@ impl CodexBridge {
             let _ = tx.send(WorkerCmd::RespondToolCall {
                 rpc_id,
                 success,
-                text,
-                image_png_path,
+                payload: ToolCallReplyPayload::ContentWithImage {
+                    text,
+                    image_png_path,
+                },
             });
         }
     }
@@ -730,8 +765,7 @@ impl CodexBridge {
                             let _ = tx.send(WorkerCmd::RespondToolCall {
                                 rpc_id: request.rpc_id.clone(),
                                 success: false,
-                                text: r#"{"ok":false,"error":"turn cancelled"}"#.into(),
-                                image_png_path: None,
+                                payload: ToolCallReplyPayload::Error("turn cancelled".into()),
                             });
                         }
                         continue;
@@ -1141,32 +1175,79 @@ fn encode_base64(input: &[u8]) -> String {
 fn build_tool_call_response(
     rpc_id: Value,
     success: bool,
-    text: String,
-    image_png_path: Option<PathBuf>,
+    payload: ToolCallReplyPayload,
 ) -> Value {
-    let mut items = vec![json!({
-        "type": "inputText",
-        "text": text,
-    })];
-    if let Some(path) = image_png_path {
-        if let Ok(bytes) = std::fs::read(&path) {
-            if !bytes.is_empty() {
-                let b64 = encode_base64(&bytes);
-                items.push(json!({
-                    "type": "inputImage",
-                    "imageUrl": format!("data:image/png;base64,{b64}"),
-                }));
+    let result = match payload {
+        ToolCallReplyPayload::Structured(structured) => json!({
+            "success": success,
+            "structuredContent": structured,
+        }),
+        ToolCallReplyPayload::Error(msg) => json!({
+            "success": false,
+            "errorMessage": msg,
+        }),
+        ToolCallReplyPayload::ContentWithImage {
+            text,
+            image_png_path,
+        } => {
+            let mut items = vec![json!({
+                "type": "inputText",
+                "text": text,
+            })];
+            if let Some(path) = image_png_path {
+                if let Ok(bytes) = std::fs::read(&path) {
+                    if !bytes.is_empty() {
+                        let b64 = encode_base64(&bytes);
+                        items.push(json!({
+                            "type": "inputImage",
+                            "imageUrl": format!("data:image/png;base64,{b64}"),
+                        }));
+                    }
+                }
             }
+            json!({
+                "success": success,
+                "contentItems": items,
+            })
         }
-    }
+    };
     json!({
         "jsonrpc": "2.0",
         "id": rpc_id,
-        "result": {
-            "success": success,
-            "contentItems": items,
-        }
+        "result": result,
     })
+}
+
+/// After sending `turn/interrupt` on a superseded turn, briefly drain until
+/// `turn/completed` arrives (replying cleanly to any in-flight tool calls so the
+/// server does not block waiting for a reply before winding down the old turn).
+fn drain_interrupted_turn(srv: &mut LiveServer, max_wait: Duration) {
+    let deadline = std::time::Instant::now() + max_wait;
+    while std::time::Instant::now() < deadline {
+        let rem = deadline.saturating_duration_since(std::time::Instant::now());
+        match srv.stdout_rx.recv_timeout(rem.min(Duration::from_millis(80))) {
+            Ok(Some(line)) => {
+                let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+                    continue;
+                };
+                if let Some(req) = parse_tool_call_request(&msg) {
+                    let resp = build_tool_call_response(
+                        req.rpc_id,
+                        false,
+                        ToolCallReplyPayload::Error("turn superseded by newer user message".into()),
+                    );
+                    let _ = srv.send_json(&resp);
+                    continue;
+                }
+                if msg.get("method").and_then(Value::as_str) == Some("turn/completed") {
+                    srv.active_turn_id = None;
+                    return;
+                }
+            }
+            _ => break,
+        }
+    }
+    srv.active_turn_id = None;
 }
 
 fn parse_approval_request(msg: &Value) -> Option<PendingApproval> {
@@ -1229,11 +1310,15 @@ fn emit(ev_tx: &Sender<CodexEvent>, ev: CodexEvent) {
 
 fn run_codex_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<CodexEvent>) {
     let mut server: Option<LiveServer> = None;
+    let mut pending_cmd: Option<WorkerCmd> = None;
 
     loop {
-        let cmd = match cmd_rx.recv() {
-            Ok(c) => c,
-            Err(_) => break,
+        let cmd = match pending_cmd.take() {
+            Some(c) => c,
+            None => match cmd_rx.recv() {
+                Ok(c) => c,
+                Err(_) => break,
+            },
         };
         match cmd {
             WorkerCmd::Shutdown => break,
@@ -1261,11 +1346,10 @@ fn run_codex_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<Cod
             WorkerCmd::RespondToolCall {
                 rpc_id,
                 success,
-                text,
-                image_png_path,
+                payload,
             } => {
                 if let Some(srv) = server.as_mut() {
-                    let resp = build_tool_call_response(rpc_id, success, text, image_png_path);
+                    let resp = build_tool_call_response(rpc_id, success, payload);
                     let _ = srv.send_json(&resp);
                 }
             }
@@ -1367,8 +1451,9 @@ fn run_codex_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<Cod
                 let mut server_broken = false;
 
                 // Stream notifications while also servicing mid-turn approvals, interrupts, or shutdown.
+                let mut superseded_by_new_turn = false;
                 loop {
-                    // Drain any control commands (approval verdict / interrupt / reset / shutdown) first.
+                    // Drain any control commands (approval verdict / interrupt / reset / shutdown / new turn) first.
                     let mut should_exit_turn = false;
                     let mut should_shutdown = false;
                     while let Ok(ctl) = cmd_rx.try_recv() {
@@ -1383,11 +1468,9 @@ fn run_codex_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<Cod
                             WorkerCmd::RespondToolCall {
                                 rpc_id,
                                 success,
-                                text,
-                                image_png_path,
+                                payload,
                             } => {
-                                let resp =
-                                    build_tool_call_response(rpc_id, success, text, image_png_path);
+                                let resp = build_tool_call_response(rpc_id, success, payload);
                                 let _ = srv.send_json(&resp);
                             }
                             WorkerCmd::Interrupt => {
@@ -1395,6 +1478,7 @@ fn run_codex_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<Cod
                             }
                             WorkerCmd::ResetThread => {
                                 srv.send_interrupt();
+                                drain_interrupted_turn(srv, Duration::from_millis(800));
                                 srv.thread_id = None;
                                 srv.active_turn_id = None;
                                 should_exit_turn = true;
@@ -1404,8 +1488,13 @@ fn run_codex_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<Cod
                                 should_exit_turn = true;
                                 should_shutdown = true;
                             }
-                            WorkerCmd::SendTurn { .. } => {
-                                // Only one turn runs at a time; ignore superseded overlap.
+                            next @ WorkerCmd::SendTurn { .. } => {
+                                // Gracefully interrupt the superseded turn and immediately run the newer user message!
+                                srv.send_interrupt();
+                                drain_interrupted_turn(srv, Duration::from_millis(1200));
+                                pending_cmd = Some(next);
+                                superseded_by_new_turn = true;
+                                should_exit_turn = true;
                             }
                         }
                     }
@@ -1579,14 +1668,16 @@ fn run_codex_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<Cod
                     );
                 }
 
-                emit(
-                    &ev_tx,
-                    CodexEvent::TurnCompleted {
-                        turn_epoch,
-                        final_text: last_agent_text,
-                        error: turn_error,
-                    },
-                );
+                if !superseded_by_new_turn {
+                    emit(
+                        &ev_tx,
+                        CodexEvent::TurnCompleted {
+                            turn_epoch,
+                            final_text: last_agent_text,
+                            error: turn_error,
+                        },
+                    );
+                }
             }
         }
     }
@@ -1777,13 +1868,13 @@ for line in sys.stdin:
         assert items[0]["type"] == "inputText"
         assert items[1]["type"] == "inputImage"
         assert items[1]["imageUrl"].startswith("data:image/png;base64,")
-        # 2) Deliberately collide server id with client turn/start rpc_id (mid) to prove
-        #    JSON-RPC requests with "method" are NEVER mistaken for responses to turn/start!
+        # 2) Deliberately collide server id with client turn/start rpc_id (mid) AND verify structuredContent reply!
         print(json.dumps({{"id": mid, "method": "item/tool/call", "params": {{"threadId": tid, "turnId": "t1", "callId": "call-collide", "tool": "studio_navigate", "arguments": {{"stage": "allocate"}}}}}}), flush=True)
         resp2 = json.loads(sys.stdin.readline())
         log.write(json.dumps(resp2) + "\n")
         assert resp2["id"] == mid and resp2["result"]["success"] is True
-        text = "已驱动并截屏确认:" + items[0]["text"] + "+" + resp2["result"]["contentItems"][0]["text"]
+        assert resp2["result"]["structuredContent"]["stage"] == "Allocate"
+        text = "已驱动并截屏确认:" + items[0]["text"] + "+" + resp2["result"]["structuredContent"]["stage"]
         print(json.dumps({{"method": "item/agentMessage/delta", "params": {{"delta": text}}}}), flush=True)
         print(json.dumps({{"method": "item/completed", "params": {{"item": {{"type": "agentMessage", "text": text}}}}}}), flush=True)
         print(json.dumps({{"method": "turn/completed", "params": {{"threadId": tid, "turn": {{"id": "t1"}}}}}}), flush=True)
@@ -1826,11 +1917,10 @@ for line in sys.stdin:
                         } else if request.tool == "studio_navigate" {
                             assert_eq!(request.arguments["stage"], "allocate");
                             saw_collide_nav = true;
-                            bridge.respond_tool_call(
+                            bridge.respond_tool_call_json(
                                 request.rpc_id,
                                 true,
-                                "nav=Allocate".into(),
-                                None,
+                                json!({ "ok": true, "stage": "Allocate" }),
                             );
                         }
                     }
@@ -1851,7 +1941,7 @@ for line in sys.stdin:
         assert!(saw_collide_nav, "must receive id-colliding item/tool/call without swallowing");
         assert_eq!(
             final_text.as_deref(),
-            Some("已驱动并截屏确认:stage=Adapt+nav=Allocate")
+            Some("已驱动并截屏确认:stage=Adapt+Allocate")
         );
         bridge.shutdown();
         let _ = std::fs::remove_dir_all(&dir);

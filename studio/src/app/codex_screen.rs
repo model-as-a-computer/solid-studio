@@ -262,6 +262,7 @@ impl App {
 
         // Always hide picker overlay before capturing the frame so the veil never obscures the PNG.
         self.close_screen_picker(cx);
+        self.cancel_pending_tool_capture(cx, "superseded by new prompt");
         if let Some(prev) = self.pending_codex_capture.take() {
             cx.cancel_frame_capture(prev.capture_id);
         }
