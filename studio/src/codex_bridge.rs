@@ -13,7 +13,7 @@
 use crate::agent_setup::{apply_runtime_env, AgentProfile, AgentRuntime};
 use makepad_widgets::SignalToUI;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -59,19 +59,29 @@ fn instructions_for_mode(mode: CodexMode) -> &'static str {
 fn portable_agent_instructions(rt: AgentRuntime, mode: CodexMode) -> String {
     let name = rt.display_name();
     let policy = match mode {
-        CodexMode::ReadOnly => "当前处于【仅控界面】模式：严禁在本地创建临时脚本、几何副本或外部 HTML 页面。",
-        CodexMode::WorkspaceWrite => "当前处于【改源码】模式：正常展示与分析请直接驱动 Studio 界面，仅在用户要求改代码时才编辑仓库源码。",
+        CodexMode::ReadOnly => "\
+当前处于【仅控界面】模式：\n\
+- **严禁**调用 `read_file`、`run_command`、`rg`、`bash`、`write_file` 等任何本地文件或终端工具（会被直接拦截）！\n\
+- 上下文 JSON 的 `parts` 字段已包含当前装配全部精确 `part_id` 与工艺，请直接依据上下文 JSON 与截图作答，不要去磁盘读取 URDF 或翻查仓库源码。\n\
+- 严禁创建临时脚本、几何副本或外部 HTML 页面。",
+        CodexMode::WorkspaceWrite => "\
+当前处于【改源码】模式：\n\
+- 正常展示与工程分析请直接用 `studio-action` 驱动 Studio 实时界面；仅在用户明确要求修 Bug 或改功能时才编辑仓库源码。",
     };
     format!(
-        "你是嵌入在 Solid Studio（基于 Makepad 的原生 3D 硬件生成式设计桌面应用）右侧面板中的工程助手（运行时：{name}）。\n\
+        "你是嵌入在 Solid Studio（原生 3D 硬件生成式设计桌面应用）右侧面板中的工程助手（运行时：{name}）。\n\
          {policy}\n\
-         你会收到 Solid Studio 的实时屏幕与场景上下文 JSON（以及窗口截图）。\n\
-         如果需要直接驱动 Solid Studio 实时 3D 界面（切换舞台、运行受力热图/切片、切换工艺或批量），可在回复末尾附加一个或多个如下格式的代码块，Studio 会自动实时执行：\n\
+         【如何直接驱动 Solid Studio 界面】\n\
+         当用户要求做受力分析、切片、切换视图或改参数时，直接在回复末尾附加一个或多个 `studio-action` 代码块，Studio 会立刻在 3D 视口和左侧面板实时执行：\n\
          ```studio-action\n\
-         {{\"tool\": \"studio_run_analysis\", \"arguments\": {{\"kind\": \"fea_stress\", \"part\": \"base_link\", \"scope\": \"branch\", \"load_kg\": 1}}}}\n\
+         {{\"tool\": \"studio_run_analysis\", \"arguments\": {{\"kind\": \"fea_stress\", \"part\": \"<精确part_id或模糊名>\", \"scope\": \"branch\", \"load_kg\": 0.5}}}}\n\
          ```\n\
-         可用 tool 名称：`studio_navigate`、`studio_view_control`、`studio_run_analysis`、`studio_modify_design`。\n\
-         回复请使用简洁、直接的中文，严禁编造上下文中不存在的数值。"
+         可用 tool 与关键参数：\n\
+         - `studio_run_analysis`: `kind` = `fea_stress` | `wall_sizing` | `datum_lock` | `physical_fit` | `fdm_slice` | `sla_slice` | `mold_demold` | `mold_cooling` | `moldflow` | `optimize`; 可选 `part`, `scope`(`assembly`/`branch`/`part`), `load_kg`（单位 kg，如 500g = `0.5`）。\n\
+         - `studio_navigate`: `stage`(`import`/`allocate`/`adapt`/`ship`), `panel`(`goals`/`assets`/`zones`/`load`), `part`, `process`(`fdm`/`mold`/`cnc`/`sla`/`sls`), `zoom_level`(`0`..`3`)。\n\
+         - `studio_view_control`: `peel_percent`(0..100), `color_mode`(`process`/`progress`/`material`/`cost`/`stress`), `camera_view`(`front`/`top`/`home`/...)。\n\
+         - `studio_modify_design`: `batch_qty`, `strategy`(`zero_mold`/`hybrid_optimal`/`all_steel`), `part`, `assign_process`, `open_quote`。\n\
+         回答保持简洁、直接的中文，严禁编造上下文中不存在的数值。"
     )
 }
 
@@ -567,7 +577,7 @@ pub struct CodexBridge {
     pub thinking: bool,
     pub activity: String,
     pub last_error: String,
-    pub pending_approval: Option<PendingApproval>,
+    pub pending_approvals: VecDeque<PendingApproval>,
     pub turn_epoch: u64,
     pub screen_sync: bool,
 }
@@ -610,9 +620,30 @@ impl CodexBridge {
             thinking: false,
             activity: String::new(),
             last_error: String::new(),
-            pending_approval: None,
+            pending_approvals: VecDeque::new(),
             turn_epoch: 1,
             screen_sync: true,
+        }
+    }
+
+    pub fn current_approval(&self) -> Option<&PendingApproval> {
+        self.pending_approvals.front()
+    }
+
+    pub fn has_pending_approval(&self) -> bool {
+        !self.pending_approvals.is_empty()
+    }
+
+    fn decline_all_pending_approvals(&mut self) {
+        if let Some(tx) = &self.cmd_tx {
+            while let Some(pending) = self.pending_approvals.pop_front() {
+                let _ = tx.send(WorkerCmd::RespondApproval {
+                    rpc_id: pending.rpc_id,
+                    decision: "decline",
+                });
+            }
+        } else {
+            self.pending_approvals.clear();
         }
     }
 
@@ -696,7 +727,7 @@ impl CodexBridge {
         self.thinking = true;
         self.activity = format!("连接 {rt_name}…");
         self.last_error.clear();
-        self.pending_approval = None;
+        self.decline_all_pending_approvals();
         self.active_turn_id = None;
         let mode = self.mode;
         let model = self.model.clone();
@@ -741,11 +772,13 @@ impl CodexBridge {
     }
 
     pub fn respond_approval(&mut self, accept: bool) {
-        let Some(pending) = self.pending_approval.take() else {
+        let Some(pending) = self.pending_approvals.pop_front() else {
             return;
         };
         let decision = if accept { "accept" } else { "decline" };
-        self.activity = if accept {
+        self.activity = if !self.pending_approvals.is_empty() {
+            format!("还有 {} 项权限待确认…", self.pending_approvals.len())
+        } else if accept {
             "已允许，继续执行…".into()
         } else {
             "已拒绝该操作，继续…".into()
@@ -802,7 +835,7 @@ impl CodexBridge {
             return;
         }
         self.activity = "正在停止…".into();
-        self.pending_approval = None;
+        self.decline_all_pending_approvals();
         if let Some(tx) = &self.cmd_tx {
             let _ = tx.send(WorkerCmd::Interrupt);
         }
@@ -814,7 +847,7 @@ impl CodexBridge {
         self.active_turn_id = None;
         self.thinking = false;
         self.activity.clear();
-        self.pending_approval = None;
+        self.decline_all_pending_approvals();
         if let Some(tx) = &self.cmd_tx {
             let _ = tx.send(WorkerCmd::ResetThread);
         }
@@ -884,10 +917,20 @@ impl CodexBridge {
                     approval,
                 } => {
                     if *turn_epoch != self.turn_epoch {
+                        if let Some(tx) = &self.cmd_tx {
+                            let _ = tx.send(WorkerCmd::RespondApproval {
+                                rpc_id: approval.rpc_id.clone(),
+                                decision: "decline",
+                            });
+                        }
                         continue;
                     }
-                    self.pending_approval = Some(approval.clone());
-                    self.activity = "等待你确认工具权限…".into();
+                    self.pending_approvals.push_back(approval.clone());
+                    self.activity = if self.pending_approvals.len() > 1 {
+                        format!("等待确认 {} 项工具权限…", self.pending_approvals.len())
+                    } else {
+                        "等待你确认工具权限…".into()
+                    };
                     out.push(ev);
                 }
                 CodexEvent::ToolCallRequested {
@@ -916,7 +959,7 @@ impl CodexBridge {
                     }
                     self.thinking = false;
                     self.active_turn_id = None;
-                    self.pending_approval = None;
+                    self.pending_approvals.clear();
                     self.activity.clear();
                     if let Some(e) = error {
                         self.last_error = e.clone();
@@ -933,7 +976,7 @@ impl CodexBridge {
         if !self.available() {
             return format!("未装 {rt}");
         }
-        if self.pending_approval.is_some() {
+        if self.has_pending_approval() {
             return "待确认权限".into();
         }
         if self.thinking {
@@ -951,7 +994,7 @@ impl CodexBridge {
     pub fn shutdown(&mut self) {
         self.turn_epoch = self.turn_epoch.wrapping_add(1).max(1);
         self.thinking = false;
-        self.pending_approval = None;
+        self.pending_approvals.clear();
         if let Some(tx) = self.cmd_tx.take() {
             let _ = tx.send(WorkerCmd::Shutdown);
         }
@@ -2338,13 +2381,27 @@ fn run_agy_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<Codex
                             {
                                 srv.pending_permissions
                                     .insert(approval.rpc_id.to_string(), (allow_o, reject_o));
-                                emit(
-                                    &ev_tx,
-                                    CodexEvent::ApprovalRequested {
-                                        turn_epoch,
-                                        approval,
-                                    },
-                                );
+                                if mode == CodexMode::ReadOnly {
+                                    // In UI-control-only mode, immediately reject external shell/file
+                                    // tool requests so AGY never blocks on permission popups and instead
+                                    // answers directly using Studio's screen context & `studio-action`.
+                                    srv.reply_permission(approval.rpc_id, false);
+                                    emit(
+                                        &ev_tx,
+                                        CodexEvent::Activity {
+                                            turn_epoch,
+                                            label: "仅控界面：已跳过外部工具，生成界面指令…".into(),
+                                        },
+                                    );
+                                } else {
+                                    emit(
+                                        &ev_tx,
+                                        CodexEvent::ApprovalRequested {
+                                            turn_epoch,
+                                            approval,
+                                        },
+                                    );
+                                }
                                 continue;
                             }
                             if msg.get("method").and_then(Value::as_str) == Some("session/update") {
@@ -3246,6 +3303,7 @@ for line in sys.stdin:
         std::fs::set_permissions(&script, perms).unwrap();
 
         let mut bridge = CodexBridge::new_with_runtime(AgentRuntime::Antigravity, Some(script));
+        bridge.mode = CodexMode::WorkspaceWrite;
         bridge.model = "gemini-4-neon".into();
         bridge.effort = "high".into();
         bridge.send_turn(
@@ -3340,6 +3398,89 @@ for line in sys.stdin:
         assert_eq!(streamed, "Octos流式回复");
         assert_eq!(done.as_deref(), Some("Octos流式回复"));
         bridge.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mock_agy_parallel_permissions_never_deadlock_and_readonly_auto_rejects() {
+        let dir = std::env::temp_dir().join(format!("solid-agy-par-perm-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let script = dir.join("fake-agy-par.sh");
+        let body = r#"#!/usr/bin/env python3
+import sys, json
+for line in sys.stdin:
+    line = line.strip()
+    if not line: continue
+    msg = json.loads(line)
+    m = msg.get("method")
+    mid = msg.get("id")
+    if m == "initialize":
+        print(json.dumps({"id": mid, "result": {"protocolVersion": 1}}), flush=True)
+    elif m == "session/new":
+        print(json.dumps({"id": mid, "result": {"sessionId": "agy-par-1"}}), flush=True)
+    elif m == "session/set_config_option":
+        print(json.dumps({"id": mid, "result": {"ok": True}}), flush=True)
+    elif m == "session/prompt":
+        # Emit TWO parallel permission requests before waiting for responses!
+        print(json.dumps({"id": 101, "method": "session/request_permission", "params": {"toolCall": {"title": "read_file", "kind": "read"}, "options": [{"optionId": "allow_once", "kind": "allow_once"}, {"optionId": "reject_once", "kind": "reject_once"}]}}), flush=True)
+        print(json.dumps({"id": 102, "method": "session/request_permission", "params": {"toolCall": {"title": "run_command", "kind": "execute"}, "options": [{"optionId": "allow_once", "kind": "allow_once"}, {"optionId": "reject_once", "kind": "reject_once"}]}}), flush=True)
+        r1 = json.loads(sys.stdin.readline())
+        r2 = json.loads(sys.stdin.readline())
+        o1 = r1["result"]["outcome"]["optionId"]
+        o2 = r2["result"]["outcome"]["optionId"]
+        print(json.dumps({"method": "session/update", "params": {"update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": f"r1={r1['id']}:{o1},r2={r2['id']}:{o2}"}}}}), flush=True)
+        print(json.dumps({"id": mid, "result": {"stopReason": "end_turn"}}), flush=True)
+"#;
+        std::fs::write(&script, body).unwrap();
+        let mut perms = std::fs::metadata(&script).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&script, perms).unwrap();
+
+        // 1) WorkspaceWrite: both parallel requests queued and answered in FIFO order without deadlock
+        let mut bridge = CodexBridge::new_with_runtime(AgentRuntime::Antigravity, Some(script.clone()));
+        bridge.mode = CodexMode::WorkspaceWrite;
+        bridge.send_turn(
+            CodexTurnRequest { prompt: "two tools".into(), screen_context_json: None, images: vec![] },
+            dir.clone(),
+        );
+        let mut done = None;
+        let deadline = std::time::Instant::now() + Duration::from_secs(8);
+        while std::time::Instant::now() < deadline && done.is_none() {
+            for ev in bridge.poll_events() {
+                if let CodexEvent::TurnCompleted { final_text, error, .. } = ev {
+                    assert!(error.is_none(), "err: {error:?}");
+                    done = final_text;
+                }
+            }
+            if bridge.has_pending_approval() {
+                bridge.respond_approval(true);
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(done.as_deref(), Some("r1=101:allow_once,r2=102:allow_once"));
+        bridge.shutdown();
+
+        // 2) ReadOnly (仅控界面): both external tool permissions auto-rejected immediately without user block
+        let mut bridge_ro = CodexBridge::new_with_runtime(AgentRuntime::Antigravity, Some(script));
+        bridge_ro.mode = CodexMode::ReadOnly;
+        bridge_ro.send_turn(
+            CodexTurnRequest { prompt: "analyze".into(), screen_context_json: None, images: vec![] },
+            dir.clone(),
+        );
+        let mut done_ro = None;
+        let deadline2 = std::time::Instant::now() + Duration::from_secs(8);
+        while std::time::Instant::now() < deadline2 && done_ro.is_none() {
+            for ev in bridge_ro.poll_events() {
+                assert!(!matches!(ev, CodexEvent::ApprovalRequested { .. }), "ReadOnly must not stall on external tool approval");
+                if let CodexEvent::TurnCompleted { final_text, error, .. } = ev {
+                    assert!(error.is_none(), "err: {error:?}");
+                    done_ro = final_text;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(done_ro.as_deref(), Some("r1=101:reject_once,r2=102:reject_once"));
+        bridge_ro.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }
 

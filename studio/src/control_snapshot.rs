@@ -93,6 +93,25 @@ impl App {
             })
         });
 
+        let parts_brief: Vec<serde_json::Value> = self
+            .state
+            .graph
+            .as_ref()
+            .map(|g| {
+                g.parts
+                    .iter()
+                    .take(64)
+                    .map(|p| {
+                        serde_json::json!({
+                            "id": p.part_id,
+                            "proc": p.assigned_process.short_tag(),
+                            "ok": p.metrics.printable_solid(),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
         serde_json::json!({
             "window_logical_size": [self.layout.width.max(1440.0), self.last_window_height.max(900.0)],
             "screen": format!("{:?}", self.state.screen),
@@ -105,6 +124,7 @@ impl App {
             "zoom_ids_count": zoom_ids.len(),
             "selected_part_id": self.state.selected_part_id,
             "active_part": active_part,
+            "parts": parts_brief,
             "expanded_unit_id": self.state.expanded_unit_id,
             "adapt_scope": format!("{:?}", self.state.adapt_scope),
             "adapt_sub_tab": format!("{:?}", self.state.adapt_sub_tab),

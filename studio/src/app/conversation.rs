@@ -75,7 +75,7 @@ impl App {
         let codex = &self.state.codex_bridge;
         let rt_name = codex.active_runtime_name();
         let codex_ready = codex.available();
-        let badge = if codex.pending_approval.is_some() {
+        let badge = if codex.has_pending_approval() {
             "待审批".into()
         } else if codex.thinking {
             "思考中".into()
@@ -86,7 +86,7 @@ impl App {
         } else {
             format!("未装 {rt_name}")
         };
-        let (bg, border, fg) = if codex.pending_approval.is_some() {
+        let (bg, border, fg) = if codex.has_pending_approval() {
             (
                 vec4(0.24, 0.17, 0.10, 1.),
                 vec4(0.68, 0.45, 0.20, 1.),
@@ -117,7 +117,9 @@ impl App {
         self.ui
             .widget(cx, ids!(connection_dot))
             .set_visible(cx, codex_ready || ready);
-        self.ui.label(cx, ids!(octos_title)).set_text(cx, rt_name);
+        self.ui
+            .button(cx, ids!(btn_agent_setup))
+            .set_text(cx, &format!("⚙ {rt_name} ▾"));
 
         // Mode button: ReadOnly vs WorkspaceWrite
         let mode_btn = self.ui.button(cx, ids!(btn_codex_mode));
@@ -163,15 +165,21 @@ impl App {
                 .set_text(cx, &act);
         }
 
-        // Tool approval card
-        let approval = codex.pending_approval.as_ref();
+        // Tool approval card (FIFO queue: never drops parallel permission requests)
+        let approval = codex.current_approval();
+        let approval_count = codex.pending_approvals.len();
         self.ui
             .view(cx, ids!(codex_approval_panel))
             .set_visible(cx, approval.is_some());
         if let Some(ap) = approval {
+            let title = if approval_count > 1 {
+                format!("{}（待确认 {approval_count} 项）", ap.summary)
+            } else {
+                ap.summary.clone()
+            };
             self.ui
                 .label(cx, ids!(lbl_codex_approval_title))
-                .set_text(cx, &ap.summary);
+                .set_text(cx, &title);
             self.ui
                 .label(cx, ids!(lbl_codex_approval_detail))
                 .set_text(cx, &ap.detail);
@@ -287,7 +295,7 @@ impl App {
                 let just_copied = copied_idx == Some(msg_idx);
                 let copy_btn = self.ui.button(cx, *cid);
                 copy_btn.set_visible(cx, !msg.text.trim().is_empty());
-                copy_btn.set_text(cx, if just_copied { "✓ 已复制" } else { "❐ 复制" });
+                copy_btn.set_text(cx, if just_copied { "✓" } else { "❐" });
                 let (cbg, cbd, cfg) = if just_copied {
                     (
                         vec4(0.11, 0.21, 0.16, 1.0),

@@ -88,7 +88,17 @@ macro_rules! studio_conversation_panel {
                     spacing: 4
 
                     connection_dot := SDot{ width: 7, height: 7, draw_bg +: { color: #x50c885, border_radius: 3.5 } }
-                    octos_title := SLabelBold{ text: "Codex", draw_text +: { font_size: 9.2 } }
+                    btn_agent_setup := SChipBtn{
+                        text: "⚙ Codex ▾"
+                        padding: Inset{left: 7, right: 7, top: 2, bottom: 2}
+                        draw_bg +: {
+                            color: #x242b38
+                            color_hover: #x2f394c
+                            border_color: #x4c6896
+                            border_radius: 5.0
+                        }
+                        draw_text +: { color: #xe8f0ff, font_size: 8.2 }
+                    }
 
                     mcp_badge_wrap := RoundedView{
                         width: Fit, height: Fit, padding: Inset{left: 5, right: 5, top: 2, bottom: 2}
@@ -109,12 +119,6 @@ macro_rules! studio_conversation_panel {
                         padding: Inset{left: 5, right: 5, top: 2, bottom: 2}
                         draw_bg +: { color: #x233149, border_color: #x4b85e6 }
                         draw_text +: { color: #x8ebbff, font_size: 7.3 }
-                    }
-                    btn_agent_setup := SChipBtn{
-                        text: "⚙"
-                        padding: Inset{left: 5, right: 5, top: 2, bottom: 2}
-                        draw_bg +: { color: #x262934, border_color: #x474e63 }
-                        draw_text +: { color: #xd5dced, font_size: 7.8 }
                     }
                     btn_ai_clear := SChipBtn{ text: "+", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
                 }
@@ -156,7 +160,7 @@ macro_rules! studio_conversation_panel {
                                     $sender := SLabelMuted{ text: "" }
                                     View{ width: Fill, height: 1 }
                                     $copy := SChipBtn{
-                                        text: "❐ 复制"
+                                        text: "❐"
                                         padding: Inset{left: 5, right: 5, top: 1, bottom: 1}
                                         draw_bg +: {
                                             color: #x232630
@@ -167,7 +171,7 @@ macro_rules! studio_conversation_panel {
                                         draw_text +: {
                                             color: #x94a0b8
                                             color_hover: #xf4f7ff
-                                            font_size: 7.1
+                                            font_size: 7.6
                                         }
                                     }
                                 }
