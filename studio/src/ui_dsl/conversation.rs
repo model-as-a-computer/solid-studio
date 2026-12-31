@@ -20,7 +20,7 @@ macro_rules! studio_conversation_panel {
                 height: Fill
                 flow: Down
                 padding: Inset{left: 11, right: 11, top: 9, bottom: 9}
-                spacing: 7
+                spacing: 6
                 draw_bg +: {
                     color: #x26272c
                     border_size: 1.0
@@ -28,31 +28,66 @@ macro_rules! studio_conversation_panel {
                     border_radius: 0.0
                 }
 
-                // Pure Octos Header
+                // Codex / Studio Header
                 View{
                     width: Fill
                     height: 26
                     flow: Right
                     align: Align{y: 0.5}
-                    spacing: 6
+                    spacing: 5
 
                     connection_dot := SDot{ width: 7, height: 7, draw_bg +: { color: #x50c885, border_radius: 3.5 } }
-                    octos_title := SLabelBold{ text: "Octos", draw_text +: { font_size: 9.4 } }
+                    octos_title := SLabelBold{ text: "Codex", draw_text +: { font_size: 9.4 } }
 
                     mcp_badge_wrap := RoundedView{
-                        width: Fit, height: Fit, padding: Inset{left: 7, right: 7, top: 2, bottom: 2}
+                        width: Fit, height: Fit, padding: Inset{left: 6, right: 6, top: 2, bottom: 2}
                         draw_bg +: { color: #x1d2b24, border_size: 1.0, border_color: #x3c7656, border_radius: 9.0 }
-                        lbl_mcp_badge := SLabel{ text: "实时协同", draw_text +: { color: #x73e3a4, font_size: 7.4 } }
+                        lbl_mcp_badge := SLabel{ text: "Codex 就绪", draw_text +: { color: #x73e3a4, font_size: 7.2 } }
                     }
 
                     View{ width: Fill, height: 1 }
 
+                    btn_codex_mode := SChipBtn{
+                        text: "只读"
+                        padding: Inset{left: 6, right: 6, top: 2, bottom: 2}
+                        draw_bg +: { color: #x222a36, border_color: #x3e5576 }
+                        draw_text +: { color: #x9cc2f5, font_size: 7.4 }
+                    }
                     btn_ai_follow := SChipBtn{
                         text: "Follow"
+                        padding: Inset{left: 6, right: 6, top: 2, bottom: 2}
                         draw_bg +: { color: #x233149, border_color: #x4b85e6 }
-                        draw_text +: { color: #x8ebbff }
+                        draw_text +: { color: #x8ebbff, font_size: 7.4 }
                     }
                     btn_ai_clear := SChipBtn{ text: "+", padding: Inset{left: 6, right: 6, top: 2, bottom: 2} }
+                }
+
+                // Live Codex Streaming / Tool Activity Bar
+                codex_activity_bar := RoundedView{
+                    visible: false
+                    width: Fill
+                    height: Fit
+                    flow: Right
+                    align: Align{y: 0.5}
+                    spacing: 6
+                    padding: Inset{left: 8, right: 6, top: 4, bottom: 4}
+                    draw_bg +: {
+                        color: #x1a2636
+                        border_size: 1.0
+                        border_color: #x38669c
+                        border_radius: 6.0
+                    }
+                    lbl_codex_activity := SLabel{
+                        width: Fill
+                        text: "Codex 思考中…"
+                        draw_text +: { color: #x8ec8ff, font_size: 7.8 }
+                    }
+                    btn_ai_stop := SChipBtn{
+                        text: "■ 停止"
+                        padding: Inset{left: 6, right: 6, top: 2, bottom: 2}
+                        draw_bg +: { color: #x382024, border_color: #x8f3f4a }
+                        draw_text +: { color: #xffa8b2, font_size: 7.4 }
+                    }
                 }
 
                 // Long engineering replies scroll with the conversation. Action buttons
@@ -96,7 +131,7 @@ macro_rules! studio_conversation_panel {
                     btn_accept_plan := SChipBtn{text:"应用修改"}
                 }
 
-                // v2.4 Conditional Octos Autonomous 3-Plan Optimizer Cards (hidden until optimizer runs!)
+                // Conditional Autonomous 3-Plan Optimizer Cards
                 opt_plans_card := RoundedView{
                     width: Fill
                     height: Fit
@@ -119,6 +154,26 @@ macro_rules! studio_conversation_panel {
                     btn_opt_plan_2 := SVariantBtn{ text: "应用方案 C", padding: Inset{left: 8, right: 8, top: 4, bottom: 4} }
                 }
 
+                // Interactive Codex Command / Patch Approval Card
+                codex_approval_panel := SCard{
+                    visible: false
+                    width: Fill, height: Fit, flow: Down, spacing: 5
+                    draw_bg +: { color: #x2c2219, border_color: #x9c6d33, border_radius: 6.0 }
+                    lbl_codex_approval_title := SLabelBold{
+                        text: "Codex 请求执行权限"
+                        draw_text +: { color: #xffcf86, font_size: 8.2 }
+                    }
+                    lbl_codex_approval_detail := SWrap{
+                        text: ""
+                        draw_text +: { color: #xe8dfd2, font_size: 7.9 }
+                    }
+                    View{
+                        width: Fill, height: Fit, flow: Right, spacing: 8
+                        btn_codex_deny := SBtn{ text: "拒绝" }
+                        btn_codex_approve := SEmeraldBtn{ text: "允许本次" }
+                    }
+                }
+
                 proposal_panel := SCard{
                     visible: false
                     width: Fill, height: Fit, flow: Down, spacing: 5
@@ -130,6 +185,7 @@ macro_rules! studio_conversation_panel {
                         btn_accept_proposal := SEmeraldBtn{ text: "确认应用" }
                     }
                 }
+
                 // 3 Context-Aware Quick-Action Chips
                 View{
                     width: Fill
@@ -142,7 +198,60 @@ macro_rules! studio_conversation_panel {
                     btn_chip_2 := SChipBtn{ text: "五轴 CNC 切削" }
                 }
 
-                // Pure Composer Input + Send Button
+                // Screen Region Selection Attachments Bar (visible when 1+ regions pinned)
+                screen_picks_bar := RoundedView{
+                    visible: false
+                    width: Fill
+                    height: Fit
+                    flow: Right
+                    align: Align{y: 0.5}
+                    spacing: 6
+                    padding: Inset{left: 8, right: 6, top: 4, bottom: 4}
+                    draw_bg +: {
+                        color: #x172936
+                        border_size: 1.0
+                        border_color: #x3895bd
+                        border_radius: 6.0
+                    }
+                    lbl_screen_picks := SWrap{
+                        width: Fill
+                        text: ""
+                        draw_text +: { color: #x88e0ff, font_size: 7.7 }
+                    }
+                    btn_clear_picks := SChipBtn{
+                        text: "清空"
+                        padding: Inset{left: 5, right: 5, top: 2, bottom: 2}
+                    }
+                }
+
+                // Screen-Awareness Toolbar (Screen Picker + Auto Screen Sync)
+                View{
+                    width: Fill
+                    height: Fit
+                    flow: Right
+                    align: Align{y: 0.5}
+                    spacing: 5
+
+                    btn_ai_pick := SChipBtn{
+                        text: "⌖ 选区提问"
+                        padding: Inset{left: 7, right: 7, top: 3, bottom: 3}
+                        draw_bg +: { color: #x19303d, border_color: #x399ec9 }
+                        draw_text +: { color: #x88e2ff, font_size: 7.6 }
+                    }
+                    btn_ai_screen := SChipBtn{
+                        text: "👁 读屏 ✓"
+                        padding: Inset{left: 7, right: 7, top: 3, bottom: 3}
+                        draw_bg +: { color: #x1c2e24, border_color: #x3d7d57 }
+                        draw_text +: { color: #x7de8a8, font_size: 7.6 }
+                    }
+                    View{ width: Fill, height: 1 }
+                    lbl_codex_thread := SLabelMuted{
+                        text: "新会话"
+                        draw_text +: { font_size: 7.2 }
+                    }
+                }
+
+                // Composer Input + Send Button
                 View{
                     width: Fill
                     height: 34
@@ -153,7 +262,7 @@ macro_rules! studio_conversation_panel {
                     ai_input := TextInputFlat{
                         width: Fill
                         height: 30
-                        empty_text: "发指令调批量、换工艺或演练倒模/五轴/SLA..."
+                        empty_text: "问 Codex、报 UX 问题，或发工艺指令…"
                     }
                     btn_ai_send := SEmeraldBtn{
                         text: "↑"
@@ -166,7 +275,16 @@ macro_rules! studio_conversation_panel {
 }
 
 studio_conversation_panel! {
-    bubble: [chat_bubble_0, chat_bubble_1, chat_bubble_2, chat_bubble_3, chat_bubble_4]
-    sender: [chat_who_0, chat_who_1, chat_who_2, chat_who_3, chat_who_4]
-    message: [chat_txt_0, chat_txt_1, chat_txt_2, chat_txt_3, chat_txt_4]
+    bubble: [
+        chat_bubble_0, chat_bubble_1, chat_bubble_2, chat_bubble_3, chat_bubble_4,
+        chat_bubble_5, chat_bubble_6, chat_bubble_7, chat_bubble_8, chat_bubble_9
+    ]
+    sender: [
+        chat_who_0, chat_who_1, chat_who_2, chat_who_3, chat_who_4,
+        chat_who_5, chat_who_6, chat_who_7, chat_who_8, chat_who_9
+    ]
+    message: [
+        chat_txt_0, chat_txt_1, chat_txt_2, chat_txt_3, chat_txt_4,
+        chat_txt_5, chat_txt_6, chat_txt_7, chat_txt_8, chat_txt_9
+    ]
 }

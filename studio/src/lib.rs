@@ -5,6 +5,7 @@ use makepad_widgets::*;
 
 pub mod app;
 pub mod cad_loader;
+pub mod codex_bridge;
 pub mod dial_gauge;
 pub mod drawing_view;
 pub mod fab_beads;
@@ -14,6 +15,8 @@ mod document_files;
 pub mod monte_carlo_chart;
 pub mod octos_bridge;
 pub mod paths;
+pub mod screen_capture;
+pub mod screen_picker;
 pub mod sla_slicer;
 pub mod state;
 pub mod section_track;

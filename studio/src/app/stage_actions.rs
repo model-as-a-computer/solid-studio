@@ -336,7 +336,48 @@ impl App {
             self.state.save_ui_prefs_only();
             dirty = true;
         }
+        if self.ui.button(cx, ids!(btn_codex_mode)).clicked(actions) {
+            let mode = self.state.codex_bridge.toggle_mode();
+            self.state.push_receipt(format!(
+                "已切换 Codex 权限为「{}」（新会话生效）",
+                mode.badge_label()
+            ));
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_ai_stop)).clicked(actions) {
+            if let Some(prev) = self.pending_codex_capture.take() {
+                cx.cancel_frame_capture(prev.capture_id);
+            }
+            self.cancel_pending_tool_capture(cx, "interrupted by user");
+            self.state.codex_bridge.interrupt();
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_codex_approve)).clicked(actions) {
+            self.state.codex_bridge.respond_approval(true);
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_codex_deny)).clicked(actions) {
+            self.state.codex_bridge.respond_approval(false);
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_ai_pick)).clicked(actions) {
+            self.toggle_screen_picker(cx);
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_ai_screen)).clicked(actions) {
+            self.state.codex_bridge.screen_sync = !self.state.codex_bridge.screen_sync;
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_clear_picks)).clicked(actions) {
+            self.screen_selections.clear();
+            dirty = true;
+        }
         if self.ui.button(cx, ids!(btn_ai_clear)).clicked(actions) {
+            if let Some(prev) = self.pending_codex_capture.take() {
+                cx.cancel_frame_capture(prev.capture_id);
+            }
+            self.cancel_pending_tool_capture(cx, "thread reset by user");
+            self.screen_selections.clear();
             self.state.clear_chat();
             dirty = true;
         }
@@ -359,7 +400,7 @@ impl App {
 
         if let Some((submitted, _)) = self.ui.text_input(cx, ids!(ai_input)).returned(actions) {
             if !submitted.trim().is_empty() {
-                self.state.run_ai_prompt(&submitted);
+                self.submit_composer_text(cx, &submitted);
                 self.ui.text_input(cx, ids!(ai_input)).set_text(cx, "");
                 dirty = true;
             }
@@ -367,7 +408,7 @@ impl App {
         if self.ui.button(cx, ids!(btn_ai_send)).clicked(actions) {
             let txt = self.ui.text_input(cx, ids!(ai_input)).text();
             if !txt.trim().is_empty() {
-                self.state.run_ai_prompt(&txt);
+                self.submit_composer_text(cx, &txt);
                 self.ui.text_input(cx, ids!(ai_input)).set_text(cx, "");
                 dirty = true;
             }

@@ -240,6 +240,36 @@ pub fn resolve_octos_bin() -> Option<PathBuf> {
         .or_else(|| find_on_path("octos"))
 }
 
+/// Auto-discover `codex` CLI binary for the persistent `codex app-server` assistant.
+pub fn resolve_codex_bin() -> Option<PathBuf> {
+    if let Some(env_val) = std::env::var_os("SOLID_CODEX_CLI").filter(|s| !s.is_empty()) {
+        let p = PathBuf::from(env_val);
+        return p.is_file().then_some(p);
+    }
+    let mut candidates = Vec::new();
+    for home in [input_home(), user_home()].into_iter().flatten() {
+        candidates.push(home.join(".local/bin/codex"));
+        candidates.push(home.join(".cargo/bin/codex"));
+    }
+    candidates.push(PathBuf::from("/opt/homebrew/bin/codex"));
+    candidates.push(PathBuf::from("/usr/local/bin/codex"));
+    candidates
+        .into_iter()
+        .find(|p| p.is_file())
+        .or_else(|| find_on_path("codex"))
+}
+
+/// Resolve working directory for Codex assistant tools (source repo root when launched via JIT).
+pub fn resolve_codex_cwd() -> PathBuf {
+    if let Some(env_val) = std::env::var_os("SOLID_CODEX_CWD").filter(|s| !s.is_empty()) {
+        let p = PathBuf::from(env_val);
+        if p.is_dir() {
+            return p;
+        }
+    }
+    solidworks_home()
+}
+
 /// Existing workspace & sibling CAD asset roots in priority order (zero hardcoded model names).
 pub fn cad_search_roots() -> Vec<PathBuf> {
     let sw = solidworks_home();

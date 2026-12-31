@@ -170,6 +170,11 @@ impl SolidViewport3D {
         let (part, point) = self.pick_part(abs)?;
         Some((part, point?))
     }
+
+    pub(crate) fn pick_part_info(&self, abs: Vec2d) -> Option<(String, Option<[f32; 3]>)> {
+        self.pick_part(abs)
+    }
+
     fn pick_part(&self, abs: Vec2d) -> Option<(String, Option<[f32; 3]>)> {
         if !matches!(
             self.scene_mode,

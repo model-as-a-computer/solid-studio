@@ -6,7 +6,7 @@ use crate::model::eligibility::ROUTES;
 use crate::model::eligibility::{AssignmentRules, ProcessAvailability, Unavailable};
 
 impl StudioState {
-    pub(super) fn assignment_rules(&self) -> AssignmentRules<'_> {
+    pub(crate) fn assignment_rules(&self) -> AssignmentRules<'_> {
         AssignmentRules {
             pool: &self.brief.intent.pool,
             pinned: &self.advisor_goal.locked_part_ids,

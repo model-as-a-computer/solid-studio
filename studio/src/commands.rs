@@ -628,6 +628,218 @@ impl StudioState {
     pub fn run_ai_prompt(&mut self, raw: &str) {
         self.route_command(raw, false);
     }
+
+    /// True when `raw` matches a deterministic local Studio CAD command rather than
+    /// an open-ended question or UX report meant for the persistent Codex assistant.
+    pub fn matches_local_command(&self, raw: &str) -> bool {
+        let raw = raw.trim();
+        if raw.is_empty() {
+            return false;
+        }
+        let folded = raw.to_ascii_lowercase();
+        let s = folded.trim_end_matches(['。', '.', '!', '！']).trim();
+        if after(s, &["ask ", "咨询 ", "codex ", "/codex "]).is_some()
+            || is_negated_or_question_prompt(s)
+        {
+            return false;
+        }
+        if matches!(
+            s,
+            "取消"
+                | "放弃建议"
+                | "cancel"
+                | "reject"
+                | "确认应用"
+                | "确认修改"
+                | "confirm change"
+                | "apply change"
+                | "undo"
+                | "撤销"
+                | "撤回"
+                | "redo"
+                | "重做"
+        ) {
+            return true;
+        }
+        let s = s
+            .strip_prefix("please ")
+            .or_else(|| s.strip_prefix("请"))
+            .unwrap_or(s)
+            .trim();
+        if s.contains("寻优")
+            || s.starts_with("optimize")
+            || (s.contains("压到") && s.contains("成本"))
+            || matches!(
+                s,
+                "方案 a"
+                    | "方案 b"
+                    | "方案 c"
+                    | "方案a"
+                    | "方案b"
+                    | "方案c"
+                    | "virtual print status"
+                    | "打印进度"
+                    | "虚拟打印进度"
+                    | "show print progress"
+                    | "pause virtual print"
+                    | "暂停虚拟打印"
+                    | "resume virtual print"
+                    | "继续虚拟打印"
+                    | "stop virtual print"
+                    | "停止虚拟打印"
+                    | "start virtual print"
+                    | "开始虚拟打印"
+            )
+            || after(s, &["move gate ", "移动浇口", "挪动浇口"]).is_some()
+            || parse_change(s).is_some()
+            || view_command(s, self.current_section()).is_some()
+        {
+            return true;
+        }
+        if let Some((verb, _)) = s.split_once('@') {
+            if matches!(
+                verb.trim(),
+                "" | "剖切"
+                    | "剖面"
+                    | "查看剖面"
+                    | "section"
+                    | "cross section"
+                    | "高亮"
+                    | "定位"
+                    | "显示"
+                    | "highlight"
+                    | "show"
+                    | "select"
+                    | "focus"
+                    | "聚焦"
+            ) {
+                return true;
+            }
+        }
+        if let Some(raw_peel) = after(s, &["动感掀开", "掀开", "展开", "peel ", "explode "]) {
+            if number(
+                raw_peel
+                    .trim_end_matches("并按进展染色")
+                    .trim()
+                    .trim_end_matches('%'),
+                0.,
+                100.,
+            )
+            .is_some()
+            {
+                return true;
+            }
+        }
+        matches!(
+            s,
+            "返回整机"
+                | "返回整机视图"
+                | "show assembly"
+                | "import"
+                | "切到成本分配"
+                | "allocate"
+                | "打开交付"
+                | "show delivery"
+                | "ship"
+                | "演示五轴 cnc 切削"
+                | "演示五轴切削"
+                | "打开 cnc"
+                | "show cnc"
+                | "演练注塑倒模"
+                | "演示倒模"
+                | "打开注塑"
+                | "show mold"
+                | "演练注塑改模仿真倒圆角"
+                | "演练注塑改模仿真"
+                | "演示改模"
+                | "演练冷却翘曲"
+                | "查看冷却"
+                | "show cooling"
+                | "查看模流"
+                | "演练模流"
+                | "拔模检查"
+                | "查看拔模"
+                | "拔模分析"
+                | "检查拔模"
+                | "draft analysis"
+                | "show draft"
+                | "模具工程"
+                | "分型抽芯"
+                | "自动分型"
+                | "滑块检查"
+                | "mold split"
+                | "校核镶件"
+                | "镶件强度"
+                | "镶件有限元"
+                | "insert strength"
+                | "逐面核验"
+                | "creo 对照"
+                | "核对拔模角"
+                | "draft audit"
+                | "镶件复核"
+                | "检查镶件"
+                | "插穿检查"
+                | "insert review"
+                | "切到光敏 sla 拉升"
+                | "打开 sla"
+                | "show sla"
+                | "sla 切抽壳剖面"
+                | "切抽壳剖面"
+                | "打开 fdm"
+                | "show fdm"
+                | "打开 sls"
+                | "切到尼龙烧结"
+                | "show sls"
+                | "反算壁厚与加强筋"
+                | "反算壁厚"
+                | "壁厚反算"
+                | "show wall sizing"
+                | "核对候选基准"
+                | "基准锁"
+                | "查看基准"
+                | "show datums"
+                | "检查物理试装良率"
+                | "物理试装"
+                | "查看良率"
+                | "show fit"
+                | "查看卡扣"
+                | "试装卡扣"
+                | "打开装配图册"
+                | "查看装配图册"
+                | "show guide"
+                | "查看三视图"
+                | "打开2d图纸"
+                | "show drawing"
+                | "整组查看"
+                | "不可分整组"
+                | "单件精调"
+                | "进展染色"
+                | "show progress"
+                | "成本热力"
+                | "工艺染色"
+                | "实体原色"
+                | "合拢"
+                | "完整整机"
+                | "full view"
+                | "仅看内部"
+                | "show interior"
+                | "查看最小件"
+                | "定位垫片"
+                | "播放"
+                | "play"
+                | "暂停"
+                | "pause"
+        )
+    }
+
+    pub fn try_run_local_command(&mut self, raw: &str) -> bool {
+        if self.matches_local_command(raw) {
+            self.route_command(raw, false);
+            true
+        } else {
+            false
+        }
+    }
     pub fn adapt_caption(&self) -> &'static str {
         match self.adapt_sub_tab {
             AdaptSubTab::WallSizing => "壁厚刚度反算",
@@ -997,5 +1209,28 @@ impl StudioState {
     fn inspect_mold(&mut self, mode: MoldSubMode) {
         self.mold.sub_mode = mode;
         self.enter_adapt_process(AdaptProcess::Mold, None);
+    }
+}
+
+#[cfg(test)]
+mod codex_routing_tests {
+    use super::*;
+
+    #[test]
+    fn routes_natural_ux_questions_to_codex_and_keeps_cad_commands_local() {
+        let s = StudioState::new();
+        // Deterministic local CAD commands stay instant
+        assert!(s.matches_local_command("设置批量 500"));
+        assert!(s.matches_local_command("演练注塑倒模"));
+        assert!(s.matches_local_command("复位视角"));
+        assert!(s.matches_local_command("undo"));
+        assert!(s.matches_local_command("highlight @part_1"));
+        // Natural UX questions / bug reports route to persistent Codex thread
+        assert!(!s.matches_local_command("为什么这里 L1 选不了底座？"));
+        assert!(!s.matches_local_command("左视图？"));
+        assert!(!s.matches_local_command("do not switch to top view"));
+        assert!(!s.matches_local_command("这个按钮点不动，帮我看下 studio/src 代码"));
+        assert!(!s.matches_local_command("ask 帮我分析这个底座刚度"));
+        assert!(!s.matches_local_command("codex 检查这里为什么裁切"));
     }
 }

@@ -99,7 +99,7 @@ script_mod! {
                 }
 
                 btn_ai_toggle := SBtn{
-                    text: "✦ Octos"
+                    text: "✦ Codex"
                     padding: Inset{left: 8, right: 8, top: 3, bottom: 3}
                     draw_bg +: { color: #x25324a, border_color: #x4e85e8, border_radius: 4.0 }
                     draw_text +: { color: #x8ebbff, text_style: theme.font_regular{ font_size: 8.0 } }
@@ -165,5 +165,6 @@ script_mod! {
         document_modal := SolidDocument{}
         stl_units_modal := SolidUnits{}
         close_guard_modal := SolidCloseGuard{}
+        screen_picker_overlay := ScreenPickerOverlay{}
     }
 }

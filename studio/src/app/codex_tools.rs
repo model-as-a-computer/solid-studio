@@ -1,0 +1,1313 @@
+//! Host-side execution of Codex `dynamicTools` (`item/tool/call`) on the live
+//! Solid Studio desktop UI thread.
+//!
+//! Each tool mutates `StudioState` (and `App` when needed), refreshes the live
+//! Makepad UI via `sync_ui(cx)`, and returns structured JSON (plus optional
+//! live PNG `inputImage` for `studio_capture_screen`) back to Codex.
+
+use super::*;
+use crate::codex_bridge::ToolCallRequest;
+use crate::model::{CameraView, ProcessKind};
+use crate::screen_capture;
+use serde_json::{json, Value};
+
+pub(super) struct PendingToolCapture {
+    pub rpc_id: Value,
+    pub capture_id: u64,
+    pub raw_png: PathBuf,
+    pub started_at: f64,
+    pub note: String,
+}
+
+#[derive(Default)]
+pub(crate) struct ToolUiSideEffects {
+    pub open_quote: bool,
+    pub start_animation: bool,
+}
+
+impl App {
+    pub(super) fn cancel_pending_tool_capture(&mut self, cx: &mut Cx, reason: &str) {
+        if let Some(prev) = self.pending_tool_capture.take() {
+            cx.cancel_frame_capture(prev.capture_id);
+            self.state.codex_bridge.respond_tool_call(
+                prev.rpc_id,
+                false,
+                json!({ "ok": false, "error": reason }).to_string(),
+                None,
+            );
+        }
+    }
+
+    pub(super) fn poll_codex_tool_calls(&mut self, cx: &mut Cx) -> bool {
+        let mut dirty = self.poll_pending_tool_capture(cx);
+        if self.state.pending_codex_tools.is_empty() {
+            return dirty;
+        }
+        let queued = std::mem::take(&mut self.state.pending_codex_tools);
+        for req in queued {
+            self.execute_codex_tool(cx, req);
+            dirty = true;
+        }
+        dirty
+    }
+
+    fn execute_codex_tool(&mut self, cx: &mut Cx, req: ToolCallRequest) {
+        if req.tool == "studio_capture_screen" {
+            self.cancel_pending_tool_capture(cx, "superseded by newer capture request");
+            self.close_screen_picker(cx);
+            let out_dir = screen_capture::fresh_capture_dir();
+            let raw_png = out_dir.join("codex_tool_capture.png");
+            let capture_id = cx.capture_next_frame_to_file(raw_png.clone());
+            let note = req
+                .arguments
+                .get("note")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            self.pending_tool_capture = Some(PendingToolCapture {
+                rpc_id: req.rpc_id,
+                capture_id,
+                raw_png,
+                started_at: Cx::monotonic_now(),
+                note,
+            });
+            self.state
+                .set_codex_stream_placeholder("Codex 正在截取最新画面以确认结果…");
+            self.sync_ui(cx);
+            cx.redraw_all();
+            return;
+        }
+
+        let (ok, payload, effects) =
+            dispatch_state_tool(&mut self.state, &req.tool, &req.arguments);
+        if effects.open_quote {
+            self.open_quote(cx);
+        }
+        if effects.start_animation || self.state.is_any_sim_playing() {
+            self.next_frame = cx.new_next_frame();
+        }
+        self.sync_ui(cx);
+        cx.redraw_all();
+
+        let text = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into());
+        self.state
+            .codex_bridge
+            .respond_tool_call(req.rpc_id, ok, text, None);
+    }
+
+    fn poll_pending_tool_capture(&mut self, cx: &mut Cx) -> bool {
+        let Some(pending) = self.pending_tool_capture.as_ref() else {
+            return false;
+        };
+        let ready = screen_capture::is_complete_png(&pending.raw_png);
+        let timed_out = (Cx::monotonic_now() - pending.started_at) >= 1.5;
+        if !ready && !timed_out {
+            return false;
+        }
+        let Some(pending) = self.pending_tool_capture.take() else {
+            return false;
+        };
+        if !ready {
+            cx.cancel_frame_capture(pending.capture_id);
+        }
+        let ctx_val = self.build_codex_screen_context(cx, &[]);
+        let summary = json!({
+            "ok": true,
+            "captured_image": ready,
+            "note": pending.note,
+            "live_state": build_state_summary(&self.state),
+            "screen_context": ctx_val,
+        });
+        let text = serde_json::to_string(&summary).unwrap_or_else(|_| "{}".into());
+        self.state.codex_bridge.respond_tool_call(
+            pending.rpc_id,
+            true,
+            text,
+            ready.then_some(pending.raw_png),
+        );
+        true
+    }
+}
+
+/// Pure-state tool dispatcher callable from both the live `App` and unit tests.
+pub(crate) fn dispatch_state_tool(
+    state: &mut StudioState,
+    tool: &str,
+    args: &Value,
+) -> (bool, Value, ToolUiSideEffects) {
+    match tool {
+        "studio_inspect_model" => handle_inspect_model(state, args),
+        "studio_navigate" => handle_navigate(state, args),
+        "studio_view_control" => handle_view_control(state, args),
+        "studio_run_analysis" => handle_run_analysis(state, args),
+        "studio_modify_design" => handle_modify_design(state, args),
+        other => (
+            false,
+            json!({ "ok": false, "error": format!("unknown studio tool: {other}") }),
+            ToolUiSideEffects::default(),
+        ),
+    }
+}
+
+fn expand_part_aliases(query: &str) -> Vec<String> {
+    let q = query.trim().to_ascii_lowercase();
+    let mut terms = vec![q.clone()];
+    for (zh, en) in [
+        ("底座", "base"),
+        ("基座", "base"),
+        ("底壳", "base"),
+        ("上盖", "cover"),
+        ("外壳", "shell"),
+        ("机械臂", "arm"),
+        ("上臂", "upper"),
+        ("前臂", "forearm"),
+        ("腕", "wrist"),
+        ("夹爪", "gripper"),
+        ("头", "head"),
+        ("轮", "wheel"),
+        ("支架", "bracket"),
+    ] {
+        if q.contains(zh) {
+            terms.push(en.to_string());
+        }
+    }
+    terms
+}
+
+/// Resolve a user/Codex part hint (`"base"`, `"base_link"`, `"底座"`) against the loaded graph.
+/// Returns `(best_part_id, candidate_part_ids)`.
+pub(crate) fn resolve_part_id(
+    state: &StudioState,
+    query: &str,
+) -> (Option<String>, Vec<String>) {
+    let Some(g) = &state.graph else {
+        return (None, Vec::new());
+    };
+    let q = query.trim().to_ascii_lowercase();
+    if q.is_empty() {
+        return (None, Vec::new());
+    }
+    // 1. Exact case-insensitive match on part_id or display_name
+    if let Some(p) = g
+        .parts
+        .iter()
+        .find(|p| p.part_id.eq_ignore_ascii_case(&q) || p.display_name.eq_ignore_ascii_case(&q))
+    {
+        return (Some(p.part_id.clone()), vec![p.part_id.clone()]);
+    }
+    let terms = expand_part_aliases(&q);
+    // 2. Prefix match on part_id (preferring shortest / primary link like `*_link` or exact stem)
+    let mut prefix: Vec<&crate::model::PartNode> = g
+        .parts
+        .iter()
+        .filter(|p| {
+            let pid = p.part_id.to_ascii_lowercase();
+            terms.iter().any(|t| pid.starts_with(t))
+        })
+        .collect();
+    if !prefix.is_empty() {
+        prefix.sort_by_key(|p| {
+            let pid = p.part_id.to_ascii_lowercase();
+            let link_rank = if pid.ends_with("_link") { 0usize } else { 1 };
+            (link_rank, pid.len(), pid)
+        });
+        let ids: Vec<String> = prefix.iter().map(|p| p.part_id.clone()).collect();
+        return (ids.first().cloned(), ids);
+    }
+    // 3. Substring match on part_id or display_name
+    let mut contains: Vec<&crate::model::PartNode> = g
+        .parts
+        .iter()
+        .filter(|p| {
+            let pid = p.part_id.to_ascii_lowercase();
+            let name = p.display_name.to_ascii_lowercase();
+            terms.iter().any(|t| pid.contains(t) || name.contains(t))
+        })
+        .collect();
+    contains.sort_by_key(|p| (p.part_id.len(), p.part_id.clone()));
+    let ids: Vec<String> = contains.iter().map(|p| p.part_id.clone()).collect();
+    (ids.first().cloned(), ids)
+}
+
+fn parse_adapt_process(s: &str) -> Option<AdaptProcess> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "fdm" | "fff" => Some(AdaptProcess::Fdm),
+        "mold" | "injection" | "注塑" => Some(AdaptProcess::Mold),
+        "cnc" | "mill" | "machining" => Some(AdaptProcess::Cnc),
+        "sla" | "resin" | "msla" => Some(AdaptProcess::Sla),
+        "sls" | "mjf" | "powder" => Some(AdaptProcess::Sls),
+        _ => None,
+    }
+}
+
+fn parse_process_kind(s: &str) -> Option<ProcessKind> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "fdm" | "fff" => Some(ProcessKind::Fdm),
+        "mold" | "injection" | "注塑" => Some(ProcessKind::Mold),
+        "cnc" | "mill" | "machining" => Some(ProcessKind::Cnc),
+        "sla" | "resin" | "msla" => Some(ProcessKind::Sla),
+        "sls" | "mjf" | "sls_mjf" => Some(ProcessKind::SlsMjf),
+        _ => None,
+    }
+}
+
+fn build_state_summary(state: &StudioState) -> Value {
+    let ctx = state.context();
+    let fdm_preview = match state.fdm_preview() {
+        FdmPreview::Ready(sum) => json!({
+            "status": "ready",
+            "part_id": sum.part_id,
+            "layer_count": sum.layer_count,
+            "active_layer": state.active_layer,
+            "total_moves": sum.total_moves,
+            "print_time_min": (sum.print_time_min * 10.0).round() / 10.0,
+            "filament_g": (sum.filament_g * 10.0).round() / 10.0,
+            "material_cost_cny": (sum.material_cost_cny * 100.0).round() / 100.0,
+            "infill_pct": state.slice_params.infill_pct,
+            "infill_pattern": state.slice_params.infill_pattern,
+            "nozzle_mm": state.slice_params.nozzle_mm,
+        }),
+        FdmPreview::Running(sec) => json!({
+            "status": "running",
+            "elapsed_sec": sec,
+            "infill_pct": state.slice_params.infill_pct,
+            "infill_pattern": state.slice_params.infill_pattern,
+        }),
+        FdmPreview::Blocked(edges) => json!({
+            "status": "blocked_non_watertight",
+            "boundary_edges": edges,
+        }),
+        FdmPreview::Failed(reason) => json!({
+            "status": "failed",
+            "reason": reason,
+        }),
+        FdmPreview::Idle => json!({
+            "status": "idle",
+            "layer_count": state.active_beads.as_ref().map_or(0, |b| b.layer_count),
+            "infill_pct": state.slice_params.infill_pct,
+            "infill_pattern": state.slice_params.infill_pattern,
+        }),
+    };
+
+    let (view_mode, color_mode, peel_factor, assembly_name, part_count, invalid_solids) =
+        if let Some(g) = &state.graph {
+            (
+                format!("{:?}", g.view_mode),
+                format!("{:?}", g.color_mode),
+                g.peel_factor,
+                g.assembly_name.clone(),
+                g.parts.len(),
+                g.invalid_solids(),
+            )
+        } else {
+            (
+                "None".into(),
+                "None".into(),
+                0.0,
+                String::new(),
+                0,
+                0,
+            )
+        };
+
+    let active_part = state.active_part().map(|p| {
+        json!({
+            "part_id": p.part_id,
+            "display_name": p.display_name,
+            "unit_id": p.unit_id,
+            "assigned_process": p.assigned_process.display_label(),
+            "recommended_process": p.recommended_process.display_label(),
+            "bbox_mm": p.metrics.bbox_size_mm,
+            "volume_cm3": (p.metrics.volume_cm3 * 100.0).round() / 100.0,
+            "watertight": p.metrics.printable_solid(),
+            "current_price": p.current_price,
+        })
+    });
+
+    json!({
+        "loaded": state.graph.is_some(),
+        "assembly_name": assembly_name,
+        "part_count": part_count,
+        "invalid_solids": invalid_solids,
+        "screen": format!("{:?}", state.screen),
+        "top_stage": format!("{:?}", state.top_stage),
+        "zoom_level": ctx.level,
+        "zoom_title": ctx.title,
+        "selected_part_id": state.selected_part_id,
+        "expanded_unit_id": state.expanded_unit_id,
+        "active_part": active_part,
+        "adapt_process": format!("{:?}", state.adapt_process),
+        "adapt_sub_tab": format!("{:?}", state.adapt_sub_tab),
+        "adapt_scope": format!("{:?}", state.adapt_scope),
+        "mold_sub_mode": format!("{:?}", state.mold.sub_mode),
+        "mold_material": state.mold.material_id,
+        "mold_cooling": state.mold.cooling_type.label(),
+        "cnc_sub_mode": format!("{:?}", state.cnc.sub_mode),
+        "sla_sub_mode": format!("{:?}", state.sla.sub_mode),
+        "ship_view_mode": format!("{:?}", state.ship_view_mode),
+        "view_mode": view_mode,
+        "color_mode": color_mode,
+        "peel_factor": (peel_factor * 100.0).round() / 100.0,
+        "orthographic": state.orthographic,
+        "fullscreen": state.fullscreen,
+        "batch_qty": state.batch_qty,
+        "strategy": format!("{:?}", state.strategy),
+        "tco": {
+            "unit_tco_cny": (state.tco_cache.active_unit_tco_cny * 100.0).round() / 100.0,
+            "tooling_cny": (state.tco_cache.active_tooling_cny * 100.0).round() / 100.0,
+            "zero_mold_tco_cny": (state.tco_cache.zero_mold_tco_at_batch * 100.0).round() / 100.0,
+            "hybrid_tco_cny": (state.tco_cache.hybrid_tco_at_batch * 100.0).round() / 100.0,
+            "steel_tco_cny": (state.tco_cache.steel_tco_at_batch * 100.0).round() / 100.0,
+            "unpriced": state.tco_cache.unpriced,
+            "unit_budget_label": state.unit_budget_label(),
+            "tooling_budget_label": state.tooling_budget_label(),
+        },
+        "fea": {
+            "complete": state.fea_cache.complete,
+            "load_kg": state.fea_load_kg,
+            "target_fos": state.fea_cache.target,
+            "weakest_part_id": state.fea_cache.weakest_part_id,
+            "weakest_part_name": state.fea_cache.weakest_part_name,
+            "weakest_fos": (state.fea_cache.weakest_fos * 100.0).round() / 100.0,
+            "peak_stress_mpa": (state.fea_cache.peak_stress_mpa * 100.0).round() / 100.0,
+            "risk_count": state.fea_cache.risk_count,
+            "fracture_count": state.fea_cache.fracture_count,
+            "all_safe": state.fea_cache.all_safe,
+            "note": state.fea_cache.note,
+            "label": state.fea_cache.label(),
+        },
+        "fdm_slice": fdm_preview,
+    })
+}
+
+fn handle_inspect_model(
+    state: &mut StudioState,
+    args: &Value,
+) -> (bool, Value, ToolUiSideEffects) {
+    let query = args
+        .get("query")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let include_parts = args
+        .get("include_parts")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let mut summary = build_state_summary(state);
+    if let Some(g) = &state.graph {
+        let units: Vec<Value> = g
+            .units
+            .iter()
+            .map(|u| {
+                json!({
+                    "unit_id": u.unit_id,
+                    "display_name": u.display_name,
+                    "process": u.process.display_label(),
+                    "part_count": u.part_ids.len(),
+                    "locked_indivisible": u.locked_indivisible,
+                    "unit_cost_cny": (u.unit_cost_cny * 100.0).round() / 100.0,
+                    "tooling_cost_cny": (u.tooling_cost_cny * 100.0).round() / 100.0,
+                })
+            })
+            .collect();
+        summary["units"] = Value::Array(units);
+
+        if include_parts {
+            let terms = if query.is_empty() {
+                Vec::new()
+            } else {
+                expand_part_aliases(query)
+            };
+            let parts: Vec<Value> = g
+                .parts
+                .iter()
+                .filter(|p| {
+                    if terms.is_empty() {
+                        return true;
+                    }
+                    let pid = p.part_id.to_ascii_lowercase();
+                    let name = p.display_name.to_ascii_lowercase();
+                    let uid = p.unit_id.to_ascii_lowercase();
+                    let proc = p.assigned_process.short_tag().to_ascii_lowercase();
+                    terms.iter().any(|t| {
+                        pid.contains(t) || name.contains(t) || uid.contains(t) || proc.contains(t)
+                    })
+                })
+                .take(60)
+                .map(|p| {
+                    let fea = state.fea_cache.parts.get(&p.part_id).map(|f| {
+                        json!({
+                            "stress_mpa": (f.governing_stress_mpa * 100.0).round() / 100.0,
+                            "min_fos": (f.min_fos * 100.0).round() / 100.0,
+                            "tip_deflection_mm": (f.tip_deflection_mm * 1000.0).round() / 1000.0,
+                            "at_risk": f.at_risk,
+                        })
+                    });
+                    json!({
+                        "part_id": p.part_id,
+                        "display_name": p.display_name,
+                        "unit_id": p.unit_id,
+                        "assigned_process": p.assigned_process.display_label(),
+                        "recommended_process": p.recommended_process.display_label(),
+                        "bbox_mm": [
+                            (p.metrics.bbox_size_mm[0] * 10.0).round() / 10.0,
+                            (p.metrics.bbox_size_mm[1] * 10.0).round() / 10.0,
+                            (p.metrics.bbox_size_mm[2] * 10.0).round() / 10.0,
+                        ],
+                        "volume_cm3": (p.metrics.volume_cm3 * 100.0).round() / 100.0,
+                        "watertight": p.metrics.printable_solid(),
+                        "current_price": p.current_price,
+                        "fea": fea,
+                    })
+                })
+                .collect();
+            summary["matched_part_count"] = json!(parts.len());
+            summary["parts"] = Value::Array(parts);
+        }
+    }
+    summary["ok"] = json!(true);
+    (true, summary, ToolUiSideEffects::default())
+}
+
+fn handle_navigate(
+    state: &mut StudioState,
+    args: &Value,
+) -> (bool, Value, ToolUiSideEffects) {
+    if state.graph.is_none() {
+        return (
+            false,
+            json!({ "ok": false, "error": "当前未载入 3D 装配模型，无法切换舞台或部件。" }),
+            ToolUiSideEffects::default(),
+        );
+    }
+
+    let mut effects = ToolUiSideEffects::default();
+    let mut actions_taken: Vec<String> = Vec::new();
+    let mut resolved_part: Option<String> = None;
+    let mut candidates: Vec<String> = Vec::new();
+
+    if let Some(part_hint) = args.get("part").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+        let (best, cands) = resolve_part_id(state, part_hint);
+        candidates = cands;
+        let Some(pid) = best else {
+            return (
+                false,
+                json!({
+                    "ok": false,
+                    "error": format!("未在当前模型中找到匹配 '{part_hint}' 的部件，请先调用 studio_inspect_model 查看部件列表。"),
+                }),
+                effects,
+            );
+        };
+        resolved_part = Some(pid);
+    }
+
+    let stage_arg = args.get("stage").and_then(Value::as_str).map(str::to_ascii_lowercase);
+    let process_arg = args.get("process").and_then(Value::as_str).and_then(parse_adapt_process);
+    let sub_tab_arg = args.get("sub_tab").and_then(Value::as_str).map(str::to_ascii_lowercase);
+    let mold_sub = args.get("mold_sub_mode").and_then(Value::as_str).map(str::to_ascii_lowercase);
+    let cnc_sub = args.get("cnc_sub_mode").and_then(Value::as_str).map(str::to_ascii_lowercase);
+    let sla_sub = args.get("sla_sub_mode").and_then(Value::as_str).map(str::to_ascii_lowercase);
+    let ship_view = args.get("ship_view").and_then(Value::as_str).map(str::to_ascii_lowercase);
+    let scope_arg = args.get("scope").and_then(Value::as_str).map(str::to_ascii_lowercase);
+    let zoom_level = args.get("zoom_level").and_then(Value::as_u64).map(|v| v.min(3) as u8);
+
+    // Infer target process from explicit sub-mode if `process` was omitted.
+    let inferred_process = process_arg
+        .or_else(|| mold_sub.as_ref().map(|_| AdaptProcess::Mold))
+        .or_else(|| cnc_sub.as_ref().map(|_| AdaptProcess::Cnc))
+        .or_else(|| sla_sub.as_ref().map(|_| AdaptProcess::Sla));
+
+    if let Some(sv) = ship_view.as_deref() {
+        state.enter_ship_stage();
+        let mode = match sv {
+            "assembly_guide" => ShipViewMode::AssemblyGuide,
+            "bom_rfq" => ShipViewMode::BomRfq,
+            _ => ShipViewMode::Dual3D2D,
+        };
+        state.set_ship_view_mode(mode);
+        actions_taken.push(format!("4 Ship / {}", mode.label()));
+    } else if let Some(proc) = inferred_process {
+        if let Some(m) = mold_sub.as_deref() {
+            state.mold.sub_mode = match m {
+                "dfm_morph" => MoldSubMode::DfmMorph,
+                "moldflow" => MoldSubMode::Moldflow,
+                "cooling_warpage" => MoldSubMode::CoolingWarpage,
+                _ => MoldSubMode::Demold,
+            };
+        }
+        if let Some(c) = cnc_sub.as_deref() {
+            state.cnc.sub_mode = match c {
+                "three_axis_flip" => CncSubMode::ThreeAxisFlip,
+                "collision_check" => CncSubMode::CollisionCheck,
+                _ => CncSubMode::FiveAxis,
+            };
+        }
+        state.enter_adapt_process(proc, resolved_part.as_deref());
+        if let Some(sl) = sla_sub.as_deref() {
+            let sm = match sl {
+                "hollow_section" => SlaSubMode::HollowSection,
+                "support_contacts" => SlaSubMode::SupportContacts,
+                _ => SlaSubMode::VatPullUp,
+            };
+            state.set_sla_sub_mode(sm);
+        }
+        actions_taken.push(format!(
+            "3 Adapt / {} ({})",
+            proc.label(),
+            state.selected_part_id
+        ));
+        effects.start_animation = state.is_any_sim_playing();
+    } else if let Some(st) = sub_tab_arg.as_deref() {
+        if let Some(pid) = resolved_part.as_deref() {
+            state.select_part(pid);
+        }
+        let tab = match st {
+            "wall_sizing" => AdaptSubTab::WallSizing,
+            "datum_lock" => AdaptSubTab::DatumLock,
+            "physical_fit" => AdaptSubTab::PhysicalFit,
+            _ => AdaptSubTab::ProcessSim,
+        };
+        state.enter_adapt_sub_tab(tab);
+        actions_taken.push(format!("3 Adapt / {}", tab.label()));
+    } else if let Some(stage) = stage_arg.as_deref() {
+        match stage {
+            "import" => {
+                state.enter_import_stage();
+                actions_taken.push("1 Import".into());
+            }
+            "allocate" => {
+                state.enter_allocate_stage();
+                actions_taken.push("2 Allocate".into());
+            }
+            "adapt" => {
+                state.enter_adapt_process(state.adapt_process, resolved_part.as_deref());
+                actions_taken.push(format!(
+                    "3 Adapt / {} ({})",
+                    state.adapt_process.label(),
+                    state.selected_part_id
+                ));
+            }
+            "ship" => {
+                state.enter_ship_stage();
+                actions_taken.push("4 Ship".into());
+            }
+            other => {
+                return (
+                    false,
+                    json!({ "ok": false, "error": format!("unknown stage: {other}") }),
+                    effects,
+                );
+            }
+        }
+        if let Some(pid) = resolved_part.as_deref() {
+            if stage != "adapt" {
+                state.select_part(pid);
+                actions_taken.push(format!("选中 {pid}"));
+            }
+        }
+    } else if let Some(pid) = resolved_part.as_deref() {
+        if state.top_stage == TopStage::Adapt {
+            state.select_part_in_adapt(pid);
+        } else {
+            state.select_part(pid);
+        }
+        actions_taken.push(format!("选中 {pid}"));
+    }
+
+    if let Some(sc) = scope_arg.as_deref() {
+        let scope = match sc {
+            "indivisible_unit" => AdaptScopeMode::IndivisibleUnit,
+            _ => AdaptScopeMode::SinglePart,
+        };
+        state.set_adapt_scope(scope);
+        actions_taken.push(format!("范围 {:?}", scope));
+    }
+
+    if let Some(zl) = zoom_level {
+        let id = resolved_part
+            .as_deref()
+            .filter(|_| zl >= 2)
+            .unwrap_or(if zl == 3 {
+                state.selected_part_id.as_str()
+            } else {
+                ""
+            })
+            .to_string();
+        state.zoom_to(zl, &id);
+        actions_taken.push(format!("L{zl}"));
+    }
+
+    if !actions_taken.is_empty() {
+        state.push_receipt(format!("✦ Codex 已切换 · {}", actions_taken.join(" · ")));
+    }
+
+    (
+        true,
+        json!({
+            "ok": true,
+            "actions": actions_taken,
+            "resolved_part": resolved_part,
+            "matched_candidates": candidates,
+            "state": build_state_summary(state),
+        }),
+        effects,
+    )
+}
+
+fn handle_view_control(
+    state: &mut StudioState,
+    args: &Value,
+) -> (bool, Value, ToolUiSideEffects) {
+    let mut effects = ToolUiSideEffects::default();
+    let mut actions_taken: Vec<String> = Vec::new();
+
+    if let Some(peel) = args.get("peel_percent").and_then(Value::as_f64) {
+        let pct = (peel as f32).clamp(0.0, 100.0);
+        if !matches!(state.top_stage, TopStage::Import | TopStage::Allocate) {
+            state.enter_import_stage();
+        }
+        state.set_peel_factor(pct / 100.0);
+        actions_taken.push(format!("掀开 {pct:.0}%"));
+        effects.start_animation = true;
+    }
+
+    if let Some(vm) = args.get("view_mode").and_then(Value::as_str) {
+        let mode = match vm.to_ascii_lowercase().as_str() {
+            "full" => Some(PeelViewMode::Full),
+            "peel" => Some(PeelViewMode::Peel),
+            "interior" => Some(PeelViewMode::Interior),
+            "section" => Some(PeelViewMode::Section),
+            _ => None,
+        };
+        if let Some(m) = mode {
+            state.set_view_mode(m);
+            actions_taken.push(format!("视图 {:?}", m));
+            effects.start_animation = true;
+        }
+    }
+
+    if let Some(cm) = args.get("color_mode").and_then(Value::as_str) {
+        let mode = match cm.to_ascii_lowercase().as_str() {
+            "process" => Some(ColorCodeMode::Process),
+            "progress" => Some(ColorCodeMode::Progress),
+            "material" => Some(ColorCodeMode::Material),
+            "cost" => Some(ColorCodeMode::CostHeatmap),
+            "stress" => Some(ColorCodeMode::StressHeatmap),
+            _ => None,
+        };
+        if let Some(m) = mode {
+            state.set_color_mode(m);
+            actions_taken.push(m.label().to_string());
+        }
+    }
+
+    if let Some(cam) = args.get("camera_view").and_then(Value::as_str) {
+        let view = match cam.to_ascii_lowercase().as_str() {
+            "front" => Some(CameraView::Front),
+            "back" => Some(CameraView::Back),
+            "top" => Some(CameraView::Top),
+            "bottom" => Some(CameraView::Bottom),
+            "left" => Some(CameraView::Left),
+            "right" => Some(CameraView::Right),
+            "home" => Some(CameraView::Home),
+            "orthographic" => Some(CameraView::Orthographic),
+            "perspective" => Some(CameraView::Perspective),
+            _ => None,
+        };
+        if let Some(v) = view {
+            if !matches!(state.top_stage, TopStage::Import | TopStage::Allocate) {
+                state.enter_import_stage();
+            }
+            state.change_camera(v);
+            actions_taken.push(v.label().to_string());
+        }
+    }
+
+    if let Some(axis_s) = args.get("section_axis").and_then(Value::as_str) {
+        let low = axis_s.to_ascii_lowercase();
+        if low == "off" {
+            state.hide_section();
+            actions_taken.push("关闭剖切".into());
+        } else {
+            let axis = match low.as_str() {
+                "x" => Some(SectionAxis::X),
+                "y" => Some(SectionAxis::Y),
+                "z" => Some(SectionAxis::Z),
+                _ => None,
+            };
+            if let Some(a) = axis {
+                if !matches!(state.top_stage, TopStage::Import | TopStage::Allocate) {
+                    state.enter_import_stage();
+                }
+                let ratio = args
+                    .get("section_percent")
+                    .and_then(Value::as_f64)
+                    .map(|p| (p as f32 / 100.0).clamp(0.01, 0.99))
+                    .unwrap_or(0.5);
+                let rev = args
+                    .get("section_reverse")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                state.move_section(a, ratio, rev, true);
+                actions_taken.push(format!("{:?} 轴剖切 {:.0}%", a, ratio * 100.0));
+            }
+        }
+    }
+
+    if let Some(fs) = args.get("fullscreen").and_then(Value::as_bool) {
+        state.fullscreen = fs;
+        actions_taken.push(if fs { "全屏" } else { "退出全屏" }.into());
+    }
+
+    if let Some(phase) = args.get("sim_phase").and_then(Value::as_f64) {
+        state.set_sim_phase(phase as f32);
+        actions_taken.push(format!("进度 {:.0}%", (phase * 100.0).clamp(0.0, 100.0)));
+    }
+
+    if let Some(layer) = args.get("fdm_layer").and_then(Value::as_u64) {
+        state.set_active_layer(layer as u32);
+        actions_taken.push(format!("第 {layer} 层"));
+    }
+
+    if let Some(play) = args.get("play_sim").and_then(Value::as_bool) {
+        let playing = state.is_any_sim_playing();
+        if play != playing {
+            state.toggle_sim_play();
+        }
+        effects.start_animation = state.is_any_sim_playing();
+        actions_taken.push(if play { "播放仿真" } else { "暂停仿真" }.into());
+    }
+
+    if !actions_taken.is_empty() {
+        state.push_receipt(format!("✦ Codex 调视口 · {}", actions_taken.join(" · ")));
+    }
+
+    (
+        true,
+        json!({
+            "ok": true,
+            "actions": actions_taken,
+            "state": build_state_summary(state),
+        }),
+        effects,
+    )
+}
+
+fn handle_run_analysis(
+    state: &mut StudioState,
+    args: &Value,
+) -> (bool, Value, ToolUiSideEffects) {
+    if state.graph.is_none() {
+        return (
+            false,
+            json!({ "ok": false, "error": "当前未载入 3D 模型，无法运行工程分析。" }),
+            ToolUiSideEffects::default(),
+        );
+    }
+    let Some(kind) = args.get("kind").and_then(Value::as_str) else {
+        return (
+            false,
+            json!({ "ok": false, "error": "missing required parameter: kind" }),
+            ToolUiSideEffects::default(),
+        );
+    };
+    let mut effects = ToolUiSideEffects::default();
+
+    let resolved_part = if let Some(hint) = args
+        .get("part")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+    {
+        let (best, _) = resolve_part_id(state, hint);
+        if best.is_none() {
+            return (
+                false,
+                json!({
+                    "ok": false,
+                    "error": format!("未找到匹配 '{hint}' 的部件，请先调用 studio_inspect_model 确认 part_id。"),
+                }),
+                effects,
+            );
+        }
+        best
+    } else {
+        None
+    };
+
+    let analysis_detail = match kind.to_ascii_lowercase().as_str() {
+        "fea_stress" => {
+            let load = args
+                .get("load_kg")
+                .and_then(Value::as_f64)
+                .map(|v| (v as f32).clamp(0.01, 20.0))
+                .unwrap_or(state.fea_load_kg);
+            if !matches!(state.top_stage, TopStage::Import | TopStage::Allocate) {
+                state.enter_import_stage();
+            }
+            if resolved_part.is_none() && state.context().level > 0 {
+                state.zoom_to(0, "");
+            }
+            if let Some(pid) = resolved_part.as_deref() {
+                state.select_part(pid);
+            }
+            state.set_fea_load_kg(load);
+            state.refresh_v3_analyses();
+            let part_stress = resolved_part
+                .as_deref()
+                .or((!state.selected_part_id.is_empty()).then_some(state.selected_part_id.as_str()))
+                .and_then(|pid| state.fea_cache.parts.get(pid))
+                .map(|p| {
+                    json!({
+                        "part_id": p.part_id,
+                        "display_name": p.display_name,
+                        "governing_stress_mpa": (p.governing_stress_mpa * 100.0).round() / 100.0,
+                        "yield_mpa": p.yield_mpa,
+                        "min_fos": (p.min_fos * 100.0).round() / 100.0,
+                        "tip_deflection_mm": (p.tip_deflection_mm * 1000.0).round() / 1000.0,
+                        "deflection_limit_mm": p.deflection_limit_mm,
+                        "at_risk": p.at_risk,
+                        "fracture_danger": p.fracture_danger,
+                    })
+                });
+            state.push_receipt(format!("✦ Codex 受力分析 · {load:.2} kg 热图已开启"));
+            json!({
+                "kind": "fea_stress",
+                "load_kg": state.fea_load_kg,
+                "complete": state.fea_cache.complete,
+                "weakest_part_id": state.fea_cache.weakest_part_id,
+                "weakest_part_name": state.fea_cache.weakest_part_name,
+                "weakest_fos": (state.fea_cache.weakest_fos * 100.0).round() / 100.0,
+                "peak_stress_mpa": (state.fea_cache.peak_stress_mpa * 100.0).round() / 100.0,
+                "risk_count": state.fea_cache.risk_count,
+                "fracture_count": state.fea_cache.fracture_count,
+                "all_safe": state.fea_cache.all_safe,
+                "critical_check": state.fea_cache.critical_check(),
+                "note": state.fea_cache.note,
+                "selected_part_stress": part_stress,
+            })
+        }
+        "wall_sizing" => {
+            if let Some(pid) = resolved_part.as_deref() {
+                state.select_part(pid);
+            }
+            if let Some(load) = args.get("load_kg").and_then(Value::as_f64) {
+                state.set_fea_load_kg((load as f32).clamp(0.01, 20.0));
+            }
+            state.enter_adapt_sub_tab(AdaptSubTab::WallSizing);
+            state.push_receipt("✦ Codex 已启动壁厚与加强筋反算");
+            let ws = &state.wall_sizing;
+            json!({
+                "kind": "wall_sizing",
+                "part_id": ws.part_id,
+                "load_kg": ws.load_kg,
+                "target_safety": ws.target_safety,
+                "orig_wall_mm": ws.orig_wall_mm,
+                "orig_safety": ws.orig_safety,
+                "orig_deflection_mm": ws.orig_deflection_mm,
+                "max_deflection_mm": ws.max_deflection_mm,
+            })
+        }
+        "datum_lock" => {
+            if let Some(pid) = resolved_part.as_deref() {
+                state.select_part(pid);
+            }
+            state.enter_adapt_sub_tab(AdaptSubTab::DatumLock);
+            state.push_receipt("✦ Codex 已打开基准与公差锁");
+            json!({
+                "kind": "datum_lock",
+                "datum_count": state.datum_lock.datums.len(),
+                "clearance_rows": state.datum_lock.clearance_rows.len(),
+                "all_locked": state.datum_lock.all_locked,
+            })
+        }
+        "physical_fit" | "try_snap" | "try_sweep" => {
+            if let Some(pid) = resolved_part.as_deref() {
+                state.select_part(pid);
+            }
+            state.enter_adapt_sub_tab(AdaptSubTab::PhysicalFit);
+            if kind.eq_ignore_ascii_case("try_snap") {
+                state.trigger_try_snap();
+                effects.start_animation = true;
+            } else if kind.eq_ignore_ascii_case("try_sweep") {
+                state.trigger_try_sweep();
+                effects.start_animation = true;
+            }
+            state.push_receipt(format!("✦ Codex 已启动物理试装 ({kind})"));
+            json!({
+                "kind": kind,
+                "nominal_ok": state.physical_fit.nominal_ok,
+                "predicted_ok": state.physical_fit.predicted_ok,
+                "measured_min_mm": state.physical_fit.measured_min,
+                "has_selected_joint": state.physical_fit.selected_joint.is_some(),
+                "trace_frames": state.physical_fit.trace.len(),
+            })
+        }
+        "fdm_slice" => {
+            state.enter_adapt_process(AdaptProcess::Fdm, resolved_part.as_deref());
+            let infill = args.get("infill_pct").and_then(Value::as_f64);
+            let pattern = args.get("infill_pattern").and_then(Value::as_str);
+            if infill.is_some() || pattern.is_some() {
+                let pct = infill
+                    .map(|v| (v as f32).clamp(5.0, 95.0))
+                    .unwrap_or(state.slice_params.infill_pct);
+                let pat = pattern.unwrap_or(state.slice_params.infill_pattern.as_str()).to_string();
+                state.reslice_active_node(pct, &pat);
+            }
+            state.push_receipt(format!("✦ Codex 已启动 FDM 切片 · {}", state.selected_part_id));
+            json!({
+                "kind": "fdm_slice",
+                "part_id": state.selected_part_id,
+                "infill_pct": state.slice_params.infill_pct,
+                "infill_pattern": state.slice_params.infill_pattern,
+            })
+        }
+        "sla_slice" => {
+            state.enter_adapt_process(AdaptProcess::Sla, resolved_part.as_deref());
+            state.dispatch_sla_slice_for_active_part();
+            state.push_receipt(format!("✦ Codex 已启动 SLA 切片 · {}", state.selected_part_id));
+            json!({
+                "kind": "sla_slice",
+                "part_id": state.selected_part_id,
+                "slicing_in_progress": state.sla_slicing_in_progress,
+                "slab_count": state.active_sla_stack.as_ref().map_or(0, |s| s.slab_count()),
+            })
+        }
+        "mold_demold" | "mold_cooling" | "moldflow" | "mold_dfm" => {
+            let sub = match kind.to_ascii_lowercase().as_str() {
+                "mold_cooling" => MoldSubMode::CoolingWarpage,
+                "moldflow" => MoldSubMode::Moldflow,
+                "mold_dfm" => MoldSubMode::DfmMorph,
+                _ => MoldSubMode::Demold,
+            };
+            state.mold.sub_mode = sub;
+            state.enter_adapt_process(AdaptProcess::Mold, resolved_part.as_deref());
+            state.push_receipt(format!(
+                "✦ Codex 已进入注塑分析 · {:?} ({})",
+                sub, state.selected_part_id
+            ));
+            json!({
+                "kind": kind,
+                "part_id": state.selected_part_id,
+                "mold_sub_mode": format!("{:?}", state.mold.sub_mode),
+                "material_id": state.mold.material_id,
+                "cooling_type": state.mold.cooling_type.label(),
+            })
+        }
+        "optimize" => {
+            let prompt = args
+                .get("prompt")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or("按当前批量和目标寻优");
+            state.run_autonomous_optimizer(prompt);
+            let plans: Vec<Value> = state
+                .optimizer_result
+                .as_ref()
+                .map(|r| {
+                    r.plans
+                        .iter()
+                        .map(|p| {
+                            json!({
+                                "plan_id": p.plan_id,
+                                "title": p.title_zh,
+                                "recommended": p.recommended,
+                                "unit_tco_cny": (p.unit_tco_cny * 100.0).round() / 100.0,
+                                "mold_capex_cny": (p.mold_capex_cny * 100.0).round() / 100.0,
+                                "min_fos": (p.min_fos * 100.0).round() / 100.0,
+                                "meets_cost_target": p.meets_cost_target,
+                                "meets_fos_target": p.meets_fos_target,
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            json!({
+                "kind": "optimize",
+                "plans": plans,
+            })
+        }
+        other => {
+            return (
+                false,
+                json!({ "ok": false, "error": format!("unsupported analysis kind: {other}") }),
+                effects,
+            );
+        }
+    };
+
+    (
+        true,
+        json!({
+            "ok": true,
+            "analysis": analysis_detail,
+            "state": build_state_summary(state),
+        }),
+        effects,
+    )
+}
+
+fn handle_modify_design(
+    state: &mut StudioState,
+    args: &Value,
+) -> (bool, Value, ToolUiSideEffects) {
+    let mut effects = ToolUiSideEffects::default();
+    let mut changes: Vec<String> = Vec::new();
+
+    if args.get("undo").and_then(Value::as_bool) == Some(true) {
+        let ok = state.undo_engineering_change();
+        changes.push(if ok { "已撤销" } else { "无可撤销历史" }.into());
+    }
+    if args.get("redo").and_then(Value::as_bool) == Some(true) {
+        let ok = state.redo_engineering_change();
+        changes.push(if ok { "已重做" } else { "无可重做历史" }.into());
+    }
+
+    if let Some(qty) = args.get("batch_qty").and_then(Value::as_u64) {
+        let qty = (qty as u32).clamp(1, 50_000);
+        state.set_global_batch(qty);
+        changes.push(format!("批量设为 {qty} 台"));
+    }
+
+    if let Some(strat_s) = args.get("strategy").and_then(Value::as_str) {
+        let strat = match strat_s.to_ascii_lowercase().as_str() {
+            "zero_mold" => Some(GlobalStrategy::ZeroMold),
+            "hybrid_optimal" => Some(GlobalStrategy::HybridOptimal),
+            "all_steel" => Some(GlobalStrategy::AllSteel),
+            _ => None,
+        };
+        if let Some(k) = strat {
+            state.apply_global_strategy(k);
+            changes.push(format!("全机策略 {:?}", k));
+        }
+    }
+
+    if let Some(proc_s) = args.get("assign_process").and_then(Value::as_str) {
+        let Some(kind) = parse_process_kind(proc_s) else {
+            return (
+                false,
+                json!({ "ok": false, "error": format!("unknown process: {proc_s}") }),
+                effects,
+            );
+        };
+        let target_pid = if let Some(hint) = args
+            .get("part")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+        {
+            match resolve_part_id(state, hint).0 {
+                Some(pid) => pid,
+                None => {
+                    return (
+                        false,
+                        json!({ "ok": false, "error": format!("未找到部件 '{hint}'") }),
+                        effects,
+                    );
+                }
+            }
+        } else {
+            state.selected_part_id.clone()
+        };
+        if let Some(mut g) = state.graph.clone() {
+            let group = state.adapt_scope == AdaptScopeMode::IndivisibleUnit;
+            match g.assign_member(
+                &target_pid,
+                kind,
+                crate::model::DecisionState::Exploring,
+                group,
+                state.assignment_rules(),
+            ) {
+                Ok(_) => {
+                    state.push_undo_snapshot();
+                    state.graph = Some(g);
+                    state.refresh_tco();
+                    changes.push(format!("{target_pid} → {}", kind.display_label()));
+                }
+                Err(e) => {
+                    return (
+                        false,
+                        json!({ "ok": false, "error": e }),
+                        effects,
+                    );
+                }
+            }
+        }
+    }
+
+    if let Some(mat) = args.get("mold_material").and_then(Value::as_str) {
+        state.set_mold_material(mat);
+        changes.push(format!("注塑树脂 {}", state.mold.material_id));
+    }
+
+    if let Some(cool) = args.get("cooling_type").and_then(Value::as_str) {
+        let kind = match cool.to_ascii_lowercase().as_str() {
+            "straight" => CoolingChannelKind::StraightDrilled,
+            _ => CoolingChannelKind::Conformal,
+        };
+        state.set_mold_cooling_type(kind);
+        changes.push(format!("水路 {}", kind.label()));
+    }
+
+    if args.get("open_quote").and_then(Value::as_bool) == Some(true) {
+        effects.open_quote = true;
+        changes.push("打开报价单".into());
+    }
+
+    if !changes.is_empty() {
+        state.refresh_tco();
+        state.push_receipt(format!("✦ Codex 已更新设计 · {}（可撤销）", changes.join(" · ")));
+    }
+
+    (
+        true,
+        json!({
+            "ok": true,
+            "changes": changes,
+            "state": build_state_summary(state),
+        }),
+        effects,
+    )
+}
+
+#[cfg(test)]
+mod codex_tools_tests {
+    use super::*;
+    use crate::model::{AssemblyGraph, ManufacturingUnit, PartGeometryMetrics, PartNode};
+
+    fn sample_state() -> StudioState {
+        let mut st = StudioState::new();
+        let make_part = |id: &str, name: &str, unit: &str, proc: ProcessKind| PartNode {
+            part_id: id.into(),
+            display_name: name.into(),
+            unit_id: unit.into(),
+            assigned_process: proc,
+            recommended_process: proc,
+            metrics: PartGeometryMetrics {
+                bbox_min_mm: [0.0, 0.0, 0.0],
+                bbox_max_mm: [120.0, 80.0, 40.0],
+                bbox_size_mm: [120.0, 80.0, 40.0],
+                centroid_mm: [60.0, 40.0, 20.0],
+                volume_cm3: 48.0,
+                surface_area_cm2: 190.0,
+                tri_count: 120,
+                overhang_ratio: 0.1,
+                is_thin_shell: false,
+                is_watertight: true,
+                boundary_edges: Some(0),
+                sla_fits: Some([true, true, true]),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut g = AssemblyGraph {
+            assembly_name: "demo_rig".into(),
+            parts: vec![
+                make_part("chassis_base_link", "底座主体", "u_base", ProcessKind::Fdm),
+                make_part("chassis_base_cover", "底座顶盖", "u_base", ProcessKind::Mold),
+                make_part("arm_link_1", "一号机械臂", "u_arm", ProcessKind::Cnc),
+            ],
+            units: vec![
+                ManufacturingUnit {
+                    unit_id: "u_base".into(),
+                    display_name: "底座单元".into(),
+                    process: ProcessKind::Fdm,
+                    part_ids: vec!["chassis_base_link".into(), "chassis_base_cover".into()],
+                    total_count: 2,
+                    ..Default::default()
+                },
+                ManufacturingUnit {
+                    unit_id: "u_arm".into(),
+                    display_name: "机械臂单元".into(),
+                    process: ProcessKind::Cnc,
+                    part_ids: vec!["arm_link_1".into()],
+                    total_count: 1,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        g.recompute_rollup();
+        st.graph = Some(g);
+        st.screen = ScreenMode::Workspace;
+        st.selected_part_id = "arm_link_1".into();
+        st.expanded_unit_id = "u_arm".into();
+        st.refresh_tco();
+        st
+    }
+
+    #[test]
+    fn codex_tools_drive_navigation_analysis_view_and_batch() {
+        let mut st = sample_state();
+
+        // 1. Inspect with Chinese alias ("底座") finds both base parts
+        let (ok, val, _) = dispatch_state_tool(
+            &mut st,
+            "studio_inspect_model",
+            &json!({ "query": "底座" }),
+        );
+        assert!(ok);
+        assert_eq!(val["matched_part_count"], 2);
+
+        // 2. Navigate to FDM of fuzzy "chassis_base" selects `chassis_base_link` and enters Adapt/Fdm
+        let (ok, val, _) = dispatch_state_tool(
+            &mut st,
+            "studio_navigate",
+            &json!({ "part": "chassis_base", "process": "fdm" }),
+        );
+        assert!(ok);
+        assert_eq!(st.top_stage, TopStage::Adapt);
+        assert_eq!(st.adapt_process, AdaptProcess::Fdm);
+        assert_eq!(st.selected_part_id, "chassis_base_link");
+        assert_eq!(val["resolved_part"], "chassis_base_link");
+
+        // 3. Run 2.0 kg FEA stress switches back to Import + StressHeatmap + load_kg=2.0
+        let (ok, val, _) = dispatch_state_tool(
+            &mut st,
+            "studio_run_analysis",
+            &json!({ "kind": "fea_stress", "load_kg": 2.0 }),
+        );
+        assert!(ok);
+        assert_eq!(st.top_stage, TopStage::Import);
+        assert!((st.fea_load_kg - 2.0).abs() < 1e-3);
+        assert_eq!(
+            st.graph.as_ref().unwrap().color_mode,
+            ColorCodeMode::StressHeatmap
+        );
+        assert_eq!(val["analysis"]["load_kg"], 2.0);
+
+        // 4. Modify batch to 1000 and navigate to Allocate
+        let (ok, _, _) = dispatch_state_tool(
+            &mut st,
+            "studio_modify_design",
+            &json!({ "batch_qty": 1000 }),
+        );
+        assert!(ok);
+        assert_eq!(st.batch_qty, 1000);
+        let (ok, _, _) = dispatch_state_tool(
+            &mut st,
+            "studio_navigate",
+            &json!({ "stage": "allocate" }),
+        );
+        assert!(ok);
+        assert_eq!(st.top_stage, TopStage::Allocate);
+
+        // 5. View control peel + section
+        let (ok, _, _) = dispatch_state_tool(
+            &mut st,
+            "studio_view_control",
+            &json!({ "peel_percent": 60, "color_mode": "progress" }),
+        );
+        assert!(ok);
+        assert!((st.graph.as_ref().unwrap().peel_factor - 0.60).abs() < 0.02);
+        assert_eq!(st.graph.as_ref().unwrap().color_mode, ColorCodeMode::Progress);
+
+        // 6. Undo reverts batch back from 1000
+        let (ok, _, _) = dispatch_state_tool(
+            &mut st,
+            "studio_modify_design",
+            &json!({ "undo": true }),
+        );
+        assert!(ok);
+        assert_ne!(st.batch_qty, 1000);
+    }
+}

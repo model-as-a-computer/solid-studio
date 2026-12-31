@@ -31,6 +31,8 @@ use std::sync::mpsc::{self, Receiver};
 
 mod intake;
 mod conversation;
+mod codex_screen;
+mod codex_tools;
 mod engineering;
 mod quote;
 mod processes;
@@ -98,6 +100,20 @@ pub struct App {
     import_ids:Vec<String>,
     #[rust]
     allocation_ids:Vec<String>,
+    #[rust]
+    last_window_height: f64,
+    #[rust]
+    recent_actions: std::collections::VecDeque<String>,
+    #[rust]
+    screen_selections: Vec<crate::screen_capture::ScreenSelection>,
+    #[rust]
+    pending_codex_capture: Option<codex_screen::PendingCodexCapture>,
+    #[rust]
+    pending_tool_capture: Option<codex_tools::PendingToolCapture>,
+    #[rust]
+    last_chat_sig: (usize, usize),
+    #[rust]
+    chat_pin_frames: u8,
 }
 
 impl App {
@@ -729,6 +745,10 @@ impl App {
         }
         let mut dirty = false;
         if ke.modifiers.logo || ke.modifiers.control {
+            if ke.key_code == KeyCode::KeyI && ke.modifiers.shift {
+                self.toggle_screen_picker(cx);
+                return;
+            }
             match ke.key_code {
                 KeyCode::KeyN=>{self.open_documents(cx,DocumentMode::New); return;}
                 KeyCode::KeyO=>{self.open_documents(cx,DocumentMode::Open); return;}
@@ -837,6 +857,9 @@ impl MatchEvent for App {
 
     fn handle_actions(&mut self, cx: &mut Cx, actions: &Actions) {
         self.observe_actions(actions);
+        if self.handle_screen_picker_actions(cx, actions) {
+            return;
+        }
         if self.study.open(){
             self.study_actions(cx,actions);
             return;
@@ -1264,6 +1287,7 @@ impl AppMain for App {
         crate::monte_carlo_chart::script_mod(vm);
         crate::drawing_view::script_mod(vm);
         crate::viewport3d::script_mod(vm);
+        crate::screen_picker::script_mod(vm);
         crate::ui_dsl::script_mod(vm);
         crate::script_mod(vm)
     }
@@ -1271,6 +1295,7 @@ impl AppMain for App {
     fn handle_event(&mut self, cx: &mut Cx, event: &Event) {
         if matches!(event,Event::Shutdown){
             self.state.octos_bridge.shutdown();
+            self.state.codex_bridge.shutdown();
         }
         if matches!(event,Event::QuitRequested(_)|Event::WindowCloseRequested(_)) && !self.state.quit_confirmed{
             self.state.recompute_dirty_and_stale();
@@ -1291,9 +1316,14 @@ impl AppMain for App {
                 return;
             }
             self.state.octos_bridge.shutdown();
+            self.state.codex_bridge.shutdown();
         }
         if let Event::WindowGeomChange(change)=event{
             let width=change.new_geom.inner_size.x;
+            let height=change.new_geom.inner_size.y;
+            if height>0. {
+                self.last_window_height=height;
+            }
             if width>0. && self.layout.width!=width{
                 self.layout.width=width;
                 self.sync_ui(cx);
@@ -1304,11 +1334,13 @@ impl AppMain for App {
         }
         if matches!(event, Event::Signal) || self.live_timer.is_event(event).is_some() {
             self.observe_controls(cx);
+            let capture_dirty = self.poll_pending_codex_capture(cx);
             let bridge_dirty = self.state.poll_live_bridges();
+            let tool_dirty = self.poll_codex_tool_calls(cx);
             let picker_dirty = self.poll_native_picker(cx);
             let files_changed=self.poll_documents(cx);
             self.poll_study(cx);
-            if bridge_dirty || picker_dirty || files_changed {
+            if capture_dirty || bridge_dirty || tool_dirty || picker_dirty || files_changed {
                 self.sync_ui(cx);
             }
         }
@@ -1332,8 +1364,41 @@ impl AppMain for App {
                 keep_anim = self.state.is_any_sim_playing();
             }
             if self.surface.is_some(){self.position_surface(cx);}
+            if self.chat_pin_frames > 0 {
+                self.chat_pin_frames -= 1;
+                self.ui
+                    .view(cx, ids!(conversation_scroll))
+                    .set_scroll_pos(cx, dvec2(0.0, 1e9));
+                if self.chat_pin_frames > 0 {
+                    keep_anim = true;
+                }
+            }
             if keep_anim {
                 self.next_frame = cx.new_next_frame();
+            }
+        }
+        if self.screen_picker_open(cx) {
+            if let Event::KeyDown(k) = event {
+                if k.key_code == KeyCode::Escape
+                    || (k.key_code == KeyCode::KeyI
+                        && k.modifiers.shift
+                        && (k.modifiers.logo || k.modifiers.control))
+                {
+                    self.close_screen_picker(cx);
+                    self.sync_ui(cx);
+                }
+                return;
+            }
+            if matches!(event, Event::KeyUp(_) | Event::TextInput(_)) {
+                return;
+            }
+            if event.requires_visibility()
+                || matches!(event, Event::MouseUp(_) | Event::Drop(_) | Event::Drag(_))
+            {
+                self.ui
+                    .widget(cx, ids!(screen_picker_overlay))
+                    .handle_event(cx, event, &mut Scope::empty());
+                return;
             }
         }
         if self.state.stl_confirmation.is_some(){
@@ -1415,6 +1480,11 @@ mod tests {
             include_str!("fab_beads.rs"),
             include_str!("sla_slicer.rs"),
             include_str!("octos_bridge.rs"),
+            include_str!("codex_bridge.rs"),
+            include_str!("screen_capture.rs"),
+            include_str!("screen_picker.rs"),
+            include_str!("app/codex_screen.rs"),
+            include_str!("app/codex_tools.rs"),
             include_str!("v3_engine.rs"),
             include_str!("tco_chart.rs"),
             include_str!("dial_gauge.rs"),

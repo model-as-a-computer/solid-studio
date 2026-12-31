@@ -92,11 +92,14 @@ impl StudioState {
         self.prompt_proposal=None;
         self.optimizer_result=None;
         self.cancel_optimizer_request();
+        self.codex_bridge.reset_thread();
+        self.codex_stream_idx = None;
+        self.codex_stream_started = false;
         self.chat.clear();
         self.receipts.clear();
         self.push_chat(
             false,
-            "已开启新对话。直接发指令即可联动左侧设计探索台与中央 3D 舞台。".to_string(),
+            "已开启新的 Codex 连续会话。直接提问、点「⌖ 选区提问」框选界面，或发工艺指令均可。".to_string(),
         );
     }
 
@@ -109,6 +112,7 @@ impl StudioState {
         self.cancel_in_flight_slice();
         self.stop_all_playback();
         self.octos_bridge.cancel_and_bump_epoch();
+        self.codex_bridge.interrupt();
         self.fullscreen = false;
         self.screen = ScreenMode::Hub;
         self.refresh_hub_discovery();

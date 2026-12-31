@@ -263,9 +263,21 @@ def prepare(folder, args):
         env["SOLID_MCP_ROOTS"] = folder / "tmp"
     if strict:
         env["SOLID_STRICT"] = "1"
-    for key in ("SOLID_CCX_TIMEOUT_SECS","SOLID_MCP_TIMEOUT_SECS"):
+    for key in ("SOLID_CCX_TIMEOUT_SECS","SOLID_MCP_TIMEOUT_SECS","SOLID_CODEX_CLI","SOLID_CODEX_HOME","SOLID_CODEX_CWD"):
         if key in os.environ:
             env[key] = os.environ[key]
+    # Forward the user's local Codex CLI, auth home, and source repo root for interactive sessions
+    # (or when explicitly requested via env in automated captures).
+    if "SOLID_CODEX_CLI" not in env and not (args.test or args.check or getattr(args, "mcp", False)):
+        codex_bin = shutil.which("codex") or (str(HOME / ".local/bin/codex") if (HOME / ".local/bin/codex").is_file() else None)
+        if codex_bin:
+            env["SOLID_CODEX_CLI"] = codex_bin
+    if "SOLID_CODEX_CLI" in env:
+        codex_home = Path(os.getenv("CODEX_HOME", HOME / ".codex")).expanduser()
+        if codex_home.is_dir():
+            env.setdefault("SOLID_CODEX_HOME", str(codex_home))
+        env.setdefault("SOLID_CODEX_CWD", str(ROOT))
+        env.setdefault("SOLID_CODEX_PATH", os.environ.get("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"))
     # The private HOME and PATH intentionally exclude other workspaces.
     # Pass only the selected native runtime paths. The explicit path wins
     # even when it is invalid, so a different installation cannot take over.

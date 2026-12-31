@@ -28,6 +28,7 @@ use crate::model::{
     SlaSubMode, SlaVariant, SlsStageState, StudioUiPrefs, TcoAnalysis, TopStage,
     WarpageDisplayMode,
 };
+use crate::codex_bridge::{CodexBridge, CodexEvent, ToolCallRequest};
 use crate::octos_bridge::{BridgeEvent, OctosBridge};
 use crate::paths;
 use crate::sla_slicer::{SlaSliceCacheKey, SlaSliceStack, SlaWorkEvent, SlaWorker};
@@ -260,6 +261,10 @@ pub struct StudioState {
     pub chat: Vec<ChatMessage>,
     pub receipts: Vec<String>,
     pub octos_bridge: OctosBridge,
+    pub codex_bridge: CodexBridge,
+    pub pending_codex_tools: Vec<ToolCallRequest>,
+    codex_stream_idx: Option<usize>,
+    codex_stream_started: bool,
     // ---- Camera & Section State ----
     pub cam_yaw: f32,
     pub cam_pitch: f32,
@@ -386,10 +391,14 @@ impl StudioState {
             active_project_dir: None,
             chat: vec![ChatMessage {
                 from_user: false,
-                text: "已就绪。载入任意装配体或零件后，可通过对话实时调整目标批量、切换整机工艺分配，或直接演练注塑倒模、开模改模仿真、五轴 CNC 切削与光敏 SLA 拉升。".to_string(),
+                text: "Codex 助手已就绪（连续会话 + 自动读屏）。可直接问工程/UX 问题、点「⌖ 选区提问」圈选屏幕任意区域，或发工艺指令联动 3D 舞台。".to_string(),
             }],
             receipts: Vec::new(),
             octos_bridge: OctosBridge::start(),
+            codex_bridge: CodexBridge::default(),
+            pending_codex_tools: Vec::new(),
+            codex_stream_idx: None,
+            codex_stream_started: false,
             cam_yaw: -0.58,
             cam_pitch: 0.38,
             cam_distance: 6.35,
@@ -406,18 +415,22 @@ impl StudioState {
         st
     }
 
-    fn unit_budget_label(&self) -> String {
+    pub(crate) fn unit_budget_label(&self) -> String {
         if self.graph.is_none() || self.tco_cache.unpriced > 0 {
             return "待估".into();
         }
         format!("¥{}", format_cny(self.tco_cache.active_unit_tco_cny))
     }
 
-    fn tooling_budget_label(&self) -> String {
+    pub(crate) fn tooling_budget_label(&self) -> String {
         if self.graph.is_none() || self.tco_cache.unpriced > 0 {
             return "待估".into();
         }
         format_wan(self.tco_cache.active_tooling_cny)
+    }
+
+    pub(crate) fn engine_error_text(&self) -> &str {
+        &self.workspace.engine_error
     }
 
     pub fn refresh_tco(&mut self) {
@@ -1226,12 +1239,123 @@ impl StudioState {
                 content: text.clone(),
             });
         }
+        if !from_user {
+            if let Some(idx) = self.codex_stream_idx {
+                if idx < self.chat.len() {
+                    self.chat.insert(idx, ChatMessage { from_user, text });
+                    self.codex_stream_idx = Some(idx + 1);
+                    if self.chat.len() > 24 {
+                        let drain = self.chat.len() - 24;
+                        self.chat.drain(0..drain);
+                        self.codex_stream_idx = self.codex_stream_idx.and_then(|i| i.checked_sub(drain));
+                    }
+                    self.save_chat_history_only();
+                    return;
+                }
+            }
+        }
         self.chat.push(ChatMessage { from_user, text });
         if self.chat.len() > 24 {
             let drain = self.chat.len() - 24;
             self.chat.drain(0..drain);
+            if let Some(idx) = self.codex_stream_idx {
+                self.codex_stream_idx = idx.checked_sub(drain);
+            }
         }
         self.save_chat_history_only();
+    }
+
+    pub fn begin_codex_stream_reply(&mut self, placeholder: &str) {
+        self.chat.push(ChatMessage {
+            from_user: false,
+            text: placeholder.to_string(),
+        });
+        if self.chat.len() > 24 {
+            let drain = self.chat.len() - 24;
+            self.chat.drain(0..drain);
+        }
+        self.codex_stream_idx = Some(self.chat.len().saturating_sub(1));
+        self.codex_stream_started = false;
+    }
+
+    pub fn set_codex_stream_placeholder(&mut self, status: &str) {
+        if !self.codex_stream_started {
+            if let Some(idx) = self.codex_stream_idx {
+                if let Some(msg) = self.chat.get_mut(idx) {
+                    msg.text = status.to_string();
+                }
+            }
+        }
+    }
+
+    fn append_codex_stream_delta(&mut self, delta: &str) {
+        if delta.is_empty() {
+            return;
+        }
+        let idx = match self.codex_stream_idx {
+            Some(i) if i < self.chat.len() => i,
+            _ => {
+                self.begin_codex_stream_reply("");
+                self.chat.len().saturating_sub(1)
+            }
+        };
+        if let Some(msg) = self.chat.get_mut(idx) {
+            if !self.codex_stream_started {
+                msg.text.clear();
+                self.codex_stream_started = true;
+            }
+            msg.text.push_str(delta);
+        }
+    }
+
+    fn finish_codex_stream_reply(&mut self, final_text: Option<String>, error: Option<String>) {
+        let content = match (final_text, error) {
+            (Some(t), None) if !t.trim().is_empty() => t,
+            (Some(t), Some(e)) if !t.trim().is_empty() => format!("{t}\n（提示：{e}）"),
+            (_, Some(e)) => format!("Codex 未能完成回复：{e}"),
+            _ => {
+                if let Some(idx) = self.codex_stream_idx {
+                    if self.codex_stream_started {
+                        self.chat
+                            .get(idx)
+                            .map(|m| m.text.clone())
+                            .unwrap_or_else(|| "（本次回复已结束）".into())
+                    } else {
+                        "（本次回复已停止）".into()
+                    }
+                } else {
+                    "（本次回复已结束）".into()
+                }
+            }
+        };
+        if let Some(idx) = self.codex_stream_idx.take() {
+            if let Some(msg) = self.chat.get_mut(idx) {
+                msg.text = content.clone();
+            } else {
+                self.chat.push(ChatMessage {
+                    from_user: false,
+                    text: content.clone(),
+                });
+            }
+        } else {
+            self.chat.push(ChatMessage {
+                from_user: false,
+                text: content.clone(),
+            });
+        }
+        self.codex_stream_started = false;
+        if self.graph.is_some() || self.active_project_dir.is_some() {
+            self.workspace.pending_chat.push(solid_domain::ChatHistoryTurn {
+                turn_id: 0,
+                timestamp_unix: std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs(),
+                role: "assistant".into(),
+                content,
+            });
+            self.save_chat_history_only();
+        }
     }
 
     pub fn live_context_summary(&self) -> String {
@@ -1322,6 +1446,36 @@ impl StudioState {
                     }
                     BridgeEvent::LlmReply { reply, .. } => {
                         self.push_chat(false, reply);
+                    }
+                }
+            }
+        }
+        let codex_events = self.codex_bridge.poll_events();
+        if !codex_events.is_empty() {
+            changed = true;
+            for ev in codex_events {
+                match ev {
+                    CodexEvent::Status { .. } | CodexEvent::TurnStarted { .. } => {}
+                    CodexEvent::Activity { label, .. } => {
+                        self.set_codex_stream_placeholder(&format!("Codex · {label}"));
+                    }
+                    CodexEvent::Delta { text, .. } => {
+                        self.append_codex_stream_delta(&text);
+                    }
+                    CodexEvent::ApprovalRequested { approval, .. } => {
+                        self.push_receipt(format!("待确认权限 · {}", approval.summary));
+                    }
+                    CodexEvent::ToolCallRequested { request, .. } => {
+                        self.set_codex_stream_placeholder(&format!(
+                            "Codex · 正在操控界面 ({})",
+                            request.tool
+                        ));
+                        self.pending_codex_tools.push(request);
+                    }
+                    CodexEvent::TurnCompleted {
+                        final_text, error, ..
+                    } => {
+                        self.finish_codex_stream_reply(final_text, error);
                     }
                 }
             }
