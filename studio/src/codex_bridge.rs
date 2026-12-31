@@ -1,16 +1,19 @@
-//! Persistent `codex app-server` JSON-RPC 2.0 (JSONL over stdio) assistant bridge.
+//! Persistent multi-agent JSON-RPC 2.0 (JSONL over stdio) assistant bridge.
 //!
-//! Replaces one-shot stateless CLI spawns with a long-lived Codex app-server
-//! session providing:
-//! - Continuous multi-turn conversation history via `thread/start` + `turn/start`
-//! - Real-time token streaming (`item/agentMessage/delta`) and tool activity telemetry
-//! - Native multimodal screen perception (`UserInput::LocalImage`)
-//! - Interactive approval round-trips for command execution / file edits
-//! - Clean `turn/interrupt`, thread reset, and process-group teardown on exit
+//! Supports three local agent runtimes using the Aisle / Hagency no-credential model:
+//! - **Codex** (`codex app-server`): persistent `thread/start` + `turn/start`,
+//!   native host `dynamicTools` (`structuredContent`), multimodal `localImage`, approvals.
+//! - **AGY / Antigravity** (`agy acp --stdio`): persistent ACP v1 `session/new` +
+//!   `session/prompt` (multimodal PNG `image` blocks + text), live model/thought_level
+//!   switching (`session/set_config_option`), streaming `session/update`, interactive
+//!   `session/request_permission`, and `session/cancel`.
+//! - **Octos** (`octos serve --stdio --solo`): persistent OUP 3.0 `session/open` +
+//!   `turn/start`, streaming `message/reasoning_delta` & `message/delta`, and `turn/interrupt`.
 
-use crate::paths;
+use crate::agent_setup::{apply_runtime_env, AgentProfile, AgentRuntime};
 use makepad_widgets::SignalToUI;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -51,6 +54,57 @@ fn instructions_for_mode(mode: CodexMode) -> &'static str {
         CodexMode::ReadOnly => STUDIO_CONTROL_INSTRUCTIONS,
         CodexMode::WorkspaceWrite => STUDIO_DEV_SOURCE_INSTRUCTIONS,
     }
+}
+
+fn portable_agent_instructions(rt: AgentRuntime, mode: CodexMode) -> String {
+    let name = rt.display_name();
+    let policy = match mode {
+        CodexMode::ReadOnly => "当前处于【仅控界面】模式：严禁在本地创建临时脚本、几何副本或外部 HTML 页面。",
+        CodexMode::WorkspaceWrite => "当前处于【改源码】模式：正常展示与分析请直接驱动 Studio 界面，仅在用户要求改代码时才编辑仓库源码。",
+    };
+    format!(
+        "你是嵌入在 Solid Studio（基于 Makepad 的原生 3D 硬件生成式设计桌面应用）右侧面板中的工程助手（运行时：{name}）。\n\
+         {policy}\n\
+         你会收到 Solid Studio 的实时屏幕与场景上下文 JSON（以及窗口截图）。\n\
+         如果需要直接驱动 Solid Studio 实时 3D 界面（切换舞台、运行受力热图/切片、切换工艺或批量），可在回复末尾附加一个或多个如下格式的代码块，Studio 会自动实时执行：\n\
+         ```studio-action\n\
+         {{\"tool\": \"studio_run_analysis\", \"arguments\": {{\"kind\": \"fea_stress\", \"part\": \"base_link\", \"scope\": \"branch\", \"load_kg\": 1}}}}\n\
+         ```\n\
+         可用 tool 名称：`studio_navigate`、`studio_view_control`、`studio_run_analysis`、`studio_modify_design`。\n\
+         回复请使用简洁、直接的中文，严禁编造上下文中不存在的数值。"
+    )
+}
+
+/// Extracts optional ` ```studio-action\n{...}\n``` ` directives emitted by AGY/Octos
+/// and returns `(cleaned_display_markdown, actions)` so raw JSON blocks stay hidden in chat.
+pub fn extract_studio_actions(text: &str) -> (String, Vec<(String, Value)>) {
+    let mut actions = Vec::new();
+    let mut cleaned = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("```studio-action") {
+        cleaned.push_str(&rest[..start]);
+        let after_fence = &rest[start + "```studio-action".len()..];
+        let body_start = after_fence.find('\n').map(|i| i + 1).unwrap_or(0);
+        let after_nl = &after_fence[body_start..];
+        let Some(end_rel) = after_nl.find("```") else {
+            // Unclosed block: keep as text so we never drop partial content.
+            cleaned.push_str(&rest[start..]);
+            return (cleaned.trim().to_string(), actions);
+        };
+        let json_str = after_nl[..end_rel].trim();
+        if let Ok(val) = serde_json::from_str::<Value>(json_str) {
+            if let Some(tool) = val.get("tool").and_then(Value::as_str) {
+                let args = val
+                    .get("arguments")
+                    .cloned()
+                    .unwrap_or_else(|| Value::Object(Default::default()));
+                actions.push((tool.to_string(), args));
+            }
+        }
+        rest = &after_nl[end_rel + 3..];
+    }
+    cleaned.push_str(rest);
+    (cleaned.trim().to_string(), actions)
 }
 
 /// Thread-level Codex config overrides enforcing Studio-native discipline:
@@ -470,6 +524,8 @@ enum WorkerCmd {
         turn_epoch: u64,
         req: CodexTurnRequest,
         mode: CodexMode,
+        model: String,
+        effort: String,
         cwd: PathBuf,
     },
     RespondApproval {
@@ -501,6 +557,9 @@ pub struct CodexBridge {
     event_rx: Receiver<CodexEvent>,
     event_tx: Sender<CodexEvent>,
     worker: Option<JoinHandle<()>>,
+    pub runtime: AgentRuntime,
+    pub model: String,
+    pub effort: String,
     pub mode: CodexMode,
     pub connected: bool,
     pub thread_id: Option<String>,
@@ -515,12 +574,25 @@ pub struct CodexBridge {
 
 impl Default for CodexBridge {
     fn default() -> Self {
-        Self::new(paths::resolve_codex_bin())
+        let profile = AgentProfile::load_saved();
+        Self::from_profile(&profile)
     }
 }
 
 impl CodexBridge {
+    pub fn from_profile(profile: &AgentProfile) -> Self {
+        let mut b = Self::new_with_runtime(profile.runtime, profile.runtime.resolve_binary());
+        b.model = profile.model.clone();
+        b.effort = profile.effort.clone();
+        b.mode = profile.mode();
+        b
+    }
+
     pub fn new(bin: Option<PathBuf>) -> Self {
+        Self::new_with_runtime(AgentRuntime::Codex, bin)
+    }
+
+    pub fn new_with_runtime(runtime: AgentRuntime, bin: Option<PathBuf>) -> Self {
         let (event_tx, event_rx) = mpsc::channel();
         Self {
             bin,
@@ -528,6 +600,9 @@ impl CodexBridge {
             event_rx,
             event_tx,
             worker: None,
+            runtime,
+            model: String::new(),
+            effort: "medium".into(),
             mode: CodexMode::ReadOnly,
             connected: false,
             thread_id: None,
@@ -538,6 +613,40 @@ impl CodexBridge {
             pending_approval: None,
             turn_epoch: 1,
             screen_sync: true,
+        }
+    }
+
+    pub fn active_runtime_name(&self) -> &'static str {
+        self.runtime.short_name()
+    }
+
+    pub fn active_model_label(&self) -> String {
+        if self.model.trim().is_empty() {
+            "默认模型".into()
+        } else {
+            let short: String = self.model.trim().chars().take(18).collect();
+            if self.model.trim().chars().count() > 18 {
+                format!("{short}…")
+            } else {
+                short
+            }
+        }
+    }
+
+    pub fn apply_profile(&mut self, profile: &AgentProfile) {
+        let runtime_changed = self.runtime != profile.runtime;
+        let model_changed = self.model != profile.model;
+        let mode_changed = self.mode != profile.mode();
+        self.runtime = profile.runtime;
+        self.model = profile.model.clone();
+        self.effort = profile.effort.clone();
+        self.mode = profile.mode();
+        self.bin = profile.runtime.resolve_binary();
+        self.last_error.clear();
+        if runtime_changed || self.bin.is_none() {
+            self.shutdown();
+        } else if model_changed || mode_changed {
+            self.reset_thread();
         }
     }
 
@@ -556,31 +665,42 @@ impl CodexBridge {
         }
         if self.cmd_tx.is_none() {
             let Some(bin) = self.bin.clone() else {
-                return Err("未检测到本机 codex 命令，请先安装 Codex CLI 或设置 SOLID_CODEX_CLI。".into());
+                return Err(format!(
+                    "未检测到本机 `{}` 命令，请先安装或点击右上角 ⚙ 切换可用 Agent。",
+                    self.runtime.default_binary()
+                ));
             };
+            let runtime = self.runtime;
             let (cmd_tx, cmd_rx) = mpsc::channel();
             let ev_tx = self.event_tx.clone();
             let handle = std::thread::Builder::new()
-                .name("solid-codex-app-server".into())
-                .spawn(move || run_codex_worker(bin, cmd_rx, ev_tx))
-                .map_err(|e| format!("无法创建 Codex 后台线程：{e}"))?;
+                .name(format!("solid-agent-{}", runtime.default_binary()))
+                .spawn(move || match runtime {
+                    AgentRuntime::Codex => run_codex_worker(bin, cmd_rx, ev_tx),
+                    AgentRuntime::Antigravity => run_agy_worker(bin, cmd_rx, ev_tx),
+                    AgentRuntime::Octos => run_octos_worker(bin, cmd_rx, ev_tx),
+                })
+                .map_err(|e| format!("无法创建 {} 后台线程：{e}", runtime.short_name()))?;
             self.worker = Some(handle);
             self.cmd_tx = Some(cmd_tx);
         }
         self.cmd_tx
             .as_ref()
-            .ok_or_else(|| "Codex 通信通道不可用".to_string())
+            .ok_or_else(|| format!("{} 通信通道不可用", self.runtime.short_name()))
     }
 
     pub fn send_turn(&mut self, req: CodexTurnRequest, cwd: PathBuf) -> u64 {
         self.turn_epoch = self.turn_epoch.wrapping_add(1).max(1);
         let epoch = self.turn_epoch;
+        let rt_name = self.runtime.short_name();
         self.thinking = true;
-        self.activity = "连接 Codex…".into();
+        self.activity = format!("连接 {rt_name}…");
         self.last_error.clear();
         self.pending_approval = None;
         self.active_turn_id = None;
         let mode = self.mode;
+        let model = self.model.clone();
+        let effort = self.effort.clone();
         match self.ensure_worker() {
             Ok(tx) => {
                 if tx
@@ -588,13 +708,15 @@ impl CodexBridge {
                         turn_epoch: epoch,
                         req,
                         mode,
+                        model,
+                        effort,
                         cwd,
                     })
                     .is_err()
                 {
                     self.thinking = false;
                     self.activity.clear();
-                    self.last_error = "Codex 会话已断开，请重试。".into();
+                    self.last_error = format!("{rt_name} 会话已断开，请重试。");
                     let _ = self.event_tx.send(CodexEvent::TurnCompleted {
                         turn_epoch: epoch,
                         final_text: None,
@@ -807,8 +929,9 @@ impl CodexBridge {
     }
 
     pub fn status_badge(&self) -> String {
+        let rt = self.runtime.short_name();
         if !self.available() {
-            return "未装 Codex".into();
+            return format!("未装 {rt}");
         }
         if self.pending_approval.is_some() {
             return "待确认权限".into();
@@ -820,9 +943,9 @@ impl CodexBridge {
             return self.activity.clone();
         }
         if self.thread_id.is_some() {
-            return format!("Codex · {}", self.mode.badge_label());
+            return format!("{rt} · {}", self.mode.badge_label());
         }
-        format!("Codex 就绪 · {}", self.mode.badge_label())
+        format!("{rt} 就绪 · {}", self.mode.badge_label())
     }
 
     pub fn shutdown(&mut self) {
@@ -853,6 +976,7 @@ struct LiveServer {
     next_id: u64,
     thread_id: Option<String>,
     thread_mode: Option<CodexMode>,
+    thread_model: String,
     thread_cwd: Option<PathBuf>,
     active_turn_id: Option<String>,
 }
@@ -864,22 +988,7 @@ impl LiveServer {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        if let Some(ch) = std::env::var_os("SOLID_CODEX_HOME").filter(|s| !s.is_empty()) {
-            cmd.env("CODEX_HOME", ch);
-        } else if let Some(home) = paths::input_home() {
-            let candidate = home.join(".codex");
-            if candidate.is_dir() {
-                cmd.env("CODEX_HOME", candidate);
-            }
-        }
-        if let Some(p) = std::env::var_os("SOLID_CODEX_PATH").filter(|s| !s.is_empty()) {
-            cmd.env("PATH", p);
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            cmd.process_group(0);
-        }
+        apply_runtime_env(&mut cmd, AgentRuntime::Codex);
         let mut child = cmd
             .spawn()
             .map_err(|e| format!("无法启动 codex app-server（{e}）"))?;
@@ -926,6 +1035,7 @@ impl LiveServer {
             next_id: 1_000,
             thread_id: None,
             thread_mode: None,
+            thread_model: String::new(),
             thread_cwd: None,
             active_turn_id: None,
         };
@@ -1000,25 +1110,32 @@ impl LiveServer {
         }
     }
 
-    fn ensure_thread(&mut self, mode: CodexMode, cwd: &Path) -> Result<String, String> {
+    fn ensure_thread(&mut self, mode: CodexMode, model: &str, cwd: &Path) -> Result<String, String> {
         if let Some(tid) = &self.thread_id {
-            if self.thread_mode == Some(mode) && self.thread_cwd.as_deref() == Some(cwd) {
+            if self.thread_mode == Some(mode)
+                && self.thread_model == model
+                && self.thread_cwd.as_deref() == Some(cwd)
+            {
                 return Ok(tid.clone());
             }
         }
         let id = self.next_rpc_id();
+        let mut params = json!({
+            "cwd": cwd.display().to_string(),
+            "sandbox": mode.sandbox_str(),
+            "approvalPolicy": mode.approval_policy_str(),
+            "developerInstructions": instructions_for_mode(mode),
+            "config": thread_config_for_mode(mode),
+            "dynamicTools": studio_dynamic_tools_schema(),
+        });
+        if !model.trim().is_empty() {
+            params["model"] = json!(model.trim());
+        }
         self.send_json(&json!({
             "jsonrpc": "2.0",
             "id": id,
             "method": "thread/start",
-            "params": {
-                "cwd": cwd.display().to_string(),
-                "sandbox": mode.sandbox_str(),
-                "approvalPolicy": mode.approval_policy_str(),
-                "developerInstructions": instructions_for_mode(mode),
-                "config": thread_config_for_mode(mode),
-                "dynamicTools": studio_dynamic_tools_schema(),
-            }
+            "params": params,
         }))?;
         let resp = self.wait_for_id(id, Duration::from_secs(30))?;
         if let Some(err) = resp.get("error") {
@@ -1031,6 +1148,7 @@ impl LiveServer {
             .to_string();
         self.thread_id = Some(tid.clone());
         self.thread_mode = Some(mode);
+        self.thread_model = model.to_string();
         self.thread_cwd = Some(cwd.to_path_buf());
         Ok(tid)
     }
@@ -1370,6 +1488,8 @@ fn run_codex_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<Cod
                 turn_epoch,
                 req,
                 mode,
+                model,
+                effort,
                 cwd,
             } => {
                 if server.is_none() {
@@ -1410,7 +1530,7 @@ fn run_codex_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<Cod
                 let Some(srv) = server.as_mut() else {
                     continue;
                 };
-                let tid = match srv.ensure_thread(mode, &cwd) {
+                let tid = match srv.ensure_thread(mode, &model, &cwd) {
                     Ok(t) => {
                         emit(
                             &ev_tx,
@@ -1438,14 +1558,18 @@ fn run_codex_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<Cod
 
                 let rpc_id = srv.next_rpc_id();
                 let input = format_turn_input(&req);
+                let mut turn_params = json!({
+                    "threadId": tid,
+                    "input": input,
+                });
+                if !effort.trim().is_empty() {
+                    turn_params["effort"] = json!(effort.trim());
+                }
                 if let Err(err) = srv.send_json(&json!({
                     "jsonrpc": "2.0",
                     "id": rpc_id,
                     "method": "turn/start",
-                    "params": {
-                        "threadId": tid,
-                        "input": input,
-                    }
+                    "params": turn_params,
                 })) {
                     server = None;
                     emit(
@@ -1687,6 +1811,1132 @@ fn run_codex_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<Cod
                         CodexEvent::TurnCompleted {
                             turn_epoch,
                             final_text: last_agent_text,
+                            error: turn_error,
+                        },
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn kill_child_group(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        let pid = child.id();
+        if pid > 0 {
+            let _ = Command::new("kill")
+                .args(["-9", &format!("-{pid}")])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+// =============================================================================
+// Persistent AGY / Antigravity ACP v1 Transport (`agy acp --stdio`)
+// =============================================================================
+
+struct LiveAgyServer {
+    child: Child,
+    stdin: std::process::ChildStdin,
+    stdout_rx: Receiver<Option<String>>,
+    next_id: u64,
+    mode: CodexMode,
+    session_id: Option<String>,
+    session_cwd: Option<PathBuf>,
+    applied_model: String,
+    applied_effort: String,
+    first_turn: bool,
+    pending_permissions: HashMap<String, (Option<String>, Option<String>)>,
+}
+
+impl LiveAgyServer {
+    fn spawn(bin: &Path, mode: CodexMode, cwd: &Path) -> Result<Self, String> {
+        let mut cmd = Command::new(bin);
+        cmd.arg("acp").arg("--stdio");
+        if mode == CodexMode::ReadOnly {
+            cmd.arg("--sandbox");
+        }
+        cmd.arg("--disable-telemetry")
+            .current_dir(cwd)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        apply_runtime_env(&mut cmd, AgentRuntime::Antigravity);
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("无法启动 agy acp（{e}）"))?;
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| "agy acp stdin 不可用".to_string())?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| "agy acp stdout 不可用".to_string())?;
+        let (tx, rx) = mpsc::channel();
+        let _ = std::thread::Builder::new()
+            .name("solid-agy-stdout".into())
+            .spawn(move || {
+                let mut reader = BufReader::new(stdout);
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    match reader.read_line(&mut line) {
+                        Ok(0) | Err(_) => {
+                            let _ = tx.send(None);
+                            break;
+                        }
+                        Ok(_) => {
+                            let t = line.trim().to_string();
+                            if !t.is_empty() && tx.send(Some(t)).is_err() {
+                                break;
+                            }
+                        }
+                    }
+                }
+            });
+        let mut srv = Self {
+            child,
+            stdin,
+            stdout_rx: rx,
+            next_id: 2_000,
+            mode,
+            session_id: None,
+            session_cwd: None,
+            applied_model: String::new(),
+            applied_effort: String::new(),
+            first_turn: true,
+            pending_permissions: HashMap::new(),
+        };
+        srv.initialize()?;
+        Ok(srv)
+    }
+
+    fn next_rpc_id(&mut self) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        id
+    }
+
+    fn send_json(&mut self, value: &Value) -> Result<(), String> {
+        let mut line = serde_json::to_string(value).map_err(|e| e.to_string())?;
+        line.push('\n');
+        self.stdin
+            .write_all(line.as_bytes())
+            .and_then(|_| self.stdin.flush())
+            .map_err(|e| format!("写入 AGY 通道失败：{e}"))
+    }
+
+    fn wait_for_id(&mut self, expected_id: u64, timeout: Duration) -> Result<Value, String> {
+        let deadline = std::time::Instant::now() + timeout;
+        loop {
+            let rem = deadline.saturating_duration_since(std::time::Instant::now());
+            if rem.is_zero() {
+                return Err("等待 AGY ACP 响应超时".into());
+            }
+            match self.stdout_rx.recv_timeout(rem.min(Duration::from_millis(160))) {
+                Ok(Some(line)) => {
+                    let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+                        continue;
+                    };
+                    if msg.get("method").is_none()
+                        && msg.get("id").and_then(Value::as_u64) == Some(expected_id)
+                    {
+                        return Ok(msg);
+                    }
+                }
+                Ok(None) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err("AGY 进程意外退出".into());
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            }
+        }
+    }
+
+    fn initialize(&mut self) -> Result<(), String> {
+        let id = self.next_rpc_id();
+        self.send_json(&json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": 1,
+                "clientInfo": { "name": "solid-studio", "version": "3.0.0" }
+            }
+        }))?;
+        let resp = self.wait_for_id(id, Duration::from_secs(20))?;
+        if let Some(err) = resp.get("error") {
+            return Err(format!("AGY ACP 握手失败：{err}"));
+        }
+        Ok(())
+    }
+
+    fn ensure_session(&mut self, cwd: &Path, model: &str, effort: &str) -> Result<String, String> {
+        if self.session_id.is_none() || self.session_cwd.as_deref() != Some(cwd) {
+            let id = self.next_rpc_id();
+            self.send_json(&json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "method": "session/new",
+                "params": {
+                    "cwd": cwd.display().to_string(),
+                    "mcpServers": []
+                }
+            }))?;
+            let resp = self.wait_for_id(id, Duration::from_secs(25))?;
+            if let Some(err) = resp.get("error") {
+                return Err(format!("创建 AGY 会话失败（请确认已执行 agy login）：{err}"));
+            }
+            let sid = resp["result"]["sessionId"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| "AGY 未返回有效 sessionId".to_string())?
+                .to_string();
+            self.session_id = Some(sid);
+            self.session_cwd = Some(cwd.to_path_buf());
+            self.applied_model.clear();
+            self.applied_effort.clear();
+            self.first_turn = true;
+        }
+        let sid = self.session_id.clone().unwrap();
+        if !model.trim().is_empty() && self.applied_model != model.trim() {
+            let id = self.next_rpc_id();
+            let _ = self.send_json(&json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "method": "session/set_config_option",
+                "params": {
+                    "sessionId": sid,
+                    "configId": "model",
+                    "value": model.trim(),
+                }
+            }));
+            let _ = self.wait_for_id(id, Duration::from_secs(8));
+            self.applied_model = model.trim().to_string();
+        }
+        if !effort.trim().is_empty() && self.applied_effort != effort.trim() {
+            let id = self.next_rpc_id();
+            let _ = self.send_json(&json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "method": "session/set_config_option",
+                "params": {
+                    "sessionId": sid,
+                    "configId": "thought_level",
+                    "value": effort.trim(),
+                }
+            }));
+            let _ = self.wait_for_id(id, Duration::from_secs(8));
+            self.applied_effort = effort.trim().to_string();
+        }
+        Ok(sid)
+    }
+
+    fn send_cancel(&mut self) {
+        if let Some(sid) = self.session_id.clone() {
+            let _ = self.send_json(&json!({
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": { "sessionId": sid }
+            }));
+        }
+    }
+
+    fn reply_permission(&mut self, rpc_id: Value, accept: bool) {
+        let key = rpc_id.to_string();
+        let outcome = if let Some((allow_opt, reject_opt)) = self.pending_permissions.remove(&key) {
+            let chosen = if accept { allow_opt } else { reject_opt };
+            if let Some(opt_id) = chosen {
+                json!({ "outcome": "selected", "optionId": opt_id })
+            } else {
+                json!({ "outcome": "cancelled" })
+            }
+        } else {
+            json!({ "outcome": "cancelled" })
+        };
+        let _ = self.send_json(&json!({
+            "jsonrpc": "2.0",
+            "id": rpc_id,
+            "result": { "outcome": outcome }
+        }));
+    }
+}
+
+impl Drop for LiveAgyServer {
+    fn drop(&mut self) {
+        kill_child_group(&mut self.child);
+    }
+}
+
+fn format_agy_prompt(req: &CodexTurnRequest, mode: CodexMode, include_system: bool) -> Value {
+    let mut blocks = Vec::new();
+    for path in &req.images {
+        if let Ok(bytes) = std::fs::read(path) {
+            if !bytes.is_empty() {
+                blocks.push(json!({
+                    "type": "image",
+                    "data": encode_base64(&bytes),
+                    "mimeType": "image/png",
+                }));
+            }
+        }
+    }
+    let mut text = String::new();
+    if include_system {
+        text.push_str(&portable_agent_instructions(AgentRuntime::Antigravity, mode));
+        text.push_str("\n\n");
+    }
+    if let Some(ctx) = &req.screen_context_json {
+        text.push_str("[Solid Studio 实时屏幕与控件上下文 JSON]\n```json\n");
+        text.push_str(ctx);
+        text.push_str("\n```\n\n");
+    }
+    text.push_str("[用户消息]\n");
+    text.push_str(req.prompt.trim());
+    blocks.push(json!({
+        "type": "text",
+        "text": text,
+    }));
+    Value::Array(blocks)
+}
+
+fn parse_agy_permission_request(
+    msg: &Value,
+) -> Option<(PendingApproval, Option<String>, Option<String>)> {
+    let rpc_id = msg.get("id")?.clone();
+    if rpc_id.is_null() {
+        return None;
+    }
+    if msg.get("method").and_then(Value::as_str) != Some("session/request_permission") {
+        return None;
+    }
+    let params = msg.get("params")?;
+    let title = params["toolCall"]["title"]
+        .as_str()
+        .or_else(|| params["title"].as_str())
+        .unwrap_or("AGY 请求执行工具");
+    let kind = params["toolCall"]["kind"].as_str().unwrap_or("tool");
+    let mut allow_opt = None;
+    let mut reject_opt = None;
+    if let Some(opts) = params.get("options").and_then(Value::as_array) {
+        for o in opts {
+            let oid = o.get("optionId").and_then(Value::as_str).map(str::to_string);
+            let k = o.get("kind").and_then(Value::as_str).unwrap_or("");
+            if k == "allow_once" || (allow_opt.is_none() && k.starts_with("allow")) {
+                allow_opt = oid;
+            } else if k == "reject_once" || (reject_opt.is_none() && k.starts_with("reject")) {
+                reject_opt = oid;
+            }
+        }
+    }
+    let approval = PendingApproval {
+        rpc_id,
+        method: "session/request_permission".into(),
+        summary: format!("AGY 权限确认: {}", title.chars().take(42).collect::<String>()),
+        detail: format!("{title} ({kind})"),
+    };
+    Some((approval, allow_opt, reject_opt))
+}
+
+fn run_agy_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<CodexEvent>) {
+    let mut server: Option<LiveAgyServer> = None;
+    let mut pending_cmd: Option<WorkerCmd> = None;
+
+    loop {
+        let cmd = match pending_cmd.take() {
+            Some(c) => c,
+            None => match cmd_rx.recv() {
+                Ok(c) => c,
+                Err(_) => break,
+            },
+        };
+        match cmd {
+            WorkerCmd::Shutdown => break,
+            WorkerCmd::ResetThread => {
+                if let Some(srv) = server.as_mut() {
+                    srv.send_cancel();
+                    srv.session_id = None;
+                    srv.first_turn = true;
+                }
+            }
+            WorkerCmd::Interrupt => {
+                if let Some(srv) = server.as_mut() {
+                    srv.send_cancel();
+                }
+            }
+            WorkerCmd::RespondApproval { rpc_id, decision } => {
+                if let Some(srv) = server.as_mut() {
+                    srv.reply_permission(rpc_id, decision == "accept");
+                }
+            }
+            WorkerCmd::RespondToolCall { .. } => {}
+            WorkerCmd::SendTurn {
+                turn_epoch,
+                req,
+                mode,
+                model,
+                effort,
+                cwd,
+            } => {
+                if server.as_ref().is_some_and(|s| s.mode != mode) {
+                    server = None;
+                }
+                if server.is_none() {
+                    match LiveAgyServer::spawn(&bin, mode, &cwd) {
+                        Ok(srv) => {
+                            emit(
+                                &ev_tx,
+                                CodexEvent::Status {
+                                    connected: true,
+                                    thread_id: None,
+                                    note: String::new(),
+                                },
+                            );
+                            server = Some(srv);
+                        }
+                        Err(err) => {
+                            emit(
+                                &ev_tx,
+                                CodexEvent::Status {
+                                    connected: false,
+                                    thread_id: None,
+                                    note: err.clone(),
+                                },
+                            );
+                            emit(
+                                &ev_tx,
+                                CodexEvent::TurnCompleted {
+                                    turn_epoch,
+                                    final_text: None,
+                                    error: Some(err),
+                                },
+                            );
+                            continue;
+                        }
+                    }
+                }
+                let Some(srv) = server.as_mut() else {
+                    continue;
+                };
+                let sid = match srv.ensure_session(&cwd, &model, &effort) {
+                    Ok(s) => {
+                        emit(
+                            &ev_tx,
+                            CodexEvent::Status {
+                                connected: true,
+                                thread_id: Some(s.clone()),
+                                note: String::new(),
+                            },
+                        );
+                        s
+                    }
+                    Err(err) => {
+                        server = None;
+                        emit(
+                            &ev_tx,
+                            CodexEvent::TurnCompleted {
+                                turn_epoch,
+                                final_text: None,
+                                error: Some(err),
+                            },
+                        );
+                        continue;
+                    }
+                };
+                let rpc_id = srv.next_rpc_id();
+                let prompt = format_agy_prompt(&req, mode, srv.first_turn);
+                if let Err(err) = srv.send_json(&json!({
+                    "jsonrpc": "2.0",
+                    "id": rpc_id,
+                    "method": "session/prompt",
+                    "params": {
+                        "sessionId": sid,
+                        "prompt": prompt,
+                    }
+                })) {
+                    server = None;
+                    emit(
+                        &ev_tx,
+                        CodexEvent::TurnCompleted {
+                            turn_epoch,
+                            final_text: None,
+                            error: Some(err),
+                        },
+                    );
+                    continue;
+                }
+                emit(
+                    &ev_tx,
+                    CodexEvent::TurnStarted {
+                        turn_epoch,
+                        turn_id: format!("agy-{rpc_id}"),
+                    },
+                );
+
+                let mut accumulated = String::new();
+                let mut turn_error: Option<String> = None;
+                let mut server_broken = false;
+                let mut superseded = false;
+
+                loop {
+                    let mut exit_turn = false;
+                    let mut shutdown = false;
+                    while let Ok(ctl) = cmd_rx.try_recv() {
+                        match ctl {
+                            WorkerCmd::RespondApproval { rpc_id, decision } => {
+                                srv.reply_permission(rpc_id, decision == "accept");
+                            }
+                            WorkerCmd::RespondToolCall { .. } => {}
+                            WorkerCmd::Interrupt => srv.send_cancel(),
+                            WorkerCmd::ResetThread => {
+                                srv.send_cancel();
+                                srv.session_id = None;
+                                srv.first_turn = true;
+                                exit_turn = true;
+                            }
+                            WorkerCmd::Shutdown => {
+                                srv.send_cancel();
+                                exit_turn = true;
+                                shutdown = true;
+                            }
+                            next @ WorkerCmd::SendTurn { .. } => {
+                                srv.send_cancel();
+                                pending_cmd = Some(next);
+                                superseded = true;
+                                exit_turn = true;
+                            }
+                        }
+                    }
+                    if shutdown {
+                        drop(server.take());
+                        return;
+                    }
+                    if exit_turn {
+                        break;
+                    }
+
+                    match srv.stdout_rx.recv_timeout(Duration::from_millis(60)) {
+                        Ok(Some(line)) => {
+                            let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+                                continue;
+                            };
+                            if msg.get("method").is_none()
+                                && msg.get("id").and_then(Value::as_u64) == Some(rpc_id)
+                            {
+                                if let Some(err) = msg.get("error") {
+                                    turn_error = Some(format!("AGY 请求失败：{err}"));
+                                }
+                                break;
+                            }
+                            if let Some((approval, allow_o, reject_o)) =
+                                parse_agy_permission_request(&msg)
+                            {
+                                srv.pending_permissions
+                                    .insert(approval.rpc_id.to_string(), (allow_o, reject_o));
+                                emit(
+                                    &ev_tx,
+                                    CodexEvent::ApprovalRequested {
+                                        turn_epoch,
+                                        approval,
+                                    },
+                                );
+                                continue;
+                            }
+                            if msg.get("method").and_then(Value::as_str) == Some("session/update") {
+                                let update = &msg["params"]["update"];
+                                match update.get("sessionUpdate").and_then(Value::as_str) {
+                                    Some("agent_message_chunk") => {
+                                        if let Some(txt) = update["content"]["text"].as_str() {
+                                            if !txt.is_empty() {
+                                                accumulated.push_str(txt);
+                                                emit(
+                                                    &ev_tx,
+                                                    CodexEvent::Delta {
+                                                        turn_epoch,
+                                                        text: txt.to_string(),
+                                                    },
+                                                );
+                                            }
+                                        }
+                                    }
+                                    Some("agent_thought_chunk") => {
+                                        emit(
+                                            &ev_tx,
+                                            CodexEvent::Activity {
+                                                turn_epoch,
+                                                label: "推理分析中…".into(),
+                                            },
+                                        );
+                                    }
+                                    Some("tool_call") | Some("tool_call_update") => {
+                                        let title = update["title"]
+                                            .as_str()
+                                            .or_else(|| update["kind"].as_str())
+                                            .unwrap_or("执行工具");
+                                        let short: String = title.chars().take(28).collect();
+                                        emit(
+                                            &ev_tx,
+                                            CodexEvent::Activity {
+                                                turn_epoch,
+                                                label: format!("执行: {short}"),
+                                            },
+                                        );
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                        Ok(None) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                            server_broken = true;
+                            turn_error = Some("AGY ACP 服务进程意外退出".into());
+                            break;
+                        }
+                        Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                    }
+                }
+
+                if server_broken {
+                    server = None;
+                    emit(
+                        &ev_tx,
+                        CodexEvent::Status {
+                            connected: false,
+                            thread_id: None,
+                            note: "AGY 服务已断开".into(),
+                        },
+                    );
+                } else if turn_error.is_none() && !superseded {
+                    if let Some(srv) = server.as_mut() {
+                        srv.first_turn = false;
+                    }
+                }
+
+                if !superseded {
+                    let final_text = (!accumulated.trim().is_empty()).then_some(accumulated);
+                    emit(
+                        &ev_tx,
+                        CodexEvent::TurnCompleted {
+                            turn_epoch,
+                            final_text,
+                            error: turn_error,
+                        },
+                    );
+                }
+            }
+        }
+    }
+}
+
+// =============================================================================
+// Persistent Octos OUP 3.0 Transport (`octos serve --stdio --solo`)
+// =============================================================================
+
+struct LiveOctosServer {
+    child: Child,
+    stdin: std::process::ChildStdin,
+    stdout_rx: Receiver<Option<String>>,
+    next_id: u64,
+    session_seq: u64,
+    session_id: Option<String>,
+    session_cwd: Option<PathBuf>,
+    active_turn_id: Option<String>,
+    first_turn: bool,
+}
+
+impl LiveOctosServer {
+    fn spawn(bin: &Path, cwd: &Path) -> Result<Self, String> {
+        let cwd_str = cwd.display().to_string();
+        let mut cmd = Command::new(bin);
+        cmd.args(["serve", "--stdio", "--solo", "-w", &cwd_str])
+            .current_dir(cwd)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        apply_runtime_env(&mut cmd, AgentRuntime::Octos);
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("无法启动 octos serve（{e}）"))?;
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| "octos serve stdin 不可用".to_string())?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| "octos serve stdout 不可用".to_string())?;
+        let (tx, rx) = mpsc::channel();
+        let _ = std::thread::Builder::new()
+            .name("solid-octos-stdout".into())
+            .spawn(move || {
+                let mut reader = BufReader::new(stdout);
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    match reader.read_line(&mut line) {
+                        Ok(0) | Err(_) => {
+                            let _ = tx.send(None);
+                            break;
+                        }
+                        Ok(_) => {
+                            let t = line.trim().to_string();
+                            if !t.is_empty() && tx.send(Some(t)).is_err() {
+                                break;
+                            }
+                        }
+                    }
+                }
+            });
+        Ok(Self {
+            child,
+            stdin,
+            stdout_rx: rx,
+            next_id: 3_000,
+            session_seq: 1,
+            session_id: None,
+            session_cwd: None,
+            active_turn_id: None,
+            first_turn: true,
+        })
+    }
+
+    fn next_rpc_id(&mut self) -> Value {
+        let id = self.next_id;
+        self.next_id += 1;
+        json!(format!("r-{id}"))
+    }
+
+    fn send_json(&mut self, value: &Value) -> Result<(), String> {
+        let mut line = serde_json::to_string(value).map_err(|e| e.to_string())?;
+        line.push('\n');
+        self.stdin
+            .write_all(line.as_bytes())
+            .and_then(|_| self.stdin.flush())
+            .map_err(|e| format!("写入 Octos 通道失败：{e}"))
+    }
+
+    fn wait_for_id(&mut self, expected_id: &Value, timeout: Duration) -> Result<Value, String> {
+        let deadline = std::time::Instant::now() + timeout;
+        loop {
+            let rem = deadline.saturating_duration_since(std::time::Instant::now());
+            if rem.is_zero() {
+                return Err("等待 Octos OUP 响应超时".into());
+            }
+            match self.stdout_rx.recv_timeout(rem.min(Duration::from_millis(160))) {
+                Ok(Some(line)) => {
+                    let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+                        continue;
+                    };
+                    if msg.get("method").is_none() && msg.get("id") == Some(expected_id) {
+                        return Ok(msg);
+                    }
+                }
+                Ok(None) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err("Octos 进程意外退出".into());
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            }
+        }
+    }
+
+    fn ensure_session(&mut self, cwd: &Path) -> Result<String, String> {
+        if let Some(sid) = &self.session_id {
+            if self.session_cwd.as_deref() == Some(cwd) {
+                return Ok(sid.clone());
+            }
+        }
+        let sid = format!("solid-studio-{}-{}", std::process::id(), self.session_seq);
+        self.session_seq += 1;
+        let id = self.next_rpc_id();
+        self.send_json(&json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": "session/open",
+            "params": {
+                "session_id": sid,
+                "profile_id": "local",
+                "cwd": cwd.display().to_string(),
+            }
+        }))?;
+        let resp = self.wait_for_id(&id, Duration::from_secs(20))?;
+        if let Some(err) = resp.get("error") {
+            return Err(format!("创建 Octos 会话失败：{err}"));
+        }
+        self.session_id = Some(sid.clone());
+        self.session_cwd = Some(cwd.to_path_buf());
+        self.first_turn = true;
+        Ok(sid)
+    }
+
+    fn send_interrupt(&mut self) {
+        if let (Some(sid), Some(tid)) = (self.session_id.clone(), self.active_turn_id.clone()) {
+            let id = self.next_rpc_id();
+            let _ = self.send_json(&json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "method": "turn/interrupt",
+                "params": {
+                    "session_id": sid,
+                    "turn_id": tid,
+                }
+            }));
+        }
+    }
+}
+
+impl Drop for LiveOctosServer {
+    fn drop(&mut self) {
+        kill_child_group(&mut self.child);
+    }
+}
+
+fn format_octos_input(req: &CodexTurnRequest, mode: CodexMode, include_system: bool) -> String {
+    let mut text = String::new();
+    if include_system {
+        text.push_str(&portable_agent_instructions(AgentRuntime::Octos, mode));
+        text.push_str("\n\n");
+    }
+    if let Some(ctx) = &req.screen_context_json {
+        text.push_str("[Solid Studio 实时屏幕与控件上下文 JSON]\n```json\n");
+        text.push_str(ctx);
+        text.push_str("\n```\n\n");
+    }
+    if !req.images.is_empty() {
+        let paths: Vec<String> = req
+            .images
+            .iter()
+            .filter(|p| p.is_file())
+            .map(|p| p.display().to_string())
+            .collect();
+        if !paths.is_empty() {
+            text.push_str(&format!("[当前窗口截图文件] {}\n\n", paths.join(", ")));
+        }
+    }
+    text.push_str("[用户消息]\n");
+    text.push_str(req.prompt.trim());
+    text
+}
+
+fn run_octos_worker(bin: PathBuf, cmd_rx: Receiver<WorkerCmd>, ev_tx: Sender<CodexEvent>) {
+    let mut server: Option<LiveOctosServer> = None;
+    let mut pending_cmd: Option<WorkerCmd> = None;
+
+    loop {
+        let cmd = match pending_cmd.take() {
+            Some(c) => c,
+            None => match cmd_rx.recv() {
+                Ok(c) => c,
+                Err(_) => break,
+            },
+        };
+        match cmd {
+            WorkerCmd::Shutdown => break,
+            WorkerCmd::ResetThread => {
+                if let Some(srv) = server.as_mut() {
+                    srv.send_interrupt();
+                    srv.session_id = None;
+                    srv.active_turn_id = None;
+                    srv.first_turn = true;
+                }
+            }
+            WorkerCmd::Interrupt => {
+                if let Some(srv) = server.as_mut() {
+                    srv.send_interrupt();
+                }
+            }
+            WorkerCmd::RespondApproval { .. } | WorkerCmd::RespondToolCall { .. } => {}
+            WorkerCmd::SendTurn {
+                turn_epoch,
+                req,
+                mode,
+                model,
+                cwd,
+                ..
+            } => {
+                if server.is_none() {
+                    match LiveOctosServer::spawn(&bin, &cwd) {
+                        Ok(srv) => {
+                            emit(
+                                &ev_tx,
+                                CodexEvent::Status {
+                                    connected: true,
+                                    thread_id: None,
+                                    note: String::new(),
+                                },
+                            );
+                            server = Some(srv);
+                        }
+                        Err(err) => {
+                            emit(
+                                &ev_tx,
+                                CodexEvent::Status {
+                                    connected: false,
+                                    thread_id: None,
+                                    note: err.clone(),
+                                },
+                            );
+                            emit(
+                                &ev_tx,
+                                CodexEvent::TurnCompleted {
+                                    turn_epoch,
+                                    final_text: None,
+                                    error: Some(err),
+                                },
+                            );
+                            continue;
+                        }
+                    }
+                }
+                let Some(srv) = server.as_mut() else {
+                    continue;
+                };
+                let sid = match srv.ensure_session(&cwd) {
+                    Ok(s) => {
+                        emit(
+                            &ev_tx,
+                            CodexEvent::Status {
+                                connected: true,
+                                thread_id: Some(s.clone()),
+                                note: String::new(),
+                            },
+                        );
+                        s
+                    }
+                    Err(err) => {
+                        server = None;
+                        emit(
+                            &ev_tx,
+                            CodexEvent::TurnCompleted {
+                                turn_epoch,
+                                final_text: None,
+                                error: Some(err),
+                            },
+                        );
+                        continue;
+                    }
+                };
+                let rpc_id = srv.next_rpc_id();
+                let turn_id = format!("turn-{turn_epoch}-{}", srv.next_id);
+                let input_text = format_octos_input(&req, mode, srv.first_turn);
+                let mut params = json!({
+                    "session_id": sid,
+                    "turn_id": turn_id,
+                    "input": input_text,
+                });
+                if !model.trim().is_empty() {
+                    params["model"] = json!(model.trim());
+                }
+                srv.active_turn_id = Some(turn_id.clone());
+                if let Err(err) = srv.send_json(&json!({
+                    "jsonrpc": "2.0",
+                    "id": rpc_id,
+                    "method": "turn/start",
+                    "params": params,
+                })) {
+                    server = None;
+                    emit(
+                        &ev_tx,
+                        CodexEvent::TurnCompleted {
+                            turn_epoch,
+                            final_text: None,
+                            error: Some(err),
+                        },
+                    );
+                    continue;
+                }
+
+                let mut accumulated = String::new();
+                let mut fallback_text: Option<String> = None;
+                let mut turn_error: Option<String> = None;
+                let mut server_broken = false;
+                let mut superseded = false;
+
+                loop {
+                    let mut exit_turn = false;
+                    let mut shutdown = false;
+                    while let Ok(ctl) = cmd_rx.try_recv() {
+                        match ctl {
+                            WorkerCmd::Interrupt => srv.send_interrupt(),
+                            WorkerCmd::ResetThread => {
+                                srv.send_interrupt();
+                                srv.session_id = None;
+                                srv.active_turn_id = None;
+                                srv.first_turn = true;
+                                exit_turn = true;
+                            }
+                            WorkerCmd::Shutdown => {
+                                srv.send_interrupt();
+                                exit_turn = true;
+                                shutdown = true;
+                            }
+                            next @ WorkerCmd::SendTurn { .. } => {
+                                srv.send_interrupt();
+                                pending_cmd = Some(next);
+                                superseded = true;
+                                exit_turn = true;
+                            }
+                            WorkerCmd::RespondApproval { .. }
+                            | WorkerCmd::RespondToolCall { .. } => {}
+                        }
+                    }
+                    if shutdown {
+                        drop(server.take());
+                        return;
+                    }
+                    if exit_turn {
+                        break;
+                    }
+
+                    match srv.stdout_rx.recv_timeout(Duration::from_millis(60)) {
+                        Ok(Some(line)) => {
+                            let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+                                continue;
+                            };
+                            if msg.get("method").is_none() && msg.get("id") == Some(&rpc_id) {
+                                if let Some(err) = msg.get("error") {
+                                    turn_error = Some(format!("Octos 拒绝请求：{err}"));
+                                    break;
+                                }
+                                emit(
+                                    &ev_tx,
+                                    CodexEvent::TurnStarted {
+                                        turn_epoch,
+                                        turn_id: turn_id.clone(),
+                                    },
+                                );
+                                continue;
+                            }
+                            let Some(method) = msg.get("method").and_then(Value::as_str) else {
+                                continue;
+                            };
+                            let params = msg.get("params").unwrap_or(&Value::Null);
+                            let payload = params.get("payload").unwrap_or(params);
+                            match method {
+                                "turn/started" => {
+                                    emit(
+                                        &ev_tx,
+                                        CodexEvent::TurnStarted {
+                                            turn_epoch,
+                                            turn_id: turn_id.clone(),
+                                        },
+                                    );
+                                }
+                                "message/reasoning_delta" => {
+                                    emit(
+                                        &ev_tx,
+                                        CodexEvent::Activity {
+                                            turn_epoch,
+                                            label: "推理分析中…".into(),
+                                        },
+                                    );
+                                }
+                                "message/delta" => {
+                                    if let Some(delta) = payload
+                                        .get("delta")
+                                        .or_else(|| payload.get("text"))
+                                        .and_then(Value::as_str)
+                                    {
+                                        if !delta.is_empty() {
+                                            accumulated.push_str(delta);
+                                            emit(
+                                                &ev_tx,
+                                                CodexEvent::Delta {
+                                                    turn_epoch,
+                                                    text: delta.to_string(),
+                                                },
+                                            );
+                                        }
+                                    }
+                                }
+                                "tool/started" | "tool/call" => {
+                                    let name = payload
+                                        .get("tool")
+                                        .or_else(|| payload.get("name"))
+                                        .and_then(Value::as_str)
+                                        .unwrap_or("本地工具");
+                                    emit(
+                                        &ev_tx,
+                                        CodexEvent::Activity {
+                                            turn_epoch,
+                                            label: format!("执行: {name}"),
+                                        },
+                                    );
+                                }
+                                "model/response" => {
+                                    if let Some(txt) = payload
+                                        .get("content")
+                                        .or_else(|| payload.get("text"))
+                                        .and_then(Value::as_str)
+                                        .filter(|s| !s.trim().is_empty())
+                                    {
+                                        fallback_text = Some(txt.to_string());
+                                    }
+                                }
+                                "turn/error" | "error" => {
+                                    let err = payload
+                                        .get("message")
+                                        .or_else(|| payload.get("error"))
+                                        .and_then(Value::as_str)
+                                        .map(str::to_string)
+                                        .unwrap_or_else(|| format!("{payload}"));
+                                    turn_error = Some(err);
+                                    break;
+                                }
+                                "turn/completed" => {
+                                    srv.active_turn_id = None;
+                                    if let Some(txt) = payload
+                                        .get("content")
+                                        .or_else(|| payload.get("text"))
+                                        .and_then(Value::as_str)
+                                        .filter(|s| !s.trim().is_empty())
+                                    {
+                                        fallback_text = Some(txt.to_string());
+                                    }
+                                    break;
+                                }
+                                _ => {}
+                            }
+                        }
+                        Ok(None) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                            server_broken = true;
+                            turn_error = Some("Octos 服务进程意外退出".into());
+                            break;
+                        }
+                        Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                    }
+                }
+
+                if server_broken {
+                    server = None;
+                    emit(
+                        &ev_tx,
+                        CodexEvent::Status {
+                            connected: false,
+                            thread_id: None,
+                            note: "Octos 服务已断开".into(),
+                        },
+                    );
+                } else if turn_error.is_none() && !superseded {
+                    if let Some(srv) = server.as_mut() {
+                        srv.first_turn = false;
+                    }
+                }
+
+                if !superseded {
+                    let final_text = if !accumulated.trim().is_empty() {
+                        Some(accumulated)
+                    } else {
+                        fallback_text
+                    };
+                    emit(
+                        &ev_tx,
+                        CodexEvent::TurnCompleted {
+                            turn_epoch,
+                            final_text,
                             error: turn_error,
                         },
                     );
@@ -1958,5 +3208,149 @@ for line in sys.stdin:
         );
         bridge.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mock_agy_acp_streams_multimodal_sets_model_and_handles_permission() {
+        let dir = std::env::temp_dir().join(format!("solid-agy-acp-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let img = dir.join("frame.png");
+        std::fs::write(&img, b"\x89PNG\r\n\x1a\n").unwrap();
+        let script = dir.join("fake-agy.sh");
+        let body = r#"#!/usr/bin/env python3
+import sys, json
+for line in sys.stdin:
+    line = line.strip()
+    if not line: continue
+    msg = json.loads(line)
+    m = msg.get("method")
+    mid = msg.get("id")
+    if m == "initialize":
+        print(json.dumps({"id": mid, "result": {"protocolVersion": 1}}), flush=True)
+    elif m == "session/new":
+        print(json.dumps({"id": mid, "result": {"sessionId": "agy-sess-1"}}), flush=True)
+    elif m == "session/set_config_option":
+        print(json.dumps({"id": mid, "result": {"ok": True}}), flush=True)
+    elif m == "session/prompt":
+        blocks = msg["params"]["prompt"]
+        has_img = any(b.get("type") == "image" for b in blocks)
+        print(json.dumps({"id": 77, "method": "session/request_permission", "params": {"toolCall": {"title": "Inspect CAD", "kind": "read"}, "options": [{"optionId": "allow_once", "kind": "allow_once"}, {"optionId": "reject_once", "kind": "reject_once"}]}}), flush=True)
+        verdict = json.loads(sys.stdin.readline())
+        opt = verdict["result"]["outcome"]["optionId"]
+        print(json.dumps({"method": "session/update", "params": {"update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": f"AGY图={has_img},许可={opt}"}}}}), flush=True)
+        print(json.dumps({"id": mid, "result": {"stopReason": "end_turn"}}), flush=True)
+"#;
+        std::fs::write(&script, body).unwrap();
+        let mut perms = std::fs::metadata(&script).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&script, perms).unwrap();
+
+        let mut bridge = CodexBridge::new_with_runtime(AgentRuntime::Antigravity, Some(script));
+        bridge.model = "gemini-4-neon".into();
+        bridge.effort = "high".into();
+        bridge.send_turn(
+            CodexTurnRequest {
+                prompt: "检查当前界面".into(),
+                screen_context_json: Some("{}".into()),
+                images: vec![img],
+            },
+            dir.clone(),
+        );
+        let mut saw_perm = false;
+        let mut streamed = String::new();
+        let mut done = None;
+        let deadline = std::time::Instant::now() + Duration::from_secs(8);
+        while std::time::Instant::now() < deadline && done.is_none() {
+            for ev in bridge.poll_events() {
+                match ev {
+                    CodexEvent::ApprovalRequested { .. } => {
+                        saw_perm = true;
+                        bridge.respond_approval(true);
+                    }
+                    CodexEvent::Delta { text, .. } => streamed.push_str(&text),
+                    CodexEvent::TurnCompleted { final_text, error, .. } => {
+                        assert!(error.is_none(), "agy err: {error:?}");
+                        done = final_text;
+                    }
+                    _ => {}
+                }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(saw_perm);
+        assert_eq!(streamed, "AGY图=True,许可=allow_once");
+        assert_eq!(done.as_deref(), Some("AGY图=True,许可=allow_once"));
+        bridge.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mock_octos_oup3_opens_session_and_streams_string_input() {
+        let dir = std::env::temp_dir().join(format!("solid-octos-oup-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let script = dir.join("fake-octos.sh");
+        let body = r#"#!/usr/bin/env python3
+import sys, json
+for line in sys.stdin:
+    line = line.strip()
+    if not line: continue
+    msg = json.loads(line)
+    m = msg.get("method")
+    mid = msg.get("id")
+    if m == "session/open":
+        print(json.dumps({"id": mid, "result": {"created": True}}), flush=True)
+    elif m == "turn/start":
+        assert isinstance(msg["params"]["input"], str)
+        print(json.dumps({"id": mid, "result": {"accepted": True}}), flush=True)
+        print(json.dumps({"method": "message/reasoning_delta", "params": {"payload": {"delta": "think"}}}), flush=True)
+        print(json.dumps({"method": "message/delta", "params": {"payload": {"delta": "Octos流式回复"}}}), flush=True)
+        print(json.dumps({"method": "turn/completed", "params": {"payload": {"status": "ok"}}}), flush=True)
+"#;
+        std::fs::write(&script, body).unwrap();
+        let mut perms = std::fs::metadata(&script).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&script, perms).unwrap();
+
+        let mut bridge = CodexBridge::new_with_runtime(AgentRuntime::Octos, Some(script));
+        bridge.model = "DeepSeek-V4.1".into();
+        bridge.send_turn(
+            CodexTurnRequest {
+                prompt: "你好 Octos".into(),
+                screen_context_json: None,
+                images: vec![],
+            },
+            dir.clone(),
+        );
+        let mut streamed = String::new();
+        let mut done = None;
+        let deadline = std::time::Instant::now() + Duration::from_secs(8);
+        while std::time::Instant::now() < deadline && done.is_none() {
+            for ev in bridge.poll_events() {
+                match ev {
+                    CodexEvent::Delta { text, .. } => streamed.push_str(&text),
+                    CodexEvent::TurnCompleted { final_text, error, .. } => {
+                        assert!(error.is_none(), "octos err: {error:?}");
+                        done = final_text;
+                    }
+                    _ => {}
+                }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(streamed, "Octos流式回复");
+        assert_eq!(done.as_deref(), Some("Octos流式回复"));
+        bridge.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extracts_studio_action_blocks_cleanly() {
+        let raw = "已切换到受力热图。\n```studio-action\n{\"tool\":\"studio_run_analysis\",\"arguments\":{\"kind\":\"fea_stress\",\"load_kg\":1}}\n```\n请查看 3D 视口。";
+        let (clean, acts) = extract_studio_actions(raw);
+        assert_eq!(acts.len(), 1);
+        assert_eq!(acts[0].0, "studio_run_analysis");
+        assert_eq!(acts[0].1["load_kg"], 1);
+        assert!(clean.contains("已切换到受力热图"));
+        assert!(!clean.contains("studio-action"));
     }
 }

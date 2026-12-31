@@ -3,6 +3,7 @@
 pub use makepad_widgets;
 use makepad_widgets::*;
 
+pub mod agent_setup;
 pub mod app;
 pub mod cad_loader;
 pub mod codex_bridge;

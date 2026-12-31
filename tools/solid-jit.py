@@ -263,21 +263,45 @@ def prepare(folder, args):
         env["SOLID_MCP_ROOTS"] = folder / "tmp"
     if strict:
         env["SOLID_STRICT"] = "1"
-    for key in ("SOLID_CCX_TIMEOUT_SECS","SOLID_MCP_TIMEOUT_SECS","SOLID_CODEX_CLI","SOLID_CODEX_HOME","SOLID_CODEX_CWD"):
+    for key in (
+        "SOLID_CCX_TIMEOUT_SECS", "SOLID_MCP_TIMEOUT_SECS",
+        "SOLID_CODEX_CLI", "SOLID_CODEX_HOME", "SOLID_CODEX_CWD",
+        "SOLID_AGY_CLI", "SOLID_AGY_HOME", "ANTIGRAVITY_HOME",
+        "SOLID_OCTOS_CLI", "SOLID_OCTOS_HOME", "OCTOS_HOME", "OCTOS_DATA_DIR",
+        "GEMINI_API_KEY", "GOOGLE_CLOUD_PROJECT", "GOOGLE_APPLICATION_CREDENTIALS",
+    ):
         if key in os.environ:
             env[key] = os.environ[key]
-    # Forward the user's local Codex CLI, auth home, and source repo root for interactive sessions
-    # (or when explicitly requested via env in automated captures).
-    if "SOLID_CODEX_CLI" not in env and not (args.test or args.check or getattr(args, "mcp", False)):
-        codex_bin = shutil.which("codex") or (str(HOME / ".local/bin/codex") if (HOME / ".local/bin/codex").is_file() else None)
-        if codex_bin:
-            env["SOLID_CODEX_CLI"] = codex_bin
-    if "SOLID_CODEX_CLI" in env:
+    # Forward the user's local agent CLIs (Codex, Antigravity/AGY, Octos), real home, and repo root
+    # for interactive sessions and automated desktop captures.
+    if not (args.test or args.check or getattr(args, "mcp", False)):
+        env.setdefault("SOLID_REAL_HOME", str(HOME))
+        env.setdefault("SOLID_CODEX_CWD", str(ROOT))
+        env.setdefault("SOLID_CODEX_PATH", os.environ.get("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"))
+        for env_key, bin_name, extra_dirs in (
+            ("SOLID_CODEX_CLI", "codex", (HOME / ".local/bin", HOME / ".cargo/bin")),
+            ("SOLID_AGY_CLI", "agy", (HOME / ".local/bin", HOME / ".cargo/bin")),
+            ("SOLID_OCTOS_CLI", "octos", (HOME / ".local/bin", HOME / ".octos/bin", HOME / ".cargo/bin")),
+        ):
+            if env_key not in env:
+                found = shutil.which(bin_name)
+                if not found:
+                    for d in extra_dirs:
+                        cand = d / bin_name
+                        if cand.is_file():
+                            found = str(cand)
+                            break
+                if found:
+                    env[env_key] = found
         codex_home = Path(os.getenv("CODEX_HOME", HOME / ".codex")).expanduser()
         if codex_home.is_dir():
             env.setdefault("SOLID_CODEX_HOME", str(codex_home))
-        env.setdefault("SOLID_CODEX_CWD", str(ROOT))
-        env.setdefault("SOLID_CODEX_PATH", os.environ.get("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"))
+        octos_home = Path(os.getenv("OCTOS_HOME", HOME / ".octos")).expanduser()
+        if octos_home.is_dir():
+            env.setdefault("SOLID_OCTOS_HOME", str(octos_home))
+        agy_home = Path(os.getenv("ANTIGRAVITY_HOME", HOME / ".gemini/antigravity-cli")).expanduser()
+        if agy_home.is_dir():
+            env.setdefault("SOLID_AGY_HOME", str(agy_home))
     # The private HOME and PATH intentionally exclude other workspaces.
     # Pass only the selected native runtime paths. The explicit path wins
     # even when it is invalid, so a different installation cannot take over.

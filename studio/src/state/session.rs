@@ -97,9 +97,10 @@ impl StudioState {
         self.codex_stream_started = false;
         self.chat.clear();
         self.receipts.clear();
+        let rt_name = self.codex_bridge.active_runtime_name();
         self.push_chat(
             false,
-            "已开启新的 Codex 连续会话。直接提问、点「⌖ 选区提问」框选界面，或发工艺指令均可。".to_string(),
+            format!("已开启新的 {rt_name} 连续会话。直接提问、点「⌖ 选区提问」框选界面，或点 ⚙ 切换 Codex / AGY / Octos。"),
         );
     }
 
@@ -138,7 +139,7 @@ impl StudioState {
             Ok(turns) => {
                 let skip=turns.len().saturating_sub(24);
                 self.chat=turns.into_iter().skip(skip).map(|t| ChatMessage {
-                    from_user:t.role=="user", text:t.content
+                    from_user:t.role=="user", speaker: None, text:t.content
                 }).collect();
             }
             Err(e) => self.push_receipt(format!("无法读取对话 · 已保留原文件 · {e}")),

@@ -28,7 +28,8 @@ use crate::model::{
     SlaSubMode, SlaVariant, SlsStageState, StudioUiPrefs, TcoAnalysis, TopStage,
     WarpageDisplayMode,
 };
-use crate::codex_bridge::{CodexBridge, CodexEvent, ToolCallRequest};
+use crate::agent_setup::{AgentProbeManager, AgentProfile, AgentRuntime};
+use crate::codex_bridge::{extract_studio_actions, CodexBridge, CodexEvent, ToolCallRequest};
 use crate::octos_bridge::{BridgeEvent, OctosBridge};
 use crate::paths;
 use crate::sla_slicer::{SlaSliceCacheKey, SlaSliceStack, SlaWorkEvent, SlaWorker};
@@ -73,6 +74,7 @@ pub enum ScreenMode {
 #[derive(Clone, Debug)]
 pub struct ChatMessage {
     pub from_user: bool,
+    pub speaker: Option<String>,
     pub text: String,
 }
 
@@ -262,7 +264,10 @@ pub struct StudioState {
     pub receipts: Vec<String>,
     pub octos_bridge: OctosBridge,
     pub codex_bridge: CodexBridge,
+    pub agent_profile: AgentProfile,
+    pub agent_probes: AgentProbeManager,
     pub pending_codex_tools: Vec<ToolCallRequest>,
+    pub pending_studio_directives: Vec<(String, serde_json::Value)>,
     codex_stream_idx: Option<usize>,
     codex_stream_started: bool,
     // ---- Camera & Section State ----
@@ -289,6 +294,9 @@ impl StudioState {
     pub fn new() -> Self {
         let projects = scan_existing_projects(&paths::projects_root());
         let cads = paths::discover_local_cad_files(8);
+        let agent_profile = AgentProfile::load_saved();
+        let codex_bridge = CodexBridge::from_profile(&agent_profile);
+        let rt_name = codex_bridge.active_runtime_name();
         let mut st = Self {
             screen: ScreenMode::Hub,
             prompt_proposal:None,
@@ -391,12 +399,16 @@ impl StudioState {
             active_project_dir: None,
             chat: vec![ChatMessage {
                 from_user: false,
-                text: "Codex 助手已就绪（连续会话 + 自动读屏）。可直接问工程/UX 问题、点「⌖ 选区提问」圈选屏幕任意区域，或发工艺指令联动 3D 舞台。".to_string(),
+                speaker: Some(rt_name.to_string()),
+                text: format!("{rt_name} 助手已就绪（连续会话 + 自动读屏）。可直接问工程/UX 问题、点「⌖ 选区提问」圈选屏幕任意区域，或点右上角 ⚙ 切换 Codex / AGY / Octos。"),
             }],
             receipts: Vec::new(),
             octos_bridge: OctosBridge::start(),
-            codex_bridge: CodexBridge::default(),
+            codex_bridge,
+            agent_profile,
+            agent_probes: AgentProbeManager::default(),
             pending_codex_tools: Vec::new(),
+            pending_studio_directives: Vec::new(),
             codex_stream_idx: None,
             codex_stream_started: false,
             cam_yaw: -0.58,
@@ -1239,10 +1251,11 @@ impl StudioState {
                 content: text.clone(),
             });
         }
+        let speaker = (!from_user).then(|| self.codex_bridge.active_runtime_name().to_string());
         if !from_user {
             if let Some(idx) = self.codex_stream_idx {
                 if idx < self.chat.len() {
-                    self.chat.insert(idx, ChatMessage { from_user, text });
+                    self.chat.insert(idx, ChatMessage { from_user, speaker, text });
                     self.codex_stream_idx = Some(idx + 1);
                     if self.chat.len() > 24 {
                         let drain = self.chat.len() - 24;
@@ -1254,7 +1267,7 @@ impl StudioState {
                 }
             }
         }
-        self.chat.push(ChatMessage { from_user, text });
+        self.chat.push(ChatMessage { from_user, speaker, text });
         if self.chat.len() > 24 {
             let drain = self.chat.len() - 24;
             self.chat.drain(0..drain);
@@ -1266,8 +1279,10 @@ impl StudioState {
     }
 
     pub fn begin_codex_stream_reply(&mut self, placeholder: &str) {
+        let rt_name = self.codex_bridge.active_runtime_name().to_string();
         self.chat.push(ChatMessage {
             from_user: false,
+            speaker: Some(rt_name),
             text: placeholder.to_string(),
         });
         if self.chat.len() > 24 {
@@ -1317,10 +1332,11 @@ impl StudioState {
     }
 
     fn finish_codex_stream_reply(&mut self, final_text: Option<String>, error: Option<String>) {
-        let content = match (final_text, error) {
+        let rt_name = self.codex_bridge.active_runtime_name();
+        let raw_content = match (final_text, error) {
             (Some(t), None) if !t.trim().is_empty() => t,
             (Some(t), Some(e)) if !t.trim().is_empty() => format!("{t}\n（提示：{e}）"),
-            (_, Some(e)) => format!("Codex 未能完成回复：{e}"),
+            (_, Some(e)) => format!("{rt_name} 未能完成回复：{e}"),
             _ => {
                 if let Some(idx) = self.codex_stream_idx {
                     if self.codex_stream_started {
@@ -1336,18 +1352,34 @@ impl StudioState {
                 }
             }
         };
+        let content = if self.codex_bridge.runtime != AgentRuntime::Codex {
+            let (cleaned, directives) = extract_studio_actions(&raw_content);
+            if !directives.is_empty() {
+                self.pending_studio_directives.extend(directives);
+            }
+            if cleaned.is_empty() {
+                "已执行 Studio 界面动作。".to_string()
+            } else {
+                cleaned
+            }
+        } else {
+            raw_content
+        };
         if let Some(idx) = self.codex_stream_idx.take() {
             if let Some(msg) = self.chat.get_mut(idx) {
+                msg.speaker = Some(rt_name.to_string());
                 msg.text = content.clone();
             } else {
                 self.chat.push(ChatMessage {
                     from_user: false,
+                    speaker: Some(rt_name.to_string()),
                     text: content.clone(),
                 });
             }
         } else {
             self.chat.push(ChatMessage {
                 from_user: false,
+                speaker: Some(rt_name.to_string()),
                 text: content.clone(),
             });
         }
@@ -1364,6 +1396,28 @@ impl StudioState {
             });
             self.save_chat_history_only();
         }
+    }
+
+    pub fn apply_agent_profile(&mut self, profile: AgentProfile) -> Result<(), String> {
+        let prev_rt = self.agent_profile.runtime;
+        profile.save()?;
+        self.agent_profile = profile.clone();
+        self.codex_bridge.apply_profile(&profile);
+        self.codex_stream_idx = None;
+        self.codex_stream_started = false;
+        let rt_name = self.codex_bridge.active_runtime_name();
+        let model_lbl = self.codex_bridge.active_model_label();
+        let mode_lbl = self.codex_bridge.mode.badge_label();
+        self.push_receipt(format!("✓ 已切换 Agent：{rt_name} · {model_lbl} · {mode_lbl}"));
+        if prev_rt != profile.runtime {
+            self.push_chat(
+                false,
+                format!(
+                    "已切换本地 Agent 为 **{rt_name}**（模型：`{model_lbl}`，策略：`{mode_lbl}`）。可直接提问或驱动 Studio 界面。"
+                ),
+            );
+        }
+        Ok(())
     }
 
     pub fn live_context_summary(&self) -> String {
@@ -1458,9 +1512,11 @@ impl StudioState {
                 }
             }
         }
+        changed |= self.agent_probes.poll();
         let codex_events = self.codex_bridge.poll_events();
         if !codex_events.is_empty() {
             changed = true;
+            let rt_name = self.codex_bridge.active_runtime_name();
             for ev in codex_events {
                 match ev {
                     CodexEvent::Status { .. } | CodexEvent::TurnStarted { .. } => {}
@@ -1468,7 +1524,7 @@ impl StudioState {
                         self.begin_next_codex_message();
                     }
                     CodexEvent::Activity { label, .. } => {
-                        self.set_codex_stream_placeholder(&format!("Codex · {label}"));
+                        self.set_codex_stream_placeholder(&format!("{rt_name} · {label}"));
                     }
                     CodexEvent::Delta { text, .. } => {
                         self.append_codex_stream_delta(&text);
@@ -1478,7 +1534,7 @@ impl StudioState {
                     }
                     CodexEvent::ToolCallRequested { request, .. } => {
                         self.set_codex_stream_placeholder(&format!(
-                            "Codex · 正在操控界面 ({})",
+                            "{rt_name} · 正在操控界面 ({})",
                             request.tool
                         ));
                         self.pending_codex_tools.push(request);

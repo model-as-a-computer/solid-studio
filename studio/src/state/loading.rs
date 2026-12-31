@@ -263,7 +263,11 @@ impl StudioState {
             // Chat is read independently of the live status bar. Bind this
             // opening message to the resolved batch, even on a mesh warning.
             let text=format!("{} · 批量 {} 台",self.status_toast,self.batch_qty);
-            self.chat.push(ChatMessage { from_user:false, text });
+            self.chat.push(ChatMessage {
+                from_user: false,
+                speaker: Some("Studio".into()),
+                text,
+            });
         }
         self.connect_model();
         if let Some(target) = self.creating_after_step.take() {

@@ -30,6 +30,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 
 mod intake;
+mod agent_setup_ui;
 mod conversation;
 mod codex_screen;
 mod codex_tools;
@@ -114,6 +115,16 @@ pub struct App {
     last_chat_sig: (usize, usize),
     #[rust]
     chat_pin_frames: u8,
+    #[rust]
+    agent_setup_open: bool,
+    #[rust]
+    agent_setup_draft: crate::agent_setup::AgentProfile,
+    #[rust]
+    agent_setup_notice: String,
+    #[rust]
+    visible_chat_indices: Vec<usize>,
+    #[rust]
+    copied_chat_feedback: Option<(usize, f64)>,
 }
 
 impl App {
@@ -230,6 +241,7 @@ impl App {
         self.fit_top_bar(cx,in_hub);
         self.sync_documents(cx);
         self.sync_quote(cx);
+        self.sync_agent_setup(cx);
         self.ui.view(cx,ids!(stl_units_modal)).set_visible(cx,self.state.stl_confirmation.is_some());
         if let Some(p)=&self.state.stl_confirmation{
             let [x,y,z]=p.dimensions;
@@ -494,6 +506,10 @@ impl App {
         }
 
         let ai_btn = self.ui.widget(cx, ids!(btn_ai_toggle));
+        self.ui.button(cx, ids!(btn_ai_toggle)).set_text(
+            cx,
+            &format!("✦ {}", self.state.codex_bridge.active_runtime_name()),
+        );
         if self.panes().1 && !in_hub {
             Self::style_pill(
                 cx,
@@ -896,6 +912,10 @@ impl MatchEvent for App {
 
         if self.documents.open(){
             self.document_actions(cx,actions);return;
+        }
+        if self.agent_setup_open {
+            self.handle_agent_setup_actions(cx, actions);
+            return;
         }
         if self.quote.open(){
             self.quote_actions(cx,actions);
@@ -1313,6 +1333,7 @@ impl AppMain for App {
                     _=>{}
                 }
                 if !self.state.close_guard_open{
+                    if self.agent_setup_open{self.close_agent_setup(cx);}
                     if self.quote.open(){self.close_quote(cx);}
                     if self.study.open(){self.close_study(cx);}
                     if self.documents.open(){self.close_documents(cx);}
@@ -1338,6 +1359,9 @@ impl AppMain for App {
         }
         if let Event::Startup = event {
             self.live_timer = cx.start_interval(0.12);
+            self.state
+                .agent_probes
+                .ensure_started(paths::resolve_codex_cwd());
         }
         if matches!(event, Event::Signal) || self.live_timer.is_event(event).is_some() {
             self.observe_controls(cx);
@@ -1347,7 +1371,13 @@ impl AppMain for App {
             let picker_dirty = self.poll_native_picker(cx);
             let files_changed=self.poll_documents(cx);
             self.poll_study(cx);
-            if capture_dirty || bridge_dirty || tool_dirty || picker_dirty || files_changed {
+            let copy_expired = self
+                .copied_chat_feedback
+                .is_some_and(|(_, ts)| (Cx::monotonic_now() - ts) >= 2.0);
+            if copy_expired {
+                self.copied_chat_feedback = None;
+            }
+            if capture_dirty || bridge_dirty || tool_dirty || picker_dirty || files_changed || copy_expired {
                 self.sync_ui(cx);
             }
         }
@@ -1431,17 +1461,20 @@ impl AppMain for App {
                 return;
             }
         }
+        if self.agent_setup_open && self.agent_setup_event(cx, event) { return; }
         if self.quote.open() && self.quote_event(cx,event){return;}
         if self.study.open() && self.study_event(cx,event){return;}
         if self.documents.open() {
             if self.handle_document_event(cx,event){return;}
         }else if self.accept_drop(cx,event){return;}
 
-        if !self.documents.open() && !self.study.open() && !self.quote.open(){self.remember_dock(cx,event);}
+        if !self.documents.open() && !self.study.open() && !self.quote.open() && !self.agent_setup_open {
+            self.remember_dock(cx,event);
+        }
 
         // Only swallow a shortcut that just opened a modal. Existing
         // modals still need Draw, Actions and timers to reach the root.
-        if !self.study.open() && !self.documents.open() && matches!(event,Event::KeyDown(_)){
+        if !self.study.open() && !self.documents.open() && !self.agent_setup_open && matches!(event,Event::KeyDown(_)){
             self.handle_keyboard(cx,event);
             if self.documents.open() || self.state.close_guard_open{return;}
         }
@@ -1487,10 +1520,12 @@ mod tests {
             include_str!("fab_beads.rs"),
             include_str!("sla_slicer.rs"),
             include_str!("octos_bridge.rs"),
+            include_str!("agent_setup.rs"),
             include_str!("codex_bridge.rs"),
             include_str!("dock_splitter.rs"),
             include_str!("screen_capture.rs"),
             include_str!("screen_picker.rs"),
+            include_str!("app/agent_setup_ui.rs"),
             include_str!("app/codex_screen.rs"),
             include_str!("app/codex_tools.rs"),
             include_str!("v3_engine.rs"),

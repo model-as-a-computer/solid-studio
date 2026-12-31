@@ -232,6 +232,243 @@ macro_rules! studio_dialogs_panel {
                     }
                 }
             }
+
+            mod.widgets.SolidAgentSetup = RoundedView{
+                width: Fill
+                height: Fill
+                visible: false
+                align: Align{x: 0.5, y: 0.5}
+                draw_bg +: {
+                    color: #x0c0e14cc
+                    border_size: 0.0
+                    border_radius: 0.0
+                }
+                agent_setup_panel := RoundedView{
+                    width: 640
+                    height: Fit
+                    flow: Down
+                    padding: Inset{left: 18, right: 18, top: 15, bottom: 15}
+                    spacing: 10
+                    draw_bg +: {
+                        color: #x22252b
+                        border_size: 1.2
+                        border_color: #x495262
+                        border_radius: 10.0
+                    }
+
+                    // Modal Header
+                    View{
+                        width: Fill
+                        height: Fit
+                        flow: Right
+                        align: Align{y: 0.5}
+                        spacing: 8
+                        SLabelBold{
+                            text: "本地 Agent 探测与设置"
+                            draw_text +: { font_size: 11.4, color: #xf3f5fa }
+                        }
+                        as_status_badge := RoundedView{
+                            width: Fit
+                            height: Fit
+                            padding: Inset{left: 7, right: 7, top: 2, bottom: 2}
+                            draw_bg +: {
+                                color: #x1d2b24
+                                border_size: 1.0
+                                border_color: #x3c7656
+                                border_radius: 9.0
+                            }
+                            lbl_as_status := SLabel{
+                                text: "探测中…"
+                                draw_text +: { color: #x73e3a4, font_size: 7.5 }
+                            }
+                        }
+                        View{ width: Fill, height: 1 }
+                        btn_as_reprobe := SChipBtn{ text: "↻ 重新探测" }
+                        btn_as_close := SChipBtn{ text: "返回 Esc" }
+                    }
+
+                    SWrapMuted{
+                        text: "自动探测本机已安装的 Codex、AGY (Antigravity) 与 Octos 运行时，直接复用各 CLI 本地登录态，Solid Studio 不保存任何 API Key 或令牌。"
+                        draw_text +: { font_size: 8.0, color: #xa4b0c4 }
+                    }
+
+                    // Section 1: 3 Live-Probed Runtime Cards
+                    SLabelBold{
+                        text: "1. 本地运行时探测（点击选择）"
+                        draw_text +: { font_size: 8.6, color: #xdde4f0 }
+                    }
+                    View{
+                        width: Fill
+                        height: Fit
+                        flow: Right
+                        spacing: 8
+
+                        as_card_codex := SCard{
+                            width: Fill
+                            spacing: 4
+                            padding: Inset{left: 9, right: 9, top: 8, bottom: 8}
+                            btn_as_rt_codex := SVariantBtn{
+                                width: Fill
+                                text: "Codex · 探测中…"
+                                padding: Inset{left: 8, right: 8, top: 5, bottom: 5}
+                            }
+                            lbl_as_rt_codex_sub := SLabelMuted{
+                                width: Fill
+                                text: "检测本地账号与模型…"
+                                draw_text +: { font_size: 7.4 }
+                            }
+                        }
+
+                        as_card_agy := SCard{
+                            width: Fill
+                            spacing: 4
+                            padding: Inset{left: 9, right: 9, top: 8, bottom: 8}
+                            btn_as_rt_agy := SVariantBtn{
+                                width: Fill
+                                text: "AGY · 探测中…"
+                                padding: Inset{left: 8, right: 8, top: 5, bottom: 5}
+                            }
+                            lbl_as_rt_agy_sub := SLabelMuted{
+                                width: Fill
+                                text: "检测 ACP v1 会话…"
+                                draw_text +: { font_size: 7.4 }
+                            }
+                        }
+
+                        as_card_octos := SCard{
+                            width: Fill
+                            spacing: 4
+                            padding: Inset{left: 9, right: 9, top: 8, bottom: 8}
+                            btn_as_rt_octos := SVariantBtn{
+                                width: Fill
+                                text: "Octos · 探测中…"
+                                padding: Inset{left: 8, right: 8, top: 5, bottom: 5}
+                            }
+                            lbl_as_rt_octos_sub := SLabelMuted{
+                                width: Fill
+                                text: "检测 OUP 3.0 路由…"
+                                draw_text +: { font_size: 7.4 }
+                            }
+                        }
+                    }
+
+                    // Active Runtime Account & Transport Detail Card
+                    as_account_box := SCard{
+                        width: Fill
+                        spacing: 5
+                        padding: Inset{left: 11, right: 11, top: 9, bottom: 9}
+                        draw_bg +: {
+                            color: #x1c222b
+                            border_color: #x394558
+                            border_radius: 6.0
+                        }
+                        View{
+                            width: Fill
+                            height: Fit
+                            flow: Right
+                            align: Align{y: 0.5}
+                            spacing: 8
+                            lbl_as_acct_title := SLabelBold{
+                                width: Fill
+                                text: "正在探测本地账号…"
+                                draw_text +: { font_size: 8.8, color: #x7fe5ad }
+                            }
+                            btn_as_login := SChipBtn{ text: "登录账号" }
+                            btn_as_check := SChipBtn{ text: "重新验证" }
+                        }
+                        lbl_as_acct_detail := SWrapMuted{
+                            text: ""
+                            draw_text +: { font_size: 7.8, color: #xb7c2d6 }
+                        }
+                        lbl_as_transport := SLabelMuted{
+                            width: Fill
+                            text: ""
+                            draw_text +: { font_size: 7.4, color: #x8ca0be }
+                        }
+                    }
+
+                    // Section 2: Model, Reasoning Effort & Policy
+                    SLabelBold{
+                        text: "2. 实时模型、推理强度与权限策略"
+                        draw_text +: { font_size: 8.6, color: #xdde4f0 }
+                    }
+                    View{
+                        width: Fill
+                        height: Fit
+                        flow: Down
+                        spacing: 5
+                        View{
+                            width: Fill
+                            height: Fit
+                            flow: Right
+                            spacing: 6
+                            btn_as_model_0 := SVariantBtn{ width: Fill, text: "默认模型" }
+                            btn_as_model_1 := SVariantBtn{ width: Fill, text: "" }
+                        }
+                        View{
+                            width: Fill
+                            height: Fit
+                            flow: Right
+                            spacing: 6
+                            btn_as_model_2 := SVariantBtn{ width: Fill, text: "" }
+                            btn_as_model_3 := SVariantBtn{ width: Fill, text: "" }
+                        }
+                    }
+
+                    View{
+                        width: Fill
+                        height: Fit
+                        flow: Right
+                        align: Align{y: 0.5}
+                        spacing: 6
+                        SLabelMuted{
+                            text: "推理强度"
+                            draw_text +: { font_size: 7.9 }
+                        }
+                        btn_as_effort_0 := SChipBtn{ width: Fill, text: "Low" }
+                        btn_as_effort_1 := SChipBtn{ width: Fill, text: "Medium" }
+                        btn_as_effort_2 := SChipBtn{ width: Fill, text: "High" }
+                        btn_as_effort_3 := SChipBtn{ width: Fill, text: "XHigh" }
+                    }
+
+                    View{
+                        width: Fill
+                        height: Fit
+                        flow: Right
+                        spacing: 8
+                        btn_as_policy_ui := SVariantBtn{
+                            width: Fill
+                            text: "仅控界面（推荐 · 禁止外部脚本）"
+                        }
+                        btn_as_policy_dev := SVariantBtn{
+                            width: Fill
+                            text: "改源码（允许编辑仓库 · 需审批）"
+                        }
+                    }
+
+                    lbl_as_notice := SWrapMuted{
+                        visible: false
+                        text: ""
+                        draw_text +: { font_size: 8.0, color: #xf5c981 }
+                    }
+
+                    // Footer
+                    View{
+                        width: Fill
+                        height: Fit
+                        flow: Right
+                        align: Align{y: 0.5}
+                        spacing: 8
+                        lbl_as_footer_hint := SLabelMuted{
+                            width: Fill
+                            text: "仅保存运行时、模型与策略偏好，不含任何密钥。"
+                            draw_text +: { font_size: 7.4 }
+                        }
+                        btn_as_cancel := SBtn{ text: "取消" }
+                        btn_as_save := SEmeraldBtn{ text: "保存并切换 Agent" }
+                    }
+                }
+            }
         }
     };
 }

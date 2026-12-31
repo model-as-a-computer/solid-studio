@@ -39,6 +39,8 @@ impl App {
             Some(("stl_units".into(), self.ui.widget(cx, ids!(stl_units_modal))))
         } else if self.state.close_guard_open {
             Some(("close_guard".into(), self.ui.widget(cx, ids!(close_guard_modal))))
+        } else if self.agent_setup_open {
+            Some(("agent_setup".into(), self.ui.widget(cx, ids!(agent_setup_modal))))
         } else if self.quote.open() {
             Some(("quote".into(), self.ui.widget(cx, ids!(quote_modal))))
         } else if self.study.open() {
@@ -202,6 +204,8 @@ impl App {
             "part_count": self.state.graph.as_ref().map_or(0, |g| g.parts.len()),
             "invalid_solids": self.state.graph.as_ref().map_or(0, |g| g.invalid_solids()),
             "modal": modal,
+            "agent_runtime": self.state.codex_bridge.active_runtime_name(),
+            "agent_model": self.state.codex_bridge.model,
             "parts_3d": parts_3d,
         });
         if let Ok(sbytes) = serde_json::to_vec(&scene_state) {

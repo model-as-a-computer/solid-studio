@@ -164,6 +164,7 @@ script_mod! {
         quote_modal := SolidQuote{}
         study_modal := SolidStudy{}
         document_modal := SolidDocument{}
+        agent_setup_modal := SolidAgentSetup{}
         stl_units_modal := SolidUnits{}
         close_guard_modal := SolidCloseGuard{}
         screen_picker_overlay := ScreenPickerOverlay{}

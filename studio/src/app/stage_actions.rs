@@ -336,10 +336,17 @@ impl App {
             self.state.save_ui_prefs_only();
             dirty = true;
         }
+        if self.ui.button(cx, ids!(btn_agent_setup)).clicked(actions) {
+            self.open_agent_setup(cx);
+            return false;
+        }
         if self.ui.button(cx, ids!(btn_codex_mode)).clicked(actions) {
             let mode = self.state.codex_bridge.toggle_mode();
+            self.state.agent_profile.set_mode(mode);
+            let _ = self.state.agent_profile.save();
+            let rt_name = self.state.codex_bridge.active_runtime_name();
             self.state.push_receipt(format!(
-                "已切换 Codex 权限为「{}」（新会话生效）",
+                "已切换 {rt_name} 权限为「{}」（新会话生效）",
                 mode.badge_label()
             ));
             dirty = true;
@@ -372,12 +379,32 @@ impl App {
             self.screen_selections.clear();
             dirty = true;
         }
+        for (i, (_, _, copy_id, _)) in crate::ui_dsl::conversation::MESSAGES.iter().enumerate() {
+            if self.ui.button(cx, *copy_id).clicked(actions) {
+                if let Some(&msg_idx) = self.visible_chat_indices.get(i) {
+                    if let Some(msg) = self.state.chat.get(msg_idx) {
+                        let text = msg.text.clone();
+                        match file_menu::copy_text(cx, &text) {
+                            Ok(()) => {
+                                self.copied_chat_feedback = Some((msg_idx, Cx::monotonic_now()));
+                                self.state.push_receipt("✓ 已复制对话文本到剪贴板");
+                            }
+                            Err(err) => {
+                                self.state.push_receipt(err);
+                            }
+                        }
+                        dirty = true;
+                    }
+                }
+            }
+        }
         if self.ui.button(cx, ids!(btn_ai_clear)).clicked(actions) {
             if let Some(prev) = self.pending_codex_capture.take() {
                 cx.cancel_frame_capture(prev.capture_id);
             }
             self.cancel_pending_tool_capture(cx, "thread reset by user");
             self.screen_selections.clear();
+            self.copied_chat_feedback = None;
             self.state.clear_chat();
             dirty = true;
         }

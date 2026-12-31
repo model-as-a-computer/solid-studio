@@ -39,6 +39,21 @@ impl App {
 
     pub(super) fn poll_codex_tool_calls(&mut self, cx: &mut Cx) -> bool {
         let mut dirty = self.poll_pending_tool_capture(cx);
+        if !self.state.pending_studio_directives.is_empty() {
+            let directives = std::mem::take(&mut self.state.pending_studio_directives);
+            for (tool, args) in directives {
+                let (_, _, effects) = dispatch_state_tool(&mut self.state, &tool, &args);
+                if effects.open_quote {
+                    self.open_quote(cx);
+                }
+                if effects.start_animation || self.state.is_any_sim_playing() {
+                    self.next_frame = cx.new_next_frame();
+                }
+                dirty = true;
+            }
+            self.sync_ui(cx);
+            cx.redraw_all();
+        }
         if self.state.pending_codex_tools.is_empty() {
             return dirty;
         }

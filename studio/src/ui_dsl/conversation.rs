@@ -4,11 +4,12 @@ macro_rules! studio_conversation_panel {
     (
         bubble: [$($bubble:ident),+]
         sender: [$($sender:ident),+]
+        copy: [$($copy:ident),+]
         message: [$($message:ident),+]
     ) => {
         type IdPath = &'static [LiveId];
-        pub(crate) const MESSAGES: &[(IdPath, IdPath, IdPath)] = &[
-            $((ids!($bubble), ids!($sender), ids!($message))),+
+        pub(crate) const MESSAGES: &[(IdPath, IdPath, IdPath, IdPath)] = &[
+            $((ids!($bubble), ids!($sender), ids!($copy), ids!($message))),+
         ];
 
         script_mod! {
@@ -18,6 +19,7 @@ macro_rules! studio_conversation_panel {
             mod.widgets.SChatMarkdown = mod.widgets.Markdown{
                 width: Fill
                 height: Fit
+                selectable: true
                 padding: Inset{left: 0, right: 0, top: 1, bottom: 1}
                 font_size: 8.2
                 font_color: #xdce1ec
@@ -77,66 +79,44 @@ macro_rules! studio_conversation_panel {
                     border_radius: 0.0
                 }
 
-                // Codex / Studio Header
+                // Multi-Agent Assistant Header (Codex / AGY / Octos)
                 View{
                     width: Fill
                     height: 26
                     flow: Right
                     align: Align{y: 0.5}
-                    spacing: 5
+                    spacing: 4
 
                     connection_dot := SDot{ width: 7, height: 7, draw_bg +: { color: #x50c885, border_radius: 3.5 } }
-                    octos_title := SLabelBold{ text: "Codex", draw_text +: { font_size: 9.4 } }
+                    octos_title := SLabelBold{ text: "Codex", draw_text +: { font_size: 9.2 } }
 
                     mcp_badge_wrap := RoundedView{
-                        width: Fit, height: Fit, padding: Inset{left: 6, right: 6, top: 2, bottom: 2}
+                        width: Fit, height: Fit, padding: Inset{left: 5, right: 5, top: 2, bottom: 2}
                         draw_bg +: { color: #x1d2b24, border_size: 1.0, border_color: #x3c7656, border_radius: 9.0 }
-                        lbl_mcp_badge := SLabel{ text: "Codex 就绪", draw_text +: { color: #x73e3a4, font_size: 7.2 } }
+                        lbl_mcp_badge := SLabel{ text: "就绪", draw_text +: { color: #x73e3a4, font_size: 7.2 } }
                     }
 
                     View{ width: Fill, height: 1 }
 
                     btn_codex_mode := SChipBtn{
                         text: "仅控界面"
-                        padding: Inset{left: 6, right: 6, top: 2, bottom: 2}
+                        padding: Inset{left: 5, right: 5, top: 2, bottom: 2}
                         draw_bg +: { color: #x222a36, border_color: #x3e5576 }
-                        draw_text +: { color: #x9cc2f5, font_size: 7.4 }
+                        draw_text +: { color: #x9cc2f5, font_size: 7.3 }
                     }
                     btn_ai_follow := SChipBtn{
                         text: "Follow"
-                        padding: Inset{left: 6, right: 6, top: 2, bottom: 2}
+                        padding: Inset{left: 5, right: 5, top: 2, bottom: 2}
                         draw_bg +: { color: #x233149, border_color: #x4b85e6 }
-                        draw_text +: { color: #x8ebbff, font_size: 7.4 }
+                        draw_text +: { color: #x8ebbff, font_size: 7.3 }
                     }
-                    btn_ai_clear := SChipBtn{ text: "+", padding: Inset{left: 6, right: 6, top: 2, bottom: 2} }
-                }
-
-                // Live Codex Streaming / Tool Activity Bar
-                codex_activity_bar := RoundedView{
-                    visible: false
-                    width: Fill
-                    height: Fit
-                    flow: Right
-                    align: Align{y: 0.5}
-                    spacing: 6
-                    padding: Inset{left: 8, right: 6, top: 4, bottom: 4}
-                    draw_bg +: {
-                        color: #x1a2636
-                        border_size: 1.0
-                        border_color: #x38669c
-                        border_radius: 6.0
+                    btn_agent_setup := SChipBtn{
+                        text: "⚙"
+                        padding: Inset{left: 5, right: 5, top: 2, bottom: 2}
+                        draw_bg +: { color: #x262934, border_color: #x474e63 }
+                        draw_text +: { color: #xd5dced, font_size: 7.8 }
                     }
-                    lbl_codex_activity := SLabel{
-                        width: Fill
-                        text: "Codex 思考中…"
-                        draw_text +: { color: #x8ec8ff, font_size: 7.8 }
-                    }
-                    btn_ai_stop := SChipBtn{
-                        text: "■ 停止"
-                        padding: Inset{left: 6, right: 6, top: 2, bottom: 2}
-                        draw_bg +: { color: #x382024, border_color: #x8f3f4a }
-                        draw_text +: { color: #xffa8b2, font_size: 7.4 }
-                    }
+                    btn_ai_clear := SChipBtn{ text: "+", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
                 }
 
                 // Long engineering replies scroll with the conversation. Action buttons
@@ -167,7 +147,30 @@ macro_rules! studio_conversation_panel {
 
                         $(
                             $bubble := SChatBubble{
-                                $sender := SLabelMuted{ text: "" }
+                                View{
+                                    width: Fill
+                                    height: Fit
+                                    flow: Right
+                                    align: Align{y: 0.5}
+                                    spacing: 4
+                                    $sender := SLabelMuted{ text: "" }
+                                    View{ width: Fill, height: 1 }
+                                    $copy := SChipBtn{
+                                        text: "❐ 复制"
+                                        padding: Inset{left: 5, right: 5, top: 1, bottom: 1}
+                                        draw_bg +: {
+                                            color: #x232630
+                                            color_hover: #x33394a
+                                            border_color: #x353948
+                                            border_radius: 3.0
+                                        }
+                                        draw_text +: {
+                                            color: #x94a0b8
+                                            color_hover: #xf4f7ff
+                                            font_size: 7.1
+                                        }
+                                    }
+                                }
                                 $message := SChatMarkdown{ body: "" }
                             }
                         )+
@@ -300,6 +303,34 @@ macro_rules! studio_conversation_panel {
                     }
                 }
 
+                // Live Agent Streaming / Tool Activity Bar (docked directly above composer)
+                codex_activity_bar := RoundedView{
+                    visible: false
+                    width: Fill
+                    height: Fit
+                    flow: Right
+                    align: Align{y: 0.5}
+                    spacing: 6
+                    padding: Inset{left: 8, right: 6, top: 4, bottom: 4}
+                    draw_bg +: {
+                        color: #x1a2636
+                        border_size: 1.0
+                        border_color: #x38669c
+                        border_radius: 6.0
+                    }
+                    lbl_codex_activity := SLabel{
+                        width: Fill
+                        text: "思考中…"
+                        draw_text +: { color: #x8ec8ff, font_size: 7.8 }
+                    }
+                    btn_ai_stop := SChipBtn{
+                        text: "■ 停止"
+                        padding: Inset{left: 6, right: 6, top: 2, bottom: 2}
+                        draw_bg +: { color: #x382024, border_color: #x8f3f4a }
+                        draw_text +: { color: #xffa8b2, font_size: 7.4 }
+                    }
+                }
+
                 // Composer Input + Send Button
                 View{
                     width: Fill
@@ -311,7 +342,7 @@ macro_rules! studio_conversation_panel {
                     ai_input := TextInputFlat{
                         width: Fill
                         height: 30
-                        empty_text: "问 Codex、报 UX 问题，或发工艺指令…"
+                        empty_text: "问当前助手、报 UX 问题，或发工艺指令…"
                     }
                     btn_ai_send := SEmeraldBtn{
                         text: "↑"
@@ -331,6 +362,10 @@ studio_conversation_panel! {
     sender: [
         chat_who_0, chat_who_1, chat_who_2, chat_who_3, chat_who_4,
         chat_who_5, chat_who_6, chat_who_7, chat_who_8, chat_who_9
+    ]
+    copy: [
+        chat_copy_0, chat_copy_1, chat_copy_2, chat_copy_3, chat_copy_4,
+        chat_copy_5, chat_copy_6, chat_copy_7, chat_copy_8, chat_copy_9
     ]
     message: [
         chat_txt_0, chat_txt_1, chat_txt_2, chat_txt_3, chat_txt_4,

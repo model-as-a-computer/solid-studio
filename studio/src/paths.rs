@@ -226,28 +226,90 @@ pub fn resolve_occt_cli_bin() -> Option<PathBuf> {
         .or_else(|| find_on_path("solid-occt-cli"))
 }
 
+/// Resolve the real user home even inside Relax JIT's private `HOME` sandbox.
+pub fn resolve_real_home() -> Option<PathBuf> {
+    for key in ["SOLID_REAL_HOME", "SOLID_INPUT_HOME"] {
+        if let Some(v) = std::env::var_os(key).filter(|s| !s.is_empty()) {
+            let p = PathBuf::from(v);
+            if p.is_dir() {
+                return Some(p);
+            }
+        }
+    }
+    user_home()
+}
+
+fn find_on_agent_path(bin: &str) -> Option<PathBuf> {
+    if let Some(path_env) = std::env::var_os("SOLID_CODEX_PATH").filter(|s| !s.is_empty()) {
+        for dir in std::env::split_paths(&path_env) {
+            let full = dir.join(bin);
+            if full.is_file() {
+                return Some(full);
+            }
+        }
+    }
+    find_on_path(bin)
+}
+
 /// Auto-discover `octos` CLI runtime binary across portable locations.
 pub fn resolve_octos_bin() -> Option<PathBuf> {
+    for key in ["SOLID_OCTOS_CLI", "OCTOS_BIN"] {
+        if let Some(env_val) = std::env::var_os(key).filter(|s| !s.is_empty()) {
+            let p = PathBuf::from(env_val);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
     let mut candidates = Vec::new();
-    if let Some(home) = user_home() {
+    for home in [resolve_real_home(), input_home(), user_home()].into_iter().flatten() {
         candidates.push(home.join(".local/bin/octos"));
+        candidates.push(home.join(".octos/bin/octos"));
+        candidates.push(home.join(".cargo/bin/octos"));
     }
     candidates.push(PathBuf::from("/opt/homebrew/bin/octos"));
     candidates.push(PathBuf::from("/usr/local/bin/octos"));
     candidates
         .into_iter()
         .find(|p| p.is_file())
-        .or_else(|| find_on_path("octos"))
+        .or_else(|| find_on_agent_path("octos"))
+}
+
+/// Auto-discover Google Antigravity `agy` CLI binary across portable locations.
+pub fn resolve_agy_bin() -> Option<PathBuf> {
+    for key in ["SOLID_AGY_CLI", "AGY_BIN"] {
+        if let Some(env_val) = std::env::var_os(key).filter(|s| !s.is_empty()) {
+            let p = PathBuf::from(env_val);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    let mut candidates = Vec::new();
+    for home in [resolve_real_home(), input_home(), user_home()].into_iter().flatten() {
+        candidates.push(home.join(".local/bin/agy"));
+        candidates.push(home.join(".cargo/bin/agy"));
+    }
+    candidates.push(PathBuf::from("/opt/homebrew/bin/agy"));
+    candidates.push(PathBuf::from("/usr/local/bin/agy"));
+    candidates
+        .into_iter()
+        .find(|p| p.is_file())
+        .or_else(|| find_on_agent_path("agy"))
 }
 
 /// Auto-discover `codex` CLI binary for the persistent `codex app-server` assistant.
 pub fn resolve_codex_bin() -> Option<PathBuf> {
-    if let Some(env_val) = std::env::var_os("SOLID_CODEX_CLI").filter(|s| !s.is_empty()) {
-        let p = PathBuf::from(env_val);
-        return p.is_file().then_some(p);
+    for key in ["SOLID_CODEX_CLI", "CODEX_BIN"] {
+        if let Some(env_val) = std::env::var_os(key).filter(|s| !s.is_empty()) {
+            let p = PathBuf::from(env_val);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
     }
     let mut candidates = Vec::new();
-    for home in [input_home(), user_home()].into_iter().flatten() {
+    for home in [resolve_real_home(), input_home(), user_home()].into_iter().flatten() {
         candidates.push(home.join(".local/bin/codex"));
         candidates.push(home.join(".cargo/bin/codex"));
     }
@@ -256,7 +318,12 @@ pub fn resolve_codex_bin() -> Option<PathBuf> {
     candidates
         .into_iter()
         .find(|p| p.is_file())
-        .or_else(|| find_on_path("codex"))
+        .or_else(|| find_on_agent_path("codex"))
+}
+
+/// Path for persisted non-credential local agent profile (`runtime`, `model`, `effort`, `mode`).
+pub fn agent_profile_path() -> PathBuf {
+    solidworks_home().join("agent_profile.json")
 }
 
 /// Resolve working directory for Codex assistant tools (source repo root when launched via JIT).

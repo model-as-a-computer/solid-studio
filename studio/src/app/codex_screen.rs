@@ -223,7 +223,8 @@ impl App {
             self.close_screen_picker(cx);
             cx.set_key_focus(self.ui.widget(cx, ids!(ai_input)).area());
         }
-        self.state.push_receipt(format!("⌖ 已添加屏幕选区 {label}，输入问题后回车发给 Codex"));
+        let rt_name = self.state.codex_bridge.active_runtime_name();
+        self.state.push_receipt(format!("⌖ 已添加屏幕选区 {label}，输入问题后回车发给 {rt_name}"));
         self.sync_ui(cx);
     }
 
@@ -302,7 +303,9 @@ impl App {
                 window_logical_size: [win_size.x, win_size.y],
             });
         } else {
-            self.state.begin_codex_stream_reply("Codex 思考中…");
+            let rt_name = self.state.codex_bridge.active_runtime_name();
+            self.state
+                .begin_codex_stream_reply(&format!("{rt_name} 思考中…"));
             let cwd = paths::resolve_codex_cwd();
             self.state.codex_bridge.send_turn(
                 CodexTurnRequest {
@@ -340,14 +343,15 @@ impl App {
         } else {
             Vec::new()
         };
+        let rt_name = self.state.codex_bridge.active_runtime_name();
         let status = if images.is_empty() {
-            "Codex 思考中…（文字上下文）"
+            format!("{rt_name} 思考中…（文字上下文）")
         } else if pending.selections.is_empty() {
-            "Codex 正在查看当前屏幕并思考…"
+            format!("{rt_name} 正在查看当前屏幕并思考…")
         } else {
-            "Codex 正在查看选区标注图并分析…"
+            format!("{rt_name} 正在查看选区标注图并分析…")
         };
-        self.state.set_codex_stream_placeholder(status);
+        self.state.set_codex_stream_placeholder(&status);
         let cwd = paths::resolve_codex_cwd();
         self.state.codex_bridge.send_turn(
             CodexTurnRequest {

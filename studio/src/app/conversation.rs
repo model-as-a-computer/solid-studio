@@ -73,15 +73,18 @@ impl App {
     pub(super) fn sync_pure_octos_pane(&mut self, cx: &mut Cx) {
         let ready = self.state.engine_ready();
         let codex = &self.state.codex_bridge;
+        let rt_name = codex.active_runtime_name();
         let codex_ready = codex.available();
-        let badge = if codex.thinking || codex.pending_approval.is_some() {
-            codex.status_badge()
+        let badge = if codex.pending_approval.is_some() {
+            "待审批".into()
+        } else if codex.thinking {
+            "思考中".into()
         } else if codex_ready && ready {
             format!("MCP {}", self.state.octos_bridge.mcp_tool_count)
         } else if codex_ready {
             "就绪".into()
         } else {
-            self.state.octos_bridge.connection_badge()
+            format!("未装 {rt_name}")
         };
         let (bg, border, fg) = if codex.pending_approval.is_some() {
             (
@@ -114,7 +117,7 @@ impl App {
         self.ui
             .widget(cx, ids!(connection_dot))
             .set_visible(cx, codex_ready || ready);
-        self.ui.label(cx, ids!(octos_title)).set_text(cx, "Codex");
+        self.ui.label(cx, ids!(octos_title)).set_text(cx, rt_name);
 
         // Mode button: ReadOnly vs WorkspaceWrite
         let mode_btn = self.ui.button(cx, ids!(btn_codex_mode));
@@ -151,9 +154,9 @@ impl App {
             let act = if self.pending_codex_capture.is_some() {
                 "正在截取当前屏幕与控件树…".to_string()
             } else if codex.activity.is_empty() {
-                "Codex 思考中…".to_string()
+                format!("{rt_name} 思考中…")
             } else {
-                format!("Codex · {}", codex.activity)
+                format!("{rt_name} · {}", codex.activity)
             };
             self.ui
                 .label(cx, ids!(lbl_codex_activity))
@@ -227,12 +230,13 @@ impl App {
             )
         };
         Self::style_pill(cx, &self.ui.widget(cx, ids!(btn_ai_screen)), sbg, sbd, sfg);
+        let model_tag = codex.active_model_label();
         let thread_lbl = match &codex.thread_id {
             Some(tid) => {
                 let tail: String = tid.chars().rev().take(6).collect::<String>().chars().rev().collect();
-                format!("会话 #{tail}")
+                format!("{model_tag} · #{tail}")
             }
-            None => "新会话 · ⌘⇧I 选区".into(),
+            None => format!("{model_tag} · ⌘⇧I"),
         };
         self.ui
             .label(cx, ids!(lbl_codex_thread))
@@ -263,12 +267,41 @@ impl App {
         let total = self.state.chat.len();
         let start = total.saturating_sub(max_shown);
         let recent = &self.state.chat[start..];
-        for (i, (bid, wid, tid)) in bubbles.iter().enumerate() {
+        let now = Cx::monotonic_now();
+        let copied_idx = self
+            .copied_chat_feedback
+            .filter(|(_, ts)| (now - *ts) < 2.0)
+            .map(|(idx, _)| idx);
+        self.visible_chat_indices.clear();
+        for (i, (bid, wid, cid, tid)) in bubbles.iter().enumerate() {
             if let Some(msg) = recent.get(i) {
+                let msg_idx = start + i;
+                self.visible_chat_indices.push(msg_idx);
                 self.ui.view(cx, *bid).set_visible(cx, true);
-                self.ui
-                    .label(cx, *wid)
-                    .set_text(cx, if msg.from_user { "你" } else { "Codex" });
+                let who = if msg.from_user {
+                    "你"
+                } else {
+                    msg.speaker.as_deref().unwrap_or(rt_name)
+                };
+                self.ui.label(cx, *wid).set_text(cx, who);
+                let just_copied = copied_idx == Some(msg_idx);
+                let copy_btn = self.ui.button(cx, *cid);
+                copy_btn.set_visible(cx, !msg.text.trim().is_empty());
+                copy_btn.set_text(cx, if just_copied { "✓ 已复制" } else { "❐ 复制" });
+                let (cbg, cbd, cfg) = if just_copied {
+                    (
+                        vec4(0.11, 0.21, 0.16, 1.0),
+                        vec4(0.24, 0.56, 0.39, 1.0),
+                        vec4(0.49, 0.92, 0.67, 1.0),
+                    )
+                } else {
+                    (
+                        vec4(0.14, 0.15, 0.19, 1.0),
+                        vec4(0.21, 0.23, 0.28, 1.0),
+                        vec4(0.58, 0.63, 0.72, 1.0),
+                    )
+                };
+                Self::style_pill(cx, &self.ui.widget(cx, *cid), cbg, cbd, cfg);
                 self.ui.widget(cx, *tid).set_text(cx, &msg.text);
                 let bw = self.ui.widget(cx, *bid);
                 if msg.from_user {
