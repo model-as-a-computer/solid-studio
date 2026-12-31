@@ -63,6 +63,58 @@ macro_rules! studio_ship_panel {
                     lbl_ship_export_detail := SWrapMuted{ text: "", draw_text +: { font_size: 7.1 } }
                 }
 
+                // Phase 5: Interactive 2D GD&T + Section A-A Drawing Exporter (PDF + DXF)
+                ship_gdt_card := SCard{
+                    spacing: 4
+                    padding: Inset{left: 8, right: 8, top: 5, bottom: 5}
+                    draw_bg +: { color: #x1c2530, border_color: #x3c6da8 }
+                    SLabelBold{ text: "2D 工程图 · 三视图 + 剖视图 A-A + GD&T", draw_text +: { color: #x8cc8ff, font_size: 7.9 } }
+                    View{
+                        width: Fill, height: Fit, flow: Right, spacing: 3
+                        btn_gdt_ra16 := SChipBtn{ width: Fill, text: "Ra 1.6" }
+                        btn_gdt_ra32 := SChipBtn{ width: Fill, text: "Ra 3.2" }
+                        btn_gdt_ra63 := SChipBtn{ width: Fill, text: "Ra 6.3" }
+                        btn_gdt_sec_x := SChipBtn{ text: "剖X" }
+                        btn_gdt_sec_y := SChipBtn{ text: "剖Y" }
+                        btn_gdt_sec_z := SChipBtn{ text: "剖Z" }
+                    }
+                    btn_ship_export_gdt := SChipBtn{
+                        width: Fill
+                        text: "📐 导出三视图+剖视+GD&T (A3 PDF + DXF)"
+                    }
+                    lbl_ship_gdt_summary := SWrapMuted{
+                        visible: false
+                        text: ""
+                        draw_text +: { color: #x9fcaf7, font_size: 7.2 }
+                    }
+                }
+
+                // Phase 5: Full-Format CAD Interop & One-Click Complete Factory Variant Pack
+                ship_interop_card := SCard{
+                    spacing: 4
+                    padding: Inset{left: 8, right: 8, top: 5, bottom: 5}
+                    draw_bg +: { color: #x1b2724, border_color: #x337660 }
+                    SLabelBold{ text: "全格式 CAD 互操作与工厂变体包", draw_text +: { color: #x73e3a4, font_size: 7.9 } }
+                    View{
+                        width: Fill, height: Fit, flow: Right, spacing: 3
+                        btn_exp_glb := SChipBtn{ width: Fill, text: "GLB 整机" }
+                        btn_exp_obj := SChipBtn{ width: Fill, text: "OBJ 整机" }
+                        btn_exp_igs := SChipBtn{ width: Fill, text: "IGES" }
+                        btn_exp_step := SChipBtn{ width: Fill, text: "STEP" }
+                    }
+                    btn_exp_factory_pack := SChipBtn{
+                        width: Fill
+                        text: "📦 打包完整工厂包 (URDF+STEP+GD&T+DXF+NC+3MF)"
+                        draw_bg +: { color: #x193125, color_hover: #x224433, border_color: #x3b8c60 }
+                        draw_text +: { color: #x73e3a4 }
+                    }
+                    lbl_ship_interop_summary := SWrapMuted{
+                        visible: false
+                        text: ""
+                        draw_text +: { color: #x98dcc3, font_size: 7.2 }
+                    }
+                }
+
                 ship_robot_card := SCard{
                     spacing: 5
                     padding: Inset{left:8,right:8,top:7,bottom:7}
@@ -111,6 +163,29 @@ macro_rules! studio_ship_panel {
                             border_radius: 4.0
                         }
                         draw_text +: { color: #xaad2ff, text_style: theme.font_bold{ font_size: 7.8 } }
+                    }
+
+                    // Phase 5: Real Direct LAN / HTTP 3D Printer Link (Klipper / OctoPrint / Bambu LAN)
+                    SLabelBold{ text: "局域网实机直连 (Klipper / OctoPrint / Bambu LAN)", draw_text +: { color: #x9ecbff, font_size: 7.5 } }
+                    View{
+                        width: Fill, height: Fit, flow: Right, spacing: 3
+                        btn_lan_klipper := SChipBtn{ width: Fill, text: "Klipper" }
+                        btn_lan_octo := SChipBtn{ width: Fill, text: "OctoPrint" }
+                        btn_lan_bambu := SChipBtn{ width: Fill, text: "Bambu LAN" }
+                    }
+                    View{
+                        width: Fill, height: Fit, flow: Right, spacing: 3
+                        lan_printer_host := TextInputFlat{ width: Fill, height: 24, empty_text: "IP:端口 (如 192.168.1.50:7125)" }
+                        lan_printer_key := TextInputFlat{ width: 92, height: 24, empty_text: "Key/Access" }
+                    }
+                    View{
+                        width: Fill, height: Fit, flow: Right, spacing: 4
+                        btn_lan_probe := SChipBtn{ width: Fill, text: "🔗 测试连接" }
+                        btn_lan_send := SChipBtn{ width: Fill, text: "🚀 直连发送打印机" }
+                    }
+                    lbl_lan_status := SWrapMuted{
+                        text: "未连接（支持局域网实机状态查询与 .gcode/.3mf 直传）"
+                        draw_text +: { color: #xb2c8e8, font_size: 7.1 }
                     }
                 }
 

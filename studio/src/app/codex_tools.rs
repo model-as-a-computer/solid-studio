@@ -154,6 +154,7 @@ pub(crate) fn dispatch_state_tool(
         "studio_measure" => handle_measure(state, args),
         "studio_edit_geometry" => handle_edit_geometry(state, args),
         "studio_prep_process" => handle_prep_process(state, args),
+        "studio_export_deliverable" => handle_export_deliverable(state, args),
         "studio_navigate" => handle_navigate(state, args),
         "studio_view_control" => handle_view_control(state, args),
         "studio_run_analysis" => handle_run_analysis(state, args),
@@ -778,6 +779,134 @@ fn handle_prep_process(
                 "process": process,
                 "action": action,
                 "prep": prep,
+                "live_state": build_state_summary(state),
+            }),
+            fx,
+        ),
+        Err(e) => (false, json!({ "ok": false, "error": e }), fx),
+    }
+}
+
+fn handle_export_deliverable(
+    state: &mut StudioState,
+    args: &Value,
+) -> (bool, Value, ToolUiSideEffects) {
+    let fx = ToolUiSideEffects::default();
+    let kind = args
+        .get("kind")
+        .and_then(Value::as_str)
+        .unwrap_or("factory_pack")
+        .trim()
+        .to_ascii_lowercase();
+
+    let resolve_part = |st: &StudioState| -> Option<String> {
+        args.get("part")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .and_then(|h| resolve_part_id(st, h).0)
+            .or_else(|| (!st.selected_part_id.is_empty()).then(|| st.selected_part_id.clone()))
+    };
+
+    let result: Result<Value, String> = match kind.as_str() {
+        "drawing_gdt" => {
+            let Some(pid) = resolve_part(state) else {
+                return (false, json!({ "ok": false, "error": "未找到目标工程图部件" }), fx);
+            };
+            let sec_ax = args.get("section_axis").and_then(Value::as_str);
+            let sec_ratio = args.get("section_ratio").and_then(Value::as_f64).map(|v| v as f32);
+            let ra = args.get("surface_ra_um").and_then(Value::as_f64).map(|v| v as f32);
+            let gen_tol = args.get("general_tolerance").and_then(Value::as_str);
+            let custom_gdts = args
+                .get("gdt_callouts")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|item| {
+                            let sym = solid_geometry::drawing_2d::GdtSymbol::parse_loose(
+                                item.get("symbol").and_then(Value::as_str).unwrap_or("flatness"),
+                            );
+                            let tol = item
+                                .get("tolerance_mm")
+                                .and_then(Value::as_f64)
+                                .unwrap_or(0.05) as f32;
+                            Some(solid_geometry::drawing_2d::GdtCallout {
+                                symbol: sym,
+                                tolerance_mm: tol,
+                                diameter_zone: item
+                                    .get("diameter_zone")
+                                    .and_then(Value::as_bool)
+                                    .unwrap_or(false),
+                                datum_ref: item
+                                    .get("datum_ref")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("A")
+                                    .to_string(),
+                                feature_note: item
+                                    .get("feature_note")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("CRITICAL FEATURE")
+                                    .to_string(),
+                            })
+                        })
+                        .collect::<Vec<_>>()
+                });
+            state.export_part_drawing_gdt(&pid, sec_ax, sec_ratio, ra, gen_tol, custom_gdts)
+        }
+        "cad_export" => {
+            let fmt = args.get("format").and_then(Value::as_str).unwrap_or("glb");
+            let part_opt = args
+                .get("part")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .and_then(|h| resolve_part_id(state, h).0);
+            let whole = args
+                .get("whole_assembly")
+                .and_then(Value::as_bool)
+                .unwrap_or(part_opt.is_none());
+            state.export_cad_format(fmt, part_opt.as_deref(), whole)
+        }
+        "factory_pack" => {
+            let pname = args.get("pack_name").and_then(Value::as_str);
+            state.export_complete_factory_pack(pname)
+        }
+        "printer_probe" => {
+            let proto = args
+                .get("protocol")
+                .and_then(Value::as_str)
+                .map(solid_geometry::printer_link::PrinterProtocol::parse_loose);
+            let host = args.get("host").and_then(Value::as_str);
+            let port = args.get("port").and_then(Value::as_u64).map(|v| v as u16);
+            let api_key = args.get("api_key").and_then(Value::as_str);
+            let access = args.get("access_code").and_then(Value::as_str);
+            let serial = args.get("serial_number").and_then(Value::as_str);
+            Ok(state.probe_lan_printer(proto, host, port, api_key, access, serial))
+        }
+        "printer_send" => {
+            let proto = args
+                .get("protocol")
+                .and_then(Value::as_str)
+                .map(solid_geometry::printer_link::PrinterProtocol::parse_loose);
+            let host = args.get("host").and_then(Value::as_str);
+            let port = args.get("port").and_then(Value::as_u64).map(|v| v as u16);
+            let api_key = args.get("api_key").and_then(Value::as_str);
+            let access = args.get("access_code").and_then(Value::as_str);
+            let fp = args.get("file_path").and_then(Value::as_str);
+            let start = args
+                .get("start_print")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            state.send_to_lan_printer(proto, host, port, api_key, access, fp, start)
+        }
+        other => Err(format!("不支持的交付导出类型：{other}")),
+    };
+
+    match result {
+        Ok(deliverable) => (
+            true,
+            json!({
+                "ok": true,
+                "kind": kind,
+                "deliverable": deliverable,
                 "live_state": build_state_summary(state),
             }),
             fx,
@@ -2449,6 +2578,137 @@ mod codex_tools_tests {
         assert!(ok, "{r_vc}");
         assert!(r_vc["prep"]["molds_required"].as_u64().unwrap() >= 2);
         assert_eq!(r_vc["prep"]["crossover_table"].as_array().unwrap().len(), 8);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn studio_export_deliverable_phase5_gdt_interop_factory_pack_and_printer_link_work() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let dir = std::env::temp_dir().join(format!(
+            "solid_studio_phase5_deliv_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let tris = solid_geometry::sheet_metal::build_bent_sheet_bracket(
+            90.0,
+            60.0,
+            2.5,
+            15.0,
+            &[([-28.0, 0.0], 4.2), ([28.0, 0.0], 4.2)],
+        )
+        .unwrap();
+        let mesh_path = dir.join("base_bracket.meshbin");
+        crate::cad_loader::triangles_to_trimesh(&tris)
+            .write_meshbin(&mesh_path)
+            .unwrap();
+        let urdf_path = dir.join("test_bot.urdf");
+        std::fs::write(
+            &urdf_path,
+            "<robot name=\"test_bot\">\n  <link name=\"chassis_base_link\">\n    <visual><geometry><mesh filename=\"old.stl\" scale=\"0.001 0.001 0.001\"/></geometry></visual>\n  </link>\n</robot>\n",
+        )
+        .unwrap();
+
+        let mut st = sample_state();
+        if let Some(g) = &mut st.graph {
+            g.source_path = urdf_path.display().to_string();
+            g.parts[0].meshbin_path = mesh_path.display().to_string();
+            g.parts[0].metrics =
+                crate::cad_loader::compute_part_metrics(&tris, &g.parts[0].part_id, None);
+            g.parts[0].assigned_process = ProcessKind::Cnc;
+            g.parts.truncate(1);
+            g.recompute_rollup();
+        }
+
+        // 1. 2D GD&T + 45° Hatched Section A-A PDF + DXF
+        let (ok, r_gdt, _) = dispatch_state_tool(
+            &mut st,
+            "studio_export_deliverable",
+            &json!({
+                "kind": "drawing_gdt",
+                "part": "chassis_base_link",
+                "section_axis": "y",
+                "surface_ra_um": 1.6,
+                "gdt_callouts": [
+                    { "symbol": "flatness", "tolerance_mm": 0.05, "datum_ref": "A", "feature_note": "TOP DECK" },
+                    { "symbol": "position", "tolerance_mm": 0.10, "diameter_zone": true, "datum_ref": "A|B", "feature_note": "2x M3 PEM" }
+                ]
+            }),
+        );
+        assert!(ok, "{r_gdt}");
+        assert!(std::path::Path::new(r_gdt["deliverable"]["pdf_path"].as_str().unwrap()).is_file());
+        assert!(std::path::Path::new(r_gdt["deliverable"]["dxf_path"].as_str().unwrap()).is_file());
+        assert!(r_gdt["deliverable"]["section_hatch_count"].as_u64().unwrap() > 4);
+
+        // 2. Full-format CAD interop: GLB, OBJ, IGES, STEP
+        for fmt in ["glb", "obj", "igs", "step"] {
+            let (ok, r_fmt, _) = dispatch_state_tool(
+                &mut st,
+                "studio_export_deliverable",
+                &json!({ "kind": "cad_export", "format": fmt, "part": "chassis_base_link" }),
+            );
+            assert!(ok, "{fmt}: {r_fmt}");
+            let fp = r_fmt["deliverable"]["path"].as_str().unwrap();
+            assert!(std::path::Path::new(fp).is_file(), "missing {fmt}: {fp}");
+        }
+
+        // 3. Complete Factory Production Pack ZIP (clean URDF + STEP + GD&T + CNC G-Code + GLB + OBJ + IGES)
+        let (ok, r_pack, _) = dispatch_state_tool(
+            &mut st,
+            "studio_export_deliverable",
+            &json!({ "kind": "factory_pack", "pack_name": "unit_test_factory" }),
+        );
+        assert!(ok, "{r_pack}");
+        let zp = r_pack["deliverable"]["zip_path"].as_str().unwrap();
+        assert!(std::path::Path::new(zp).is_file(), "missing zip: {zp}");
+        assert!(r_pack["deliverable"]["zip_entry_count"].as_u64().unwrap() >= 8);
+
+        // 4. Real TCP Klipper/Moonraker Probe + Multipart Upload
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let srv = std::thread::spawn(move || {
+            for _ in 0..3 {
+                let (mut s, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 4096];
+                let n = s.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let body = if req.starts_with("GET /printer/info") {
+                    r#"{"result":{"state":"ready","software_version":"v0.12.0"}}"#
+                } else if req.starts_with("GET /printer/objects/query") {
+                    r#"{"result":{"status":{"extruder":{"temperature":210.0},"heater_bed":{"temperature":60.0}}}}"#
+                } else {
+                    r#"{"item":{"path":"test.gcode"},"print_started":false}"#
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = s.write_all(resp.as_bytes());
+            }
+        });
+        let gcode_file = dir.join("test.gcode");
+        std::fs::write(&gcode_file, "G28\nG1 X5 Y5 F1000\n").unwrap();
+
+        let (ok, r_pr, _) = dispatch_state_tool(
+            &mut st,
+            "studio_export_deliverable",
+            &json!({ "kind": "printer_probe", "protocol": "klipper", "host": "127.0.0.1", "port": port }),
+        );
+        assert!(ok, "{r_pr}");
+        assert_eq!(r_pr["deliverable"]["reachable"], true);
+
+        let (ok, r_sd, _) = dispatch_state_tool(
+            &mut st,
+            "studio_export_deliverable",
+            &json!({ "kind": "printer_send", "protocol": "klipper", "host": "127.0.0.1", "port": port, "file_path": gcode_file.display().to_string(), "start_print": false }),
+        );
+        assert!(ok, "{r_sd}");
+        assert_eq!(r_sd["deliverable"]["sent"], true);
+        srv.join().unwrap();
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -197,6 +197,47 @@ impl App {
         };
         self.ui.label(cx,ids!(lbl_print_detail)).set_text(cx,&details);
 
+        // Phase 5: Sync 2D GD&T, Full-Format Interop, Factory Pack & Real LAN Printer Link UI
+        let p5 = &self.state.phase5;
+        for (ra, id) in [
+            (1.6_f32, ids!(btn_gdt_ra16)),
+            (3.2_f32, ids!(btn_gdt_ra32)),
+            (6.3_f32, ids!(btn_gdt_ra63)),
+        ] {
+            Self::style_layer_toggle(cx, &self.ui.widget(cx, id), (p5.gdt_ra_um - ra).abs() < 0.2);
+        }
+        for (ax, id) in [
+            ("x", ids!(btn_gdt_sec_x)),
+            ("y", ids!(btn_gdt_sec_y)),
+            ("z", ids!(btn_gdt_sec_z)),
+        ] {
+            Self::style_layer_toggle(cx, &self.ui.widget(cx, id), p5.section_axis == ax);
+        }
+        let has_gdt = !p5.last_drawing_summary.is_empty();
+        self.ui.widget(cx, ids!(lbl_ship_gdt_summary)).set_visible(cx, has_gdt);
+        if has_gdt {
+            self.ui.label(cx, ids!(lbl_ship_gdt_summary)).set_text(cx, &p5.last_drawing_summary);
+        }
+        let interop_txt = if !p5.last_factory_pack_summary.is_empty() {
+            p5.last_factory_pack_summary.as_str()
+        } else {
+            p5.last_interop_summary.as_str()
+        };
+        self.ui.widget(cx, ids!(lbl_ship_interop_summary)).set_visible(cx, !interop_txt.is_empty());
+        if !interop_txt.is_empty() {
+            self.ui.label(cx, ids!(lbl_ship_interop_summary)).set_text(cx, interop_txt);
+        }
+
+        use solid_geometry::printer_link::PrinterProtocol;
+        for (proto, id) in [
+            (PrinterProtocol::KlipperMoonraker, ids!(btn_lan_klipper)),
+            (PrinterProtocol::OctoPrint, ids!(btn_lan_octo)),
+            (PrinterProtocol::BambuLan, ids!(btn_lan_bambu)),
+        ] {
+            Self::style_layer_toggle(cx, &self.ui.widget(cx, id), p5.printer_endpoint.protocol == proto);
+        }
+        self.ui.label(cx, ids!(lbl_lan_status)).set_text(cx, &p5.printer_lan_status);
+
     }
 
     pub(super) fn sync_review_and_status(&self, cx: &mut Cx) {

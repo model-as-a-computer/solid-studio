@@ -49,6 +49,7 @@ mod selection;
 mod loading;
 mod additive_prep;
 pub(crate) mod cad_edit;
+pub(crate) mod deliverables;
 mod repair;
 mod slicing;
 mod print_preview;
@@ -267,6 +268,7 @@ pub struct StudioState {
     pub cnc: CncStageState,
     pub sla: SlaStageState,
     pub phase4: process_prep::Phase4PrepState,
+    pub phase5: deliverables::Phase5DeliverablesState,
     // ---- Delivery, Discovery, Pure Octos Chat & Receipts ----
     pub last_delivery: Option<AtomicDeliverySummary>,
     pub printer_profile: PrinterProfile,
@@ -409,6 +411,7 @@ impl StudioState {
             cnc: CncStageState::default(),
             sla: SlaStageState::default(),
             phase4: process_prep::Phase4PrepState::default(),
+            phase5: deliverables::Phase5DeliverablesState::default(),
             last_delivery: None,
             printer_profile: PrinterProfile::BambuX1C,
             printer_job: PrinterJobState::default(),

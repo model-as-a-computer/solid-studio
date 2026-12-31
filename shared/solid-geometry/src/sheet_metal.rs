@@ -1067,8 +1067,8 @@ pub fn build_bent_sheet_bracket(
     hole_xy_dia: &[([f32; 2], f32)],
 ) -> Result<Vec<Triangle>, String> {
     use makepad_csg_cad::{self as cad, extrude, Region};
-    let w = width_x.clamp(15.0, 500.0) as f64;
-    let l = length_y.clamp(15.0, 500.0) as f64;
+    let w = width_x.clamp(15.0, 1200.0) as f64;
+    let l = length_y.clamp(15.0, 1200.0) as f64;
     let t = thickness_mm.clamp(0.8, 6.0) as f64;
     let fh = flange_height_mm.clamp(0.0, 120.0) as f64;
 

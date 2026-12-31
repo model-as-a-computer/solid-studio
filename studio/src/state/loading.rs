@@ -220,6 +220,7 @@ impl StudioState {
         self.original_part_meshes.clear();
         self.last_fdm_nest_summary.clear();
         self.phase4 = process_prep::Phase4PrepState::default();
+        self.phase5 = deliverables::Phase5DeliverablesState::default();
         self.cnc.cam_part_id.clear();
         self.cnc.cam_toolpath = None;
         self.close_guard_open = false;

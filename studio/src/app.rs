@@ -1186,6 +1186,98 @@ impl MatchEvent for App {
             }
             dirty = true;
         }
+        // Phase 5 Ship Actions: GD&T 2D Drawing (PDF+DXF), Full-Format Interop, Factory Pack, LAN Printer Link
+        for (ra, id) in [
+            (1.6_f32, ids!(btn_gdt_ra16)),
+            (3.2_f32, ids!(btn_gdt_ra32)),
+            (6.3_f32, ids!(btn_gdt_ra63)),
+        ] {
+            if self.ui.button(cx, id).clicked(actions) {
+                self.state.phase5.gdt_ra_um = ra;
+                dirty = true;
+            }
+        }
+        for (ax, id) in [
+            ("x", ids!(btn_gdt_sec_x)),
+            ("y", ids!(btn_gdt_sec_y)),
+            ("z", ids!(btn_gdt_sec_z)),
+        ] {
+            if self.ui.button(cx, id).clicked(actions) {
+                self.state.phase5.section_axis = ax.to_string();
+                dirty = true;
+            }
+        }
+        if self.ui.button(cx, ids!(btn_ship_export_gdt)).clicked(actions) {
+            let pid = self.state.selected_part_id.clone();
+            if let Err(e) = self.state.export_part_drawing_gdt(&pid, None, None, None, None, None) {
+                self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
+        for (fmt, all, id) in [
+            ("glb", true, ids!(btn_exp_glb)),
+            ("obj", true, ids!(btn_exp_obj)),
+            ("igs", false, ids!(btn_exp_igs)),
+            ("step", false, ids!(btn_exp_step)),
+        ] {
+            if self.ui.button(cx, id).clicked(actions) {
+                if let Err(e) = self.state.export_cad_format(fmt, None, all) {
+                    self.state.push_receipt(e);
+                }
+                dirty = true;
+            }
+        }
+        if self.ui.button(cx, ids!(btn_exp_factory_pack)).clicked(actions) {
+            if let Err(e) = self.state.export_complete_factory_pack(None) {
+                self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
+        for (proto, id) in [
+            (solid_geometry::printer_link::PrinterProtocol::KlipperMoonraker, ids!(btn_lan_klipper)),
+            (solid_geometry::printer_link::PrinterProtocol::OctoPrint, ids!(btn_lan_octo)),
+            (solid_geometry::printer_link::PrinterProtocol::BambuLan, ids!(btn_lan_bambu)),
+        ] {
+            if self.ui.button(cx, id).clicked(actions) {
+                self.state.phase5.printer_endpoint.protocol = proto;
+                self.state.phase5.printer_endpoint.port = proto.default_port();
+                dirty = true;
+            }
+        }
+        if self.ui.button(cx, ids!(btn_lan_probe)).clicked(actions) {
+            let host = self.ui.text_input(cx, ids!(lan_printer_host)).text();
+            let key = self.ui.text_input(cx, ids!(lan_printer_key)).text();
+            let is_bambu = self.state.phase5.printer_endpoint.protocol
+                == solid_geometry::printer_link::PrinterProtocol::BambuLan;
+            let _ = self.state.probe_lan_printer(
+                None,
+                (!host.trim().is_empty()).then_some(host.as_str()),
+                None,
+                (!is_bambu && !key.trim().is_empty()).then_some(key.as_str()),
+                (is_bambu && !key.trim().is_empty()).then_some(key.as_str()),
+                None,
+            );
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_lan_send)).clicked(actions) {
+            let host = self.ui.text_input(cx, ids!(lan_printer_host)).text();
+            let key = self.ui.text_input(cx, ids!(lan_printer_key)).text();
+            let is_bambu = self.state.phase5.printer_endpoint.protocol
+                == solid_geometry::printer_link::PrinterProtocol::BambuLan;
+            if let Err(e) = self.state.send_to_lan_printer(
+                None,
+                (!host.trim().is_empty()).then_some(host.as_str()),
+                None,
+                (!is_bambu && !key.trim().is_empty()).then_some(key.as_str()),
+                (is_bambu && !key.trim().is_empty()).then_some(key.as_str()),
+                None,
+                false,
+            ) {
+                self.state.phase5.printer_lan_status = e.clone();
+                self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
 
         dirty |= self.canvas_actions(cx, actions);
         dirty |= self.view_actions(cx, actions);
@@ -1595,6 +1687,7 @@ mod tests {
             include_str!("state/loading.rs"),
             include_str!("state/additive_prep.rs"),
             include_str!("state/cad_edit.rs"),
+            include_str!("state/deliverables.rs"),
             include_str!("state/process_prep.rs"),
             include_str!("state/repair.rs"),
             include_str!("state/playback.rs"),

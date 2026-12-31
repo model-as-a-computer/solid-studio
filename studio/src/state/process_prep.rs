@@ -483,8 +483,8 @@ impl StudioState {
     ) -> Result<Value, String> {
         let orig = self.read_part_triangles(part_id)?;
         let (lo, hi) = solid_geometry::bounds(&orig)?;
-        let w = (hi[0] - lo[0]).clamp(30.0, 450.0);
-        let l = (hi[1] - lo[1]).clamp(30.0, 450.0);
+        let w = (hi[0] - lo[0]).clamp(30.0, 1200.0);
+        let l = (hi[1] - lo[1]).clamp(30.0, 1200.0);
         let cx = 0.5 * (lo[0] + hi[0]);
         let cy = 0.5 * (lo[1] + hi[1]);
         let z0 = hi[2] - thickness_mm.clamp(0.8, 6.0);
