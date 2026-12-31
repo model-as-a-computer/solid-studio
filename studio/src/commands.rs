@@ -901,7 +901,7 @@ impl StudioState {
                     cmd("切抽壳剖面"),
                     export,
                 ],
-                AdaptProcess::Sls => engineering,
+                AdaptProcess::Sls | AdaptProcess::SheetMetal | AdaptProcess::VacuumCast => engineering,
             },
         }
     }

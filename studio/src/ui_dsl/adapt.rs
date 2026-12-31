@@ -32,20 +32,37 @@ macro_rules! studio_adapt_panel {
                     btn_subtab_fit := STabBtn{ width: Fill, text: "物理试装" }
                 }
 
-                // 5-Process Independent Option Switcher (shown in ProcessSim sub-tab!)
-                adapt_proc_tabs := RoundedView{
+                // 7-Process Independent Option Switcher (shown in ProcessSim sub-tab!)
+                adapt_proc_tabs := View{
                     width: Fill
                     height: Fit
-                    flow: Right
-                    align: Align{y: 0.5}
-                    padding: Inset{left: 2, right: 2, top: 2, bottom: 2}
-                    spacing: 2
-                    draw_bg +: { color: #x1c1d22, border_size: 1.0, border_color: #x343640, border_radius: 4.5 }
-                    btn_proc_fdm := SProcessTab{ text: "FDM" }
-                    btn_proc_mold := SProcessTab{ text: "注塑" }
-                    btn_proc_cnc := SProcessTab{ text: "CNC" }
-                    btn_proc_sla := SProcessTab{ text: "SLA" }
-                    btn_proc_sls := SProcessTab{ text: "SLS" }
+                    flow: Down
+                    spacing: 3
+                    RoundedView{
+                        width: Fill
+                        height: Fit
+                        flow: Right
+                        align: Align{y: 0.5}
+                        padding: Inset{left: 2, right: 2, top: 2, bottom: 2}
+                        spacing: 2
+                        draw_bg +: { color: #x1c1d22, border_size: 1.0, border_color: #x343640, border_radius: 4.5 }
+                        btn_proc_fdm := SProcessTab{ text: "FDM" }
+                        btn_proc_mold := SProcessTab{ text: "注塑" }
+                        btn_proc_cnc := SProcessTab{ text: "CNC" }
+                        btn_proc_sla := SProcessTab{ text: "SLA" }
+                        btn_proc_sls := SProcessTab{ text: "SLS" }
+                    }
+                    RoundedView{
+                        width: Fill
+                        height: Fit
+                        flow: Right
+                        align: Align{y: 0.5}
+                        padding: Inset{left: 2, right: 2, top: 2, bottom: 2}
+                        spacing: 2
+                        draw_bg +: { color: #x191c24, border_size: 1.0, border_color: #x303645, border_radius: 4.5 }
+                        btn_proc_sheet := SProcessTab{ text: "钣金 · DXF" }
+                        btn_proc_vcast := SProcessTab{ text: "硅胶复模" }
+                    }
                 }
                 lbl_process_unavailable := SWrap{
                     visible: false
@@ -210,6 +227,24 @@ macro_rules! studio_adapt_panel {
                             btn_mat_pom := SChipBtn{ width: Fill, text: "POM", padding: Inset{left: 3, right: 3, top: 2, bottom: 2} }
                         }
                         lbl_mold_mat_spec := SLabelMuted{ text: "缩水 0.55% · 模温 70°C · 顶出屈服 32 MPa · ¥28.5/kg", draw_text +: { font_size: 7.4 } }
+                    }
+
+                    // Phase 4 Deep Mold DFM: Wall-Thickness Map, Sink Marks, Weld Lines, Parting Line & Ribs
+                    SCard{
+                        spacing: 4
+                        padding: Inset{left: 8, right: 8, top: 6, bottom: 6}
+                        draw_bg +: { color: #x1a2622, border_color: #x327154 }
+                        SLabelBold{ text: "壁厚分布 · 缩痕 · 熔接线 · 分型面", draw_text +: { color: #x73e3a4, font_size: 7.9 } }
+                        View{
+                            width: Fill, height: Fit, flow: Right, spacing: 4
+                            btn_mold_dfm_audit := SChipBtn{ width: Fill, text: "📊 深度诊断" }
+                            btn_mold_add_ribs := SChipBtn{ width: Fill, text: "➕ 均厚加强筋" }
+                        }
+                        lbl_mold_dfm_summary := SWrapMuted{
+                            visible: false
+                            text: ""
+                            draw_text +: { color: #x9be8bf, font_size: 7.3 }
+                        }
                     }
 
                     adapt_mold_fill := View{
@@ -416,6 +451,23 @@ macro_rules! studio_adapt_panel {
                         lbl_cnc_tool := SWrapMuted{ text: "选择工艺后复测可达性" }
                     }
 
+                    // Phase 4 CNC AFR & Real Multi-Op CAM G-Code Generator
+                    SCard{
+                        spacing: 5
+                        draw_bg +: { color: #x1a2230, border_color: #x36649e }
+                        SLabelBold{ text: "3D 特征识别 (AFR) 与 G-Code 刀路", draw_text +: { color: #x7bc2ff, font_size: 8.0 } }
+                        View{
+                            width: Fill, height: Fit, flow: Right, spacing: 4
+                            btn_cnc_afr := SChipBtn{ width: Fill, text: "🔍 特征识别" }
+                            btn_cnc_gcode := SChipBtn{ width: Fill, text: "⚙ 生成刀路/G-Code" }
+                        }
+                        lbl_cnc_cam_summary := SWrapMuted{
+                            visible: false
+                            text: ""
+                            draw_text +: { color: #x9fcaf7, font_size: 7.3 }
+                        }
+                    }
+
                     cnc_local := SCard{
                         spacing: 5
                         visible: false
@@ -537,6 +589,80 @@ macro_rules! studio_adapt_panel {
                     }
 
                     btn_sls_commit := SEmeraldBtn{ width: Fill, text: "✓ 定型采用 SLS 尼龙烧结" }
+                }
+
+                // --- 3E-2. Phase 4 Sheet Metal (折弯 / K 因子展开 / PEM 压铆 / 激光 DXF) ---
+                adapt_sheet_metal := ScrollYView{
+                    width: Fill
+                    height: Fill
+                    flow: Down
+                    spacing: 6
+                    visible: false
+
+                    SCard{
+                        spacing: 5
+                        draw_bg +: { color: #x1a222c, border_color: #x3a6e98 }
+                        SLabelBold{ text: "钣金材质与板厚（K 因子展开）", draw_text +: { color: #x88d4ff, font_size: 8.2 } }
+                        View{
+                            width: Fill, height: Fit, flow: Right, spacing: 3
+                            btn_sm_al5052 := SChipBtn{ width: Fill, text: "5052 铝" }
+                            btn_sm_al6061 := SChipBtn{ width: Fill, text: "6061 铝" }
+                            btn_sm_spcc := SChipBtn{ width: Fill, text: "SPCC 钢" }
+                            btn_sm_sus304 := SChipBtn{ width: Fill, text: "304 钢" }
+                        }
+                        View{
+                            width: Fill, height: Fit, flow: Right, spacing: 3
+                            btn_sm_t10 := SChipBtn{ width: Fill, text: "1.0mm" }
+                            btn_sm_t15 := SChipBtn{ width: Fill, text: "1.5mm" }
+                            btn_sm_t20 := SChipBtn{ width: Fill, text: "2.0mm" }
+                            btn_sm_t30 := SChipBtn{ width: Fill, text: "3.0mm" }
+                        }
+                        View{
+                            width: Fill, height: Fit, flow: Right, spacing: 4
+                            btn_sm_unfold := SChipBtn{ width: Fill, text: "📐 折弯识别 & 展开" }
+                            btn_sm_export_dxf := SChipBtn{ width: Fill, text: "⚡ 导出激光 DXF" }
+                        }
+                        btn_sm_make_bracket := SChipBtn{
+                            width: Fill
+                            text: "🔧 转为带 90° 折边与 PEM 孔钣金件"
+                        }
+                        lbl_sm_summary := SWrapMuted{
+                            text: "点击「折弯识别 & 展开」自动识别板厚、折弯线、K 因子料片尺寸与 PEM 压铆螺母/螺柱。"
+                            draw_text +: { color: #xb2d8f8, font_size: 7.4 }
+                        }
+                    }
+
+                    btn_sm_assign := SEmeraldBtn{ width: Fill, text: "✓ 设为钣金折弯件并导出 DXF" }
+                }
+
+                // --- 3E-3. Phase 4 Vacuum Casting (硅胶复模 / 小批量 TCO 交叉) ---
+                adapt_vacuum_cast := ScrollYView{
+                    width: Fill
+                    height: Fill
+                    flow: Down
+                    spacing: 6
+                    visible: false
+
+                    SCard{
+                        spacing: 5
+                        draw_bg +: { color: #x27211a, border_color: #x946b32 }
+                        SLabelBold{ text: "硅胶复模聚氨酯材料与模数评估", draw_text +: { color: #xf7c979, font_size: 8.2 } }
+                        View{
+                            width: Fill, height: Fit, flow: Right, spacing: 3
+                            btn_vc_abs := SChipBtn{ width: Fill, text: "仿ABS" }
+                            btn_vc_pc := SChipBtn{ width: Fill, text: "透明PC" }
+                            btn_vc_pa := SChipBtn{ width: Fill, text: "仿尼龙" }
+                            btn_vc_60a := SChipBtn{ width: Fill, text: "60A软胶" }
+                            btn_vc_v0 := SChipBtn{ width: Fill, text: "V0阻燃" }
+                        }
+                        btn_vc_analyze := SChipBtn{ width: Fill, text: "🧪 评估复模成本与批量交叉窗口" }
+                        lbl_vc_summary := SWrapMuted{
+                            text: "点击评估母模、硅胶块用量、单模寿命（16–24 模）以及与 3D 打印 / 铝模注塑的批量交叉点。"
+                            draw_text +: { color: #xf2d6a4, font_size: 7.4 }
+                        }
+                    }
+
+                    btn_vc_assign := SEmeraldBtn{ width: Fill, text: "✓ 定型采用硅胶复模" }
                 }
 
                 // --- 3F. LD-21 Anisotropic & Creep-Aware Reverse Wall Sizing Panel ---

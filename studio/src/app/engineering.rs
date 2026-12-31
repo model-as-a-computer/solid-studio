@@ -48,6 +48,14 @@ impl App {
             Self::style_variant_card(cx, &w, proc == p, col);
             self.ui.button(cx, id).set_enabled(cx, self.state.study_member().is_some());
         }
+        for (p, id, col) in [
+            (AdaptProcess::SheetMetal, ids!(btn_proc_sheet), vec4(0.42, 0.78, 0.98, 1.0)),
+            (AdaptProcess::VacuumCast, ids!(btn_proc_vcast), vec4(0.95, 0.72, 0.30, 1.0)),
+        ] {
+            let w = self.ui.widget(cx, id);
+            Self::style_variant_card(cx, &w, proc == p, col);
+            self.ui.button(cx, id).set_enabled(cx, self.state.study_member().is_some());
+        }
         let hint = self.state.study_warning(&routes).unwrap_or_default();
         self.ui.widget(cx, ids!(lbl_process_unavailable)).set_visible(cx, in_sim && !hint.is_empty());
         self.ui.label(cx, ids!(lbl_process_unavailable)).set_text(cx, &hint);
@@ -151,6 +159,12 @@ impl App {
             .view(cx, ids!(adapt_sls))
             .set_visible(cx, show_settings && proc == AdaptProcess::Sls);
         self.ui
+            .view(cx, ids!(adapt_sheet_metal))
+            .set_visible(cx, show_settings && proc == AdaptProcess::SheetMetal);
+        self.ui
+            .view(cx, ids!(adapt_vacuum_cast))
+            .set_visible(cx, show_settings && proc == AdaptProcess::VacuumCast);
+        self.ui
             .view(cx, ids!(adapt_wall_sizing))
             .set_visible(cx, sub_tab == AdaptSubTab::WallSizing);
         self.ui
@@ -190,6 +204,8 @@ impl App {
                 AdaptProcess::Cnc => self.sync_adapt_cnc(cx),
                 AdaptProcess::Sla => self.sync_adapt_sla(cx),
                 AdaptProcess::Sls => self.sync_adapt_sls(cx),
+                AdaptProcess::SheetMetal => self.sync_adapt_sheet_metal(cx),
+                AdaptProcess::VacuumCast => self.sync_adapt_vacuum_cast(cx),
             },
             AdaptSubTab::WallSizing => self.sync_adapt_wall_sizing(cx),
             AdaptSubTab::DatumLock => self.sync_adapt_datum_lock(cx),
@@ -220,6 +236,79 @@ impl App {
         let w_l = self.ui.widget(cx, ids!(btn_sls_laser));
         Self::style_layer_toggle(cx, &w_n, self.state.sls.show_nesting);
         Self::style_layer_toggle(cx, &w_l, self.state.sls.show_laser);
+    }
+
+    pub(super) fn sync_adapt_sheet_metal(&self, cx: &mut Cx) {
+        use solid_geometry::sheet_metal::SheetMaterial;
+        let p4 = &self.state.phase4;
+        for (mat, id) in [
+            (SheetMaterial::Al5052H32, ids!(btn_sm_al5052)),
+            (SheetMaterial::Al6061T6, ids!(btn_sm_al6061)),
+            (SheetMaterial::Spcc, ids!(btn_sm_spcc)),
+            (SheetMaterial::Sus304, ids!(btn_sm_sus304)),
+        ] {
+            let w = self.ui.widget(cx, id);
+            Self::style_layer_toggle(cx, &w, p4.sheet_material == mat);
+        }
+        let active_t = p4.sheet_thickness_mm.unwrap_or(2.0);
+        for (t, id) in [
+            (1.0_f32, ids!(btn_sm_t10)),
+            (1.5_f32, ids!(btn_sm_t15)),
+            (2.0_f32, ids!(btn_sm_t20)),
+            (3.0_f32, ids!(btn_sm_t30)),
+        ] {
+            let w = self.ui.widget(cx, id);
+            Self::style_layer_toggle(cx, &w, (active_t - t).abs() < 0.1);
+        }
+        if !p4.sheet_summary.is_empty() {
+            self.ui
+                .label(cx, ids!(lbl_sm_summary))
+                .set_text(cx, &p4.sheet_summary);
+        }
+        let assigned = p4
+            .specialty_assignments
+            .get(&self.state.selected_part_id)
+            .is_some_and(|a| a.process == "sheet_metal");
+        self.ui.button(cx, ids!(btn_sm_assign)).set_text(
+            cx,
+            if assigned {
+                "✓ 已设为钣金折弯件（可重新导出 DXF）"
+            } else {
+                "✓ 设为钣金折弯件并导出 DXF"
+            },
+        );
+    }
+
+    pub(super) fn sync_adapt_vacuum_cast(&self, cx: &mut Cx) {
+        use solid_geometry::vacuum_casting::VacuumResin;
+        let p4 = &self.state.phase4;
+        for (res, id) in [
+            (VacuumResin::PuAbs8400, ids!(btn_vc_abs)),
+            (VacuumResin::PuPcClear, ids!(btn_vc_pc)),
+            (VacuumResin::PuPaTough, ids!(btn_vc_pa)),
+            (VacuumResin::PuElastomer60A, ids!(btn_vc_60a)),
+            (VacuumResin::PuFlameV0, ids!(btn_vc_v0)),
+        ] {
+            let w = self.ui.widget(cx, id);
+            Self::style_layer_toggle(cx, &w, p4.vacuum_resin == res);
+        }
+        if !p4.vacuum_summary.is_empty() {
+            self.ui
+                .label(cx, ids!(lbl_vc_summary))
+                .set_text(cx, &p4.vacuum_summary);
+        }
+        let assigned = p4
+            .specialty_assignments
+            .get(&self.state.selected_part_id)
+            .is_some_and(|a| a.process == "vacuum_cast");
+        self.ui.button(cx, ids!(btn_vc_assign)).set_text(
+            cx,
+            if assigned {
+                "✓ 已定型采用硅胶复模"
+            } else {
+                "✓ 定型采用硅胶复模"
+            },
+        );
     }
 
     pub(super) fn sync_adapt_wall_sizing(&self, cx: &mut Cx) {

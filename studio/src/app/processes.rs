@@ -187,6 +187,16 @@ impl App {
             Self::style_layer_toggle(cx, &w, resin.id == mid);
         }
 
+        let has_mold_dfm = !self.state.phase4.mold_dfm_summary.is_empty();
+        self.ui
+            .widget(cx, ids!(lbl_mold_dfm_summary))
+            .set_visible(cx, has_mold_dfm);
+        if has_mold_dfm {
+            self.ui
+                .label(cx, ids!(lbl_mold_dfm_summary))
+                .set_text(cx, &self.state.phase4.mold_dfm_summary);
+        }
+
         let is_flow=m.sub_mode==MoldSubMode::Moldflow;
         let is_morph = m.sub_mode == MoldSubMode::DfmMorph;
         let is_cool = m.sub_mode == MoldSubMode::CoolingWarpage;
@@ -417,6 +427,15 @@ impl App {
             format!("当前形状 · {}",q.description())
         }else{self.state.adaptation_status()};
         self.ui.label(cx,ids!(lbl_cnc_tool)).set_text(cx,&status);
+        let has_cnc_cam = !self.state.phase4.cnc_summary.is_empty();
+        self.ui
+            .widget(cx, ids!(lbl_cnc_cam_summary))
+            .set_visible(cx, has_cnc_cam);
+        if has_cnc_cam {
+            self.ui
+                .label(cx, ids!(lbl_cnc_cam_summary))
+                .set_text(cx, &self.state.phase4.cnc_summary);
+        }
         let current = c.survey().filter(|q| c.reach_path == part.meshbin_path && !q.features.is_empty());
         self.ui.view(cx,ids!(cnc_local)).set_visible(cx,current.is_some());
         if let Some(q) = current {

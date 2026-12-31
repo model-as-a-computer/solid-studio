@@ -382,9 +382,13 @@ pub mod timestamp;
 
 pub mod additive_prep;
 pub mod cad_ops;
+pub mod cnc_cam;
 pub mod detail;
 pub mod measure;
+pub mod mold_dfm;
 pub mod repair;
+pub mod sheet_metal;
+pub mod vacuum_casting;
 
 pub mod mill_access;
 

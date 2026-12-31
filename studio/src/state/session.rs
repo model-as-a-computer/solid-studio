@@ -308,6 +308,9 @@ impl StudioState {
         self.repaired_meshes.clear();
         self.original_part_meshes.clear();
         self.last_fdm_nest_summary.clear();
+        self.phase4 = process_prep::Phase4PrepState::default();
+        self.cnc.cam_part_id.clear();
+        self.cnc.cam_toolpath = None;
         self.fullscreen = false;
         self.screen = ScreenMode::Hub;
         self.refresh_hub_discovery();

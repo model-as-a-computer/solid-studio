@@ -508,6 +508,38 @@ impl App {
                             .button(cx, ids!(btn_review_cta))
                             .set_text(cx, if self.state.powder_ready(){"✓ 定型 SLS 方案并回写整机"}else{"拼盘与抽粉待复核"});
                     }
+                    AdaptProcess::SheetMetal => {
+                        self.ui.label(cx, ids!(lbl_review_pill)).set_text(cx, "钣金折弯 · DXF");
+                        self.ui.label(cx, ids!(lbl_review_summary)).set_text(
+                            cx,
+                            &format!(
+                                "{pname} · {}",
+                                if self.state.phase4.sheet_summary.is_empty() {
+                                    self.state.phase4.sheet_material.label()
+                                } else {
+                                    self.state.phase4.sheet_summary.as_str()
+                                }
+                            ),
+                        );
+                        self.ui.button(cx, ids!(btn_review_sec)).set_text(cx, "切至硅胶复模 →");
+                        self.ui.button(cx, ids!(btn_review_cta)).set_text(cx, "✓ 定型钣金件");
+                    }
+                    AdaptProcess::VacuumCast => {
+                        self.ui.label(cx, ids!(lbl_review_pill)).set_text(cx, "硅胶复模");
+                        self.ui.label(cx, ids!(lbl_review_summary)).set_text(
+                            cx,
+                            &format!(
+                                "{pname} · {}",
+                                if self.state.phase4.vacuum_summary.is_empty() {
+                                    self.state.phase4.vacuum_resin.label()
+                                } else {
+                                    self.state.phase4.vacuum_summary.as_str()
+                                }
+                            ),
+                        );
+                        self.ui.button(cx, ids!(btn_review_sec)).set_text(cx, "← 返回工艺分配");
+                        self.ui.button(cx, ids!(btn_review_cta)).set_text(cx, "✓ 定型硅胶复模");
+                    }
                 }
                 }
             }

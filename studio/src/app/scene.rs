@@ -319,6 +319,34 @@ impl App {
                             self.state.cam_pan_y,
                         );
                     }
+                    AdaptProcess::SheetMetal => {
+                        vp.sync_part_preview(
+                            cx,
+                            &part.meshbin_path,
+                            &format!("{} · 钣金折弯", part.display_name),
+                            [0.64, 0.78, 0.90, 1.0],
+                            false,
+                            self.state.cam_yaw,
+                            self.state.cam_pitch,
+                            self.state.cam_distance,
+                            self.state.cam_pan_x,
+                            self.state.cam_pan_y,
+                        );
+                    }
+                    AdaptProcess::VacuumCast => {
+                        vp.sync_part_preview(
+                            cx,
+                            &part.meshbin_path,
+                            &format!("{} · 硅胶复模", part.display_name),
+                            [0.92, 0.72, 0.34, 1.0],
+                            false,
+                            self.state.cam_yaw,
+                            self.state.cam_pitch,
+                            self.state.cam_distance,
+                            self.state.cam_pan_x,
+                            self.state.cam_pan_y,
+                        );
+                    }
                 }
                 if self.state.is_any_sim_playing() {
                     need_anim_frame = true;

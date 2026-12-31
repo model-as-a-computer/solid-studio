@@ -517,6 +517,10 @@ fn handle_prep_process(
         .unwrap_or(match process.as_str() {
             "sla" => "auto_prep",
             "sls" => "nest_3d",
+            "cnc" => "gcode",
+            "mold" => "dfm_audit",
+            "sheet_metal" => "unfold",
+            "vacuum_cast" => "analyze",
             _ => "nest_plates",
         })
         .trim()
@@ -623,7 +627,147 @@ fn handle_prep_process(
             let grade = args.get("grade").and_then(Value::as_str);
             state.prep_sls_3d_pack(&part_ids, grade)
         }
-        _ => Err(format!("不支持的增材前处理组合：{process}/{action}")),
+        ("cnc", "afr") => {
+            let Some(pid) = resolve_single(state) else {
+                return (false, json!({ "ok": false, "error": "未找到目标 CNC 部件" }), fx);
+            };
+            let mat = args
+                .get("material")
+                .and_then(Value::as_str)
+                .map(solid_geometry::cnc_cam::CncMaterial::parse_loose);
+            let dia = args
+                .get("tool_diameter_mm")
+                .and_then(Value::as_f64)
+                .map(|v| v as f32)
+                .unwrap_or(6.0);
+            state.run_cnc_afr(&pid, mat, dia)
+        }
+        ("cnc", _) => {
+            let Some(pid) = resolve_single(state) else {
+                return (false, json!({ "ok": false, "error": "未找到目标 CNC 部件" }), fx);
+            };
+            let mat = args
+                .get("material")
+                .and_then(Value::as_str)
+                .map(solid_geometry::cnc_cam::CncMaterial::parse_loose);
+            let rough = args
+                .get("tool_diameter_mm")
+                .and_then(Value::as_f64)
+                .map(|v| v as f32);
+            let finish = args
+                .get("finish_tool_dia_mm")
+                .and_then(Value::as_f64)
+                .map(|v| v as f32);
+            let post = args
+                .get("post_processor")
+                .and_then(Value::as_str)
+                .map(solid_geometry::cnc_cam::PostProcessor::parse_loose);
+            state.run_cnc_gcode(&pid, mat, rough, finish, post)
+        }
+        ("mold", "add_ribs") => {
+            let Some(pid) = resolve_single(state) else {
+                return (false, json!({ "ok": false, "error": "未找到目标注塑部件" }), fx);
+            };
+            let cnt = args
+                .get("rib_count")
+                .and_then(Value::as_u64)
+                .map(|v| v as usize)
+                .unwrap_or(2);
+            let rib_t = args
+                .get("thickness_mm")
+                .and_then(Value::as_f64)
+                .map(|v| v as f32);
+            let rib_h = args
+                .get("rib_height_mm")
+                .and_then(Value::as_f64)
+                .map(|v| v as f32);
+            state.add_mold_ribs(&pid, cnt, rib_t, rib_h)
+        }
+        ("mold", _) => {
+            let Some(pid) = resolve_single(state) else {
+                return (false, json!({ "ok": false, "error": "未找到目标注塑部件" }), fx);
+            };
+            let axis = args.get("pull_axis").and_then(Value::as_str);
+            let draft = args
+                .get("min_draft_deg")
+                .and_then(Value::as_f64)
+                .map(|v| v as f32)
+                .unwrap_or(1.0);
+            state.run_mold_dfm_audit(&pid, axis, draft)
+        }
+        ("sheet_metal", "make_bracket") => {
+            let Some(pid) = resolve_single(state) else {
+                return (false, json!({ "ok": false, "error": "未找到目标钣金部件" }), fx);
+            };
+            let mat = args
+                .get("material")
+                .and_then(Value::as_str)
+                .map(solid_geometry::sheet_metal::SheetMaterial::parse_loose);
+            let t = args
+                .get("thickness_mm")
+                .and_then(Value::as_f64)
+                .map(|v| v as f32)
+                .unwrap_or(2.0);
+            let fh = args
+                .get("flange_height_mm")
+                .and_then(Value::as_f64)
+                .map(|v| v as f32)
+                .unwrap_or(16.0);
+            let add_pems = args
+                .get("add_pem_holes")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let export_dxf = args
+                .get("export_dxf")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            state.convert_part_to_bent_sheet_metal(&pid, mat, t, fh, add_pems, export_dxf)
+        }
+        ("sheet_metal", _) => {
+            let Some(pid) = resolve_single(state) else {
+                return (false, json!({ "ok": false, "error": "未找到目标钣金部件" }), fx);
+            };
+            let mat = args
+                .get("material")
+                .and_then(Value::as_str)
+                .map(solid_geometry::sheet_metal::SheetMaterial::parse_loose);
+            let t_ov = args
+                .get("thickness_mm")
+                .and_then(Value::as_f64)
+                .map(|v| v as f32);
+            let k_ov = args
+                .get("k_factor")
+                .and_then(Value::as_f64)
+                .map(|v| v as f32);
+            let export_dxf = args
+                .get("export_dxf")
+                .and_then(Value::as_bool)
+                .unwrap_or(action == "export_dxf");
+            let assign = args
+                .get("assign")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            state.run_sheet_metal_unfold(&pid, mat, t_ov, k_ov, export_dxf, assign)
+        }
+        ("vacuum_cast", _) => {
+            let Some(pid) = resolve_single(state) else {
+                return (false, json!({ "ok": false, "error": "未找到目标硅胶复模部件" }), fx);
+            };
+            let resin = args
+                .get("resin")
+                .and_then(Value::as_str)
+                .map(solid_geometry::vacuum_casting::VacuumResin::parse_loose);
+            let qty = args
+                .get("batch_qty")
+                .and_then(Value::as_u64)
+                .map(|v| v as u32);
+            let assign = args
+                .get("assign")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            state.run_vacuum_casting_analysis(&pid, resin, qty, assign)
+        }
+        _ => Err(format!("不支持的工艺前处理组合：{process}/{action}")),
     };
 
     match result {
@@ -729,6 +873,8 @@ fn parse_adapt_process(s: &str) -> Option<AdaptProcess> {
         "cnc" | "mill" | "machining" => Some(AdaptProcess::Cnc),
         "sla" | "resin" | "msla" => Some(AdaptProcess::Sla),
         "sls" | "mjf" | "powder" => Some(AdaptProcess::Sls),
+        "sheet_metal" | "sheet" | "钣金" => Some(AdaptProcess::SheetMetal),
+        "vacuum_cast" | "vacuum" | "silicone" | "复模" | "硅胶复模" => Some(AdaptProcess::VacuumCast),
         _ => None,
     }
 }
@@ -842,11 +988,16 @@ fn build_state_summary(state: &StudioState) -> Value {
         };
 
     let active_part = state.active_part().map(|p| {
+        let spec = state.phase4.specialty_assignments.get(&p.part_id);
+        let assigned_lbl = spec
+            .map(|s| s.process_label.as_str())
+            .unwrap_or_else(|| p.assigned_process.display_label());
         json!({
             "part_id": p.part_id,
             "display_name": p.display_name,
             "unit_id": p.unit_id,
-            "assigned_process": p.assigned_process.display_label(),
+            "assigned_process": assigned_lbl,
+            "specialty_assignment": spec,
             "recommended_process": p.recommended_process.display_label(),
             "bbox_mm": p.metrics.bbox_size_mm,
             "volume_cm3": (p.metrics.volume_cm3 * 100.0).round() / 100.0,
@@ -961,11 +1112,16 @@ fn handle_inspect_model(
                             "at_risk": f.at_risk,
                         })
                     });
+                    let spec = state.phase4.specialty_assignments.get(&p.part_id);
+                    let assigned_lbl = spec
+                        .map(|s| s.process_label.as_str())
+                        .unwrap_or_else(|| p.assigned_process.display_label());
                     json!({
                         "part_id": p.part_id,
                         "display_name": p.display_name,
                         "unit_id": p.unit_id,
-                        "assigned_process": p.assigned_process.display_label(),
+                        "assigned_process": assigned_lbl,
+                        "specialty_assignment": spec,
                         "recommended_process": p.recommended_process.display_label(),
                         "bbox_mm": [
                             (p.metrics.bbox_size_mm[0] * 10.0).round() / 10.0,
@@ -1675,13 +1831,6 @@ fn handle_modify_design(
     }
 
     if let Some(proc_s) = args.get("assign_process").and_then(Value::as_str) {
-        let Some(kind) = parse_process_kind(proc_s) else {
-            return (
-                false,
-                json!({ "ok": false, "error": format!("unknown process: {proc_s}") }),
-                effects,
-            );
-        };
         let target_pid = if let Some(hint) = args
             .get("part")
             .and_then(Value::as_str)
@@ -1700,27 +1849,50 @@ fn handle_modify_design(
         } else {
             state.selected_part_id.clone()
         };
-        if let Some(mut g) = state.graph.clone() {
-            let group = state.adapt_scope == AdaptScopeMode::IndivisibleUnit;
-            match g.assign_member(
-                &target_pid,
-                kind,
-                crate::model::DecisionState::Exploring,
-                group,
-                state.assignment_rules(),
-            ) {
-                Ok(_) => {
-                    state.push_undo_snapshot();
-                    state.graph = Some(g);
-                    state.refresh_tco();
-                    changes.push(format!("{target_pid} → {}", kind.display_label()));
-                }
-                Err(e) => {
-                    return (
-                        false,
-                        json!({ "ok": false, "error": e }),
-                        effects,
-                    );
+        let proc_norm = proc_s.trim().to_ascii_lowercase();
+        if matches!(proc_norm.as_str(), "sheet_metal" | "sheet" | "钣金") {
+            match state.run_sheet_metal_unfold(&target_pid, None, None, None, true, true) {
+                Ok(_) => changes.push(format!("{target_pid} → 钣金折弯（已导出 DXF）")),
+                Err(e) => return (false, json!({ "ok": false, "error": e }), effects),
+            }
+        } else if matches!(
+            proc_norm.as_str(),
+            "vacuum_cast" | "vacuum" | "silicone" | "复模" | "硅胶复模"
+        ) {
+            match state.run_vacuum_casting_analysis(&target_pid, None, None, true) {
+                Ok(_) => changes.push(format!("{target_pid} → 硅胶复模")),
+                Err(e) => return (false, json!({ "ok": false, "error": e }), effects),
+            }
+        } else {
+            let Some(kind) = parse_process_kind(proc_s) else {
+                return (
+                    false,
+                    json!({ "ok": false, "error": format!("unknown process: {proc_s}") }),
+                    effects,
+                );
+            };
+            if let Some(mut g) = state.graph.clone() {
+                let group = state.adapt_scope == AdaptScopeMode::IndivisibleUnit;
+                match g.assign_member(
+                    &target_pid,
+                    kind,
+                    crate::model::DecisionState::Exploring,
+                    group,
+                    state.assignment_rules(),
+                ) {
+                    Ok(_) => {
+                        state.push_undo_snapshot();
+                        state.graph = Some(g);
+                        state.refresh_tco();
+                        changes.push(format!("{target_pid} → {}", kind.display_label()));
+                    }
+                    Err(e) => {
+                        return (
+                            false,
+                            json!({ "ok": false, "error": e }),
+                            effects,
+                        );
+                    }
                 }
             }
         }
@@ -2187,6 +2359,96 @@ mod codex_tools_tests {
         assert!(ok, "{r_sls}");
         assert_eq!(r_sls["prep"]["tray_count"], 1);
         assert_eq!(r_sls["prep"]["packed_part_count"], 2);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn studio_prep_process_phase4_cnc_mold_sheet_vacuum_works_end_to_end() {
+        let dir = std::env::temp_dir().join(format!(
+            "solid_studio_phase4_prep_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // Real drilled mounting plate (120 × 80 × 10 mm) with 2× M4 clearance holes
+        let tris = solid_geometry::sheet_metal::build_bent_sheet_bracket(
+            120.0,
+            80.0,
+            2.0,
+            16.0,
+            &[([-38.0, 0.0], 4.2), ([38.0, 0.0], 4.2)],
+        )
+        .unwrap();
+        let mesh_path = dir.join("deck_plate.meshbin");
+        crate::cad_loader::triangles_to_trimesh(&tris)
+            .write_meshbin(&mesh_path)
+            .unwrap();
+
+        let mut st = sample_state();
+        if let Some(g) = &mut st.graph {
+            g.parts[0].meshbin_path = mesh_path.display().to_string();
+            g.parts[0].metrics =
+                crate::cad_loader::compute_part_metrics(&tris, &g.parts[0].part_id, None);
+            g.recompute_rollup();
+        }
+
+        // 1. CNC AFR + Real ISO Fanuc G-Code export & live toolpath attachment
+        let (ok, r_afr, _) = dispatch_state_tool(
+            &mut st,
+            "studio_prep_process",
+            &json!({ "process": "cnc", "action": "afr", "part": "chassis_base_link", "material": "AL6061" }),
+        );
+        assert!(ok, "{r_afr}");
+        assert!(r_afr["prep"]["holes"].as_array().unwrap().len() >= 2);
+
+        let (ok, r_gc, _) = dispatch_state_tool(
+            &mut st,
+            "studio_prep_process",
+            &json!({ "process": "cnc", "action": "gcode", "part": "chassis_base_link", "post_processor": "fanuc" }),
+        );
+        assert!(ok, "{r_gc}");
+        let nc_path = r_gc["prep"]["gcode_path"].as_str().unwrap();
+        assert!(std::path::Path::new(nc_path).is_file(), "missing nc: {nc_path}");
+        let nc_text = std::fs::read_to_string(nc_path).unwrap();
+        assert!(nc_text.contains("G21 G90 G17") && nc_text.contains("G83") && nc_text.contains("M30"));
+        assert!(st.cnc.cam_toolpath.is_some());
+
+        // 2. Injection Molding deep wall-thickness / sink / weld-line / parting-line audit
+        let (ok, r_mold, _) = dispatch_state_tool(
+            &mut st,
+            "studio_prep_process",
+            &json!({ "process": "mold", "action": "dfm_audit", "part": "chassis_base_link" }),
+        );
+        assert!(ok, "{r_mold}");
+        assert!(r_mold["prep"]["wall_and_parting"]["wall_median_mm"].as_f64().unwrap() > 1.5);
+        assert!(r_mold["prep"]["wall_and_parting"]["parting_segment_count"].as_u64().unwrap() > 0);
+
+        // 3. Sheet Metal bend recognition, K-factor unfold, PEM callouts, laser DXF export & assign
+        let (ok, r_sm, _) = dispatch_state_tool(
+            &mut st,
+            "studio_prep_process",
+            &json!({ "process": "sheet_metal", "action": "unfold", "part": "chassis_base_link", "material": "AL5052", "export_dxf": true, "assign": true }),
+        );
+        assert!(ok, "{r_sm}");
+        assert_eq!(r_sm["prep"]["bend_count"], 2);
+        assert_eq!(r_sm["prep"]["pem_callouts"].as_array().unwrap().len(), 2);
+        let dxf_path = r_sm["prep"]["dxf_path"].as_str().unwrap();
+        assert!(std::path::Path::new(dxf_path).is_file(), "missing dxf: {dxf_path}");
+        let dxf_text = std::fs::read_to_string(dxf_path).unwrap();
+        assert!(dxf_text.contains("CUT_OUTER") && dxf_text.contains("CUT_HOLES") && dxf_text.contains("EOF"));
+        assert!(st.phase4.specialty_assignments.contains_key("chassis_base_link"));
+
+        // 4. Vacuum Casting economics & multi-batch crossover table
+        let (ok, r_vc, _) = dispatch_state_tool(
+            &mut st,
+            "studio_prep_process",
+            &json!({ "process": "vacuum_cast", "action": "analyze", "part": "chassis_base_link", "resin": "PU-ABS", "batch_qty": 50 }),
+        );
+        assert!(ok, "{r_vc}");
+        assert!(r_vc["prep"]["molds_required"].as_u64().unwrap() >= 2);
+        assert_eq!(r_vc["prep"]["crossover_table"].as_array().unwrap().len(), 8);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

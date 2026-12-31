@@ -262,6 +262,8 @@ impl App {
                     AdaptProcess::Cnc => { self.state.select_process_tab(AdaptProcess::Sla); }
                     AdaptProcess::Sla => self.state.enter_allocate_stage(),
                     AdaptProcess::Sls => self.state.enter_adapt_sub_tab(AdaptSubTab::WallSizing),
+                    AdaptProcess::SheetMetal => { self.state.select_process_tab(AdaptProcess::VacuumCast); }
+                    AdaptProcess::VacuumCast => self.state.enter_allocate_stage(),
                 },
             }
             dirty = true;
@@ -305,6 +307,16 @@ impl App {
                             self.state.apply_cooling_warpage_optimization();
                         } else {
                             self.state.commit_active_node();
+                        }
+                    } else if self.state.adapt_process == AdaptProcess::SheetMetal {
+                        let pid = self.state.selected_part_id.clone();
+                        if let Err(e) = self.state.run_sheet_metal_unfold(&pid, None, None, None, true, true) {
+                            self.state.push_receipt(e);
+                        }
+                    } else if self.state.adapt_process == AdaptProcess::VacuumCast {
+                        let pid = self.state.selected_part_id.clone();
+                        if let Err(e) = self.state.run_vacuum_casting_analysis(&pid, None, None, true) {
+                            self.state.push_receipt(e);
                         }
                     } else {
                         self.state.commit_active_node();

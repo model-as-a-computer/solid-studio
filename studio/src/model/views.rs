@@ -377,6 +377,8 @@ pub enum AdaptProcess {
     Cnc,
     Sla,
     Sls,
+    SheetMetal,
+    VacuumCast,
 }
 
 impl AdaptProcess {
@@ -393,8 +395,8 @@ impl AdaptProcess {
     pub fn to_process_kind(self) -> ProcessKind {
         match self {
             Self::Fdm => ProcessKind::Fdm,
-            Self::Mold => ProcessKind::Mold,
-            Self::Cnc => ProcessKind::Cnc,
+            Self::Mold | Self::VacuumCast => ProcessKind::Mold,
+            Self::Cnc | Self::SheetMetal => ProcessKind::Cnc,
             Self::Sla => ProcessKind::Sla,
             Self::Sls => ProcessKind::SlsMjf,
         }
@@ -407,6 +409,8 @@ impl AdaptProcess {
             Self::Cnc => "CNC",
             Self::Sla => "SLA",
             Self::Sls => "SLS",
+            Self::SheetMetal => "钣金",
+            Self::VacuumCast => "复模",
         }
     }
 }

@@ -223,6 +223,12 @@ impl StudioState {
                     message.push_str("当前材料缺注塑物性，先换用数据完整的牌号。");
                 }
             }
+            AdaptProcess::SheetMetal => {
+                message.push_str("支持折弯识别、K 因子展开、PEM 压铆与激光 DXF 导出。");
+            }
+            AdaptProcess::VacuumCast => {
+                message.push_str("适合 15–150 套小批量试产，单套硅胶模寿命约 16–24 模。");
+            }
         }
         let kind: solid_domain::ProcessKind = route.to_process_kind().into();
         message.push_str(kind.study_guidance());

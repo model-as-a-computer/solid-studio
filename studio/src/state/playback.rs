@@ -269,6 +269,7 @@ impl StudioState {
                 self.sla.playing = next;
                 self.sla.sla_move_playing = next && self.sla.printer_arch == SlaPrinterArch::TopDownLaser;
             }
+            AdaptProcess::SheetMetal | AdaptProcess::VacuumCast => {}
         }
     }
 
@@ -298,6 +299,7 @@ impl StudioState {
                 self.sls.playing = false;
                 self.sls.phase_t = clamped;
             }
+            AdaptProcess::SheetMetal | AdaptProcess::VacuumCast => {}
             AdaptProcess::Sla => {
                 self.sla.playing = false;
                 self.sla.sla_move_playing = false;

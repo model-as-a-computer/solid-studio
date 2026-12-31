@@ -123,6 +123,14 @@ impl ProcessAvailability {
     }
 
     pub fn reason(&self, route: AdaptProcess) -> Option<Unavailable> {
+        if matches!(route, AdaptProcess::SheetMetal | AdaptProcess::VacuumCast) {
+            return self.blocked[0].filter(|r| {
+                matches!(
+                    r,
+                    Unavailable::Selection | Unavailable::Hardware | Unavailable::Mesh
+                )
+            });
+        }
         self.blocked[Self::index(route)]
     }
 

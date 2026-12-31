@@ -35,6 +35,9 @@ pub struct CncStageState {
     // Only contacts on the displayed geometry may drive the spindle.
     // C-B is inspected on the original until its redesign is applied.
     pub reach: [Option<std::sync::Arc<solid_geometry::mill_access::Survey>>; 2],
+    /// Phase 4 real generated CAM roughing/finishing/drilling toolpath for live 3D display.
+    pub cam_part_id: String,
+    pub cam_toolpath: Option<std::sync::Arc<Vec<solid_geometry::cnc_cam::CncToolpathSegment>>>,
     pub sub_mode: CncSubMode,
     pub variant: CncVariant,
     pub phase_t: f32,
@@ -52,6 +55,8 @@ impl Default for CncStageState {
             reach_path: String::new(),
             feature_focus: None,
             reach: Default::default(),
+            cam_part_id: String::new(),
+            cam_toolpath: None,
             sub_mode: CncSubMode::FiveAxis,
             variant: CncVariant::FiveAxisOneSetup,
             phase_t: 0.64,

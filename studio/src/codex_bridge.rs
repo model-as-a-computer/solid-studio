@@ -31,8 +31,13 @@ const STUDIO_CONTROL_INSTRUCTIONS: &str = "\
   2. `studio_repair_geometry`：原生纯 Rust 网格水密修复（支持单件/分支/全部待修复件 `scope=\"all_invalid\"`，自动焊接缝隙、去退化/重复面、精确分离非流形共边、统一外法向、耳切补洞及体素闭壳兜底，可撤销、不修改原 STL 文件）。\n\
   3. `studio_measure`：原生 3D 几何测量与干涉检测（单件尺寸与壁厚估算、两件间距/碰撞、整机全局干涉碰撞扫描、拓扑缺陷详情）。\n\
   4. `studio_edit_geometry`：原生纯 Rust 直接建模与布尔特征修改（平面裁切去耳朵 `trim_plane`、方槽切除 `cut_box`、在顶面/侧面加装加强板 `add_plate`、批量钻孔与沉头孔 `drill_hole`、加圆柱/凸台/加强筋 `add_box`/`add_cylinder`/`add_rib`、拆分+定位销 `split_half`、抽壳+排液孔 `hollow_shell`、平移旋转缩放、两件布尔并/差/交 `boolean_part`；支持 `ops` 原子组合，实时刷新 3D 视口、TCO、切片与 FEA，支持一键撤销）。\n\
-  5. `studio_prep_process`：增材工艺专属前处理（FDM 自动最优摆放朝向 `auto_orient`、有机树状支撑 `set_supports(tree_support=true)`、256×256 多件自动排盘与真实多件 `.gcode.3mf` 切片导出 `nest_plates`；SLA 真实物理抽壳/排液孔/蜂窝格栅与吸盘/孤岛告警 `sla/auto_prep`；SLS 3D 粉箱立体排包与 Ø3mm 清粉孔滞留粉检测 `sls/nest_3d`）。\n\
-  6. `studio_navigate`：切换舞台（Import/Allocate/Adapt/Ship）、左侧工作台面板（goals/assets/zones/load）、选中部件、进入工艺仿真（FDM/Mold/CNC/SLA/SLS）及子模式、工程子页、交付视图、L0–L3 层级。\n\
+  5. `studio_prep_process`：全工艺专属前处理与 CAM/DXF 导出：\n\
+     - 增材：FDM 自动最优摆放 `auto_orient` / 有机树状支撑 `set_supports` / 256×256 多件排盘与真实 `.gcode.3mf` 导出 `nest_plates`；SLA 抽壳排液与吸盘孤岛审计 `sla/auto_prep`；SLS 3D 排包与清粉检测 `sls/nest_3d`；\n\
+     - 减材 CNC：`cnc/afr`（3D 孔/深径比/槽腔/内尖角/薄壁/倒扣特征识别）、`cnc/gcode`（自动生成面铣+等高开粗+精铣+G83啄钻真实 `.nc` ISO Fanuc/GRBL G-Code 并在 3D 视口实时显示刀路）；\n\
+     - 注塑深度：`mold/dfm_audit`（壁厚分布与不均比+缩痕热区+熔接线+困气+最优开模轴与 3D 分型线）、`mold/add_ribs`（添加 55% 壁厚均厚加强筋）；\n\
+     - 钣金折弯：`sheet_metal/unfold`（折弯识别+K因子展开+PEM压铆螺柱/螺母+导出真实激光切割 `.dxf`+可选 `assign=true` 设为钣金件）、`sheet_metal/make_bracket`（将顶板/平板转为带 90° 折边和 PEM 孔的真实钣金件并导出 `.dxf`）；\n\
+     - 硅胶复模：`vacuum_cast/analyze`（母模/硅胶块/单模寿命/翻模套数/PU树脂成本与 5–500 套多工艺交叉对比，可选 `assign=true`）。\n\
+  6. `studio_navigate`：切换舞台（Import/Allocate/Adapt/Ship）、左侧工作台面板（goals/assets/zones/load）、选中部件、进入工艺仿真（FDM/Mold/CNC/SLA/SLS/SheetMetal/VacuumCast）及子模式、工程子页、交付视图、L0–L3 层级。\n\
   7. `studio_view_control`：控制动感掀开、视图模式、着色模式（工艺/进展/原色/成本/受力热图）、相机视角、XYZ 剖切面、仿真播停与层进。\n\
   8. `studio_run_analysis`：驱动真实工程分析并在界面直接展示结果（受力热图支持设置 `scenario` 悬臂/扭矩/压紧/跌落、`force_axis`、`fixed_face`、`loaded_face`、`load_kg`、`target_fos`、`max_deflection_mm` 并自动切到左侧「受力」面板按 `scope` 聚焦；也支持 FDM/SLA 切片、壁厚反算、基准锁、物理试装、注塑分析、AI 寻优）。\n\
   9. `studio_modify_design`：修改可撤销的工程参数（批量、策略、单件改工艺、注塑树脂与水路、撤销/重做、打开报价单）。\n\
@@ -84,11 +89,11 @@ fn portable_agent_instructions(rt: AgentRuntime, mode: CodexMode) -> String {
          - `studio_repair_geometry`: 修复非水密 STL 网格为严格水密实体！参数：`scope`(`all_invalid`/`part`/`branch`), 可选 `part`, 可选 `strategy`(`auto`/`topology_only`/`voxel_remesh`)。修模必须调用此原生工具，严禁写 Python 脚本！\n\
          - `studio_measure`: 3D 尺寸/壁厚测量、拓扑缺陷诊断与整机干涉碰撞检测！参数：`kind`(`part_dimensions`/`part_pair`/`interference`/`topology_defects`), 可选 `part`, `part_b`, `tolerance_mm`。\n\
          - `studio_edit_geometry`: 直接建模与布尔特征修改（严禁写 Python 改模型！）：参数 `part` + `ops` 数组（支持 `trim_plane`、`cut_box`、`add_plate`、`add_box`、`add_cylinder`、`drill_hole` 批量孔/沉头孔、`add_rib`、`split_half`、`hollow_shell`、`translate`/`rotate`/`scale`），或 `op: \"boolean_part\"` + `other_part` + `mode`。\n\
-         - `studio_prep_process`: 增材工艺专属前处理：`process`(`fdm`/`sla`/`sls`), `action`(`auto_orient`/`set_supports`/`nest_plates`/`auto_prep`/`nest_3d`), 可选 `part`/`parts`/`goal`(`min_support`/`fastest`/`max_strength`)/`apply`/`tree_support`/`export_plate_index`(如 `1` 导出真实多件 `.gcode.3mf`)/`wall_mm`/`drain_holes`/`grade`。\n\
+         - `studio_prep_process`: 全工艺前处理与 CAM/DXF 导出：`process`(`fdm`/`sla`/`sls`/`cnc`/`mold`/`sheet_metal`/`vacuum_cast`), `action`(`auto_orient`/`set_supports`/`nest_plates`/`auto_prep`/`nest_3d`/`afr`/`gcode`/`dfm_audit`/`add_ribs`/`unfold`/`make_bracket`/`analyze`), 可选 `part`/`parts`/`material`/`thickness_mm`/`export_dxf`/`assign`/`resin`/`batch_qty`/`post_processor`/`export_plate_index`。\n\
          - `studio_run_analysis`: `kind` = `fea_stress` | `wall_sizing` | `datum_lock` | `physical_fit` | `fdm_slice` | `sla_slice` | `mold_demold` | `mold_cooling` | `moldflow` | `optimize`; 可选 `part`, `scope`(`assembly`/`branch`/`part`), `load_kg`（单位 kg）, `scenario`(`cantilever_load`/`torque`/`fastener_clamp`/`drop_enclosure`), `force_axis`(`±x`/`±y`/`±z`), `fixed_face`(`auto`/`bottom`/`left`/`right`/...)。\n\
-         - `studio_navigate`: `stage`(`import`/`allocate`/`adapt`/`ship`), `panel`(`goals`/`assets`/`zones`/`load`), `part`, `process`(`fdm`/`mold`/`cnc`/`sla`/`sls`), `zoom_level`(`0`..`3`)。\n\
+         - `studio_navigate`: `stage`(`import`/`allocate`/`adapt`/`ship`), `panel`(`goals`/`assets`/`zones`/`load`), `part`, `process`(`fdm`/`mold`/`cnc`/`sla`/`sls`/`sheet_metal`/`vacuum_cast`), `zoom_level`(`0`..`3`)。\n\
          - `studio_view_control`: `peel_percent`(0..100), `color_mode`(`process`/`progress`/`material`/`cost`/`stress`), `camera_view`(`front`/`top`/`home`/...)。\n\
-         - `studio_modify_design`: `batch_qty`, `strategy`(`zero_mold`/`hybrid_optimal`/`all_steel`), `part`, `assign_process`, `open_quote`。\n\
+         - `studio_modify_design`: `batch_qty`, `strategy`(`zero_mold`/`hybrid_optimal`/`all_steel`), `part`, `assign_process`(`fdm`/`mold`/`cnc`/`sla`/`sls`/`sheet_metal`/`vacuum_cast`), `open_quote`。\n\
          回答保持简洁、直接的中文，严禁编造上下文中不存在的数值。"
     )
 }
@@ -160,8 +165,8 @@ fn thread_config_for_mode(mode: CodexMode) -> Value {
 /// Every call arrives via server-initiated `item/tool/call` and executes live on
 /// the Solid Studio UI thread.
 pub fn studio_dynamic_tools_schema() -> Value {
-    json!([
-        {
+    Value::Array(vec![
+        json!({
             "type": "function",
             "name": "studio_inspect_model",
             "description": "Inspect the currently loaded Solid Studio 3D assembly, stage, active part, TCO summary, FEA stress summary (including solved_parts and failed_parts), FDM/SLA slice status, manufacturing units, and matching parts list. Returns a JSON object directly (structuredContent).",
@@ -180,8 +185,8 @@ pub fn studio_dynamic_tools_schema() -> Value {
                 "additionalProperties": false
             },
             "outputSchema": { "type": "object" }
-        },
-        {
+        }),
+        json!({
             "type": "function",
             "name": "studio_navigate",
             "description": "Drive the live Solid Studio desktop UI to any stage (Import/Allocate/Adapt/Ship), part (fuzzy or exact match), manufacturing process simulation (FDM/Mold/CNC/SLA/SLS), engineering sub-tab (wall_sizing/datum_lock/physical_fit), process sub-mode, shipping view, scope, or L0-L3 zoom level. Returns a JSON object directly (structuredContent).",
@@ -199,7 +204,7 @@ pub fn studio_dynamic_tools_schema() -> Value {
                     },
                     "process": {
                         "type": "string",
-                        "enum": ["fdm", "mold", "cnc", "sla", "sls"],
+                        "enum": ["fdm", "mold", "cnc", "sla", "sls", "sheet_metal", "vacuum_cast"],
                         "description": "Process simulation in 3 Adapt (automatically switches stage to adapt)."
                     },
                     "sub_tab": {
@@ -247,8 +252,8 @@ pub fn studio_dynamic_tools_schema() -> Value {
                 "additionalProperties": false
             },
             "outputSchema": { "type": "object" }
-        },
-        {
+        }),
+        json!({
             "type": "function",
             "name": "studio_view_control",
             "description": "Control the live 3D viewport appearance and playback: explode/peel percentage, full/peel/interior/section view mode, color coding (process/progress/material/cost/stress), camera presets & projection, XYZ section plane, simulation play/pause, phase scrubber, and FDM layer. Returns a JSON object directly (structuredContent).",
@@ -304,8 +309,8 @@ pub fn studio_dynamic_tools_schema() -> Value {
                 "additionalProperties": false
             },
             "outputSchema": { "type": "object" }
-        },
-        {
+        }),
+        json!({
             "type": "function",
             "name": "studio_run_analysis",
             "description": "Execute a real Solid Studio engineering analysis or process simulation in the live UI and return structured JSON results (structuredContent): FEA stress heatmap (with load_kg), wall sizing, datum lock, physical fit / snap / sweep, FDM or SLA slicing, mold analyses, or autonomous multi-plan optimizer.",
@@ -403,8 +408,8 @@ pub fn studio_dynamic_tools_schema() -> Value {
                 "additionalProperties": false
             },
             "outputSchema": { "type": "object" }
-        },
-        {
+        }),
+        json!({
             "type": "function",
             "name": "studio_modify_design",
             "description": "Apply undoable engineering/manufacturing changes directly to the live project: batch quantity, global manufacturing strategy, per-part process assignment, mold resin/cooling type, undo/redo, or open the quote sheet. Returns a JSON object directly (structuredContent).",
@@ -428,8 +433,8 @@ pub fn studio_dynamic_tools_schema() -> Value {
                     },
                     "assign_process": {
                         "type": "string",
-                        "enum": ["fdm", "mold", "cnc", "sla", "sls"],
-                        "description": "New process to assign to the target/selected part."
+                        "enum": ["fdm", "mold", "cnc", "sla", "sls", "sheet_metal", "vacuum_cast"],
+                        "description": "New process to assign to the target/selected part (including 'sheet_metal' and 'vacuum_cast')."
                     },
                     "mold_material": {
                         "type": "string",
@@ -452,8 +457,8 @@ pub fn studio_dynamic_tools_schema() -> Value {
                 "additionalProperties": false
             },
             "outputSchema": { "type": "object" }
-        },
-        {
+        }),
+        json!({
             "type": "function",
             "name": "studio_repair_geometry",
             "description": "Native pure-Rust STL/mesh watertight repair (vertex welding, degenerate/duplicate removal, consistent outward normal orientation, boundary-loop ear-clipping hole fill, and guaranteed 2-manifold voxel closure fallback). Undoable, non-destructive to source STL files, updates live 3D viewport, TCO, FDM/SLA slicing and FEA immediately. Returns a structuredContent JSON report.",
@@ -478,8 +483,8 @@ pub fn studio_dynamic_tools_schema() -> Value {
                 "additionalProperties": false
             },
             "outputSchema": { "type": "object" }
-        },
-        {
+        }),
+        json!({
             "type": "function",
             "name": "studio_measure",
             "description": "Native 3D CAD measurement, mesh defect diagnostics, part-pair clearance, and assembly-wide triangle-triangle interference/collision check. Returns a structuredContent JSON report directly.",
@@ -510,8 +515,8 @@ pub fn studio_dynamic_tools_schema() -> Value {
                 "additionalProperties": false
             },
             "outputSchema": { "type": "object" }
-        },
-        {
+        }),
+        json!({
             "type": "function",
             "name": "studio_edit_geometry",
             "description": "Native pure-Rust direct CAD modeling & CSG boolean engine (guaranteed watertight, atomic undoable, non-destructive to original STL/STEP files, live 3D viewport + TCO + slicer + FEA sync). Supports single op or multi-op batch `ops`: `trim_plane` (cut ears/overhangs by side+trim_mm or plane), `cut_box`, `add_plate` (e.g. +2mm top deck plate), `add_box`, `add_cylinder`, `drill_hole` (single or batch `centers_mm` M3/M4 holes with optional counterbore), `add_rib`, `split_half` (with optional dowel alignment pins), `hollow_shell` (uniform wall + drain hole), `translate`/`rotate`/`scale`, or `boolean_part` (union/subtract/intersect with another part). Always measure part bbox first via `studio_measure` when placing exact coordinates. Returns structuredContent JSON diff.",
@@ -564,101 +569,71 @@ pub fn studio_dynamic_tools_schema() -> Value {
                 "additionalProperties": true
             },
             "outputSchema": { "type": "object" }
-        },
+        }),
         {
-            "type": "function",
-            "name": "studio_prep_process",
-            "description": "Native additive manufacturing process prep engine (FDM / SLA / SLS) returning structuredContent JSON:\n- FDM (`process: 'fdm'`): `action: 'auto_orient'` (optimal resting pose for `min_support`/`fastest`/`max_strength`, optional `apply: true`), `action: 'set_supports'` (toggle real `tree_support: true` organic tree supports vs normal supports & live-slice), or `action: 'nest_plates'` (2D MaxRects 256×256 multi-plate nesting + optional `export_plate_index: 1` to slice & write a real printable multi-part `.gcode.3mf`!).\n- SLA (`process: 'sla'`): `action: 'auto_prep'` (real physical hollowing, drain holes, honeycomb lattice, overhang island & suction-cup alerts; optional `apply_geometry: true`).\n- SLS (`process: 'sls'`): `action: 'nest_3d'` (real 3D powder-bed bin-packing, packing density %, and Ø3mm trapped-powder escape check).",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "process": {
-                        "type": "string",
-                        "enum": ["fdm", "sla", "sls"],
-                        "description": "Target additive manufacturing process."
-                    },
-                    "action": {
-                        "type": "string",
-                        "enum": ["auto_orient", "set_supports", "nest_plates", "auto_prep", "nest_3d"],
-                        "description": "Process prep operation (FDM: auto_orient/set_supports/nest_plates; SLA: auto_prep; SLS: nest_3d)."
-                    },
-                    "part": {
-                        "type": "string",
-                        "description": "Target part_id or fuzzy name hint (for auto_orient / sla auto_prep)."
-                    },
-                    "parts": {
-                        "type": "array",
-                        "items": { "type": "string" },
-                        "description": "Optional subset of part_ids/hints for multi-part FDM nesting or SLS 3D packing."
-                    },
-                    "goal": {
-                        "type": "string",
-                        "enum": ["min_support", "fastest", "max_strength"],
-                        "description": "Optimization objective for FDM auto_orient (default 'min_support')."
-                    },
-                    "apply": {
-                        "type": "boolean",
-                        "description": "For FDM auto_orient: apply the winning orientation to the part in place (undoable) and re-slice."
-                    },
-                    "support_enabled": {
-                        "type": "boolean",
-                        "description": "Enable/disable FDM supports (for set_supports)."
-                    },
-                    "tree_support": {
-                        "type": "boolean",
-                        "description": "Enable real organic tree supports (`tree_organic`) for FDM slicing or multi-part plate export."
-                    },
-                    "margin_mm": {
-                        "type": "number",
-                        "minimum": 1.0,
-                        "maximum": 25.0,
-                        "description": "Inter-part clearance in mm for FDM 256×256 multi-plate nesting (default 5.0 mm)."
-                    },
-                    "export_plate_index": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "description": "For FDM nest_plates: 1-based plate index (e.g. 1) to actually slice and export as a printable multi-part `.gcode.3mf`."
-                    },
-                    "tilt_deg": {
-                        "type": "number",
-                        "minimum": 0,
-                        "maximum": 60,
-                        "description": "For SLA auto_prep: tilt angle in degrees (default 35°)."
-                    },
-                    "wall_mm": {
-                        "type": "number",
-                        "minimum": 0.8,
-                        "maximum": 8.0,
-                        "description": "For SLA auto_prep: hollow shell wall thickness in mm (default 2.0 mm)."
-                    },
-                    "hollow": {
-                        "type": "boolean",
-                        "description": "For SLA auto_prep: enable hollowing (default true)."
-                    },
-                    "drain_holes": {
-                        "type": "boolean",
-                        "description": "For SLA auto_prep: enable drain-hole venting (default true)."
-                    },
-                    "lattice": {
-                        "type": "boolean",
-                        "description": "For SLA auto_prep: enable internal honeycomb lattice (default true)."
-                    },
-                    "apply_geometry": {
-                        "type": "boolean",
-                        "description": "For SLA auto_prep: permanently hollow the part mesh via HollowShell (undoable)."
-                    },
-                    "grade": {
-                        "type": "string",
-                        "enum": ["PA12", "PA12-GF"],
-                        "description": "For SLS nest_3d: nylon powder grade."
-                    }
+            let mut props = serde_json::Map::new();
+            props.insert("process".into(), json!({
+                "type": "string",
+                "enum": ["fdm", "sla", "sls", "cnc", "mold", "sheet_metal", "vacuum_cast"],
+                "description": "Target manufacturing process."
+            }));
+            props.insert("action".into(), json!({
+                "type": "string",
+                "enum": [
+                    "auto_orient", "set_supports", "nest_plates",
+                    "auto_prep", "nest_3d",
+                    "afr", "gcode",
+                    "dfm_audit", "add_ribs",
+                    "unfold", "export_dxf", "make_bracket",
+                    "analyze"
+                ],
+                "description": "Operation to execute."
+            }));
+            props.insert("part".into(), json!({ "type": "string", "description": "Target part_id or fuzzy name hint." }));
+            props.insert("parts".into(), json!({ "type": "array", "items": { "type": "string" } }));
+            props.insert("goal".into(), json!({ "type": "string", "enum": ["min_support", "fastest", "max_strength"] }));
+            props.insert("apply".into(), json!({ "type": "boolean" }));
+            props.insert("support_enabled".into(), json!({ "type": "boolean" }));
+            props.insert("tree_support".into(), json!({ "type": "boolean" }));
+            props.insert("margin_mm".into(), json!({ "type": "number", "minimum": 1.0, "maximum": 25.0 }));
+            props.insert("export_plate_index".into(), json!({ "type": "integer", "minimum": 1 }));
+            props.insert("tilt_deg".into(), json!({ "type": "number", "minimum": 0, "maximum": 60 }));
+            props.insert("wall_mm".into(), json!({ "type": "number", "minimum": 0.8, "maximum": 8.0 }));
+            props.insert("hollow".into(), json!({ "type": "boolean" }));
+            props.insert("drain_holes".into(), json!({ "type": "boolean" }));
+            props.insert("lattice".into(), json!({ "type": "boolean" }));
+            props.insert("apply_geometry".into(), json!({ "type": "boolean" }));
+            props.insert("grade".into(), json!({ "type": "string", "enum": ["PA12", "PA12-GF"] }));
+            props.insert("material".into(), json!({ "type": "string", "description": "CNC alloy (`AL6061`, `AL7075`, `SUS304`, `POM`, `Brass`) or Sheet Metal grade (`AL5052`, `AL6061`, `SPCC`, `SUS304`)." }));
+            props.insert("tool_diameter_mm".into(), json!({ "type": "number", "minimum": 1.0, "maximum": 25.0 }));
+            props.insert("finish_tool_dia_mm".into(), json!({ "type": "number", "minimum": 1.0, "maximum": 20.0 }));
+            props.insert("post_processor".into(), json!({ "type": "string", "enum": ["fanuc", "grbl"] }));
+            props.insert("pull_axis".into(), json!({ "type": "string", "enum": ["x", "y", "z"] }));
+            props.insert("min_draft_deg".into(), json!({ "type": "number", "minimum": 0.2, "maximum": 8.0 }));
+            props.insert("rib_count".into(), json!({ "type": "integer", "minimum": 1, "maximum": 4 }));
+            props.insert("rib_height_mm".into(), json!({ "type": "number", "minimum": 1.5, "maximum": 15.0 }));
+            props.insert("thickness_mm".into(), json!({ "type": "number", "minimum": 0.4, "maximum": 8.0 }));
+            props.insert("k_factor".into(), json!({ "type": "number", "minimum": 0.2, "maximum": 0.55 }));
+            props.insert("flange_height_mm".into(), json!({ "type": "number", "minimum": 0.0, "maximum": 120.0 }));
+            props.insert("add_pem_holes".into(), json!({ "type": "boolean" }));
+            props.insert("export_dxf".into(), json!({ "type": "boolean" }));
+            props.insert("assign".into(), json!({ "type": "boolean", "description": "Commit/assign part to Sheet Metal or Vacuum Casting." }));
+            props.insert("resin".into(), json!({ "type": "string", "description": "Vacuum Casting PU resin (`PU-ABS`, `PU-PC`, `PU-PA`, `PU-60A`, `PU-V0`)." }));
+            props.insert("batch_qty".into(), json!({ "type": "integer", "minimum": 1, "maximum": 5000 }));
+            json!({
+                "type": "function",
+                "name": "studio_prep_process",
+                "description": "Native multi-process CAD/CAM prep engine returning structuredContent JSON:\n- FDM (`process: 'fdm'`): `auto_orient`, `set_supports` (`tree_support: true`), `nest_plates` (`export_plate_index: 1` exports real `.gcode.3mf`).\n- SLA (`process: 'sla'`): `auto_prep` (hollow + drain holes + honeycomb + island & suction-cup audit).\n- SLS (`process: 'sls'`): `nest_3d` (3D powder-bed bin-packing + Ø3mm trapped-powder check).\n- CNC (`process: 'cnc'`): `afr` (3D Automatic Feature Recognition: cylindrical holes & L/D, pockets/slots, sharp internal corners, thin walls, 3-axis undercuts) or `gcode` (real multi-op Face + Z-Level Rough + Contour Finish + G83 Peck Drilling ISO Fanuc/GRBL `.nc` export & live 3D toolpath preview).\n- Mold (`process: 'mold'`): `dfm_audit` (raycast wall-thickness distribution & uniformity, sink-mark hotspots, optimal pull axis & 3D parting line, live weld-lines & air-traps) or `add_ribs` (undoable 55%-wall strengthening ribs).\n- Sheet Metal (`process: 'sheet_metal'`): `unfold` (bend recognition, K-factor BA/BD flat pattern, PEM fastener callouts, AutoCAD laser-cut `.dxf` export via `export_dxf: true`, optional `assign: true`) or `make_bracket` (convert a plate/deck into a 3D bent sheet-metal part with 90° flanges + PEM holes & export `.dxf`).\n- Vacuum Casting (`process: 'vacuum_cast'`): `analyze` (master pattern, silicone block, mold shot life & count, PU resin selection, 5–500 batch crossover table vs 3D printing/CNC/Mold, optional `assign: true`).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": Value::Object(props),
+                    "required": ["process"],
+                    "additionalProperties": false
                 },
-                "required": ["process"],
-                "additionalProperties": false
-            },
-            "outputSchema": { "type": "object" }
+                "outputSchema": { "type": "object" }
+            })
         },
-        {
+        json!({
             "type": "function",
             "name": "studio_capture_screen",
             "description": "Capture a fresh live screenshot PNG plus updated Makepad UI & scene context JSON of the Solid Studio window right now. In Code Mode this returns a 2-line string: line 1 is JSON metadata and line 2 is a 'data:image/png;base64,...' URL — split on '\\n', parse line 1 with JSON.parse, and pass line 2 directly to image() (do NOT print line 2).",
@@ -672,7 +647,7 @@ pub fn studio_dynamic_tools_schema() -> Value {
                 },
                 "additionalProperties": false
             }
-        }
+        }),
     ])
 }
 
@@ -682,7 +657,7 @@ fn friendly_tool_label(tool: &str) -> String {
         "studio_repair_geometry" => "原生修复水密实体".into(),
         "studio_measure" => "3D 测量与干涉检查".into(),
         "studio_edit_geometry" => "直接建模与布尔修改".into(),
-        "studio_prep_process" => "增材工艺前处理与排盘".into(),
+        "studio_prep_process" => "全工艺前处理与 CAM/DXF 导出".into(),
         "studio_navigate" => "切换界面视图".into(),
         "studio_view_control" => "调节 3D 视口".into(),
         "studio_run_analysis" => "执行工程分析".into(),

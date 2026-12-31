@@ -392,6 +392,20 @@ impl App {
             self.state.mold.show_orig_ghost = !self.state.mold.show_orig_ghost;
             dirty = true;
         }
+        if self.ui.button(cx, ids!(btn_mold_dfm_audit)).clicked(actions) {
+            let pid = self.state.selected_part_id.clone();
+            if let Err(e) = self.state.run_mold_dfm_audit(&pid, None, 1.0) {
+                self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_mold_add_ribs)).clicked(actions) {
+            let pid = self.state.selected_part_id.clone();
+            if let Err(e) = self.state.add_mold_ribs(&pid, 2, None, None) {
+                self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
         dirty
     }
 
@@ -436,6 +450,20 @@ impl App {
         }
         if self.ui.button(cx, ids!(btn_clay_sharp)).clicked(actions) {
             self.state.cnc.show_sharp_corners = !self.state.cnc.show_sharp_corners;
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_cnc_afr)).clicked(actions) {
+            let pid = self.state.selected_part_id.clone();
+            if let Err(e) = self.state.run_cnc_afr(&pid, None, 6.0) {
+                self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_cnc_gcode)).clicked(actions) {
+            let pid = self.state.selected_part_id.clone();
+            if let Err(e) = self.state.run_cnc_gcode(&pid, None, None, None, None) {
+                self.state.push_receipt(e);
+            }
             dirty = true;
         }
         dirty
@@ -495,6 +523,95 @@ impl App {
         }
         if self.ui.button(cx, ids!(btn_slay_honey)).clicked(actions) {
             self.state.toggle_sla_lattice();
+            dirty = true;
+        }
+        dirty
+    }
+
+    pub(super) fn sheet_metal_actions(&mut self, cx: &mut Cx, actions: &Actions) -> bool {
+        use solid_geometry::sheet_metal::SheetMaterial;
+        let mut dirty = false;
+        for (mat, id) in [
+            (SheetMaterial::Al5052H32, ids!(btn_sm_al5052)),
+            (SheetMaterial::Al6061T6, ids!(btn_sm_al6061)),
+            (SheetMaterial::Spcc, ids!(btn_sm_spcc)),
+            (SheetMaterial::Sus304, ids!(btn_sm_sus304)),
+        ] {
+            if self.ui.button(cx, id).clicked(actions) {
+                self.state.phase4.sheet_material = mat;
+                dirty = true;
+            }
+        }
+        for (t, id) in [
+            (1.0_f32, ids!(btn_sm_t10)),
+            (1.5_f32, ids!(btn_sm_t15)),
+            (2.0_f32, ids!(btn_sm_t20)),
+            (3.0_f32, ids!(btn_sm_t30)),
+        ] {
+            if self.ui.button(cx, id).clicked(actions) {
+                self.state.phase4.sheet_thickness_mm = Some(t);
+                dirty = true;
+            }
+        }
+        if self.ui.button(cx, ids!(btn_sm_unfold)).clicked(actions) {
+            let pid = self.state.selected_part_id.clone();
+            if let Err(e) = self.state.run_sheet_metal_unfold(&pid, None, None, None, false, false) {
+                self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_sm_export_dxf)).clicked(actions) {
+            let pid = self.state.selected_part_id.clone();
+            if let Err(e) = self.state.run_sheet_metal_unfold(&pid, None, None, None, true, false) {
+                self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_sm_make_bracket)).clicked(actions) {
+            let pid = self.state.selected_part_id.clone();
+            let t = self.state.phase4.sheet_thickness_mm.unwrap_or(2.0);
+            if let Err(e) = self.state.convert_part_to_bent_sheet_metal(&pid, None, t, 16.0, true, true) {
+                self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_sm_assign)).clicked(actions) {
+            let pid = self.state.selected_part_id.clone();
+            if let Err(e) = self.state.run_sheet_metal_unfold(&pid, None, None, None, true, true) {
+                self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
+        dirty
+    }
+
+    pub(super) fn vacuum_cast_actions(&mut self, cx: &mut Cx, actions: &Actions) -> bool {
+        use solid_geometry::vacuum_casting::VacuumResin;
+        let mut dirty = false;
+        for (res, id) in [
+            (VacuumResin::PuAbs8400, ids!(btn_vc_abs)),
+            (VacuumResin::PuPcClear, ids!(btn_vc_pc)),
+            (VacuumResin::PuPaTough, ids!(btn_vc_pa)),
+            (VacuumResin::PuElastomer60A, ids!(btn_vc_60a)),
+            (VacuumResin::PuFlameV0, ids!(btn_vc_v0)),
+        ] {
+            if self.ui.button(cx, id).clicked(actions) {
+                self.state.phase4.vacuum_resin = res;
+                dirty = true;
+            }
+        }
+        if self.ui.button(cx, ids!(btn_vc_analyze)).clicked(actions) {
+            let pid = self.state.selected_part_id.clone();
+            if let Err(e) = self.state.run_vacuum_casting_analysis(&pid, None, None, false) {
+                self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_vc_assign)).clicked(actions) {
+            let pid = self.state.selected_part_id.clone();
+            if let Err(e) = self.state.run_vacuum_casting_analysis(&pid, None, None, true) {
+                self.state.push_receipt(e);
+            }
             dirty = true;
         }
         dirty

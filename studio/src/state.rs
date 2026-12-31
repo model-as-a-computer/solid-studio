@@ -53,6 +53,7 @@ mod repair;
 mod slicing;
 mod print_preview;
 mod process_availability;
+pub(crate) mod process_prep;
 mod process_study;
 pub(crate) mod quotation;
 mod sourcing;
@@ -265,6 +266,7 @@ pub struct StudioState {
     pub mold: MoldStageState,
     pub cnc: CncStageState,
     pub sla: SlaStageState,
+    pub phase4: process_prep::Phase4PrepState,
     // ---- Delivery, Discovery, Pure Octos Chat & Receipts ----
     pub last_delivery: Option<AtomicDeliverySummary>,
     pub printer_profile: PrinterProfile,
@@ -406,6 +408,7 @@ impl StudioState {
             mold: MoldStageState::default(),
             cnc: CncStageState::default(),
             sla: SlaStageState::default(),
+            phase4: process_prep::Phase4PrepState::default(),
             last_delivery: None,
             printer_profile: PrinterProfile::BambuX1C,
             printer_job: PrinterJobState::default(),

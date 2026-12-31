@@ -461,6 +461,26 @@ impl App {
                     ["底部", "1/3 高度", "2/3 高度", "顶部"],
                     vec4(0.15, 0.82, 0.81, 1.0),
                 );
+            } else if in_proc_sim && proc == AdaptProcess::SheetMetal {
+                self.ui
+                    .label(cx, ids!(lbl_canvas_crumb))
+                    .set_text(cx, &format!("{pname} · 钣金折弯与激光 DXF"));
+                self.ui.label(cx, ids!(lbl_stage_sub_pill)).set_text(
+                    cx,
+                    &format!("● {}", self.state.phase4.sheet_material.label()),
+                );
+            } else if in_proc_sim && proc == AdaptProcess::VacuumCast {
+                self.ui
+                    .label(cx, ids!(lbl_canvas_crumb))
+                    .set_text(cx, &format!("{pname} · 硅胶复模"));
+                self.ui.label(cx, ids!(lbl_stage_sub_pill)).set_text(
+                    cx,
+                    &format!(
+                        "● {} · 批量 {} 套",
+                        self.state.phase4.vacuum_resin.label(),
+                        self.state.batch_qty
+                    ),
+                );
             } else if sub_tab == AdaptSubTab::WallSizing {
                 self.ui
                     .label(cx, ids!(lbl_canvas_crumb))

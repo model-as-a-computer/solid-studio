@@ -65,6 +65,9 @@ impl StudioState {
                 }
                 AdaptProcess::Cnc => self.request_cnc_reach(),
                 AdaptProcess::Sls => { self.poll_powder(); }
+                AdaptProcess::SheetMetal | AdaptProcess::VacuumCast => {
+                    self.cancel_in_flight_slice();
+                }
             }
             self.refresh_v3_analyses();
             self.push_receipt(format!("✓ 已切换精调部件：{pname}"));
@@ -493,6 +496,24 @@ impl StudioState {
                 self.cam_pan_y = 0.36;
                 self.poll_powder();
                 self.push_receipt("SLS/MJF · 按粉材分箱并筛查抽粉通道");
+            }
+            AdaptProcess::SheetMetal => {
+                self.cancel_in_flight_slice();
+                self.cam_yaw = -0.54;
+                self.cam_pitch = 0.42;
+                self.cam_distance = 5.60;
+                self.cam_pan_x = 0.0;
+                self.cam_pan_y = 0.18;
+                self.push_receipt("钣金折弯 · 支持折弯识别、K 因子展开、PEM 压铆与激光 DXF 导出");
+            }
+            AdaptProcess::VacuumCast => {
+                self.cancel_in_flight_slice();
+                self.cam_yaw = -0.58;
+                self.cam_pitch = 0.36;
+                self.cam_distance = 5.80;
+                self.cam_pan_x = 0.0;
+                self.cam_pan_y = 0.22;
+                self.push_receipt("硅胶复模 · 适合 15–150 套小批量试产与多工艺批量交叉对比");
             }
         }
     }

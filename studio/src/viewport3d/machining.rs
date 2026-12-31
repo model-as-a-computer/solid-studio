@@ -31,7 +31,9 @@ impl SolidViewport3D {
 
         if cnc.reach_path!=part.meshbin_path {self.cnc_state.reach=Default::default();}
         let reach=self.cnc_state.survey();
-        let signature=format!("{}:{:?}:{}:{}",part.meshbin_path,cnc.variant,
+        let has_cam_tp = cnc.cam_part_id == part.part_id && cnc.cam_toolpath.is_some();
+        let cam_len = cnc.cam_toolpath.as_ref().map_or(0, |s| s.len());
+        let signature=format!("{}:{:?}:{}:{}:{has_cam_tp}:{cam_len}",part.meshbin_path,cnc.variant,
             reach.map_or("",|q|q.mesh_sha256.as_str()),cnc.show_coolant);
         if self.cnc_geom_sig!=signature {
             let hx = self.active_part_half[0];
@@ -63,7 +65,20 @@ impl SolidViewport3D {
             let (bv,bi)=build_box_mesh([-sx*0.5-stock,-stock,-sy*0.5-stock],
                 [sx*0.5+stock,sz+stock,sy*0.5+stock],1.);
             if let Some(g)=&self.cnc_billet_ghost_geom{g.update(cx,bi,bv);}
-            if let Some(q)=reach {
+            if let Some(segs) = cnc
+                .cam_toolpath
+                .as_ref()
+                .filter(|_| cnc.cam_part_id == part.part_id)
+            {
+                let (tpv, tpi) = build_cnc_cam_segments_mesh(segs, self.active_origin_mm, scale);
+                if let Some(g) = &self.cnc_toolpath_geom {
+                    g.update(cx, tpi, tpv);
+                }
+                let (v, i) = build_cnc_spindle_geometry(scale, cnc.show_coolant);
+                if let Some(g) = &self.cnc_spindle_geom {
+                    g.update(cx, i, v);
+                }
+            } else if let Some(q)=reach {
                 let (tpv,tpi)=build_cnc_toolpath_mesh(q,self.active_origin_mm,scale);
                 if let Some(g)=&self.cnc_toolpath_geom{g.update(cx,tpi,tpv);}
                 let (v,i)=build_cnc_spindle_geometry(scale,cnc.show_coolant);
@@ -131,8 +146,10 @@ impl SolidViewport3D {
             self.draw_solid.draw(cx, part_g);
         }
 
-        // Surface contacts and outward approach directions for this method.
-        if self.cnc_state.show_toolpath && self.cnc_state.survey().is_some() {
+        // Surface contacts or real Phase 4 generated CNC CAM rough/finish/drill toolpath.
+        if self.cnc_state.show_toolpath
+            && (self.cnc_state.survey().is_some() || self.cnc_state.cam_toolpath.is_some())
+        {
             if let Some(tp) = &self.cnc_toolpath_geom {
                 self.draw_solid.model = m_part;
                 self.draw_solid.u_flags = vec4(3.0, 0.0, 0.0, 0.0);

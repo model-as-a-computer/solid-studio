@@ -190,6 +190,62 @@ pub(super) fn build_cnc_toolpath_mesh(q:&solid_geometry::mill_access::Survey,ori
     (v,indices)
 }
 
+/// Phase 4 real generated CNC roughing/finishing/drilling CAM toolpath tubes in local viewport coordinates.
+pub(super) fn build_cnc_cam_segments_mesh(
+    segs: &[solid_geometry::cnc_cam::CncToolpathSegment],
+    origin: [f32; 3],
+    scale: f32,
+) -> (Vec<f32>, Vec<u32>) {
+    use solid_geometry::cnc_cam::ToolpathMoveKind;
+    let mut v = Vec::new();
+    let mut indices = Vec::new();
+    let local = |p: [f32; 3]| {
+        [
+            (p[0] - origin[0]) * scale,
+            (p[2] - origin[2]) * scale,
+            -(p[1] - origin[1]) * scale,
+        ]
+    };
+    // Keep contiguous cutting runs (skip only tiny micro-chords when dense) so Z-level rings
+    // and zig-zag facing passes render as continuous solid CAM toolpaths!
+    let mut drawn = 0usize;
+    let total_cut = segs
+        .iter()
+        .filter(|s| s.kind != ToolpathMoveKind::Rapid)
+        .count();
+    let min_len_sq = if total_cut > 3600 { 1.6_f32 } else { 0.05_f32 };
+    for s in segs {
+        let (tag, rad) = match s.kind {
+            ToolpathMoveKind::Face => (5.0, 0.0055),
+            ToolpathMoveKind::Rough => (3.0, 0.0065),
+            ToolpathMoveKind::Finish => (5.0, 0.005),
+            ToolpathMoveKind::Drill => (6.0, 0.009),
+            ToolpathMoveKind::Rapid => continue,
+        };
+        let dx = s.end[0] - s.start[0];
+        let dy = s.end[1] - s.start[1];
+        let dz = s.end[2] - s.start[2];
+        if s.kind != ToolpathMoveKind::Drill && dx * dx + dy * dy + dz * dz < min_len_sq {
+            continue;
+        }
+        push_oval_bead_tube(
+            &mut v,
+            &mut indices,
+            local(s.start),
+            local(s.end),
+            rad,
+            rad,
+            tag,
+            0.0,
+        );
+        drawn += 1;
+        if drawn >= 3600 {
+            break;
+        }
+    }
+    (v, indices)
+}
+
 /// Origin at ball centre. Tool and holder share the survey dimensions.
 /// The machine head and coolant nozzle give context only.
 pub(super) fn build_cnc_spindle_geometry(s:f32,coolant:bool)->(Vec<f32>,Vec<u32>){

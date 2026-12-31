@@ -685,6 +685,8 @@ impl App {
                     AdaptProcess::Cnc => if self.state.cnc.variant==CncVariant::FiveAxisOneSetup{"3 Adapt · 五轴 CNC 复核"}else{"3 Adapt · 三轴 CNC 复核"},
                     AdaptProcess::Sla => "3 Adapt · 光敏树脂 SLA",
                     AdaptProcess::Sls => "3 Adapt · SLS 尼龙烧结",
+                    AdaptProcess::SheetMetal => "3 Adapt · 钣金折弯与 DXF",
+                    AdaptProcess::VacuumCast => "3 Adapt · 硅胶复模试产",
                 },
             },
             TopStage::Ship => "4 Ship · 制造单元交付",
@@ -1084,6 +1086,15 @@ impl MatchEvent for App {
                 }
             }
         }
+        for (route, id) in [
+            (AdaptProcess::SheetMetal, ids!(btn_proc_sheet)),
+            (AdaptProcess::VacuumCast, ids!(btn_proc_vcast)),
+        ] {
+            if self.ui.button(cx, id).clicked(actions) && self.state.select_process_tab(route) {
+                self.state.compare_processes = false;
+                dirty = true;
+            }
+        }
         dirty |= self.powder_actions(cx, actions);
         dirty |= self.wall_actions(cx, actions);
         dirty |= self.datum_actions(cx, actions);
@@ -1092,6 +1103,8 @@ impl MatchEvent for App {
         dirty |= self.mold_actions(cx, actions);
         dirty |= self.cnc_actions(cx, actions);
         dirty |= self.sla_actions(cx, actions);
+        dirty |= self.sheet_metal_actions(cx, actions);
+        dirty |= self.vacuum_cast_actions(cx, actions);
         // 4. Ship Workbench Controls (LD-24: 6 Factory Buckets -> Live 2D Blueprint + Release Gate!)
         for (i, id) in crate::ui_dsl::ship::ROWS
         .iter()
@@ -1582,6 +1595,7 @@ mod tests {
             include_str!("state/loading.rs"),
             include_str!("state/additive_prep.rs"),
             include_str!("state/cad_edit.rs"),
+            include_str!("state/process_prep.rs"),
             include_str!("state/repair.rs"),
             include_str!("state/playback.rs"),
             include_str!("state/selection.rs"),
