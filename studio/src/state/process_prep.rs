@@ -37,6 +37,9 @@ pub struct Phase4PrepState {
     pub cnc_summary: String,
     pub last_gcode_path: Option<PathBuf>,
     pub mold_dfm_summary: String,
+    pub last_mold_parting_part_id: String,
+    pub last_mold_parting_segments: Vec<[[f32; 3]; 2]>,
+    pub last_mold_parting_step_mm: f32,
     pub sheet_material: SheetMaterial,
     pub sheet_thickness_mm: Option<f32>,
     pub sheet_summary: String,
@@ -53,6 +56,9 @@ impl Default for Phase4PrepState {
             cnc_summary: String::new(),
             last_gcode_path: None,
             mold_dfm_summary: String::new(),
+            last_mold_parting_part_id: String::new(),
+            last_mold_parting_segments: Vec::new(),
+            last_mold_parting_step_mm: 0.0,
             sheet_material: SheetMaterial::Al5052H32,
             sheet_thickness_mm: None,
             sheet_summary: String::new(),
@@ -266,6 +272,9 @@ impl StudioState {
 
         self.mold.show_parting_line = true;
         self.mold.show_draft_heatmap = true;
+        self.phase4.last_mold_parting_part_id = part_id.to_string();
+        self.phase4.last_mold_parting_segments = dfm_rep.parting_segments_preview.clone();
+        self.phase4.last_mold_parting_step_mm = dfm_rep.parting_step_height_mm;
         self.enter_adapt_process(AdaptProcess::Mold, Some(part_id));
 
         let weld_cnt = flow_json["weld_meeting_count"].as_u64().unwrap_or(0);

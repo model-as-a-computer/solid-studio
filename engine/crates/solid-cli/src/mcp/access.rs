@@ -400,6 +400,7 @@ pub(super) fn validate(name: &str, args: &Value) -> Result<(), String> {
         "deliver_by_atomic_units" => Some(("units", "out_dir")),
         "export_process_deliverables" => Some(("deliverables", "out_dir")),
         "drawing_export_iso_2d_pdf" => Some(("drawings", "out_pdf_path")),
+        "drawing_gdt_and_interop_export" => Some(("kernels", "out_dir")),
         _ => None,
     };
     if let Some((dir, key)) = default {

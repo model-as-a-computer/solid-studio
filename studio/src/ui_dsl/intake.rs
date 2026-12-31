@@ -260,6 +260,30 @@ macro_rules! studio_intake_panel {
                     }
                 }
 
+                direct_cad_card := SCard{
+                    spacing: 4
+                    padding: Inset{left: 8, right: 8, top: 6, bottom: 6}
+                    draw_bg +: { color: #x1a1e26, border_color: #x343f52 }
+                    View{
+                        width: Fill, height: Fit, flow: Right, align: Align{y: 0.5}, spacing: 4
+                        SLabelBold{ width: Fill, text: "直接建模与 3D 测量", draw_text +: { color: #x9cc6ff, font_size: 8.0 } }
+                        btn_dcad_undo := SChipBtn{ text: "↩ 撤销", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                    }
+                    View{
+                        width: Fill, height: Fit, flow: Right, spacing: 4
+                        btn_dcad_measure_part := SChipBtn{ width: Fill, text: "📏 测尺寸/壁厚", padding: Inset{left: 4, right: 4, top: 3, bottom: 3} }
+                        btn_dcad_interference := SChipBtn{ width: Fill, text: "💥 碰撞检测", padding: Inset{left: 4, right: 4, top: 3, bottom: 3} }
+                    }
+                    View{
+                        width: Fill, height: Fit, flow: Right, spacing: 3
+                        btn_dcad_add_plate := SChipBtn{ width: Fill, text: "➕ 顶+2mm", padding: Inset{left: 3, right: 3, top: 2.5, bottom: 2.5} }
+                        btn_dcad_drill_hole := SChipBtn{ width: Fill, text: "🕳 Ø3.2孔", padding: Inset{left: 3, right: 3, top: 2.5, bottom: 2.5} }
+                        btn_dcad_hollow := SChipBtn{ width: Fill, text: "🫧 抽壳", padding: Inset{left: 3, right: 3, top: 2.5, bottom: 2.5} }
+                        btn_dcad_split := SChipBtn{ width: Fill, text: "✂ 拆分", padding: Inset{left: 3, right: 3, top: 2.5, bottom: 2.5} }
+                    }
+                    lbl_dcad_summary := SWrapMuted{ text: "选中部件后可一键测量、检测碰撞或做纯 Rust 直接建模。", draw_text +: { color: #xb8c7df, font_size: 7.3 } }
+                }
+
                 btn_jump_tiny := SChipBtn{
                     width: Fill
                     text: "🔍 直达最小标准件 / 垫片"

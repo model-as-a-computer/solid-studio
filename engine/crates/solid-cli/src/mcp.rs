@@ -8,6 +8,7 @@ mod devices;
 mod fit;
 mod load;
 mod manufacturing;
+mod phase_kernels;
 mod production;
 mod projects;
 mod study;
@@ -78,7 +79,7 @@ impl From<PrintBayError> for ToolError {
 }
 
 /// Stateful JSON-RPC 2.0 MCP Server implementing `initialize`, `tools/list`, and `tools/call`
-/// for all 65 v3.0 (`v3.0.0`) tools specified in `PRD_AND_ADR.md` (`ADR-01..ADR-24`) & `HD_DESIGN_SPEC.md`.
+/// for all 73 v3.0 (`v3.0.0`) tools (65 core + 8 Phase 1-5 pure-Rust CAD/CAM/DFM/Interop kernels).
 #[derive(Default)]
 pub struct McpServer {
     pub session: EngineSession,
@@ -404,6 +405,14 @@ impl McpServer {
             }
             "assembly_simulate_contact_fit" => self.assembly_simulate_contact_fit(args),
             "drawing_export_iso_2d_pdf" => self.drawing_export_iso_2d_pdf(args),
+            "geometry_repair_watertight" => self.geometry_repair_watertight(args),
+            "geometry_measure_and_interference" => self.geometry_measure_and_interference(args),
+            "geometry_direct_edit" => self.geometry_direct_edit(args),
+            "cnc_afr_and_gcode" => self.cnc_afr_and_gcode(args),
+            "mold_deep_dfm_audit" => self.mold_deep_dfm_audit(args),
+            "sheet_metal_unfold_dxf" => self.sheet_metal_unfold_dxf(args),
+            "vacuum_cast_crossover" => self.vacuum_cast_crossover(args),
+            "drawing_gdt_and_interop_export" => self.drawing_gdt_and_interop_export(args),
             other => Err(format!("Unknown MCP tool '{}'", other).into()),
         }
     }

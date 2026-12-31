@@ -2,6 +2,11 @@
 use super::*;
 
 impl SolidViewport3D {
+    pub fn set_mold_parting_segments(&mut self, segs: &[[[f32; 3]; 2]], step_mm: f32) {
+        self.mold_parting_segments = segs.to_vec();
+        self.mold_parting_step_mm = step_mm;
+    }
+
     /// Synchronize `Mold3D` (`LD-17` Demold + `LD-17A` DFM Morph + Moldflow + `LD-19` Cooling & 5x Warpage)!
     #[allow(clippy::too_many_arguments)]
     pub fn sync_mold_stage(
@@ -532,10 +537,50 @@ impl SolidViewport3D {
             labels.push((x+10.,y+28.,"轮廓对比 · 紫色为原设计".to_string(),0xc5a8f9,7.6));
             labels.push((x+10.,y+46.,"先复测再切换几何 · 待选参数不改变模型".to_string(),0xc5cedc,7.6));
         } else {
+            // Phase 6: Draw real extracted 3D Mold Parting-Line polyline in glowing cyan!
+            if self.mold_state.show_parting_line && !self.mold_parting_segments.is_empty() {
+                let eject_f = ((t - 0.65) / 0.35).clamp(0.0, 1.0);
+                let part_eject_y = eject_f * 0.24;
+                let [mx, my, mz] = self.active_origin_mm;
+                let k = self.active_part_mm_per_unit.max(0.001);
+                let stride = (self.mold_parting_segments.len() / 600).max(1);
+                v.clear();
+                for seg in self.mold_parting_segments.iter().step_by(stride) {
+                    let a = [
+                        (seg[0][0] - mx) / k,
+                        (seg[0][2] - mz) / k + part_eject_y,
+                        (my - seg[0][1]) / k,
+                    ];
+                    let b = [
+                        (seg[1][0] - mx) / k,
+                        (seg[1][2] - mz) / k + part_eject_y,
+                        (my - seg[1][1]) / k,
+                    ];
+                    if let (Some((x0, y0, _)), Some((x1, y1, _))) = (
+                        project_to_screen(a, view, proj, rect),
+                        project_to_screen(b, view, proj, rect),
+                    ) {
+                        v.move_to(x0, y0);
+                        v.line_to(x1, y1);
+                    }
+                }
+                v.set_color_hex(0x40f0ff, 0.94);
+                v.stroke(2.2);
+            }
+
             // LD-17 Demold Callouts (Upper Cavity, Side Sliders, Parting Line + Ejector Pins)
             let open_f = ((t - 0.25) / 0.55).clamp(0.0, 1.0);
             let cav_y = hy + 0.28 + open_f * 0.92;
             if let Some((cx0, cy0, _)) = project_to_screen([-hx * 0.4, cav_y, 0.0], view, proj, rect) {
+                let parting_sub = if !self.mold_parting_segments.is_empty() {
+                    format!(
+                        "实测分型线 {} 段 · 阶差 {:.2} mm",
+                        self.mold_parting_segments.len(),
+                        self.mold_parting_step_mm
+                    )
+                } else {
+                    "发光分型线无干涉 · 行程可控".to_string()
+                };
                 draw_callout_card_left(
                     v,
                     &mut labels,
@@ -547,7 +592,7 @@ impl SolidViewport3D {
                     40.0,
                     0x66bdff,
                     "● 上模仁 (型腔) 沿开模轴升起".to_string(),
-                    "发光分型线无干涉 · 行程可控".to_string(),
+                    parting_sub,
                 );
             }
             if self.mold_state.variant != MoldVariant::PassThrough && self.mold_state.show_sliders {

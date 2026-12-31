@@ -304,18 +304,12 @@ fn handle_measure(
                 return (false, json!({ "ok": false, "error": "未找到目标部件" }), fx);
             };
             state.select_part(&pid);
-            match state.measure_part_geometry(&pid) {
-                Ok(m) => {
-                    state.push_receipt(format!(
-                        "📏 {} · {:.1}×{:.1}×{:.1} mm · 体积 {:.1} cm³",
-                        pid, m.dims_mm[0], m.dims_mm[1], m.dims_mm[2], m.volume_cm3
-                    ));
-                    (
-                        true,
-                        json!({ "ok": true, "kind": kind, "measurement": m, "live_state": build_state_summary(state) }),
-                        fx,
-                    )
-                }
+            match state.run_part_measure_summary(&pid) {
+                Ok(m) => (
+                    true,
+                    json!({ "ok": true, "kind": kind, "measurement": m, "live_state": build_state_summary(state) }),
+                    fx,
+                ),
                 Err(e) => (false, json!({ "ok": false, "error": e }), fx),
             }
         }
@@ -360,23 +354,12 @@ fn handle_measure(
                 Err(e) => (false, json!({ "ok": false, "error": e }), fx),
             }
         }
-        "interference" => match state.check_assembly_interference_now(tol) {
-            Ok(rep) => {
-                if let Some(top) = rep.interfering_pairs.first() {
-                    state.select_part(&top.part_a);
-                }
-                let hit_n = rep.interfering_pairs.len();
-                state.push_receipt(if hit_n == 0 {
-                    format!("✓ 整机干涉检测通过（已检 {} 对 · 0 处干涉）", rep.checked_pairs)
-                } else {
-                    format!("⚠ 整机干涉检测发现 {hit_n} 对干涉（共检 {} 对）", rep.checked_pairs)
-                });
-                (
-                    true,
-                    json!({ "ok": true, "kind": kind, "interference": rep, "live_state": build_state_summary(state) }),
-                    fx,
-                )
-            }
+        "interference" => match state.run_assembly_interference_highlight(tol) {
+            Ok(rep) => (
+                true,
+                json!({ "ok": true, "kind": kind, "interference": rep, "live_state": build_state_summary(state) }),
+                fx,
+            ),
             Err(e) => (false, json!({ "ok": false, "error": e }), fx),
         },
         other => (

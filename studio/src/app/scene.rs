@@ -62,6 +62,7 @@ impl App {
                     let unknown=crate::model::FeaAssemblySummary::default();
                     let fea=if preview.is_some(){stress.as_ref().unwrap_or(&unknown)}else{&self.state.fea_cache};
                     vp.sync_comparison(self.state.trade_trace());
+                    vp.set_interference_parts(&self.state.last_interference_parts);
                     vp.sync_assembly(
                         cx,
                         g,
@@ -248,6 +249,14 @@ impl App {
                         }
                     }
                     AdaptProcess::Mold => {
+                        if self.state.phase4.last_mold_parting_part_id == part.part_id {
+                            vp.set_mold_parting_segments(
+                                &self.state.phase4.last_mold_parting_segments,
+                                self.state.phase4.last_mold_parting_step_mm,
+                            );
+                        } else {
+                            vp.set_mold_parting_segments(&[], 0.0);
+                        }
                         vp.sync_mold_stage(
                             cx,
                             &part,

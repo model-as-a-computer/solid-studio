@@ -364,6 +364,19 @@ impl StudioState {
             left_open: self.left_open,
             right_open: self.ai_open,
             batch_qty: self.workspace.saved_batch,
+            printer_protocol: Some(
+                match self.phase5.printer_endpoint.protocol {
+                    solid_geometry::printer_link::PrinterProtocol::KlipperMoonraker => "klipper",
+                    solid_geometry::printer_link::PrinterProtocol::OctoPrint => "octoprint",
+                    solid_geometry::printer_link::PrinterProtocol::BambuLan => "bambu_lan",
+                }
+                .to_string(),
+            ),
+            printer_host: (!self.phase5.printer_endpoint.host.trim().is_empty())
+                .then(|| self.phase5.printer_endpoint.host.clone()),
+            printer_port: Some(self.phase5.printer_endpoint.port),
+            printer_serial: (!self.phase5.printer_endpoint.serial_number.trim().is_empty())
+                .then(|| self.phase5.printer_endpoint.serial_number.clone()),
         }
     }
 }

@@ -30,6 +30,10 @@ pub struct StudioUiPrefs {
     pub left_open: bool,
     pub right_open: bool,
     pub batch_qty: u32,
+    pub printer_protocol: Option<String>,
+    pub printer_host: Option<String>,
+    pub printer_port: Option<u16>,
+    pub printer_serial: Option<String>,
 }
 
 impl StudioUiPrefs {

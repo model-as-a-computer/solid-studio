@@ -26,6 +26,7 @@ impl McpServer {
             include_str!("catalog/analysis.json"),
             include_str!("catalog/production.json"),
             include_str!("catalog/fit.json"),
+            include_str!("catalog/kernels.json"),
         ];
         let mut definitions = Vec::new();
         for file in files {

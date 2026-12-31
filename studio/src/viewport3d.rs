@@ -373,6 +373,8 @@ pub struct SolidViewport3D {
     #[rust]
     fea_summary: FeaAssemblySummary,
     #[rust]
+    interference_parts: std::collections::BTreeSet<String>,
+    #[rust]
     comparison:crate::state::TraceView,
     // ---- Shared Floor & Active Part Geometry (for Mold / CNC / SLA / Preview) ----
     #[rust]
@@ -478,6 +480,9 @@ pub struct SolidViewport3D {
     #[rust]
     mold_metrics_cache: MoldComputedMetrics,
     #[rust]
+    mold_parting_segments: Vec<[[f32; 3]; 2]>,
+    #[rust]
+    mold_parting_step_mm: f32,
     #[rust]
     mold_cool_anchor_world: [f32; 3],
     #[rust]

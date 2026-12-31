@@ -1,0 +1,264 @@
+[
+  {
+    "name": "geometry_repair_watertight",
+    "description": "Diagnose and repair non-watertight triangle meshes (holes, inverted normals, non-manifold edges, open shells) into watertight printable solids using pure-Rust topology stitch or voxel watertight remesh.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "part_id": {
+          "type": "string",
+          "description": "Part ID in the currently loaded assembly (optional if mesh_path is provided)"
+        },
+        "mesh_path": {
+          "type": "string",
+          "description": "Absolute path to an STL or meshbin file within the workspace"
+        },
+        "strategy": {
+          "type": "string",
+          "enum": ["auto", "stitch", "voxel"],
+          "default": "auto"
+        },
+        "output_stl": {
+          "type": "string",
+          "description": "Optional output path for repaired binary STL"
+        }
+      }
+    }
+  },
+  {
+    "name": "geometry_measure_and_interference",
+    "description": "Measure exact 3D bounding box, volume, surface area, raycast wall thickness, part-to-part clearance/penetration, or whole-assembly BVH interference across all loaded parts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["part_dimensions", "pair_distance", "assembly_interference"],
+          "default": "part_dimensions"
+        },
+        "part_id": {
+          "type": "string",
+          "description": "Primary part ID in the active assembly"
+        },
+        "other_part_id": {
+          "type": "string",
+          "description": "Second part ID when mode is pair_distance"
+        },
+        "mesh_path": {
+          "type": "string",
+          "description": "Optional STL or meshbin path for single-part measurement"
+        },
+        "tolerance_mm": {
+          "type": "number",
+          "minimum": 0.0,
+          "default": 0.1
+        }
+      }
+    }
+  },
+  {
+    "name": "geometry_direct_edit",
+    "description": "Apply pure-Rust direct CAD modeling and CSG boolean operations (add_plate, drill_hole, add_boss, add_rib, hollow_shell, split_half, chamfer_z_edges, fillet_z_edges, scale, mirror, boolean_box) to a mesh.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "part_id": {
+          "type": "string"
+        },
+        "mesh_path": {
+          "type": "string"
+        },
+        "ops": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "List of CadOp JSON objects to apply sequentially"
+        },
+        "output_stl": {
+          "type": "string"
+        }
+      },
+      "required": ["ops"]
+    }
+  },
+  {
+    "name": "cnc_afr_and_gcode",
+    "description": "Run pure-Rust 3D CNC Automatic Feature Recognition (holes, L/D, pockets, sharp corners, thin walls, undercuts) and generate real multi-op ISO Fanuc or GRBL G-Code (.nc) with cycle time and unit cost estimate.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "part_id": {
+          "type": "string"
+        },
+        "mesh_path": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["afr", "gcode"],
+          "default": "gcode"
+        },
+        "material": {
+          "type": "string",
+          "enum": ["al6061", "al7075", "sus304", "pom", "brass360"],
+          "default": "al6061"
+        },
+        "post": {
+          "type": "string",
+          "enum": ["fanuc", "grbl"],
+          "default": "fanuc"
+        },
+        "tool_diameter_mm": {
+          "type": "number",
+          "minimum": 0.5,
+          "default": 6.0
+        },
+        "out_dir": {
+          "type": "string",
+          "description": "Optional directory to write the generated .nc G-Code file"
+        }
+      }
+    }
+  },
+  {
+    "name": "mold_deep_dfm_audit",
+    "description": "Run pure-Rust injection molding deep DFM analysis: area-weighted raycast wall-thickness distribution, sink-mark and short-shot hotspots, optimal pull-axis scoring, draft audit, 3D parting-line extraction, and rib recommendations.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "part_id": {
+          "type": "string"
+        },
+        "mesh_path": {
+          "type": "string"
+        },
+        "pull_axis": {
+          "type": "string",
+          "enum": ["x", "y", "z"]
+        },
+        "min_draft_deg": {
+          "type": "number",
+          "minimum": 0.2,
+          "default": 1.0
+        },
+        "shrink_pct": {
+          "type": "number",
+          "minimum": 0.05,
+          "default": 0.55
+        }
+      }
+    }
+  },
+  {
+    "name": "sheet_metal_unfold_dxf",
+    "description": "Recognize planar sheet-metal panels and bend edges, compute material K-factor bend allowance and bend deduction, map PEM self-clinching fasteners, estimate batch cost, and export laser-cut AutoCAD ASCII .dxf flat pattern.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "part_id": {
+          "type": "string"
+        },
+        "mesh_path": {
+          "type": "string"
+        },
+        "material": {
+          "type": "string",
+          "enum": ["al5052", "al6061", "spcc", "sus304"],
+          "default": "al5052"
+        },
+        "thickness_mm": {
+          "type": "number",
+          "minimum": 0.3
+        },
+        "bend_radius_mm": {
+          "type": "number",
+          "minimum": 0.3
+        },
+        "batch_qty": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 50
+        },
+        "out_dir": {
+          "type": "string",
+          "description": "Optional directory to write the unfolded laser-cut .dxf"
+        }
+      }
+    }
+  },
+  {
+    "name": "vacuum_cast_crossover",
+    "description": "Analyze urethane vacuum casting (silicone mold) tooling cost, mold life, casting piece cost, and multi-batch TCO crossover table across FDM, SLA, SLS, CNC, Vacuum Casting, and Aluminum Injection Molding.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "part_id": {
+          "type": "string"
+        },
+        "mesh_path": {
+          "type": "string"
+        },
+        "resin": {
+          "type": "string",
+          "enum": ["pu_abs", "pu_pc_clear", "pu_pa_tough", "pu_elastomer_60a", "pu_flame_v0"],
+          "default": "pu_abs"
+        },
+        "batch_qty": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 50
+        }
+      }
+    }
+  },
+  {
+    "name": "drawing_gdt_and_interop_export",
+    "description": "Export ISO 128/1101 2D engineering drawings (3-view + 45-degree hatched Section A-A + GD&T + Ra) to both A3 PDF 1.4 and AutoCAD DXF, OR convert CAD geometry to OBJ, glTF 2.0 binary (.glb), IGES 5.3 (.igs), Faceted AP242 STEP (.step), or binary STL.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "part_id": {
+          "type": "string"
+        },
+        "mesh_path": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["drawing_gdt", "cad_export"],
+          "default": "drawing_gdt"
+        },
+        "format": {
+          "type": "string",
+          "enum": ["glb", "obj", "igs", "step", "stl"],
+          "default": "glb"
+        },
+        "section_axis": {
+          "type": "string",
+          "enum": ["x", "y", "z"],
+          "default": "y"
+        },
+        "surface_ra_um": {
+          "type": "number",
+          "minimum": 0.4,
+          "default": 3.2
+        },
+        "general_tolerance": {
+          "type": "string",
+          "default": "ISO 2768-mK"
+        },
+        "material_label": {
+          "type": "string"
+        },
+        "process_label": {
+          "type": "string"
+        },
+        "out_dir": {
+          "type": "string",
+          "description": "Directory to write exported PDF/DXF or CAD interop files"
+        }
+      }
+    }
+  }
+]

@@ -64,6 +64,9 @@ pub struct EngineeringUndoSnapshot {
     pub boundaries: mechanical::Boundaries,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub repaired_meshes: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub specialty_assignments:
+        std::collections::BTreeMap<String, super::process_prep::SpecialtyProcessAssignment>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -297,6 +300,7 @@ fn validate_design(session: &Workspace, graph: &AssemblyGraph, d: &Design) -> Re
         || settings.powder_grades.keys().any(|id| !part_ids.contains(id))
         || settings.step_links.keys().any(|id| !part_ids.contains(id))
         || settings.flow_plans.keys().any(|id| !part_ids.contains(id))
+        || settings.specialty_assignments.keys().any(|id| !part_ids.contains(id))
     {
         return Err("工程工艺或载荷引用了无效的零件".into());
     }
@@ -373,6 +377,7 @@ impl StudioState {
             mold_edits: [false; 4],
             process_plans: self.engineering.plans.clone(),
             repaired_meshes: self.repaired_meshes.clone(),
+            specialty_assignments: self.phase4.specialty_assignments.clone(),
         })
     }
 
@@ -470,6 +475,7 @@ impl StudioState {
             self.mold.morph_shell_uniform,
         ] = s.mold_edits;
         self.restore_controls();
+        self.phase4.specialty_assignments = s.specialty_assignments;
         if self.repaired_meshes != s.repaired_meshes
             || !self.repaired_meshes.is_empty()
             || !s.repaired_meshes.is_empty()
@@ -528,6 +534,11 @@ impl StudioState {
         self.engineering = engineering::Engineering::default();
         self.repaired_meshes.clear();
         self.original_part_meshes.clear();
+        self.phase4.specialty_assignments.clear();
+        self.phase4.last_mold_parting_part_id.clear();
+        self.phase4.last_mold_parting_segments.clear();
+        self.last_interference_parts.clear();
+        self.last_dcad_summary.clear();
         self.top_stage = restore.stage;
         self.adapt_scope = restore.scope;
         self.batch_qty = restore.batch;
@@ -580,6 +591,19 @@ impl StudioState {
             self.ai_follow = p.ai_follow;
             self.left_open = p.left_open;
             self.ai_open = p.right_open;
+            if let Some(proto) = p.printer_protocol.as_deref() {
+                self.phase5.printer_endpoint.protocol =
+                    solid_geometry::printer_link::PrinterProtocol::parse_loose(proto);
+            }
+            if let Some(host) = p.printer_host.filter(|h| !h.trim().is_empty()) {
+                self.phase5.printer_endpoint.host = host;
+            }
+            if let Some(port) = p.printer_port.filter(|&pt| pt > 0) {
+                self.phase5.printer_endpoint.port = port;
+            }
+            if let Some(sn) = p.printer_serial {
+                self.phase5.printer_endpoint.serial_number = sn;
+            }
             if let Some(g) = &mut self.graph {
                 g.color_mode = p.color_mode;
                 g.view_mode = g.available_view(p.view_mode);

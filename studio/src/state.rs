@@ -269,6 +269,8 @@ pub struct StudioState {
     pub sla: SlaStageState,
     pub phase4: process_prep::Phase4PrepState,
     pub phase5: deliverables::Phase5DeliverablesState,
+    pub last_interference_parts: std::collections::BTreeSet<String>,
+    pub last_dcad_summary: String,
     // ---- Delivery, Discovery, Pure Octos Chat & Receipts ----
     pub last_delivery: Option<AtomicDeliverySummary>,
     pub printer_profile: PrinterProfile,
@@ -412,6 +414,8 @@ impl StudioState {
             sla: SlaStageState::default(),
             phase4: process_prep::Phase4PrepState::default(),
             phase5: deliverables::Phase5DeliverablesState::default(),
+            last_interference_parts: std::collections::BTreeSet::new(),
+            last_dcad_summary: String::new(),
             last_delivery: None,
             printer_profile: PrinterProfile::BambuX1C,
             printer_job: PrinterJobState::default(),

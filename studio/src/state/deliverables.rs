@@ -88,10 +88,19 @@ fn part_material_label(state: &StudioState, part: &PartNode) -> String {
     if let Some(spec) = state.phase4.specialty_assignments.get(&part.part_id) {
         return spec.material_label.clone();
     }
+    let lower = part.part_id.to_ascii_lowercase();
     match part.assigned_process {
-        ProcessKind::Cnc => state.phase4.cnc_material.label().to_string(),
+        ProcessKind::Cnc => {
+            if lower.contains("7075") {
+                "AL 7075-T6 航空铝".into()
+            } else if lower.contains("5052") {
+                "AL 5052-H32 铝合金".into()
+            } else {
+                state.phase4.cnc_material.label().to_string()
+            }
+        }
         ProcessKind::Mold => state.mold.active_resin().display_name_zh.to_string(),
-        ProcessKind::Fdm => "PETG-CF".into(),
+        ProcessKind::Fdm => state.fdm_filament.label().to_string(),
         ProcessKind::Sla => "Tough 2000 Resin".into(),
         ProcessKind::SlsMjf => state.sls.material_label.clone(),
         ProcessKind::StandardHardware => "Standard Hardware".into(),
@@ -878,6 +887,7 @@ impl StudioState {
 
         let res = printer_link::probe_printer(&self.phase5.printer_endpoint);
         self.phase5.printer_lan_status = res.detail.clone();
+        self.save_ui_prefs_only();
         self.push_receipt(res.detail.clone());
         serde_json::to_value(&res).unwrap_or(Value::Null)
     }
@@ -965,6 +975,7 @@ impl StudioState {
 
         let res = printer_link::send_print_job(&self.phase5.printer_endpoint, &resolved, start_print)?;
         self.phase5.printer_lan_status = res.detail.clone();
+        self.save_ui_prefs_only();
         self.push_receipt(res.detail.clone());
         serde_json::to_value(&res).map_err(|e| e.to_string())
     }

@@ -309,6 +309,33 @@ impl App {
                 )},
             );
         }
+
+        // Phase 6: Direct CAD & 3D Measurement card sync
+        let dcad_txt = if self.state.last_dcad_summary.is_empty() {
+            format!(
+                "已选 {} · 可直接测量尺寸/壁厚、碰撞高亮或纯 Rust 实体编辑。",
+                truncate_label(&self.state.selected_part_id, 18)
+            )
+        } else {
+            self.state.last_dcad_summary.clone()
+        };
+        self.ui
+            .label(cx, ids!(lbl_dcad_summary))
+            .set_text(cx, &dcad_txt);
+        self.ui
+            .button(cx, ids!(btn_dcad_undo))
+            .set_enabled(cx, !self.state.undo_stack.is_empty());
+        let hit_active = !self.state.last_interference_parts.is_empty();
+        self.ui.button(cx, ids!(btn_dcad_interference)).set_text(
+            cx,
+            if hit_active {
+                "💥 清除碰撞高亮"
+            } else {
+                "💥 碰撞检测"
+            },
+        );
+        let iw = self.ui.widget(cx, ids!(btn_dcad_interference));
+        Self::style_layer_toggle(cx, &iw, hit_active);
     }
 
     pub(super) fn sync_wb_allocate(&mut self, cx: &mut Cx) {

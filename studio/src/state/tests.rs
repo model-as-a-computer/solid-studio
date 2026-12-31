@@ -27,6 +27,10 @@
             left_open: true,
             right_open: true,
             batch_qty: 1000,
+            printer_protocol: Some("klipper".to_string()),
+            printer_host: Some("192.168.1.42".to_string()),
+            printer_port: Some(7125),
+            printer_serial: None,
         };
         let saved = prefs.save_to_project_dir(&dir).unwrap();
         assert!(saved.ends_with("studio_ui.json"));
@@ -34,6 +38,8 @@
         let reloaded = StudioUiPrefs::load_from_project_dir(&dir).unwrap();
         assert_eq!(reloaded.batch_qty, 1000);
         assert_eq!(reloaded.cam_pan, prefs.cam_pan);
+        assert_eq!(reloaded.printer_host.as_deref(), Some("192.168.1.42"));
+        assert_eq!(reloaded.printer_port, Some(7125));
         let mut prior: serde_json::Value = serde_json::from_slice(&std::fs::read(&saved).unwrap()).unwrap();
         prior.as_object_mut().unwrap().remove("cam_pan");
         prior.as_object_mut().unwrap().remove("section");
@@ -1015,6 +1021,55 @@
         st.enter_ship_stage();
         assert!(!st.is_any_sim_playing(), "switching to Ship MUST stop PhysicalFit playback");
         assert!(!st.active_drawing.front_edges.is_empty());
+
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn phase6_direct_cad_measure_and_specialty_undo_roundtrip() {
+        let tmp = std::env::temp_dir().join("solid_studio_phase6_parity.stl");
+        write_synthetic_test_assembly_stl(&tmp).unwrap();
+        let mut st = StudioState::new();
+        st.load_cad_path(&tmp).expect("load synthetic assembly");
+        let p0 = st.graph.as_ref().unwrap().parts[0].part_id.clone();
+        st.select_part(&p0);
+
+        // 1. Measure & interference highlight
+        let m0 = st.run_part_measure_summary(&p0).expect("measure part");
+        assert!(m0.volume_cm3 > 0.0);
+        assert!(st.last_dcad_summary.contains("📏"));
+
+        let irep = st
+            .run_assembly_interference_highlight(0.05)
+            .expect("interference scan");
+        assert!(irep.checked_pairs > 0);
+        assert!(!st.last_dcad_summary.is_empty());
+
+        // 2. Quick Direct CAD AddPlate + Undo restores volume!
+        let edit = st.run_quick_direct_cad("add_plate_2mm").expect("add plate");
+        assert!(edit.is_watertight);
+        assert!(edit.after_volume_cm3 > edit.before_volume_cm3);
+        assert!(st.undo_engineering_change());
+        let m_after_undo = st.measure_part_geometry(&p0).expect("measure after undo");
+        assert!((m_after_undo.volume_cm3 - m0.volume_cm3).abs() < 0.05);
+
+        // 3. Specialty assignment (Sheet Metal) Undo / Redo roundtrip!
+        assert!(!st.phase4.specialty_assignments.contains_key(&p0));
+        let _ = st
+            .run_sheet_metal_unfold(&p0, None, Some(2.0), None, false, true)
+            .expect("sheet metal assign");
+        assert!(st.phase4.specialty_assignments.contains_key(&p0));
+        assert!(st.undo_engineering_change());
+        assert!(!st.phase4.specialty_assignments.contains_key(&p0));
+        assert!(st.redo_engineering_change());
+        assert!(st.phase4.specialty_assignments.contains_key(&p0));
+
+        // 4. Mold deep DFM stores real 3D parting-line segments for viewport overlay
+        let _ = st
+            .run_mold_dfm_audit(&p0, Some("z"), 1.0)
+            .expect("mold dfm audit");
+        assert_eq!(st.phase4.last_mold_parting_part_id, p0);
+        assert!(!st.phase4.last_mold_parting_segments.is_empty());
 
         let _ = std::fs::remove_file(&tmp);
     }

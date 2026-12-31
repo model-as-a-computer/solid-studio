@@ -27,7 +27,7 @@ fn mcp_jsonrpc_full_31_tool_roundtrip_with_project_sandbox_3d_and_print_bay() {
         }))
         .is_none());
 
-    // 3. tools/list -> exact 65 v3.0.0 tools!
+    // 3. tools/list -> exact 73 v3.0.0 tools (65 core + 8 Phase 1-5 pure-Rust kernels)!
     let list = srv
         .handle_message(&json!({
             "jsonrpc": "2.0",
@@ -36,7 +36,7 @@ fn mcp_jsonrpc_full_31_tool_roundtrip_with_project_sandbox_3d_and_print_bay() {
         }))
         .unwrap();
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 65);
+    assert_eq!(tools.len(), 73);
 
     // 4. Security check: fs_write with no open project -> no_active_project
     let no_proj = srv
@@ -566,4 +566,122 @@ fn neutral_mcp_default_does_not_reserve_robot_names_as_member_ids() {
         let reply = server.handle_message(&call(name, args)).unwrap();
         assert_eq!(reply["result"]["isError"], true, "{reply}");
     }
+}
+
+#[test]
+fn mcp_phase6_pure_rust_kernel_tools_roundtrip() {
+    let ws = solid_domain::resolve_solidworks_home()
+        .join("out")
+        .join(format!("mcp_phase6_test_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&ws);
+    std::fs::create_dir_all(&ws).unwrap();
+    let mut server = McpServer::default();
+    let stl_path = ws.join("bracket.stl");
+    let out_dir = ws.join("kernel_out");
+    let repaired_stl = out_dir.join("bracket_repaired.stl");
+    let edited_stl = out_dir.join("bracket_edited.stl");
+    solid_occt::dfm_mesh::write_binary_stl(
+        &solid_ingest::assembly::make_box_triangles([80.0, 50.0, 12.0]),
+        &stl_path,
+    )
+    .unwrap();
+    let call = |srv: &mut McpServer, id: u64, name: &str, args: Value| {
+        let resp = srv
+            .handle_message(&json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "method": "tools/call",
+                "params": { "name": name, "arguments": args }
+            }))
+            .unwrap();
+        assert_eq!(resp["result"]["isError"], false, "{name} failed: {resp}");
+        resp["result"]["structuredContent"].clone()
+    };
+
+    let rep = call(
+        &mut server,
+        101,
+        "geometry_repair_watertight",
+        json!({"mesh_path": stl_path, "strategy": "auto", "output_stl": repaired_stl}),
+    );
+    assert_eq!(rep["repaired_watertight"], true);
+    assert!(repaired_stl.is_file());
+
+    let meas = call(
+        &mut server,
+        102,
+        "geometry_measure_and_interference",
+        json!({"mode": "part_dimensions", "mesh_path": stl_path}),
+    );
+    assert!((meas["volume_cm3"].as_f64().unwrap() - 48.0).abs() < 0.2);
+
+    let edit = call(
+        &mut server,
+        103,
+        "geometry_direct_edit",
+        json!({
+            "mesh_path": stl_path,
+            "ops": [
+                {"op": "add_plate", "face": "top", "thickness_mm": 3.0, "inset_mm": 0.0},
+                {"op": "drill_hole", "axis": "z", "center_mm": [0.0, 0.0, 0.0], "diameter_mm": 6.0}
+            ],
+            "output_stl": edited_stl
+        }),
+    );
+    assert_eq!(edit["is_watertight"], true);
+    assert!(edited_stl.is_file());
+
+    let cnc = call(
+        &mut server,
+        104,
+        "cnc_afr_and_gcode",
+        json!({"mesh_path": edited_stl, "mode": "gcode", "material": "al6061", "post": "fanuc", "out_dir": out_dir}),
+    );
+    assert!(cnc["gcode_line_count"].as_u64().unwrap() > 20);
+    assert!(Path::new(cnc["gcode_path"].as_str().unwrap()).is_file());
+
+    let mold = call(
+        &mut server,
+        105,
+        "mold_deep_dfm_audit",
+        json!({"mesh_path": stl_path, "pull_axis": "z"}),
+    );
+    assert!(mold["wall_median_mm"].as_f64().unwrap() > 5.0);
+
+    let sheet = call(
+        &mut server,
+        106,
+        "sheet_metal_unfold_dxf",
+        json!({"mesh_path": stl_path, "material": "al5052", "thickness_mm": 2.0, "batch_qty": 100, "out_dir": out_dir}),
+    );
+    assert!(Path::new(sheet["dxf_path"].as_str().unwrap()).is_file());
+
+    let vac = call(
+        &mut server,
+        107,
+        "vacuum_cast_crossover",
+        json!({"mesh_path": stl_path, "resin": "pu_abs", "batch_qty": 40}),
+    );
+    assert!(vac["unit_tco_cny"].as_f64().unwrap() > 0.0);
+    assert!(!vac["crossover_table"].as_array().unwrap().is_empty());
+
+    let drw = call(
+        &mut server,
+        108,
+        "drawing_gdt_and_interop_export",
+        json!({"mesh_path": edited_stl, "mode": "drawing_gdt", "section_axis": "y", "surface_ra_um": 1.6, "out_dir": out_dir}),
+    );
+    assert!(Path::new(drw["pdf_path"].as_str().unwrap()).is_file());
+    assert!(Path::new(drw["dxf_path"].as_str().unwrap()).is_file());
+
+    let glb = call(
+        &mut server,
+        109,
+        "drawing_gdt_and_interop_export",
+        json!({"mesh_path": edited_stl, "mode": "cad_export", "format": "glb", "out_dir": out_dir}),
+    );
+    assert!(Path::new(glb["path"].as_str().unwrap()).is_file());
+    assert!(glb["size_bytes"].as_u64().unwrap() > 100);
+
+    let _ = std::fs::remove_dir_all(&ws);
 }

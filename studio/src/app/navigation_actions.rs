@@ -381,6 +381,46 @@ impl App {
             self.state.focus_small_part();
             dirty=true;
         }
+        if self.ui.button(cx, ids!(btn_dcad_measure_part)).clicked(actions) {
+            let pid = self.state.selected_part_id.clone();
+            if !pid.is_empty() {
+                if let Err(e) = self.state.run_part_measure_summary(&pid) {
+                    self.state.last_dcad_summary = format!("测量失败：{e}");
+                    self.state.push_receipt(self.state.last_dcad_summary.clone());
+                }
+                dirty = true;
+            }
+        }
+        if self.ui.button(cx, ids!(btn_dcad_interference)).clicked(actions) {
+            if !self.state.last_interference_parts.is_empty() {
+                self.state.last_interference_parts.clear();
+                self.state.last_dcad_summary = "已清除 3D 碰撞高亮".into();
+            } else if let Err(e) = self.state.run_assembly_interference_highlight(0.1) {
+                self.state.last_dcad_summary = format!("碰撞检测失败：{e}");
+                self.state.push_receipt(self.state.last_dcad_summary.clone());
+            }
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_dcad_undo)).clicked(actions) {
+            if self.state.undo_engineering_change() {
+                self.state.last_dcad_summary = "↩ 已撤销上一步直接建模/工程修改".into();
+                dirty = true;
+            }
+        }
+        for (btn, act) in [
+            (ids!(btn_dcad_add_plate), "add_plate_2mm"),
+            (ids!(btn_dcad_drill_hole), "drill_hole_m3"),
+            (ids!(btn_dcad_hollow), "hollow_2mm"),
+            (ids!(btn_dcad_split), "split_half_z"),
+        ] {
+            if self.ui.button(cx, btn).clicked(actions) {
+                if let Err(e) = self.state.run_quick_direct_cad(act) {
+                    self.state.last_dcad_summary = format!("建模失败：{e}");
+                    self.state.push_receipt(self.state.last_dcad_summary.clone());
+                }
+                dirty = true;
+            }
+        }
         dirty
     }
 

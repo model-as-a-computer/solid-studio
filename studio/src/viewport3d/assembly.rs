@@ -2,6 +2,10 @@
 use super::*;
 
 impl SolidViewport3D {
+    pub fn set_interference_parts(&mut self, parts: &std::collections::BTreeSet<String>) {
+        self.interference_parts = parts.clone();
+    }
+
     /// Synchronize multi-part `Assembly3D` (`1 Import` / `2 Allocate`).
     #[allow(clippy::too_many_arguments)]
     pub fn sync_assembly(
@@ -455,7 +459,9 @@ impl SolidViewport3D {
             if self.ghosted(&part.part_id) || self.view_mode == PeelViewMode::Interior && part.is_outer_cover {
                 continue;
             }
-            let sel = if part.part_id == self.selected_part_id {
+            let sel = if part.part_id == self.selected_part_id
+                || self.interference_parts.contains(&part.part_id)
+            {
                 1.0
             } else {
                 0.0
@@ -465,12 +471,24 @@ impl SolidViewport3D {
                 part.current_offset[1],
                 part.current_offset[2],
             ));
-            self.draw_solid.u_color = vec4(
-                part.color_rgba[0],
-                part.color_rgba[1],
-                part.color_rgba[2],
-                part.color_rgba[3],
-            );
+            let base_col = if !self.interference_parts.is_empty()
+                && !self.zone_mode()
+                && self.color_mode != ColorCodeMode::StressHeatmap
+            {
+                if self.interference_parts.contains(&part.part_id) {
+                    vec4(0.98, 0.22, 0.18, 1.0)
+                } else {
+                    vec4(0.36, 0.40, 0.46, 1.0)
+                }
+            } else {
+                vec4(
+                    part.color_rgba[0],
+                    part.color_rgba[1],
+                    part.color_rgba[2],
+                    part.color_rgba[3],
+                )
+            };
+            self.draw_solid.u_color = base_col;
             self.draw_solid.u_flags = vec4(0.0, sel, 0.0, 0.0);
             self.draw_solid.u_cut = u_cut;
             if self.zone_mode(){self.draw_solid.u_color=vec4(0.52,0.52,0.50,1.);}
@@ -610,6 +628,26 @@ impl SolidViewport3D {
         let rw = rect.size.x as f32;
         let rh = rect.size.y as f32;
 
+        if !self.interference_parts.is_empty() && rw >= 280.0 {
+            let bx = ox + 16.0;
+            let by = oy + 76.0;
+            draw_legend_box(v, bx, by, 232.0, 42.0);
+            labels.push((
+                bx + 10.0,
+                by + 7.0,
+                format!("💥 3D 碰撞高亮 · {} 个干涉件", self.interference_parts.len()),
+                0xff6a62,
+                8.0,
+            ));
+            labels.push((
+                bx + 10.0,
+                by + 24.0,
+                "红色件存在实体重叠 · 点左侧可清除高亮".to_string(),
+                0xd8dce8,
+                7.4,
+            ));
+        }
+
         if self.allocate_mode {
             // LD-18: Clean Top-1 & Top-2 Pareto Cost Callout Cards in clear left/right air!
             for (rank, (uid, title, sub, hex)) in self.top_pareto_callouts.iter().enumerate() {
@@ -645,7 +683,7 @@ impl SolidViewport3D {
             }
         } else {
             // LD-16: Clean Peel Callout (Top-Left clear air since Assembly Tree moved to Left Workbench!)
-            if self.view_mode == PeelViewMode::Peel && self.peel_factor > 0.08 {
+            if self.interference_parts.is_empty() && self.view_mode == PeelViewMode::Peel && self.peel_factor > 0.08 {
                 if let Some(cover) = self
                     .gpu_parts
                     .iter()

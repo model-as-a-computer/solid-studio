@@ -100,6 +100,58 @@ impl StudioState {
         Ok(measure::check_assembly_interference(&meshes, tolerance_mm))
     }
 
+    /// Measure a part and record a concise UI summary (shared by UI buttons and AI agents).
+    pub fn run_part_measure_summary(&mut self, part_id: &str) -> Result<PartMeasurement, String> {
+        let m = self.measure_part_geometry(part_id)?;
+        let wall_txt = match (m.min_wall_mm, m.median_wall_mm) {
+            (Some(mn), Some(md)) => format!(" · 壁厚 {mn:.2}/{md:.2} mm"),
+            _ => String::new(),
+        };
+        let wt = if m.is_watertight { "水密" } else { "非水密" };
+        let summary = format!(
+            "📏 {part_id} · {:.1}×{:.1}×{:.1} mm · {:.1} cm³{wall_txt} · {wt}",
+            m.dims_mm[0], m.dims_mm[1], m.dims_mm[2], m.volume_cm3
+        );
+        self.last_interference_parts.clear();
+        self.last_dcad_summary = summary.clone();
+        self.push_receipt(summary);
+        Ok(m)
+    }
+
+    /// Run whole-assembly 3D interference check and highlight colliding parts live in the 3D Metal viewport.
+    pub fn run_assembly_interference_highlight(
+        &mut self,
+        tolerance_mm: f32,
+    ) -> Result<InterferenceReport, String> {
+        let rep = self.check_assembly_interference_now(tolerance_mm)?;
+        self.last_interference_parts.clear();
+        for pair in &rep.interfering_pairs {
+            self.last_interference_parts.insert(pair.part_a.clone());
+            self.last_interference_parts.insert(pair.part_b.clone());
+        }
+        let hit_n = rep.interfering_pairs.len();
+        let summary = if hit_n == 0 {
+            format!("✓ 整机碰撞通过 · 已检 {} 对 · 0 处干涉", rep.checked_pairs)
+        } else {
+            let max_tris: usize = rep
+                .interfering_pairs
+                .iter()
+                .map(|p| p.intersecting_tri_pairs)
+                .max()
+                .unwrap_or(0);
+            if let Some(top) = rep.interfering_pairs.first() {
+                self.select_part(&top.part_a);
+            }
+            format!(
+                "💥 发现 {hit_n} 对干涉（{} 件红显 · 峰值 {max_tris} 对相交面）",
+                self.last_interference_parts.len()
+            )
+        };
+        self.last_dcad_summary = summary.clone();
+        self.push_receipt(summary);
+        Ok(rep)
+    }
+
     /// Repair one or more non-watertight parts in place (undoable, non-destructive to source files).
     pub fn repair_parts_geometry(
         &mut self,

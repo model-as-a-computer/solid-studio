@@ -150,10 +150,13 @@ impl StudioState {
         self.refresh_tco();
 
         let budget_lbl = self.unit_budget_label();
-        self.push_receipt(format!(
+        let summary_line = format!(
             "✓ 直接建模 {part_id}：{summary} · {:.2} → {:.2} cm³",
             before_vol, after_vol
-        ));
+        );
+        self.last_interference_parts.clear();
+        self.last_dcad_summary = summary_line.clone();
+        self.push_receipt(summary_line);
 
         Ok(CadEditReport {
             part_id: part_id.to_string(),
@@ -180,6 +183,48 @@ impl StudioState {
         let tris = self.read_part_triangles(part_id)?;
         let res = cad_ops::apply_cad_ops(&tris, ops)?;
         self.commit_edited_part_triangles(part_id, res.triangles, res.method, res.summary)
+    }
+
+    /// 1-click UI direct CAD operations on the currently selected part (atomic undoable, watertight).
+    pub fn run_quick_direct_cad(&mut self, action: &str) -> Result<CadEditReport, String> {
+        let pid = (!self.selected_part_id.is_empty())
+            .then(|| self.selected_part_id.clone())
+            .or_else(|| self.graph.as_ref().and_then(|g| g.parts.first()).map(|p| p.part_id.clone()))
+            .ok_or("尚未载入模型")?;
+        let m = self.measure_part_geometry(&pid)?;
+        let op = match action {
+            "add_plate_2mm" => CadOp::AddPlate {
+                face: "top".into(),
+                thickness_mm: 2.0,
+                inset_mm: 0.0,
+                span_u_mm: None,
+                span_v_mm: None,
+            },
+            "drill_hole_m3" => CadOp::DrillHole {
+                center_mm: Some(m.centroid_mm),
+                centers_mm: Vec::new(),
+                axis: "z".into(),
+                diameter_mm: 3.2,
+                depth_mm: None,
+                counterbore_diameter_mm: None,
+                counterbore_depth_mm: None,
+                entry_side: "max".into(),
+                segments: 24,
+            },
+            "hollow_2mm" => CadOp::HollowShell {
+                wall_mm: 2.0,
+                drain_hole_mm: Some(4.0),
+            },
+            "split_half_z" => CadOp::SplitHalf {
+                axis: "z".into(),
+                coord_mm: None,
+                keep: "min".into(),
+                dowel_diameter_mm: Some(3.0),
+                dowel_length_mm: Some(5.0),
+            },
+            other => return Err(format!("未知直接建模动作：{other}")),
+        };
+        self.edit_part_geometry(&pid, &[op])
     }
 
     /// Perform CSG Boolean (`union` / `subtract` / `intersect`) of `target_id` with `other_id`.
