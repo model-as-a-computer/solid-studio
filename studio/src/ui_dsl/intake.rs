@@ -90,6 +90,18 @@ macro_rules! studio_intake_panel {
                     SWrapMuted{text:"确认后，工艺池同时约束手动分配与自动推荐。"}
                 }
                 imp_warning := SWrapMuted{text:"" draw_text +: {color:#xffb47b}}
+                btn_goals_repair_solids := SChipBtn{
+                    visible: false
+                    width: Fill
+                    text: "🔧 一键修复非水密实体"
+                    padding: Inset{left: 8, right: 8, top: 5, bottom: 5}
+                    draw_bg +: {
+                        color: #x2b2214
+                        color_hover: #x3b2f1b
+                        border_color: #x9c7233
+                    }
+                    draw_text +: { color: #xffd488, font_size: 8.1 }
+                }
                 imp_solve := SEmeraldBtn{width:Fill text:"确认目标并生成多工艺方案"}
                 imp_keep := SBtn{width:Fill text:"仅确认目标"}
                 imp_references := SBtn{width:Fill text:"比对旧版装配与 BOM"}
@@ -148,6 +160,18 @@ macro_rules! studio_intake_panel {
                         lbl_imp_prog := SLabelBold{ text: "0/0 (0%)", draw_text +: { color: #x6ce4a0 } }
                     }
                     lbl_imp_meta := SLabelMuted{ text: "0 组制造单元 · 0 组不可分" }
+                    btn_repair_solids := SChipBtn{
+                        visible: false
+                        width: Fill
+                        text: "🔧 一键修复待修复实体"
+                        padding: Inset{left: 7, right: 7, top: 4, bottom: 4}
+                        draw_bg +: {
+                            color: #x2b2214
+                            color_hover: #x3b2f1b
+                            border_color: #x9c7233
+                        }
+                        draw_text +: { color: #xffd488, font_size: 7.9 }
+                    }
                 }
 
                 View{

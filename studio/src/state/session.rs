@@ -305,6 +305,8 @@ impl StudioState {
         self.pending_close_action = PendingCloseAction::None;
         self.undo_stack.clear();
         self.redo_stack.clear();
+        self.repaired_meshes.clear();
+        self.original_part_meshes.clear();
         self.fullscreen = false;
         self.screen = ScreenMode::Hub;
         self.refresh_hub_discovery();

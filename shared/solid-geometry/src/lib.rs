@@ -381,6 +381,8 @@ pub mod printing;
 pub mod timestamp;
 
 pub mod detail;
+pub mod measure;
+pub mod repair;
 
 pub mod mill_access;
 

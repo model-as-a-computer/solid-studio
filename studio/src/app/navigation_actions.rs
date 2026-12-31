@@ -245,6 +245,12 @@ impl App {
             self.state.toggle_active_unit_lock();
             dirty = true;
         }
+        if self.ui.button(cx, ids!(btn_repair_solids)).clicked(actions)
+            || self.ui.button(cx, ids!(btn_goals_repair_solids)).clicked(actions)
+        {
+            let _ = self.state.repair_all_invalid_solids();
+            dirty = true;
+        }
         for (button,alloc,next) in [
             (ids!(unit_prev),false,false),(ids!(unit_next),false,true),
             (ids!(alloc_prev),true,false),(ids!(alloc_next),true,true)

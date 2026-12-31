@@ -62,6 +62,8 @@ pub struct EngineeringUndoSnapshot {
     pub wall_recipes: std::collections::BTreeMap<String, Value>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub boundaries: mechanical::Boundaries,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub repaired_meshes: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -370,6 +372,7 @@ impl StudioState {
             flow_plans: self.engineering.layouts.clone(),
             mold_edits: [false; 4],
             process_plans: self.engineering.plans.clone(),
+            repaired_meshes: self.repaired_meshes.clone(),
         })
     }
 
@@ -467,6 +470,9 @@ impl StudioState {
             self.mold.morph_shell_uniform,
         ] = s.mold_edits;
         self.restore_controls();
+        if self.repaired_meshes != s.repaired_meshes {
+            self.sync_repaired_meshes_from_snapshot(s.repaired_meshes);
+        }
         if let Some(g) = &mut self.graph {
             groups::install(g, units);
             self.expanded_unit_id = g
@@ -517,6 +523,8 @@ impl StudioState {
         self.brief = Default::default();
         self.brief.reset_fields = true;
         self.engineering = engineering::Engineering::default();
+        self.repaired_meshes.clear();
+        self.original_part_meshes.clear();
         self.top_stage = restore.stage;
         self.adapt_scope = restore.scope;
         self.batch_qty = restore.batch;

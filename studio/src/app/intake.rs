@@ -27,10 +27,11 @@ impl App {
                 g.rollup.committed_parts, g.rollup.total_parts, g.rollup.progress_pct
             ),
         );
+        let invalid = g.invalid_solids();
         self.ui.label(cx, ids!(lbl_imp_meta)).set_text(
             cx,
-            &if g.invalid_solids() > 0 {
-                format!("{} 组制造单元 · {} 件需修复 · 整机待估", g.rollup.unit_count, g.invalid_solids())
+            &if invalid > 0 {
+                format!("{} 组制造单元 · {invalid} 件需修复 · 整机待估", g.rollup.unit_count)
             } else {format!(
                 "{} 组制造单元 · {} 组不可分 · 单台 ¥{}",
                 g.rollup.unit_count,
@@ -38,6 +39,13 @@ impl App {
                 format_cny(self.state.tco_cache.active_unit_tco_cny)
             )},
         );
+        for btn_id in [ids!(btn_repair_solids), ids!(btn_goals_repair_solids)] {
+            let rep_btn = self.ui.button(cx, btn_id);
+            rep_btn.set_visible(cx, invalid > 0);
+            if invalid > 0 {
+                rep_btn.set_text(cx, &format!("🔧 一键修复 {invalid} 个非水密实体"));
+            }
+        }
 
         let unit_ids = crate::ui_dsl::intake::UNITS;
         let pages=g.units.len().div_ceil(unit_ids.len()).max(1);

@@ -47,6 +47,7 @@ use std::sync::mpsc::{self, Receiver};
 mod session;
 mod selection;
 mod loading;
+mod repair;
 mod slicing;
 mod print_preview;
 mod process_availability;
@@ -203,6 +204,16 @@ pub struct StudioState {
     pub last_save_error: String,
     pub undo_stack: Vec<EngineeringUndoSnapshot>,
     pub redo_stack: Vec<EngineeringUndoSnapshot>,
+    pub repaired_meshes: std::collections::BTreeMap<String, String>,
+    pub(crate) original_part_meshes: std::collections::BTreeMap<
+        String,
+        (
+            String,
+            crate::model::PartGeometryMetrics,
+            ProcessKind,
+            Vec<crate::model::ProcessOptionQuote>,
+        ),
+    >,
     pub active_fdm_key: Option<SliceCacheKey>,
     pub printer_dispatch_ack: String,
     pub simulated_save_failure_for_test: bool,
@@ -346,6 +357,8 @@ impl StudioState {
             last_save_error: String::new(),
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            repaired_meshes: std::collections::BTreeMap::new(),
+            original_part_meshes: std::collections::BTreeMap::new(),
             active_fdm_key: None,
             printer_dispatch_ack: "待下发".to_string(),
             simulated_save_failure_for_test: false,

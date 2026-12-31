@@ -216,6 +216,8 @@ impl StudioState {
         self.physical_fit.compensated = false;
         self.undo_stack.clear();
         self.redo_stack.clear();
+        self.repaired_meshes.clear();
+        self.original_part_meshes.clear();
         self.close_guard_open = false;
         self.pending_close_action = PendingCloseAction::None;
         self.last_save_error.clear();

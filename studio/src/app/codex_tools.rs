@@ -150,6 +150,8 @@ pub(crate) fn dispatch_state_tool(
 ) -> (bool, Value, ToolUiSideEffects) {
     match tool {
         "studio_inspect_model" => handle_inspect_model(state, args),
+        "studio_repair_geometry" => handle_repair_geometry(state, args),
+        "studio_measure" => handle_measure(state, args),
         "studio_navigate" => handle_navigate(state, args),
         "studio_view_control" => handle_view_control(state, args),
         "studio_run_analysis" => handle_run_analysis(state, args),
@@ -158,6 +160,226 @@ pub(crate) fn dispatch_state_tool(
             false,
             json!({ "ok": false, "error": format!("unknown studio tool: {other}") }),
             ToolUiSideEffects::default(),
+        ),
+    }
+}
+
+fn handle_repair_geometry(
+    state: &mut StudioState,
+    args: &Value,
+) -> (bool, Value, ToolUiSideEffects) {
+    let fx = ToolUiSideEffects::default();
+    if state.graph.is_none() {
+        return (false, json!({ "ok": false, "error": "尚未载入模型" }), fx);
+    }
+    let strategy = match args.get("strategy").and_then(Value::as_str).unwrap_or("auto") {
+        "topology_only" => solid_geometry::repair::RepairStrategy::TopologyOnly,
+        "voxel_remesh" => solid_geometry::repair::RepairStrategy::VoxelRemesh,
+        _ => solid_geometry::repair::RepairStrategy::Auto,
+    };
+    let part_hint = args.get("part").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+    let scope = args.get("scope").and_then(Value::as_str).unwrap_or_else(|| {
+        if part_hint.is_some() { "part" } else { "all_invalid" }
+    });
+
+    let target_ids: Vec<String> = match scope {
+        "part" => {
+            let resolved = if let Some(h) = part_hint {
+                resolve_part_id(state, h).0
+            } else if !state.selected_part_id.is_empty() {
+                Some(state.selected_part_id.clone())
+            } else {
+                None
+            };
+            let Some(pid) = resolved else {
+                return (
+                    false,
+                    json!({ "ok": false, "error": "未匹配到要修复的部件" }),
+                    fx,
+                );
+            };
+            state.select_part(&pid);
+            vec![pid]
+        }
+        "branch" => {
+            let anchor = part_hint
+                .and_then(|h| resolve_part_id(state, h).0)
+                .unwrap_or_else(|| state.selected_part_id.clone());
+            let unit_id = state
+                .graph
+                .as_ref()
+                .and_then(|g| g.part_by_id(&anchor))
+                .map(|p| p.unit_id.clone())
+                .unwrap_or_default();
+            state
+                .graph
+                .as_ref()
+                .map(|g| {
+                    g.parts
+                        .iter()
+                        .filter(|p| p.unit_id == unit_id && !p.is_purchased() && !p.metrics.printable_solid())
+                        .map(|p| p.part_id.clone())
+                        .collect()
+                })
+                .unwrap_or_default()
+        }
+        _ => Vec::new(), // empty => repair all invalid manufactured solids
+    };
+
+    match state.repair_parts_geometry(&target_ids, strategy) {
+        Ok(report) => {
+            if state.top_stage == TopStage::Import {
+                state.set_panel(crate::state::brief::Panel::Assets);
+            }
+            let summary_entries: Vec<Value> = report
+                .entries
+                .iter()
+                .take(32)
+                .map(|e| {
+                    json!({
+                        "part_id": e.part_id,
+                        "method": e.method,
+                        "repaired_watertight": e.repaired_watertight,
+                        "volume_cm3": e.volume_cm3,
+                        "before_open_edges": e.before.open_edges,
+                        "before_non_manifold_edges": e.before.non_manifold_edges,
+                        "before_flipped_edges": e.before.flipped_edges,
+                        "after_boundary_edges": e.after.boundary_edges,
+                        "after_triangles": e.after.triangle_count,
+                        "steps": e.steps_applied,
+                    })
+                })
+                .collect();
+            (
+                true,
+                json!({
+                    "ok": true,
+                    "scope": scope,
+                    "attempted_count": report.attempted_count,
+                    "repaired_count": report.repaired_count,
+                    "remaining_invalid_solids": report.remaining_invalid_solids,
+                    "unit_tco": state.unit_budget_label(),
+                    "tooling_budget": state.tooling_budget_label(),
+                    "entries": summary_entries,
+                    "errors": report.errors,
+                    "live_state": build_state_summary(state),
+                }),
+                fx,
+            )
+        }
+        Err(err) => (false, json!({ "ok": false, "error": err }), fx),
+    }
+}
+
+fn handle_measure(
+    state: &mut StudioState,
+    args: &Value,
+) -> (bool, Value, ToolUiSideEffects) {
+    let fx = ToolUiSideEffects::default();
+    if state.graph.is_none() {
+        return (false, json!({ "ok": false, "error": "尚未载入模型" }), fx);
+    }
+    let kind = args.get("kind").and_then(Value::as_str).unwrap_or("part_dimensions");
+    let tol = args
+        .get("tolerance_mm")
+        .and_then(Value::as_f64)
+        .map(|v| v as f32)
+        .unwrap_or(0.05);
+    let resolve_or_active = |st: &StudioState, key: &str| -> Option<String> {
+        if let Some(h) = args.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+            resolve_part_id(st, h).0
+        } else if !st.selected_part_id.is_empty() {
+            Some(st.selected_part_id.clone())
+        } else {
+            st.graph.as_ref().and_then(|g| g.parts.first()).map(|p| p.part_id.clone())
+        }
+    };
+
+    match kind {
+        "part_dimensions" => {
+            let Some(pid) = resolve_or_active(state, "part") else {
+                return (false, json!({ "ok": false, "error": "未找到目标部件" }), fx);
+            };
+            state.select_part(&pid);
+            match state.measure_part_geometry(&pid) {
+                Ok(m) => {
+                    state.push_receipt(format!(
+                        "📏 {} · {:.1}×{:.1}×{:.1} mm · 体积 {:.1} cm³",
+                        pid, m.dims_mm[0], m.dims_mm[1], m.dims_mm[2], m.volume_cm3
+                    ));
+                    (
+                        true,
+                        json!({ "ok": true, "kind": kind, "measurement": m, "live_state": build_state_summary(state) }),
+                        fx,
+                    )
+                }
+                Err(e) => (false, json!({ "ok": false, "error": e }), fx),
+            }
+        }
+        "topology_defects" => {
+            let Some(pid) = resolve_or_active(state, "part") else {
+                return (false, json!({ "ok": false, "error": "未找到目标部件" }), fx);
+            };
+            state.select_part(&pid);
+            match state.diagnose_part_mesh(&pid) {
+                Ok(d) => (
+                    true,
+                    json!({ "ok": true, "kind": kind, "part_id": pid, "defects": d, "live_state": build_state_summary(state) }),
+                    fx,
+                ),
+                Err(e) => (false, json!({ "ok": false, "error": e }), fx),
+            }
+        }
+        "part_pair" => {
+            let Some(pa) = resolve_or_active(state, "part") else {
+                return (false, json!({ "ok": false, "error": "缺少第一个部件 part" }), fx);
+            };
+            let Some(pb_hint) = args.get("part_b").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) else {
+                return (false, json!({ "ok": false, "error": "part_pair 模式需要提供 part_b" }), fx);
+            };
+            let Some(pb) = resolve_part_id(state, pb_hint).0 else {
+                return (false, json!({ "ok": false, "error": format!("未找到第二个部件：{pb_hint}") }), fx);
+            };
+            state.select_part(&pa);
+            match state.measure_part_pair_geometry(&pa, &pb, tol) {
+                Ok(m) => {
+                    state.push_receipt(format!(
+                        "📏 {pa} ↔ {pb} · 最小间距 {:.2} mm · {}",
+                        m.min_surface_distance_mm,
+                        if m.interfering { "⚠ 存在干涉" } else { "✓ 无干涉" }
+                    ));
+                    (
+                        true,
+                        json!({ "ok": true, "kind": kind, "pair": m, "live_state": build_state_summary(state) }),
+                        fx,
+                    )
+                }
+                Err(e) => (false, json!({ "ok": false, "error": e }), fx),
+            }
+        }
+        "interference" => match state.check_assembly_interference_now(tol) {
+            Ok(rep) => {
+                if let Some(top) = rep.interfering_pairs.first() {
+                    state.select_part(&top.part_a);
+                }
+                let hit_n = rep.interfering_pairs.len();
+                state.push_receipt(if hit_n == 0 {
+                    format!("✓ 整机干涉检测通过（已检 {} 对 · 0 处干涉）", rep.checked_pairs)
+                } else {
+                    format!("⚠ 整机干涉检测发现 {hit_n} 对干涉（共检 {} 对）", rep.checked_pairs)
+                });
+                (
+                    true,
+                    json!({ "ok": true, "kind": kind, "interference": rep, "live_state": build_state_summary(state) }),
+                    fx,
+                )
+            }
+            Err(e) => (false, json!({ "ok": false, "error": e }), fx),
+        },
+        other => (
+            false,
+            json!({ "ok": false, "error": format!("unsupported measure kind: {other}") }),
+            fx,
         ),
     }
 }
@@ -1385,5 +1607,85 @@ mod codex_tools_tests {
         );
         assert!(ok);
         assert_ne!(st.batch_qty, 1000);
+    }
+
+    #[test]
+    fn studio_repair_and_measure_tools_fix_broken_mesh_and_detect_interference() {
+        let dir = std::env::temp_dir().join(format!("solid-repair-tool-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let box_tris = |ox: f32, oy: f32, oz: f32, lx: f32, ly: f32, lz: f32| -> Vec<solid_geometry::Triangle> {
+            let v = [
+                [ox, oy, oz], [ox + lx, oy, oz], [ox + lx, oy + ly, oz], [ox, oy + ly, oz],
+                [ox, oy, oz + lz], [ox + lx, oy, oz + lz], [ox + lx, oy + ly, oz + lz], [ox, oy + ly, oz + lz],
+            ];
+            [
+                [0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7],
+                [0, 1, 5], [0, 5, 4], [2, 3, 7], [2, 7, 6],
+                [1, 2, 6], [1, 6, 5], [3, 0, 4], [3, 4, 7],
+            ]
+            .into_iter()
+            .map(|[a, b, c]| [v[a], v[b], v[c]])
+            .collect()
+        };
+
+        // Part A: broken box with flipped winding + missing top face (open hole!)
+        let mut broken = box_tris(0.0, 0.0, 0.0, 40.0, 30.0, 20.0);
+        broken.remove(2);
+        broken.remove(2);
+        broken[0].swap(1, 2);
+        let path_a = dir.join("part_a.meshbin");
+        crate::cad_loader::triangles_to_trimesh(&broken).write_meshbin(&path_a).unwrap();
+
+        // Part B: solid box colliding with Part A by 5mm!
+        let solid_b = box_tris(20.0, 10.0, 15.0, 25.0, 20.0, 20.0);
+        let path_b = dir.join("part_b.meshbin");
+        crate::cad_loader::triangles_to_trimesh(&solid_b).write_meshbin(&path_b).unwrap();
+
+        let mut st = sample_state();
+        if let Some(g) = &mut st.graph {
+            g.parts[0].meshbin_path = path_a.display().to_string();
+            g.parts[0].metrics = crate::cad_loader::compute_part_metrics(&broken, &g.parts[0].part_id, None);
+            g.parts[1].meshbin_path = path_b.display().to_string();
+            g.parts[1].metrics = crate::cad_loader::compute_part_metrics(&solid_b, &g.parts[1].part_id, None);
+            g.parts.truncate(2);
+            g.recompute_rollup();
+        }
+        assert_eq!(st.graph.as_ref().unwrap().invalid_solids(), 1);
+
+        // 1. Diagnose topology defects via studio_measure
+        let (ok, diag, _) = dispatch_state_tool(
+            &mut st,
+            "studio_measure",
+            &json!({ "kind": "topology_defects", "part": "chassis_base_link" }),
+        );
+        assert!(ok);
+        assert_eq!(diag["defects"]["is_watertight"], false);
+
+        // 2. Repair all invalid via studio_repair_geometry -> invalid_solids drops 1 -> 0!
+        let (ok, rep, _) = dispatch_state_tool(
+            &mut st,
+            "studio_repair_geometry",
+            &json!({ "scope": "all_invalid" }),
+        );
+        assert!(ok, "repair failed: {rep}");
+        assert_eq!(rep["repaired_count"], 1);
+        assert_eq!(rep["remaining_invalid_solids"], 0);
+        assert_eq!(st.graph.as_ref().unwrap().invalid_solids(), 0);
+        assert!(st.graph.as_ref().unwrap().parts[0].metrics.volume_cm3 > 20.0);
+
+        // 3. Global interference check catches real overlap between part_a and part_b!
+        let (ok, hit, _) = dispatch_state_tool(
+            &mut st,
+            "studio_measure",
+            &json!({ "kind": "interference", "tolerance_mm": 0.1 }),
+        );
+        assert!(ok);
+        assert_eq!(hit["interference"]["interfering_pairs"].as_array().unwrap().len(), 1);
+
+        // 4. Undo reverts part_a back to original invalid meshbin cleanly!
+        let (ok, _, _) = dispatch_state_tool(&mut st, "studio_modify_design", &json!({ "undo": true }));
+        assert!(ok);
+        assert_eq!(st.graph.as_ref().unwrap().invalid_solids(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

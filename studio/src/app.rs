@@ -1580,6 +1580,7 @@ mod tests {
             include_str!("app/stage_actions.rs"),
             include_str!("bead_view.rs"),
             include_str!("state/loading.rs"),
+            include_str!("state/repair.rs"),
             include_str!("state/playback.rs"),
             include_str!("state/selection.rs"),
             include_str!("state/session.rs"),
