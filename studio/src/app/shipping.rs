@@ -242,6 +242,12 @@ impl App {
             Self::style_layer_toggle(cx, &self.ui.widget(cx, id), p5.printer_endpoint.protocol == proto);
         }
         self.ui.label(cx, ids!(lbl_lan_status)).set_text(cx, &p5.printer_lan_status);
+        let tel_on = self.state.phase9.printer_telemetry_active;
+        self.ui.button(cx, ids!(btn_lan_telemetry)).set_text(
+            cx,
+            if tel_on { "📡 停止遥测" } else { "📡 实时遥测" },
+        );
+        Self::style_layer_toggle(cx, &self.ui.widget(cx, ids!(btn_lan_telemetry)), tel_on);
 
     }
 
@@ -631,8 +637,13 @@ impl App {
         self.ui
             .label(cx, ids!(lbl_status_left))
             .set_text(cx, &left_status);
+        let twin_tag = if self.state.phase9.live_twin.is_some() {
+            " · Twin ●"
+        } else {
+            ""
+        };
         let right_status = format!(
-            "批量 {} 台 · {} · {}",
+            "批量 {} 台 · {} · {}{twin_tag}",
             self.state.batch_qty,
             self.state.strategy.label(),
             self.state.octos_bridge.connection_badge()

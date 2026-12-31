@@ -79,7 +79,7 @@ impl From<PrintBayError> for ToolError {
 }
 
 /// Stateful JSON-RPC 2.0 MCP Server implementing `initialize`, `tools/list`, and `tools/call`
-/// for all 76 v3.0 (`v3.0.0`) tools (65 core + 11 Phase 1-8 pure-Rust CAD/CAM/DFM/Interop/B-Rep/Kinematics kernels).
+/// for all 77 v3.0 (`v3.0.0`) tools (65 core + 12 Phase 1-9 pure-Rust CAD/CAM/DFM/Interop/B-Rep/Kinematics/Live-Twin kernels).
 #[derive(Default)]
 pub struct McpServer {
     pub session: EngineSession,
@@ -416,6 +416,7 @@ impl McpServer {
             "brep_export_analytic_step" => self.brep_export_analytic_step(args),
             "kinematics_urdf_collision_sweep" => self.kinematics_urdf_collision_sweep(args),
             "kinematics_pose_gravity_fea" => self.kinematics_pose_gravity_fea(args),
+            "studio_live_twin_call" => self.studio_live_twin_call(args),
             other => Err(format!("Unknown MCP tool '{}'", other).into()),
         }
     }

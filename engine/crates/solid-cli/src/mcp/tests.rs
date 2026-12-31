@@ -27,7 +27,7 @@ fn mcp_jsonrpc_full_31_tool_roundtrip_with_project_sandbox_3d_and_print_bay() {
         }))
         .is_none());
 
-    // 3. tools/list -> exact 76 v3.0.0 tools (65 core + 11 Phase 1-8 pure-Rust kernels)!
+    // 3. tools/list -> exact 77 v3.0.0 tools (65 core + 12 Phase 1-9 pure-Rust kernels)!
     let list = srv
         .handle_message(&json!({
             "jsonrpc": "2.0",
@@ -36,7 +36,7 @@ fn mcp_jsonrpc_full_31_tool_roundtrip_with_project_sandbox_3d_and_print_bay() {
         }))
         .unwrap();
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 76);
+    assert_eq!(tools.len(), 77);
 
     // 4. Security check: fs_write with no open project -> no_active_project
     let no_proj = srv
@@ -751,6 +751,50 @@ fn mcp_phase6_pure_rust_kernel_tools_roundtrip() {
     );
     assert_eq!(pfea["peak_joint_name"], "shoulder_yaw");
     assert!(pfea["governing_equivalent_load_kg"].as_f64().unwrap() > 0.0);
+
+    // Phase 9: Cross-Process Live GUI Twin TCP Proxy (`studio_live_twin_call`)
+    {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let desc_path = ws.join("mock_live_twin.json");
+        std::fs::write(
+            &desc_path,
+            serde_json::to_vec(&json!({
+                "protocol": "solid-studio-twin/1.0",
+                "pid": std::process::id(),
+                "host": "127.0.0.1",
+                "port": port,
+                "token": "phase9_secret_tok"
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let mock_gui = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(s.try_clone().unwrap()).read_line(&mut line).unwrap();
+            let req: Value = serde_json::from_str(line.trim()).unwrap();
+            assert_eq!(req["token"], "phase9_secret_tok");
+            assert_eq!(req["tool"], "studio_inspect_model");
+            writeln!(s, "{}", json!({"ok": true, "live_gui": true, "part_count": 31})).unwrap();
+        });
+        let twin_res = call(
+            &mut server,
+            115,
+            "studio_live_twin_call",
+            json!({
+                "cmd": "tool_call",
+                "tool": "studio_inspect_model",
+                "arguments": {},
+                "endpoint_path": desc_path
+            }),
+        );
+        assert_eq!(twin_res["live_gui"], true);
+        assert_eq!(twin_res["part_count"], 31);
+        mock_gui.join().unwrap();
+    }
 
     let _ = std::fs::remove_dir_all(&ws);
 }

@@ -37,12 +37,105 @@ impl App {
         }
     }
 
+    pub(super) fn poll_live_twin(&mut self, cx: &mut Cx) -> bool {
+        let requests = match self.state.phase9.live_twin.as_ref() {
+            Some(bridge) => bridge.drain_requests(),
+            None => return false,
+        };
+        if requests.is_empty() {
+            return false;
+        }
+        let mut dirty = false;
+        for req in requests {
+            let reply = match req.cmd.as_str() {
+                "twin_status" => json!({
+                    "ok": true,
+                    "twin": self.state.live_twin_status_json(),
+                    "live_state": build_state_summary(&self.state),
+                }),
+                "twin_journal" => json!({
+                    "ok": true,
+                    "journal": self.state.export_action_journal(),
+                }),
+                "telemetry_push" => {
+                    let src = req
+                        .arguments
+                        .get("source")
+                        .and_then(Value::as_str)
+                        .unwrap_or("external_hardware")
+                        .to_string();
+                    let mut map = std::collections::HashMap::new();
+                    if let Some(obj) = req
+                        .arguments
+                        .get("joint_states")
+                        .or_else(|| req.arguments.get("poses"))
+                        .and_then(Value::as_object)
+                    {
+                        for (k, v) in obj {
+                            if let Some(n) = v.as_f64() {
+                                map.insert(k.clone(), n);
+                            }
+                        }
+                    }
+                    match self.state.ingest_hardware_joint_telemetry(&src, &map) {
+                        Ok(v) => {
+                            dirty = true;
+                            v
+                        }
+                        Err(e) => json!({ "ok": false, "error": e }),
+                    }
+                }
+                _ => {
+                    if req.tool == "studio_capture_screen" {
+                        let ctx_val = self.build_codex_screen_context(cx, &[]);
+                        json!({
+                            "ok": true,
+                            "live_state": build_state_summary(&self.state),
+                            "screen_context": ctx_val,
+                        })
+                    } else if req.tool.is_empty() {
+                        json!({ "ok": false, "error": "Missing tool name in live twin call" })
+                    } else {
+                        let (ok, payload, effects) =
+                            dispatch_state_tool(&mut self.state, &req.tool, &req.arguments);
+                        self.state.record_journal(
+                            "twin_ipc",
+                            &req.tool,
+                            format!("跨进程 Twin 调用 {} ({})", req.tool, if ok { "ok" } else { "err" }),
+                            req.arguments.clone(),
+                        );
+                        if effects.open_quote {
+                            self.open_quote(cx);
+                        }
+                        if effects.start_animation || self.state.is_any_sim_playing() {
+                            self.next_frame = cx.new_next_frame();
+                        }
+                        dirty = true;
+                        payload
+                    }
+                }
+            };
+            let _ = req.reply_tx.send(reply);
+        }
+        if dirty {
+            self.sync_ui(cx);
+            cx.redraw_all();
+        }
+        dirty
+    }
+
     pub(super) fn poll_codex_tool_calls(&mut self, cx: &mut Cx) -> bool {
         let mut dirty = self.poll_pending_tool_capture(cx);
         if !self.state.pending_studio_directives.is_empty() {
             let directives = std::mem::take(&mut self.state.pending_studio_directives);
             for (tool, args) in directives {
-                let (_, _, effects) = dispatch_state_tool(&mut self.state, &tool, &args);
+                let (ok, _, effects) = dispatch_state_tool(&mut self.state, &tool, &args);
+                self.state.record_journal(
+                    "agent",
+                    &tool,
+                    format!("Agent 指令 {tool} ({})", if ok { "ok" } else { "err" }),
+                    args,
+                );
                 if effects.open_quote {
                     self.open_quote(cx);
                 }
@@ -94,6 +187,12 @@ impl App {
 
         let (ok, payload, effects) =
             dispatch_state_tool(&mut self.state, &req.tool, &req.arguments);
+        self.state.record_journal(
+            "agent",
+            &req.tool,
+            format!("Codex 调用 {} ({})", req.tool, if ok { "ok" } else { "err" }),
+            req.arguments.clone(),
+        );
         if effects.open_quote {
             self.open_quote(cx);
         }
@@ -940,6 +1039,65 @@ fn handle_export_deliverable(
                 .unwrap_or(false);
             state.send_to_lan_printer(proto, host, port, api_key, access, fp, start)
         }
+        "printer_telemetry" => {
+            if let Some(p) = args
+                .get("protocol")
+                .and_then(Value::as_str)
+                .map(solid_geometry::printer_link::PrinterProtocol::parse_loose)
+            {
+                state.phase5.printer_endpoint.protocol = p;
+            }
+            if let Some(h) = args.get("host").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+                state.phase5.printer_endpoint.host = h.trim().to_string();
+            }
+            if let Some(pt) = args.get("port").and_then(Value::as_u64) {
+                state.phase5.printer_endpoint.port = pt as u16;
+            }
+            if let Some(k) = args.get("api_key").and_then(Value::as_str) {
+                state.phase5.printer_endpoint.api_key = k.trim().to_string();
+            }
+            let mode = args
+                .get("action")
+                .and_then(Value::as_str)
+                .unwrap_or("poll")
+                .trim()
+                .to_ascii_lowercase();
+            match mode.as_str() {
+                "start" => state.start_printer_telemetry_twin(),
+                "stop" => {
+                    state.stop_printer_telemetry_twin();
+                    Ok(json!({ "active": false }))
+                }
+                _ => {
+                    let tel = solid_geometry::printer_link::poll_printer_telemetry(
+                        &state.phase5.printer_endpoint,
+                    );
+                    state.phase5.printer_lan_status = tel.detail.clone();
+                    state.phase9.printer_live = Some(tel.clone());
+                    serde_json::to_value(tel).map_err(|e| e.to_string())
+                }
+            }
+        }
+        "printer_control" => {
+            if let Some(p) = args
+                .get("protocol")
+                .and_then(Value::as_str)
+                .map(solid_geometry::printer_link::PrinterProtocol::parse_loose)
+            {
+                state.phase5.printer_endpoint.protocol = p;
+            }
+            if let Some(h) = args.get("host").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+                state.phase5.printer_endpoint.host = h.trim().to_string();
+            }
+            if let Some(pt) = args.get("port").and_then(Value::as_u64) {
+                state.phase5.printer_endpoint.port = pt as u16;
+            }
+            let act = args
+                .get("action")
+                .and_then(Value::as_str)
+                .unwrap_or("pause");
+            state.control_lan_printer(act)
+        }
         other => Err(format!("不支持的交付导出类型：{other}")),
     };
 
@@ -1160,6 +1318,8 @@ fn handle_kinematics(
                 .unwrap_or(state.fea_load_kg);
             state.run_kinematic_pose_fea(payload)
         }
+        "twin_status" => Ok(state.live_twin_status_json()),
+        "twin_journal" => Ok(state.export_action_journal()),
         other => Err(format!("不支持的 studio_kinematics 动作：{other}")),
     };
 
@@ -3181,6 +3341,42 @@ mod codex_tools_tests {
         assert!(ok, "{r_pfea}");
         assert!(r_pfea["kinematics"]["peak_bending_moment_nm"].as_f64().unwrap() > 0.0);
         assert!(st.phase8.pose_fea_badge.is_some());
+
+        // 6. Phase 9: Agent Twin persistence (.solidproj/01_brief/twin_state.json), Action Journal & Hardware Telemetry stream!
+        let fake_proj = dir.join("saved_twin.solidproj");
+        std::fs::create_dir_all(fake_proj.join("01_brief")).unwrap();
+        st.active_project_dir = Some(fake_proj.clone());
+        let hw = st
+            .ingest_hardware_joint_telemetry(
+                "ros2_bridge",
+                &std::collections::HashMap::from([("arm_yaw".to_string(), 25.0)]),
+            )
+            .unwrap();
+        assert_eq!(hw["frame"], 1);
+        assert!(st.phase9.hardware_stream_badge.is_some());
+        st.save_twin_persistence();
+        assert!(fake_proj.join("01_brief/twin_state.json").is_file());
+
+        // Wipe in-memory feature trees & journal, then restore from .solidproj/01_brief/twin_state.json!
+        st.phase7.feature_trees.clear();
+        st.phase9.action_journal.clear();
+        st.restore_twin_persistence();
+        assert_eq!(
+            st.phase7
+                .feature_trees
+                .get("chassis_base_link")
+                .map(|t| t.nodes.len()),
+            Some(1)
+        );
+        assert!(!st.phase9.action_journal.is_empty());
+
+        let (ok, r_ts, _) = dispatch_state_tool(
+            &mut st,
+            "studio_kinematics",
+            &json!({ "action": "twin_status" }),
+        );
+        assert!(ok, "{r_ts}");
+        assert_eq!(r_ts["kinematics"]["hardware_stream_source"], "ros2_bridge");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

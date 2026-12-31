@@ -132,6 +132,13 @@ impl StudioState {
             format!("微调特征 #{feature_id} → {updated_label}"),
         )?;
         self.phase7.feature_trees.insert(part_id.to_string(), tree.clone());
+        self.save_twin_persistence();
+        self.record_journal(
+            "human",
+            "feature_tweak",
+            format!("微调特征 #{feature_id} → {updated_label}"),
+            json!({"part_id": part_id, "feature_id": feature_id, "delta_mm": delta_mm}),
+        );
         Ok(json!({
             "part_id": part_id,
             "feature_id": feature_id,
@@ -171,6 +178,13 @@ impl StudioState {
                 .min(tree.nodes.len() - 1);
             self.phase7.feature_trees.insert(part_id.to_string(), tree.clone());
         }
+        self.save_twin_persistence();
+        self.record_journal(
+            "human",
+            "feature_delete",
+            format!("删除特征 #{feature_id}"),
+            json!({"part_id": part_id, "feature_id": feature_id}),
+        );
         Ok(json!({
             "part_id": part_id,
             "deleted_feature_id": feature_id,

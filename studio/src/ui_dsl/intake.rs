@@ -267,6 +267,7 @@ macro_rules! studio_intake_panel {
                     View{
                         width: Fill, height: Fit, flow: Right, align: Align{y: 0.5}, spacing: 4
                         lbl_dcad_hdr := SLabelBold{ width: Fill, text: "直接建模与 3D 测量", draw_text +: { color: #x9cc6ff, font_size: 8.0 } }
+                        btn_dcad_cancel := SChipBtn{ visible: false, text: "■ 停止", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
                         btn_dcad_brep_step := SChipBtn{ text: "💎 B-Rep", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
                         btn_dcad_undo := SChipBtn{ text: "↩ 撤销", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
                     }

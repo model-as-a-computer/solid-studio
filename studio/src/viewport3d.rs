@@ -383,6 +383,8 @@ pub struct SolidViewport3D {
     #[rust]
     pose_fea_badge: Option<(String, String)>,
     #[rust]
+    hardware_stream_badge: Option<(String, String)>,
+    #[rust]
     comparison:crate::state::TraceView,
     // ---- Shared Floor & Active Part Geometry (for Mold / CNC / SLA / Preview) ----
     #[rust]

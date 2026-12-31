@@ -633,7 +633,7 @@ mod tests {
         let (tools,checkpoints)=parse_tools(&response);
         let mut reply=serde_json::from_str::<serde_json::Value>(&response).unwrap();
         let advertised=reply["result"]["tools"].as_array().unwrap();
-        assert_eq!(advertised.len(),76);
+        assert_eq!(advertised.len(),77);
         assert_eq!(tools.len(),advertised.len());
         assert!(advertised.iter().all(|v|tools.contains(v["name"].as_str().unwrap())));
         assert!(checkpoints);

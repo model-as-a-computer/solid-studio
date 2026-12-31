@@ -22,9 +22,11 @@ impl SolidViewport3D {
         &mut self,
         ruler: crate::state::phase8::Ruler3dOverlay,
         pose_fea_badge: Option<(String, String)>,
+        hardware_stream_badge: Option<(String, String)>,
     ) {
         self.ruler_3d = ruler;
         self.pose_fea_badge = pose_fea_badge;
+        self.hardware_stream_badge = hardware_stream_badge;
     }
 
     /// Synchronize multi-part `Assembly3D` (`1 Import` / `2 Allocate`).
@@ -726,6 +728,15 @@ impl SolidViewport3D {
                 draw_legend_box(v, bx, hud_y, 344.0, 42.0);
                 labels.push((bx + 10.0, hud_y + 7.0, truncate_cn(ptitle, 44), 0xffc456, 8.0));
                 labels.push((bx + 10.0, hud_y + 24.0, truncate_cn(psub, 52), 0xe6e8f0, 7.3));
+                hud_y += 48.0;
+            }
+        }
+        if let Some((htitle, hsub)) = &self.hardware_stream_badge {
+            if rw >= 280.0 {
+                let bx = ox + 16.0;
+                draw_legend_box(v, bx, hud_y, 356.0, 42.0);
+                labels.push((bx + 10.0, hud_y + 7.0, truncate_cn(htitle, 48), 0x52f2a6, 8.0));
+                labels.push((bx + 10.0, hud_y + 24.0, truncate_cn(hsub, 48), 0xd8f4e8, 7.3));
                 hud_y += 48.0;
             }
         }

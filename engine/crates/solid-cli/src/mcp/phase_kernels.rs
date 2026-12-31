@@ -146,6 +146,16 @@ struct KinematicsPoseFeaArgs {
     payload_kg: Option<f64>,
 }
 
+#[derive(Deserialize)]
+struct LiveTwinCallArgs<'a> {
+    cmd: Option<&'a str>,
+    tool: Option<&'a str>,
+    arguments: Option<Value>,
+    source: Option<&'a str>,
+    joint_states: Option<Value>,
+    endpoint_path: Option<PathBuf>,
+}
+
 impl McpServer {
     fn resolve_kernel_mesh(
         &self,
@@ -629,5 +639,85 @@ impl McpServer {
         let payload = req.payload_kg.unwrap_or(1.0).clamp(0.0, 20.0);
         let rep = kinematics::analyze_pose_gravity_loads(&model, &meshes_with_dens, &pose_map, payload)?;
         serde_json::to_value(rep).map_err(|e| e.to_string().into())
+    }
+
+    pub(super) fn studio_live_twin_call(&mut self, args: &Value) -> Result<Value, ToolError> {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpStream;
+        use std::time::Duration;
+
+        let req: LiveTwinCallArgs = input(args)?;
+        let desc_path = req
+            .endpoint_path
+            .or_else(|| {
+                std::env::var_os("SOLID_LIVE_TWIN_FILE")
+                    .filter(|v| !v.is_empty())
+                    .map(PathBuf::from)
+            })
+            .unwrap_or_else(|| {
+                solid_domain::resolve_solidworks_home()
+                    .join("out")
+                    .join("v2_cache")
+                    .join("live_twin.json")
+            });
+        let raw = std::fs::read_to_string(&desc_path).map_err(|e| {
+            format!(
+                "No running Solid Studio live twin window found at {}: {e}",
+                desc_path.display()
+            )
+        })?;
+        let desc: Value =
+            serde_json::from_str(&raw).map_err(|e| format!("Invalid live_twin.json: {e}"))?;
+        let host = desc["host"].as_str().unwrap_or("127.0.0.1");
+        if host != "127.0.0.1" && host != "localhost" {
+            return Err("Live twin endpoint must be loopback 127.0.0.1".into());
+        }
+        let port = desc["port"]
+            .as_u64()
+            .filter(|&p| p > 0 && p <= 65535)
+            .ok_or("Missing port in live_twin.json")? as u16;
+        let token = desc["token"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or("Missing token in live_twin.json")?;
+
+        let mut stream = TcpStream::connect(("127.0.0.1", port))
+            .map_err(|e| format!("Failed to connect to live Solid Studio window on 127.0.0.1:{port}: {e}"))?;
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+
+        let cmd = req.cmd.unwrap_or("tool_call");
+        let mut msg = json!({
+            "token": token,
+            "cmd": cmd,
+            "tool": req.tool.unwrap_or(""),
+            "arguments": req.arguments.unwrap_or_else(|| json!({})),
+        });
+        if cmd == "telemetry_push" {
+            msg["arguments"] = json!({
+                "source": req.source.unwrap_or("mcp_hardware_twin"),
+                "joint_states": req.joint_states.unwrap_or_else(|| json!({})),
+            });
+        }
+        let mut line = serde_json::to_string(&msg).map_err(|e| e.to_string())?;
+        line.push('\n');
+        stream.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+        stream.flush().map_err(|e| e.to_string())?;
+
+        let mut reply_line = String::new();
+        BufReader::new(stream)
+            .read_line(&mut reply_line)
+            .map_err(|e| format!("Failed reading live twin reply: {e}"))?;
+        let reply: Value = serde_json::from_str(reply_line.trim())
+            .map_err(|e| format!("Invalid live twin JSON reply: {e}"))?;
+        if reply.get("ok").and_then(Value::as_bool) == Some(false) {
+            return Err(reply
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("Live twin call returned error")
+                .to_string()
+                .into());
+        }
+        Ok(reply)
     }
 }

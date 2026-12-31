@@ -237,7 +237,7 @@ fn v30_blind_fixture_b_iot_electronics_enclosure_zero_urdf() {
     // Version 3.0.0 & exact 65 tools
     assert_eq!(lines[0]["result"]["serverInfo"]["version"], "3.0.0");
     let tools = lines[1]["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 76);
+    assert_eq!(tools.len(), 77);
     for tname in [
         "mdo_recommend_process_mix",
         "fea_size_wall_anisotropic",

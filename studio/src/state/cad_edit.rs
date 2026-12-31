@@ -218,6 +218,13 @@ impl StudioState {
             };
             tree.push(tag, label, vec![op.clone()]);
         }
+        self.save_twin_persistence();
+        self.record_journal(
+            "human",
+            "direct_cad_edit",
+            format!("直接建模 {part_id}: {}", res.summary),
+            serde_json::json!({"part_id": part_id, "op_count": ops.len()}),
+        );
         Ok(report)
     }
 

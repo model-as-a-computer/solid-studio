@@ -544,6 +544,7 @@ impl StudioState {
         self.phase4.last_mold_parting_segments.clear();
         self.phase7 = super::phase7::Phase7State::default();
         self.phase8 = super::phase8::Phase8State::default();
+        self.phase9.reset_for_project_switch();
         self.last_interference_parts.clear();
         self.last_dcad_summary.clear();
         self.top_stage = restore.stage;
@@ -660,6 +661,7 @@ impl StudioState {
             self.refresh_tco();
         }
         self.expanded_unit_id = self.active_part().map(|p| p.unit_id.clone()).unwrap_or_default();
+        self.restore_twin_persistence();
         self.saved_fingerprint = self.engineering_fingerprint();
         self.recompute_dirty_and_stale();
     }
@@ -888,6 +890,7 @@ impl StudioState {
         self.recompute_dirty_and_stale();
         self.last_save_error.clear();
         self.save_ui_prefs_only();
+        self.save_twin_persistence();
         let chat_saved=self.save_chat_history_only();
         self.refresh_hub_discovery();
         if !chat_saved {

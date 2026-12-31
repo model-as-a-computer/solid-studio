@@ -57,6 +57,7 @@ mod process_availability;
 pub(crate) mod process_prep;
 pub(crate) mod phase7;
 pub(crate) mod phase8;
+pub(crate) mod phase9;
 mod process_study;
 pub(crate) mod quotation;
 mod sourcing;
@@ -273,6 +274,7 @@ pub struct StudioState {
     pub phase5: deliverables::Phase5DeliverablesState,
     pub phase7: phase7::Phase7State,
     pub phase8: phase8::Phase8State,
+    pub phase9: phase9::Phase9State,
     pub last_interference_parts: std::collections::BTreeSet<String>,
     pub last_dcad_summary: String,
     // ---- Delivery, Discovery, Pure Octos Chat & Receipts ----
@@ -420,6 +422,7 @@ impl StudioState {
             phase5: deliverables::Phase5DeliverablesState::default(),
             phase7: phase7::Phase7State::default(),
             phase8: phase8::Phase8State::default(),
+            phase9: phase9::Phase9State::default(),
             last_interference_parts: std::collections::BTreeSet::new(),
             last_dcad_summary: String::new(),
             last_delivery: None,
@@ -1742,7 +1745,8 @@ impl StudioState {
         let requested=self.ensure_stress();
         let analyses=self.poll_analyses();
         let printing=self.poll_bay();
-        self.poll_delivery() || printing || requested || analyses || changed
+        let tel_dirty = self.poll_printer_telemetry();
+        self.poll_delivery() || printing || requested || analyses || tel_dirty || changed
     }
 
 

@@ -253,7 +253,10 @@ impl App {
         if self.ui.button(cx, ids!(btn_repair_solids)).clicked(actions)
             || self.ui.button(cx, ids!(btn_goals_repair_solids)).clicked(actions)
         {
-            let _ = self.state.repair_all_invalid_solids();
+            if let Err(e) = self.state.start_repair_all_async() {
+                self.state.last_dcad_summary = e.clone();
+                self.state.push_receipt(e);
+            }
             dirty = true;
         }
         for (button,alloc,next) in [
@@ -409,10 +412,14 @@ impl App {
             if !self.state.last_interference_parts.is_empty() {
                 self.state.last_interference_parts.clear();
                 self.state.last_dcad_summary = "已清除 3D 碰撞高亮".into();
-            } else if let Err(e) = self.state.run_assembly_interference_highlight(0.1) {
+            } else if let Err(e) = self.state.start_interference_check_async(0.1) {
                 self.state.last_dcad_summary = format!("碰撞检测失败：{e}");
                 self.state.push_receipt(self.state.last_dcad_summary.clone());
             }
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_dcad_cancel)).clicked(actions) {
+            self.state.cancel_async_job();
             dirty = true;
         }
         if self.ui.button(cx, ids!(btn_dcad_brep_step)).clicked(actions) {
@@ -438,7 +445,58 @@ impl App {
             (ids!(btn_dcad_split), "split_half_z"),
         ] {
             if self.ui.button(cx, btn).clicked(actions) {
-                if let Err(e) = self.state.run_quick_direct_cad(act) {
+                let heavy = matches!(act, "hollow_2mm" | "split_half_z")
+                    || self
+                        .state
+                        .active_part()
+                        .is_some_and(|p| p.metrics.tri_count > 12_000);
+                if heavy {
+                    let pid = self.state.selected_part_id.clone();
+                    if !pid.is_empty() {
+                        let op = match act {
+                            "hollow_2mm" => solid_geometry::cad_ops::CadOp::HollowShell {
+                                wall_mm: 2.0,
+                                drain_hole_mm: Some(4.0),
+                            },
+                            "split_half_z" => solid_geometry::cad_ops::CadOp::SplitHalf {
+                                axis: "z".into(),
+                                coord_mm: None,
+                                keep: "min".into(),
+                                dowel_diameter_mm: Some(3.0),
+                                dowel_length_mm: Some(5.0),
+                            },
+                            "drill_hole_m3" => {
+                                let c = self
+                                    .state
+                                    .measure_part_geometry(&pid)
+                                    .map(|m| m.centroid_mm)
+                                    .unwrap_or([0.0, 0.0, 0.0]);
+                                solid_geometry::cad_ops::CadOp::DrillHole {
+                                    center_mm: Some(c),
+                                    centers_mm: Vec::new(),
+                                    axis: "z".into(),
+                                    diameter_mm: 3.2,
+                                    depth_mm: None,
+                                    counterbore_diameter_mm: None,
+                                    counterbore_depth_mm: None,
+                                    entry_side: "max".into(),
+                                    segments: 24,
+                                }
+                            }
+                            _ => solid_geometry::cad_ops::CadOp::AddPlate {
+                                face: "top".into(),
+                                thickness_mm: 2.0,
+                                inset_mm: 0.0,
+                                span_u_mm: None,
+                                span_v_mm: None,
+                            },
+                        };
+                        if let Err(e) = self.state.start_direct_cad_async(&pid, vec![op]) {
+                            self.state.last_dcad_summary = format!("异步建模失败：{e}");
+                            self.state.push_receipt(self.state.last_dcad_summary.clone());
+                        }
+                    }
+                } else if let Err(e) = self.state.run_quick_direct_cad(act) {
                     self.state.last_dcad_summary = format!("建模失败：{e}");
                     self.state.push_receipt(self.state.last_dcad_summary.clone());
                 }

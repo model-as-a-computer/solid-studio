@@ -423,9 +423,8 @@ impl App {
                 .unwrap_or(model_txt);
             self.ui.button(cx,ids!(btn_document)).set_text(cx,&format!("{caption} ▾"));
 
-            let rollup_txt = if self.state.phase7.job_active {
-                let sec = self.state.async_job_elapsed_secs().unwrap_or(0);
-                format!("⏳ {} ({sec}s)", self.state.phase7.job_label)
+            let rollup_txt = if let Some(prog) = self.state.async_job_progress_label() {
+                format!("⏳ {prog}")
             } else if self.state.exporting_in_progress {
                 "● 后台按制造单元导出中…".to_string()
             } else if let FdmPreview::Running(seconds) = self.state.fdm_preview() {
@@ -1291,6 +1290,44 @@ impl MatchEvent for App {
             }
             dirty = true;
         }
+        if self.ui.button(cx, ids!(btn_lan_telemetry)).clicked(actions) {
+            let host = self.ui.text_input(cx, ids!(lan_printer_host)).text();
+            let key = self.ui.text_input(cx, ids!(lan_printer_key)).text();
+            if !host.trim().is_empty() {
+                let raw = host.trim();
+                if let Some((h, p_s)) = raw.rsplit_once(':') {
+                    if let Ok(pt) = p_s.parse::<u16>() {
+                        self.state.phase5.printer_endpoint.host = h.trim().to_string();
+                        self.state.phase5.printer_endpoint.port = pt;
+                    } else {
+                        self.state.phase5.printer_endpoint.host = raw.to_string();
+                    }
+                } else {
+                    self.state.phase5.printer_endpoint.host = raw.to_string();
+                }
+            }
+            if !key.trim().is_empty() {
+                self.state.phase5.printer_endpoint.api_key = key.trim().to_string();
+            }
+            if let Err(e) = self.state.toggle_printer_telemetry_twin() {
+                self.state.phase5.printer_lan_status = e.clone();
+                self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
+        for (btn, act) in [
+            (ids!(btn_lan_pause), "pause"),
+            (ids!(btn_lan_resume), "resume"),
+            (ids!(btn_lan_cancel), "cancel"),
+        ] {
+            if self.ui.button(cx, btn).clicked(actions) {
+                if let Err(e) = self.state.control_lan_printer(act) {
+                    self.state.phase5.printer_lan_status = e.clone();
+                    self.state.push_receipt(e);
+                }
+                dirty = true;
+            }
+        }
 
         dirty |= self.canvas_actions(cx, actions);
         dirty |= self.view_actions(cx, actions);
@@ -1492,6 +1529,7 @@ impl AppMain for App {
             let capture_dirty = self.poll_pending_codex_capture(cx);
             let bridge_dirty = self.state.poll_live_bridges();
             let tool_dirty = self.poll_codex_tool_calls(cx);
+            let twin_dirty = self.poll_live_twin(cx);
             let picker_dirty = self.poll_native_picker(cx);
             let files_changed=self.poll_documents(cx);
             self.poll_study(cx);
@@ -1501,7 +1539,7 @@ impl AppMain for App {
             if copy_expired {
                 self.copied_chat_feedback = None;
             }
-            if capture_dirty || bridge_dirty || tool_dirty || picker_dirty || files_changed || copy_expired {
+            if capture_dirty || bridge_dirty || tool_dirty || twin_dirty || picker_dirty || files_changed || copy_expired {
                 self.sync_ui(cx);
             }
         }
@@ -1704,6 +1742,8 @@ mod tests {
             include_str!("state/process_prep.rs"),
             include_str!("state/phase7.rs"),
             include_str!("state/phase8.rs"),
+            include_str!("state/phase9.rs"),
+            include_str!("twin_bridge.rs"),
             include_str!("state/repair.rs"),
             include_str!("state/playback.rs"),
             include_str!("state/selection.rs"),

@@ -544,6 +544,250 @@ pub fn send_print_job(
     }
 }
 
+// ============================================================================
+// Phase 9: Bi-Directional Live Physical Printer Telemetry & Control Twin
+// ============================================================================
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct PrinterLiveTelemetry {
+    pub reachable: bool,
+    pub protocol: PrinterProtocol,
+    pub endpoint: String,
+    pub printer_state: String,
+    pub nozzle_temp_c: Option<f64>,
+    pub nozzle_target_c: Option<f64>,
+    pub bed_temp_c: Option<f64>,
+    pub bed_target_c: Option<f64>,
+    pub progress_pct: Option<f64>,
+    pub current_file: String,
+    pub print_duration_sec: Option<f64>,
+    pub detail: String,
+}
+
+/// Poll live real-time nozzle/bed temperatures, job state, and completion % from Klipper or OctoPrint.
+pub fn poll_printer_telemetry(ep: &PrinterEndpoint) -> PrinterLiveTelemetry {
+    let host = ep.host.trim();
+    let port = ep.effective_port();
+    let ep_str = format!("{host}:{port}");
+    if host.is_empty() {
+        return PrinterLiveTelemetry {
+            reachable: false,
+            protocol: ep.protocol,
+            endpoint: ep_str,
+            printer_state: "unconfigured".into(),
+            detail: "未配置局域网打印机 IP".into(),
+            ..Default::default()
+        };
+    }
+
+    match ep.protocol {
+        PrinterProtocol::KlipperMoonraker => {
+            match http_request(
+                host,
+                port,
+                ep.timeout_ms,
+                "GET",
+                "/printer/objects/query?extruder&heater_bed&print_stats&virtual_sdcard",
+                &[],
+                &[],
+            ) {
+                Ok((200..=299, body)) => {
+                    let v: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+                    let st = &v["result"]["status"];
+                    let state = st["print_stats"]["state"]
+                        .as_str()
+                        .unwrap_or("standby")
+                        .to_string();
+                    let file = st["print_stats"]["filename"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_string();
+                    let dur = st["print_stats"]["print_duration"].as_f64();
+                    let prog = st["virtual_sdcard"]["progress"]
+                        .as_f64()
+                        .map(|p| (p * 1000.0).round() / 10.0);
+                    let nt = st["extruder"]["temperature"].as_f64();
+                    let ntar = st["extruder"]["target"].as_f64();
+                    let bt = st["heater_bed"]["temperature"].as_f64();
+                    let btar = st["heater_bed"]["target"].as_f64();
+                    let detail = format!(
+                        "📡 Klipper [{state}] · 喷嘴 {:.0}/{:.0}°C · 热床 {:.0}/{:.0}°C{}",
+                        nt.unwrap_or(0.0),
+                        ntar.unwrap_or(0.0),
+                        bt.unwrap_or(0.0),
+                        btar.unwrap_or(0.0),
+                        prog.map(|p| format!(" · 进度 {p:.1}%")).unwrap_or_default()
+                    );
+                    PrinterLiveTelemetry {
+                        reachable: true,
+                        protocol: ep.protocol,
+                        endpoint: ep_str,
+                        printer_state: state,
+                        nozzle_temp_c: nt,
+                        nozzle_target_c: ntar,
+                        bed_temp_c: bt,
+                        bed_target_c: btar,
+                        progress_pct: prog,
+                        current_file: file,
+                        print_duration_sec: dur,
+                        detail,
+                    }
+                }
+                Ok((status, _)) => PrinterLiveTelemetry {
+                    reachable: false,
+                    protocol: ep.protocol,
+                    endpoint: ep_str,
+                    printer_state: format!("http_{status}"),
+                    detail: format!("Moonraker 遥测 HTTP {status}"),
+                    ..Default::default()
+                },
+                Err(e) => PrinterLiveTelemetry {
+                    reachable: false,
+                    protocol: ep.protocol,
+                    endpoint: ep_str,
+                    printer_state: "offline".into(),
+                    detail: e,
+                    ..Default::default()
+                },
+            }
+        }
+        PrinterProtocol::OctoPrint => {
+            let mut hdrs = Vec::new();
+            if !ep.api_key.trim().is_empty() {
+                hdrs.push(("X-Api-Key", ep.api_key.trim()));
+            }
+            let pr = http_request(host, port, ep.timeout_ms, "GET", "/api/printer", &hdrs, &[]);
+            let jb = http_request(host, port, ep.timeout_ms, "GET", "/api/job", &hdrs, &[]);
+            match pr {
+                Ok((200..=299, pbody)) => {
+                    let pv: Value = serde_json::from_str(&pbody).unwrap_or(Value::Null);
+                    let jv: Value = jb
+                        .ok()
+                        .and_then(|(s, b)| (200..=299).contains(&s).then(|| serde_json::from_str(&b).ok()).flatten())
+                        .unwrap_or(Value::Null);
+                    let state = pv["state"]["text"].as_str().unwrap_or("Operational").to_string();
+                    let nt = pv["temperature"]["tool0"]["actual"].as_f64();
+                    let ntar = pv["temperature"]["tool0"]["target"].as_f64();
+                    let bt = pv["temperature"]["bed"]["actual"].as_f64();
+                    let btar = pv["temperature"]["bed"]["target"].as_f64();
+                    let prog = jv["progress"]["completion"]
+                        .as_f64()
+                        .map(|p| (p * 10.0).round() / 10.0);
+                    let file = jv["job"]["file"]["name"].as_str().unwrap_or("").to_string();
+                    let dur = jv["progress"]["printTime"].as_f64();
+                    let detail = format!(
+                        "📡 OctoPrint [{state}] · 喷嘴 {:.0}/{:.0}°C · 热床 {:.0}/{:.0}°C{}",
+                        nt.unwrap_or(0.0),
+                        ntar.unwrap_or(0.0),
+                        bt.unwrap_or(0.0),
+                        btar.unwrap_or(0.0),
+                        prog.map(|p| format!(" · 进度 {p:.1}%")).unwrap_or_default()
+                    );
+                    PrinterLiveTelemetry {
+                        reachable: true,
+                        protocol: ep.protocol,
+                        endpoint: ep_str,
+                        printer_state: state,
+                        nozzle_temp_c: nt,
+                        nozzle_target_c: ntar,
+                        bed_temp_c: bt,
+                        bed_target_c: btar,
+                        progress_pct: prog,
+                        current_file: file,
+                        print_duration_sec: dur,
+                        detail,
+                    }
+                }
+                Ok((status, _)) => PrinterLiveTelemetry {
+                    reachable: false,
+                    protocol: ep.protocol,
+                    endpoint: ep_str,
+                    printer_state: format!("http_{status}"),
+                    detail: format!("OctoPrint 遥测 HTTP {status}"),
+                    ..Default::default()
+                },
+                Err(e) => PrinterLiveTelemetry {
+                    reachable: false,
+                    protocol: ep.protocol,
+                    endpoint: ep_str,
+                    printer_state: "offline".into(),
+                    detail: e,
+                    ..Default::default()
+                },
+            }
+        }
+        PrinterProtocol::BambuLan => {
+            let p = probe_printer(ep);
+            PrinterLiveTelemetry {
+                reachable: p.reachable,
+                protocol: p.protocol,
+                endpoint: p.endpoint,
+                printer_state: p.printer_state,
+                nozzle_temp_c: p.nozzle_temp_c,
+                bed_temp_c: p.bed_temp_c,
+                detail: p.detail,
+                ..Default::default()
+            }
+        }
+    }
+}
+
+/// Send a live control command (`pause` | `resume` | `cancel` | `emergency_stop`) to a LAN printer.
+pub fn control_printer(ep: &PrinterEndpoint, action: &str) -> Result<Value, String> {
+    let host = ep.host.trim();
+    if host.is_empty() {
+        return Err("请先填写局域网打印机 IP".into());
+    }
+    let port = ep.effective_port();
+    let act = action.trim().to_ascii_lowercase();
+    match ep.protocol {
+        PrinterProtocol::KlipperMoonraker => {
+            let path = match act.as_str() {
+                "pause" => "/printer/print/pause",
+                "resume" => "/printer/print/resume",
+                "cancel" | "stop" => "/printer/print/cancel",
+                "emergency_stop" | "estop" => "/printer/emergency_stop",
+                other => return Err(format!("不支持的打印机控制指令：{other}")),
+            };
+            let (status, body) = http_request(host, port, ep.timeout_ms, "POST", path, &[], &[])?;
+            Ok(json!({
+                "ok": (200..300).contains(&status),
+                "protocol": "klipper",
+                "action": act,
+                "http_status": status,
+                "response": body.chars().take(240).collect::<String>(),
+            }))
+        }
+        PrinterProtocol::OctoPrint => {
+            let mut hdrs = vec![("Content-Type", "application/json")];
+            if !ep.api_key.trim().is_empty() {
+                hdrs.push(("X-Api-Key", ep.api_key.trim()));
+            }
+            let payload = match act.as_str() {
+                "pause" => r#"{"command":"pause","action":"pause"}"#,
+                "resume" => r#"{"command":"pause","action":"resume"}"#,
+                "cancel" | "stop" => r#"{"command":"cancel"}"#,
+                other => return Err(format!("OctoPrint 不支持的指令：{other}")),
+            };
+            let (status, body) =
+                http_request(host, port, ep.timeout_ms, "POST", "/api/job", &hdrs, payload.as_bytes())?;
+            Ok(json!({
+                "ok": (200..300).contains(&status),
+                "protocol": "octoprint",
+                "action": act,
+                "http_status": status,
+                "response": body.chars().take(240).collect::<String>(),
+            }))
+        }
+        PrinterProtocol::BambuLan => Ok(json!({
+            "ok": false,
+            "protocol": "bambu_lan",
+            "action": act,
+            "detail": "Bambu LAN 暂停/取消需经本地 TLS MQTT 8883（当前已完成 FTPS 直传与端口探测）",
+        })),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -605,5 +849,51 @@ mod tests {
 
         server.join().unwrap();
         let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn klipper_live_telemetry_poll_and_control_work_over_real_tcp() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = thread::spawn(move || {
+            for _ in 0..3 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let body = if req.starts_with("GET /printer/objects/query") {
+                    r#"{"result":{"status":{"extruder":{"temperature":218.2,"target":220.0},"heater_bed":{"temperature":64.8,"target":65.0},"print_stats":{"state":"printing","filename":"plate_1.gcode","print_duration":312.5},"virtual_sdcard":{"progress":0.425}}}}"#
+                } else if req.starts_with("POST /printer/print/pause")
+                    || req.starts_with("POST /printer/print/resume")
+                {
+                    r#"{"result":"ok"}"#
+                } else {
+                    r#"{}"#
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(resp.as_bytes());
+            }
+        });
+
+        let ep = PrinterEndpoint {
+            protocol: PrinterProtocol::KlipperMoonraker,
+            host: "127.0.0.1".into(),
+            port,
+            ..Default::default()
+        };
+        let tel = poll_printer_telemetry(&ep);
+        assert!(tel.reachable, "{:?}", tel);
+        assert_eq!(tel.printer_state, "printing");
+        assert_eq!(tel.progress_pct, Some(42.5));
+        assert_eq!(tel.nozzle_target_c, Some(220.0));
+
+        let p = control_printer(&ep, "pause").unwrap();
+        assert_eq!(p["ok"], true);
+        let r = control_printer(&ep, "resume").unwrap();
+        assert_eq!(r["ok"], true);
+        server.join().unwrap();
     }
 }

@@ -23,6 +23,7 @@ pub mod sla_slicer;
 pub mod state;
 pub mod section_track;
 pub mod tco_chart;
+pub mod twin_bridge;
 pub mod ui_dsl;
 pub mod v3_engine;
 pub mod viewport3d;

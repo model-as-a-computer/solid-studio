@@ -183,6 +183,13 @@ macro_rules! studio_ship_panel {
                         btn_lan_probe := SChipBtn{ width: Fill, text: "🔗 测试连接" }
                         btn_lan_send := SChipBtn{ width: Fill, text: "🚀 直连发送打印机" }
                     }
+                    View{
+                        width: Fill, height: Fit, flow: Right, spacing: 3
+                        btn_lan_telemetry := SChipBtn{ width: Fill, text: "📡 实时遥测", padding: Inset{left: 3, right: 3, top: 2.5, bottom: 2.5} }
+                        btn_lan_pause := SChipBtn{ text: "⏸", padding: Inset{left: 5, right: 5, top: 2.5, bottom: 2.5} }
+                        btn_lan_resume := SChipBtn{ text: "▶", padding: Inset{left: 5, right: 5, top: 2.5, bottom: 2.5} }
+                        btn_lan_cancel := SChipBtn{ text: "■", padding: Inset{left: 5, right: 5, top: 2.5, bottom: 2.5} }
+                    }
                     lbl_lan_status := SWrapMuted{
                         text: "未连接（支持局域网实机状态查询与 .gcode/.3mf 直传）"
                         draw_text +: { color: #xb2c8e8, font_size: 7.1 }

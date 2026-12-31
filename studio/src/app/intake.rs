@@ -43,7 +43,17 @@ impl App {
             let rep_btn = self.ui.button(cx, btn_id);
             rep_btn.set_visible(cx, invalid > 0);
             if invalid > 0 {
-                rep_btn.set_text(cx, &format!("🔧 一键修复 {invalid} 个非水密实体"));
+                if let Some(prog) = self
+                    .state
+                    .async_job_progress_label()
+                    .filter(|_| self.state.phase7.job_label.contains("修复"))
+                {
+                    rep_btn.set_text(cx, &format!("⏳ {prog}"));
+                    rep_btn.set_enabled(cx, false);
+                } else {
+                    rep_btn.set_text(cx, &format!("🔧 一键修复 {invalid} 个非水密实体"));
+                    rep_btn.set_enabled(cx, !self.state.phase7.job_active);
+                }
             }
         }
 
@@ -335,8 +345,11 @@ impl App {
             .label(cx, ids!(lbl_dcad_summary))
             .set_text(cx, &dcad_txt);
         self.ui
+            .button(cx, ids!(btn_dcad_cancel))
+            .set_visible(cx, self.state.phase7.job_active);
+        self.ui
             .button(cx, ids!(btn_dcad_undo))
-            .set_enabled(cx, !self.state.undo_stack.is_empty());
+            .set_enabled(cx, !self.state.undo_stack.is_empty() && !self.state.phase7.job_active);
         let hit_active = !self.state.last_interference_parts.is_empty();
         self.ui.button(cx, ids!(btn_dcad_interference)).set_text(
             cx,

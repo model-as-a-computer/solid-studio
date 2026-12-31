@@ -660,9 +660,10 @@ pub fn studio_dynamic_tools_schema() -> Value {
             let mut props = serde_json::Map::new();
             props.insert("kind".into(), json!({
                 "type": "string",
-                "enum": ["drawing_gdt", "cad_export", "brep_step", "factory_pack", "printer_probe", "printer_send"],
-                "description": "Deliverable action: `drawing_gdt` (3-view + hatched Section A-A + GD&T/Ra PDF+DXF), `brep_step` (Analytic B-Rep AP242 STEP with PLANE + CYLINDRICAL_SURFACE + CIRCLE), `cad_export` (glb/obj/igs/step/stl/dxf), `factory_pack` (complete clean URDF+STEP+GD&T+DXF+NC+3MF+GLB ZIP), `printer_probe` / `printer_send` (real Klipper/OctoPrint/Bambu LAN direct link)."
+                "enum": ["drawing_gdt", "cad_export", "brep_step", "factory_pack", "printer_probe", "printer_send", "printer_telemetry", "printer_control"],
+                "description": "Deliverable action: `drawing_gdt`, `brep_step`, `cad_export`, `factory_pack`, `printer_probe` / `printer_send`, `printer_telemetry` (`action`: poll/start/stop live temp & progress), `printer_control` (`action`: pause/resume/cancel/emergency_stop)."
             }));
+            props.insert("action".into(), json!({ "type": "string", "description": "Action for `printer_telemetry` (poll/start/stop) or `printer_control` (pause/resume/cancel/emergency_stop)." }));
             props.insert("part".into(), json!({ "type": "string", "description": "Target part_id or fuzzy name hint." }));
             props.insert("format".into(), json!({ "type": "string", "enum": ["glb", "obj", "igs", "step", "stl", "dxf"] }));
             props.insert("whole_assembly".into(), json!({ "type": "boolean" }));
@@ -697,8 +698,8 @@ pub fn studio_dynamic_tools_schema() -> Value {
             let mut props = serde_json::Map::new();
             props.insert("action".into(), json!({
                 "type": "string",
-                "enum": ["inspect_joints", "set_pose", "reset_pose", "sweep_collisions", "pose_fea", "inspect_features", "suppress_feature", "tweak_feature", "delete_feature"],
-                "description": "Phase 7/8 URDF kinematics, pose-coupled FEA & parametric feature tree action: `inspect_joints`, `set_pose`, `reset_pose`, `sweep_collisions`, `pose_fea` (multi-body gravity + payload torque at active pose coupled directly into live 3D Stress Heatmap), `inspect_features`, `suppress_feature`, `tweak_feature` (±mm dimension edit & replay), `delete_feature`."
+                "enum": ["inspect_joints", "set_pose", "reset_pose", "sweep_collisions", "pose_fea", "inspect_features", "suppress_feature", "tweak_feature", "delete_feature", "twin_status", "twin_journal"],
+                "description": "Phase 7/8/9 URDF kinematics, pose-coupled FEA, parametric feature tree & Agent Twin action (`inspect_joints`, `set_pose`, `reset_pose`, `sweep_collisions`, `pose_fea`, `inspect_features`, `suppress_feature`, `tweak_feature`, `delete_feature`, `twin_status`, `twin_journal`)."
             }));
             props.insert("joint".into(), json!({ "type": "string", "description": "Optional single joint name to sweep or pose." }));
             props.insert("value".into(), json!({ "type": "number", "description": "Single joint angle in deg (revolute) or mm (prismatic)." }));

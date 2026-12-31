@@ -329,7 +329,7 @@ impl Access {
                     }
                 }
                 "assembly_json_path" => self.graph(&path(value)?, None)?,
-                "file_path" | "manifest_path" | "plate_job_path" | "mesh_path" | "stl_path"
+                "file_path" | "manifest_path" | "endpoint_path" | "plate_job_path" | "mesh_path" | "stl_path"
                 | "step_path" | "source_abs_path" | "recording_path" | "factory_pptx"
                 | "tool_step" | "adora_dir" | "so102_dir" => {
                     let p = path(value)?;

@@ -265,6 +265,7 @@ def prepare(folder, args):
         env["SOLID_STRICT"] = "1"
     for key in (
         "SOLID_CCX_TIMEOUT_SECS", "SOLID_MCP_TIMEOUT_SECS",
+        "SOLID_LIVE_TWIN_FILE",
         "SOLID_CODEX_CLI", "SOLID_CODEX_HOME", "SOLID_CODEX_CWD",
         "SOLID_AGY_CLI", "SOLID_AGY_HOME", "ANTIGRAVITY_HOME",
         "SOLID_OCTOS_CLI", "SOLID_OCTOS_HOME", "OCTOS_HOME", "OCTOS_DATA_DIR",
@@ -278,6 +279,8 @@ def prepare(folder, args):
         env.setdefault("SOLID_REAL_HOME", str(HOME))
         env.setdefault("SOLID_CODEX_CWD", str(ROOT))
         env.setdefault("SOLID_CODEX_PATH", os.environ.get("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"))
+        if not args.headless:
+            env.setdefault("SOLID_LIVE_TWIN_FILE", str(ROOT / "out" / "v2_cache" / "live_twin.json"))
         for env_key, bin_name, extra_dirs in (
             ("SOLID_CODEX_CLI", "codex", (HOME / ".local/bin", HOME / ".cargo/bin")),
             ("SOLID_AGY_CLI", "agy", (HOME / ".local/bin", HOME / ".cargo/bin")),

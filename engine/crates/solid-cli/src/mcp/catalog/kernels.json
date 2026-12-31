@@ -336,5 +336,39 @@
         }
       }
     }
+  },
+  {
+    "name": "studio_live_twin_call",
+    "description": "Cross-process Agent Twin bridge: connect over authenticated loopback TCP to the currently running Solid Studio desktop window to live-drive ANY native studio_* UI/engine tool, inspect the shared Human+Agent Action Journal, or stream real-time hardware robot joint_states telemetry directly into the 3D Metal viewport.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "cmd": {
+          "type": "string",
+          "enum": ["tool_call", "twin_status", "twin_journal", "telemetry_push"],
+          "default": "tool_call"
+        },
+        "tool": {
+          "type": "string",
+          "description": "Native studio_* tool name when cmd is tool_call (e.g. studio_kinematics, studio_measure, studio_navigate, studio_edit_geometry, studio_capture_screen)."
+        },
+        "arguments": {
+          "type": "object",
+          "description": "JSON arguments object forwarded live to the running desktop Studio window."
+        },
+        "source": {
+          "type": "string",
+          "description": "Hardware telemetry stream source identifier when cmd is telemetry_push (e.g. ros2_bridge)."
+        },
+        "joint_states": {
+          "type": "object",
+          "description": "Live robot joint encoder map { joint_name: deg_or_mm } when cmd is telemetry_push."
+        },
+        "endpoint_path": {
+          "type": "string",
+          "description": "Optional path to a specific live_twin.json descriptor within the workspace."
+        }
+      }
+    }
   }
 ]

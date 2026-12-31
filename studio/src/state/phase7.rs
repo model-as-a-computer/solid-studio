@@ -15,13 +15,33 @@ use solid_geometry::kinematics::{
 use solid_geometry::Triangle;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 use std::time::Instant;
 
+pub struct StagedAsyncRepair {
+    pub part_id: String,
+    pub new_meshbin_path: String,
+    pub new_metrics: crate::model::PartGeometryMetrics,
+    pub recommended: ProcessKind,
+    pub options: Vec<crate::model::ProcessOptionQuote>,
+    pub repaired_watertight: bool,
+}
+
 pub enum AsyncJobOutcome {
     KinematicSweep(Result<KinematicSweepReport, String>),
+    InterferenceCheck(Result<solid_geometry::measure::InterferenceReport, String>),
+    BatchRepair {
+        attempted: usize,
+        staged: Vec<StagedAsyncRepair>,
+        errors: Vec<String>,
+    },
+    DirectCad {
+        part_id: String,
+        ops: Vec<solid_geometry::cad_ops::CadOp>,
+        result: Result<solid_geometry::cad_ops::CadOpResult, String>,
+    },
     Cancelled(String),
 }
 
@@ -35,12 +55,15 @@ pub struct Phase7State {
     pub feature_trees: BTreeMap<String, PartFeatureTree>,
     pub last_brep_step_path: Option<PathBuf>,
     pub last_brep_summary: String,
-    // Non-blocking background job runner
+    // Non-blocking background job runner (unified across Phase 7 & Phase 9 heavy kernels)
     pub job_active: bool,
     pub job_label: String,
     pub job_started_at: Option<Instant>,
     pub job_cancel: Arc<AtomicBool>,
-    job_rx: Option<Receiver<AsyncJobOutcome>>,
+    pub job_done: Arc<AtomicUsize>,
+    pub job_total: Arc<AtomicUsize>,
+    pub(crate) job_last_tick: (usize, u64),
+    pub(crate) job_rx: Option<Receiver<AsyncJobOutcome>>,
 }
 
 impl Default for Phase7State {
@@ -59,6 +82,9 @@ impl Default for Phase7State {
             job_label: String::new(),
             job_started_at: None,
             job_cancel: Arc::new(AtomicBool::new(false)),
+            job_done: Arc::new(AtomicUsize::new(0)),
+            job_total: Arc::new(AtomicUsize::new(0)),
+            job_last_tick: (0, 0),
             job_rx: None,
         }
     }
@@ -239,6 +265,7 @@ impl StudioState {
         self.phase7.joint_angles.clear();
         self.last_interference_parts.clear();
         self.phase8.pose_fea_badge = None;
+        self.phase9.hardware_stream_badge = None;
         self.phase7.kinematics_summary = "↺ 所有关节已归零（初始装配姿态）".into();
         self.push_receipt(self.phase7.kinematics_summary.clone());
     }
@@ -353,6 +380,8 @@ impl StudioState {
         self.phase7.job_label = "运动学全行程碰撞扫描中…".into();
         self.phase7.job_started_at = Some(Instant::now());
         self.phase7.job_cancel = cancel;
+        self.phase7.job_done = Arc::new(AtomicUsize::new(0));
+        self.phase7.job_total = Arc::new(AtomicUsize::new(0));
         self.phase7.job_rx = Some(rx);
         self.phase7.kinematics_summary = "⏳ 后台正在扫描全部活动关节运动包络与碰撞…".into();
 
@@ -361,6 +390,7 @@ impl StudioState {
             for (pid, path) in part_paths {
                 if cancel_worker.load(Ordering::Relaxed) {
                     let _ = tx.send(AsyncJobOutcome::Cancelled("已取消运动学碰撞扫描".into()));
+                    SignalToUI::set_ui_signal();
                     return;
                 }
                 if let Some(m) = TriMesh::read_meshbin(Path::new(&path)) {
@@ -369,6 +399,7 @@ impl StudioState {
             }
             if cancel_worker.load(Ordering::Relaxed) {
                 let _ = tx.send(AsyncJobOutcome::Cancelled("已取消运动学碰撞扫描".into()));
+                SignalToUI::set_ui_signal();
                 return;
             }
             let res = kinematics::sweep_urdf_collisions(&model, &meshes, None, 10, &base_pose);
@@ -377,6 +408,7 @@ impl StudioState {
             } else {
                 let _ = tx.send(AsyncJobOutcome::KinematicSweep(res));
             }
+            SignalToUI::set_ui_signal();
         });
         Ok(())
     }
@@ -389,7 +421,25 @@ impl StudioState {
             self.phase7.job_started_at = None;
             self.phase7.job_label.clear();
             self.phase7.kinematics_summary = "■ 已取消后台任务".into();
+            self.last_dcad_summary = "■ 已取消后台几何任务".into();
             self.push_receipt("■ 已取消后台计算任务");
+        }
+    }
+
+    pub fn async_job_progress_label(&self) -> Option<String> {
+        if !self.phase7.job_active {
+            return None;
+        }
+        let sec = self
+            .phase7
+            .job_started_at
+            .map_or(0, |t| t.elapsed().as_secs());
+        let tot = self.phase7.job_total.load(Ordering::Relaxed);
+        let done = self.phase7.job_done.load(Ordering::Relaxed);
+        if tot > 0 {
+            Some(format!("{} ({done}/{tot} · {sec}s)", self.phase7.job_label))
+        } else {
+            Some(format!("{} ({sec}s)", self.phase7.job_label))
         }
     }
 
@@ -411,14 +461,48 @@ impl StudioState {
                         self.phase7.kinematics_summary = format!("运动学扫描失败：{e}");
                         self.push_receipt(self.phase7.kinematics_summary.clone());
                     }
+                    AsyncJobOutcome::InterferenceCheck(Ok(rep)) => {
+                        self.apply_interference_report(rep);
+                    }
+                    AsyncJobOutcome::InterferenceCheck(Err(e)) => {
+                        self.last_dcad_summary = format!("碰撞检测失败：{e}");
+                        self.push_receipt(self.last_dcad_summary.clone());
+                    }
+                    AsyncJobOutcome::BatchRepair {
+                        attempted,
+                        staged,
+                        errors,
+                    } => {
+                        self.apply_staged_async_repairs(attempted, staged, errors);
+                    }
+                    AsyncJobOutcome::DirectCad {
+                        part_id,
+                        ops,
+                        result,
+                    } => {
+                        self.apply_async_direct_cad(&part_id, &ops, result);
+                    }
                     AsyncJobOutcome::Cancelled(msg) => {
                         self.phase7.kinematics_summary = msg.clone();
+                        self.last_dcad_summary = msg.clone();
                         self.push_receipt(msg);
                     }
                 }
                 true
             }
-            Err(mpsc::TryRecvError::Empty) => false,
+            Err(mpsc::TryRecvError::Empty) => {
+                let done = self.phase7.job_done.load(Ordering::Relaxed);
+                let sec = self
+                    .phase7
+                    .job_started_at
+                    .map_or(0, |t| t.elapsed().as_secs());
+                if (done, sec) != self.phase7.job_last_tick {
+                    self.phase7.job_last_tick = (done, sec);
+                    true
+                } else {
+                    false
+                }
+            }
             Err(mpsc::TryRecvError::Disconnected) => {
                 self.phase7.job_active = false;
                 self.phase7.job_rx = None;
