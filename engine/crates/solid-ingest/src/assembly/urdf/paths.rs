@@ -128,6 +128,17 @@ pub fn resolve_urdf_mesh_local(urdf_dir: &Path, raw: &str) -> Option<PathBuf> {
         }
         return find(&abs);
     }
+    for rel in &rels {
+        // Resolve standard ROS package layout (`<pkg>/urdf/robot.urdf` -> `../meshes/...`)
+        // lexically against `urdf_dir.parent()` so no `..` component leaks into the resolved path.
+        if let Some(tail) = rel.strip_prefix("../") {
+            if let Some(parent) = urdf_dir.parent() {
+                if let Some(found) = find(&parent.join(tail)) {
+                    return Some(found);
+                }
+            }
+        }
+    }
     for root in std::iter::once(urdf_dir).chain(urdf_dir.parent()) {
         for rel in &rels {
             if let Some(found) = find(&root.join(rel)) {

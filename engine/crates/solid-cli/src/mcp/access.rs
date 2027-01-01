@@ -188,6 +188,28 @@ impl Access {
                             checked_child(dir, rel)?;
                             continue;
                         }
+                        // Standard ROS package layout: `<pkg>/urdf/robot.urdf` referencing
+                        // sibling `<pkg>/meshes/...` or `<pkg>/assets/...`.
+                        let is_urdf_subdir = dir.file_name().is_some_and(|n| {
+                            n.eq_ignore_ascii_case("urdf") || n.eq_ignore_ascii_case("xacro")
+                        });
+                        if is_urdf_subdir {
+                            if let Some(pkg) = dir.parent() {
+                                if let Ok(rel) = asset.strip_prefix(pkg) {
+                                    let first = rel.components().next();
+                                    let in_asset_dir = matches!(
+                                        first,
+                                        Some(Component::Normal(name))
+                                            if name.eq_ignore_ascii_case("meshes")
+                                                || name.eq_ignore_ascii_case("assets")
+                                    );
+                                    if in_asset_dir {
+                                        checked_child(pkg, rel)?;
+                                        continue;
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 self.check(&asset, Use::Read)?;
@@ -462,6 +484,35 @@ mod tests {
         asm.assembly.source_path = asset.to_string_lossy().into_owned();
         std::fs::write(&graph, serde_json::to_vec(&asm.assembly).unwrap()).unwrap();
         assert!(call().is_err());
+
+        // ROS standard `<pkg>/urdf/robot.urdf` -> `../meshes/base.stl` is allowed for an opened
+        // document source, while `../secrets/base.stl` remains blocked!
+        let pkg = scratch.path().join("ros_pkg");
+        std::fs::create_dir_all(pkg.join("urdf")).unwrap();
+        std::fs::create_dir_all(pkg.join("meshes")).unwrap();
+        std::fs::create_dir_all(pkg.join("secrets")).unwrap();
+        std::fs::write(pkg.join("meshes/base.stl"), "dummy").unwrap();
+        std::fs::write(pkg.join("secrets/leak.stl"), "dummy").unwrap();
+        let ros_urdf = pkg.join("urdf/bot.urdf");
+        std::fs::write(
+            &ros_urdf,
+            r#"<robot name="r"><link name="A"><visual><geometry><mesh filename="../meshes/base.stl"/></geometry></visual></link></robot>"#,
+        )
+        .unwrap();
+        let doc_policy = Access {
+            roots: vec![root.clone()],
+            document: DocumentScope {
+                source: Some(ros_urdf.clone()),
+                ..DocumentScope::default()
+            },
+        };
+        doc_policy.model(&ros_urdf).unwrap();
+        std::fs::write(
+            &ros_urdf,
+            r#"<robot name="r"><link name="A"><visual><geometry><mesh filename="../secrets/leak.stl"/></geometry></visual></link></robot>"#,
+        )
+        .unwrap();
+        assert!(doc_policy.model(&ros_urdf).is_err());
     }
 
     #[test]
