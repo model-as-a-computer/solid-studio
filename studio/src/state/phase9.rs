@@ -226,7 +226,69 @@ impl StudioState {
         let Ok(bundle) = serde_json::from_slice::<TwinPersistenceBundle>(&bytes) else {
             return;
         };
-        self.phase7.feature_trees = bundle.feature_trees;
+        self.phase7.feature_trees = bundle.feature_trees.clone();
+        // Replay every restored parametric feature tree cleanly on top of the freshly reloaded base geometry!
+        let mut replayed_parts = 0usize;
+        for (pid, tree) in &bundle.feature_trees {
+            if !tree.nodes.iter().any(|n| !n.suppressed && !n.ops.is_empty()) {
+                continue;
+            }
+            let Ok(base_tris) = self.read_part_triangles(pid) else {
+                continue;
+            };
+            let Ok(replayed_tris) = tree.replay(&base_tris) else {
+                continue;
+            };
+            let Some(g) = &mut self.graph else {
+                break;
+            };
+            let asm_bbox = (g.bbox_min_mm, g.bbox_max_mm);
+            let batch_qty = self.batch_qty;
+            if let Some(p) = g.parts.iter_mut().find(|p| p.part_id == *pid) {
+                self.original_part_meshes
+                    .entry(p.part_id.clone())
+                    .or_insert_with(|| {
+                        (
+                            p.meshbin_path.clone(),
+                            p.metrics.clone(),
+                            p.recommended_process,
+                            p.options.clone(),
+                        )
+                    });
+                let orig_path = PathBuf::from(&p.meshbin_path);
+                let out_dir = orig_path
+                    .parent()
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|| paths::v2_cache_dir().join("replayed"));
+                let _ = std::fs::create_dir_all(&out_dir);
+                let digest = solid_geometry::dfm::digest(&replayed_tris);
+                let tag: String = digest.chars().take(10).collect();
+                let out_path = out_dir.join(format!("{pid}_twin_replay_{tag}.meshbin"));
+                if cad_loader::triangles_to_trimesh(&replayed_tris)
+                    .write_meshbin(&out_path)
+                    .is_ok()
+                {
+                    let new_metrics = cad_loader::compute_part_metrics(&replayed_tris, pid, Some(asm_bbox));
+                    let mut basis = new_metrics.clone();
+                    basis.is_tiny_hardware = p.is_purchased();
+                    let (recommended, options) =
+                        cad_loader::compute_process_options(&basis, pid, batch_qty);
+                    let new_path_str = out_path.display().to_string();
+                    p.meshbin_path = new_path_str.clone();
+                    p.metrics = new_metrics;
+                    p.recommended_process = recommended;
+                    p.options = options;
+                    p.current_price = None;
+                    p.fill_quote = None;
+                    p.refresh_colors();
+                    self.repaired_meshes.insert(pid.clone(), new_path_str);
+                    replayed_parts += 1;
+                }
+            }
+        }
+        if replayed_parts > 0 {
+            self.refresh_tco();
+        }
         if !bundle.joint_angles.is_empty() {
             let _ = self.ensure_urdf_kinematics();
             self.phase7.joint_angles = bundle.joint_angles;
@@ -248,7 +310,7 @@ impl StudioState {
                 .map(|t| t.nodes.len())
                 .sum();
             self.push_receipt(format!(
-                "♻ 已恢复参数化特征树（{} 件 / {} 特征）与 {} 条人机日志",
+                "♻ 已恢复并重放参数化特征树（{} 件 / {} 特征）与 {} 条人机日志",
                 self.phase7.feature_trees.len(),
                 total_nodes,
                 self.phase9.action_journal.len()
@@ -732,13 +794,13 @@ impl StudioState {
                             let (tag, label) = feature_op_label(op);
                             tree.push(tag, label, vec![op.clone()]);
                         }
-                        self.save_twin_persistence();
                         self.record_journal(
                             "human",
                             "async_direct_cad",
                             format!("直接建模 {part_id}: {}", res.summary),
                             json!({"part_id": part_id, "op_count": ops.len()}),
                         );
+                        self.save_twin_persistence();
                     }
                     Err(e) => {
                         self.last_dcad_summary = format!("提交建模结果失败：{e}");

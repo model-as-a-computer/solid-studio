@@ -344,9 +344,11 @@ impl App {
         self.ui
             .label(cx, ids!(lbl_dcad_summary))
             .set_text(cx, &dcad_txt);
+        let kin_running =
+            self.state.phase7.job_active && self.state.phase7.job_label.contains("运动学");
         self.ui
             .button(cx, ids!(btn_dcad_cancel))
-            .set_visible(cx, self.state.phase7.job_active);
+            .set_visible(cx, self.state.phase7.job_active && !kin_running);
         self.ui
             .button(cx, ids!(btn_dcad_undo))
             .set_enabled(cx, !self.state.undo_stack.is_empty() && !self.state.phase7.job_active);
@@ -489,7 +491,8 @@ impl App {
                 .set_enabled(cx, !running);
             self.ui.button(cx, ids!(btn_kin_sweep)).set_text(
                 cx,
-                &if let Some(sec) = self.state.async_job_elapsed_secs() {
+                &if kin_running {
+                    let sec = self.state.async_job_elapsed_secs().unwrap_or(0);
                     format!("⏳ 扫描 ({sec}s)…")
                 } else {
                     "🤖 碰撞扫描".to_string()
@@ -500,7 +503,7 @@ impl App {
             Self::style_layer_toggle(cx, &kfw, pfea_on);
             self.ui
                 .button(cx, ids!(btn_kin_cancel))
-                .set_visible(cx, running);
+                .set_visible(cx, kin_running);
             let has_worst = self
                 .state
                 .phase7

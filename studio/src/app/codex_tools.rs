@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 
 pub(super) struct PendingToolCapture {
     pub rpc_id: Value,
+    pub reply_tx: Option<std::sync::mpsc::Sender<Value>>,
     pub capture_id: u64,
     pub raw_png: PathBuf,
     pub started_at: f64,
@@ -29,11 +30,15 @@ impl App {
     pub(super) fn cancel_pending_tool_capture(&mut self, cx: &mut Cx, reason: &str) {
         if let Some(prev) = self.pending_tool_capture.take() {
             cx.cancel_frame_capture(prev.capture_id);
-            self.state.codex_bridge.respond_tool_call_json(
-                prev.rpc_id,
-                false,
-                json!({ "ok": false, "error": reason }),
-            );
+            if let Some(tx) = prev.reply_tx {
+                let _ = tx.send(json!({ "ok": false, "error": reason }));
+            } else {
+                self.state.codex_bridge.respond_tool_call_json(
+                    prev.rpc_id,
+                    false,
+                    json!({ "ok": false, "error": reason }),
+                );
+            }
         }
     }
 
@@ -87,12 +92,34 @@ impl App {
                 }
                 _ => {
                     if req.tool == "studio_capture_screen" {
-                        let ctx_val = self.build_codex_screen_context(cx, &[]);
-                        json!({
-                            "ok": true,
-                            "live_state": build_state_summary(&self.state),
-                            "screen_context": ctx_val,
-                        })
+                        self.cancel_pending_tool_capture(cx, "superseded by live twin capture");
+                        self.close_screen_picker(cx);
+                        let out_dir = screen_capture::fresh_capture_dir();
+                        let raw_png = out_dir.join("live_twin_capture.png");
+                        let capture_id = cx.capture_next_frame_to_file(raw_png.clone());
+                        let note = req
+                            .arguments
+                            .get("note")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_string();
+                        self.pending_tool_capture = Some(PendingToolCapture {
+                            rpc_id: Value::Null,
+                            reply_tx: Some(req.reply_tx),
+                            capture_id,
+                            raw_png,
+                            started_at: Cx::monotonic_now(),
+                            note,
+                        });
+                        self.state.record_journal(
+                            "twin_ipc",
+                            "studio_capture_screen",
+                            "跨进程 Twin 截取实时窗口画面",
+                            req.arguments.clone(),
+                        );
+                        cx.redraw_all();
+                        dirty = true;
+                        continue;
                     } else if req.tool.is_empty() {
                         json!({ "ok": false, "error": "Missing tool name in live twin call" })
                     } else {
@@ -173,6 +200,7 @@ impl App {
                 .to_string();
             self.pending_tool_capture = Some(PendingToolCapture {
                 rpc_id: req.rpc_id,
+                reply_tx: None,
                 capture_id,
                 raw_png,
                 started_at: Cx::monotonic_now(),
@@ -223,20 +251,30 @@ impl App {
             cx.cancel_frame_capture(pending.capture_id);
         }
         let ctx_val = self.build_codex_screen_context(cx, &[]);
+        let png_size = ready
+            .then(|| std::fs::metadata(&pending.raw_png).ok().map(|m| m.len()))
+            .flatten()
+            .unwrap_or(0);
         let summary = json!({
             "ok": true,
             "captured_image": ready,
+            "png_path": ready.then(|| pending.raw_png.display().to_string()),
+            "png_size_bytes": png_size,
             "note": pending.note,
             "live_state": build_state_summary(&self.state),
             "screen_context": ctx_val,
         });
-        let text = serde_json::to_string(&summary).unwrap_or_else(|_| "{}".into());
-        self.state.codex_bridge.respond_tool_call(
-            pending.rpc_id,
-            true,
-            text,
-            ready.then_some(pending.raw_png),
-        );
+        if let Some(tx) = pending.reply_tx {
+            let _ = tx.send(summary);
+        } else {
+            let text = serde_json::to_string(&summary).unwrap_or_else(|_| "{}".into());
+            self.state.codex_bridge.respond_tool_call(
+                pending.rpc_id,
+                true,
+                text,
+                ready.then_some(pending.raw_png),
+            );
+        }
         true
     }
 }

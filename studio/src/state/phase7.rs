@@ -415,13 +415,17 @@ impl StudioState {
 
     pub fn cancel_async_job(&mut self) {
         if self.phase7.job_active {
+            let was_kin = self.phase7.job_label.contains("运动学");
             self.phase7.job_cancel.store(true, Ordering::Relaxed);
             self.phase7.job_active = false;
             self.phase7.job_rx = None;
             self.phase7.job_started_at = None;
             self.phase7.job_label.clear();
-            self.phase7.kinematics_summary = "■ 已取消后台任务".into();
-            self.last_dcad_summary = "■ 已取消后台几何任务".into();
+            if was_kin {
+                self.phase7.kinematics_summary = "■ 已取消运动学扫描".into();
+            } else {
+                self.last_dcad_summary = "■ 已取消后台几何任务".into();
+            }
             self.push_receipt("■ 已取消后台计算任务");
         }
     }
