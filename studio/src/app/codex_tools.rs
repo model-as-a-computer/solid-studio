@@ -313,11 +313,15 @@ fn handle_repair_geometry(
     if state.graph.is_none() {
         return (false, json!({ "ok": false, "error": "尚未载入模型" }), fx);
     }
-    let strategy = match args.get("strategy").and_then(Value::as_str).unwrap_or("auto") {
-        "topology_only" => solid_geometry::repair::RepairStrategy::TopologyOnly,
-        "voxel_remesh" => solid_geometry::repair::RepairStrategy::VoxelRemesh,
-        _ => solid_geometry::repair::RepairStrategy::Auto,
+    let mut opts: solid_geometry::repair::RepairOptions = match serde_json::from_value(args.clone()) {
+        Ok(opts) => opts,
+        Err(e) => return (false, json!({"ok": false, "error": e.to_string()}), fx),
     };
+    if opts.strategy == solid_geometry::repair::RepairStrategy::Auto && !opts.allow_voxel_fallback {
+        opts.strategy = solid_geometry::repair::RepairStrategy::Precision;
+    }
+    let strategy = opts.strategy;
+    let limit = opts.deviation_limit();
     let part_hint = args.get("part").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
     let scope = args.get("scope").and_then(Value::as_str).unwrap_or_else(|| {
         if part_hint.is_some() { "part" } else { "all_invalid" }
@@ -339,19 +343,21 @@ fn handle_repair_geometry(
                     fx,
                 );
             };
-            state.select_part(&pid);
             vec![pid]
         }
         "branch" => {
-            let anchor = part_hint
-                .and_then(|h| resolve_part_id(state, h).0)
-                .unwrap_or_else(|| state.selected_part_id.clone());
-            let unit_id = state
+            let anchor = match part_hint {
+                Some(h) => resolve_part_id(state, h).0,
+                None => Some(state.selected_part_id.clone()),
+            };
+            let Some(unit_id) = state
                 .graph
                 .as_ref()
-                .and_then(|g| g.part_by_id(&anchor))
+                .and_then(|g| g.part_by_id(anchor.as_deref()?))
                 .map(|p| p.unit_id.clone())
-                .unwrap_or_default();
+            else {
+                return (false, json!({"ok": false, "error": "未匹配到修复分支"}), fx);
+            };
             state
                 .graph
                 .as_ref()
@@ -364,21 +370,27 @@ fn handle_repair_geometry(
                 })
                 .unwrap_or_default()
         }
-        _ => Vec::new(), // empty => repair all invalid manufactured solids
+        "all_invalid" => Vec::new(),
+        _ => return (false, json!({"ok": false, "error": "无效的修复范围"}), fx),
     };
 
-    match state.repair_parts_geometry(&target_ids, strategy) {
+    let ids = (scope != "all_invalid").then_some(target_ids.as_slice());
+    match state.repair_with_options(ids, opts) {
         Ok(report) => {
-            if state.top_stage == TopStage::Import {
+            let ok = report.errors.is_empty() || report.repaired_count > 0;
+            if scope == "part" && report.repaired_count > 0 {
+                state.select_part(&target_ids[0]);
+            }
+            if report.repaired_count > 0 && state.top_stage == TopStage::Import {
                 state.set_panel(crate::state::brief::Panel::Assets);
             }
             let summary_entries: Vec<Value> = report
                 .entries
                 .iter()
-                .take(32)
                 .map(|e| {
                     json!({
                         "part_id": e.part_id,
+                        "repair_process": e.process,
                         "method": e.method,
                         "repaired_watertight": e.repaired_watertight,
                         "volume_cm3": e.volume_cm3,
@@ -387,14 +399,21 @@ fn handle_repair_geometry(
                         "before_flipped_edges": e.before.flipped_edges,
                         "after_boundary_edges": e.after.boundary_edges,
                         "after_triangles": e.after.triangle_count,
+                        "after_shell_count": e.after.shell_count,
+                        "sheet_thickness_mm": e.sheet_thickness_mm,
+                        "deviation": e.deviation,
                         "steps": e.steps_applied,
                     })
                 })
                 .collect();
             (
-                true,
+                ok,
                 json!({
-                    "ok": true,
+                    "ok": ok,
+                    "strategy": strategy,
+                    "max_deviation_mm": limit,
+                    "kernel_version": report.kernel_version,
+                    "rejected_count": report.errors.len(),
                     "scope": scope,
                     "attempted_count": report.attempted_count,
                     "repaired_count": report.repaired_count,
@@ -1588,6 +1607,8 @@ fn build_state_summary(state: &StudioState) -> Value {
             "unit_id": p.unit_id,
             "assigned_process": assigned_lbl,
             "specialty_assignment": spec,
+            "repair_process": state.repair_process(p),
+            "repair_guidance": state.repair_process(p).map(|r| r.guidance()),
             "recommended_process": p.recommended_process.display_label(),
             "bbox_mm": p.metrics.bbox_size_mm,
             "volume_cm3": (p.metrics.volume_cm3 * 100.0).round() / 100.0,
@@ -1675,6 +1696,7 @@ fn handle_inspect_model(
             })
             .collect();
         summary["units"] = Value::Array(units);
+        summary["subsystems"] = state.subsystems_inspect_json();
 
         if include_parts {
             let terms = if query.is_empty() {
@@ -1715,8 +1737,11 @@ fn handle_inspect_model(
                         "part_id": p.part_id,
                         "display_name": p.display_name,
                         "unit_id": p.unit_id,
+                        "subsystem_path": state.subsystems.path(&p.part_id),
                         "assigned_process": assigned_lbl,
                         "specialty_assignment": spec,
+                        "repair_process": state.repair_process(p),
+                        "repair_guidance": state.repair_process(p).map(|r| r.guidance()),
                         "recommended_process": p.recommended_process.display_label(),
                         "bbox_mm": [
                             (p.metrics.bbox_size_mm[0] * 10.0).round() / 10.0,
@@ -2396,6 +2421,14 @@ fn handle_modify_design(
 ) -> (bool, Value, ToolUiSideEffects) {
     let mut effects = ToolUiSideEffects::default();
     let mut changes: Vec<String> = Vec::new();
+    if let Some(proposal)=args.get("subsystem_proposal"){
+        let result=serde_json::from_value(proposal["members"].clone()).map_err(|e|e.to_string())
+            .and_then(|ids|state.propose_members(proposal["path"].as_str().unwrap_or("").into(),ids));
+        return match result {
+            Ok(message)=>(true,json!({"ok":true,"applied":false,"message":message}),effects),
+            Err(error)=>(false,json!({"ok":false,"error":error}),effects),
+        }
+    }
 
     if args.get("undo").and_then(Value::as_bool) == Some(true) {
         let ok = state.undo_engineering_change();
@@ -2722,11 +2755,27 @@ mod codex_tools_tests {
         assert!(ok);
         assert_eq!(diag["defects"]["is_watertight"], false);
 
+        // This large opening can be capped, but the cap is outside tolerance.
+        let undo_len = st.undo_stack.len();
+        let (ok, rejected, _) = dispatch_state_tool(
+            &mut st,
+            "studio_repair_geometry",
+            &json!({"max_deviation_mm":0.01}),
+        );
+        assert!(!ok, "{rejected}");
+        assert_eq!(rejected["strategy"], "precision");
+        assert_eq!(rejected["rejected_count"], 1);
+        assert!(rejected["errors"][0].as_str().unwrap().contains("偏差超限"));
+        assert_eq!(st.undo_stack.len(), undo_len);
+        assert!(st.repaired_meshes.is_empty());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        assert_eq!(st.read_part_triangles("chassis_base_link").unwrap(), broken);
+
         // 2. Repair all invalid via studio_repair_geometry -> invalid_solids drops 1 -> 0!
         let (ok, rep, _) = dispatch_state_tool(
             &mut st,
             "studio_repair_geometry",
-            &json!({ "scope": "all_invalid" }),
+            &json!({ "scope": "all_invalid", "strategy": "topology_only" }),
         );
         assert!(ok, "repair failed: {rep}");
         assert_eq!(rep["repaired_count"], 1);
@@ -2747,6 +2796,25 @@ mod codex_tools_tests {
         let (ok, _, _) = dispatch_state_tool(&mut st, "studio_modify_design", &json!({ "undo": true }));
         assert!(ok);
         assert_eq!(st.graph.as_ref().unwrap().invalid_solids(), 1);
+
+        // Background precision repair must only commit the reversible winding fix.
+        let mut flipped = solid_b.clone();
+        flipped[0].swap(1, 2);
+        crate::cad_loader::triangles_to_trimesh(&flipped).write_meshbin(&path_b).unwrap();
+        let g = st.graph.as_mut().unwrap();
+        g.parts[1].metrics = crate::cad_loader::compute_part_metrics(&flipped, &g.parts[1].part_id, None);
+        g.recompute_rollup();
+        st.start_repair_all_async().unwrap();
+        let start = std::time::Instant::now();
+        while st.phase7.job_active {
+            st.poll_async_job();
+            assert!(start.elapsed().as_secs() < 15, "repair timeout");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(st.repaired_meshes.len(), 1, "{}", st.last_dcad_summary);
+        assert_eq!(st.read_part_triangles("chassis_base_link").unwrap(), broken);
+        assert!(st.last_dcad_summary.contains("双向偏差上界"));
+        assert!(st.last_dcad_summary.contains("偏差超限"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -1,5 +1,4 @@
 //! Powder, resin and filament preview controls.
-use super::*;
 
 #[derive(Clone, Debug)]
 pub struct PowderDisplay {

@@ -101,6 +101,8 @@ pub enum PendingCloseAction {
 pub mod migration;
 #[path = "groups.rs"]
 mod groups;
+#[path = "subsystems.rs"]
+pub(crate) mod subsystems;
 #[path = "workspace.rs"]
 mod workspace;
 #[path="source_link.rs"]
@@ -166,6 +168,8 @@ pub struct StudioState {
     pub ask_stl_units:bool,
     deferred_cli:Option<launch::Intent>,
     workspace: workspace::Workspace,
+    pub(crate) subsystems: subsystems::Library,
+    pub(crate) sub_editor: subsystems::Editor,
     delivery: delivery::Delivery,
     engineering: engineering::Engineering,
     creating_after_step: Option<PathBuf>,
@@ -277,6 +281,12 @@ pub struct StudioState {
     pub phase9: phase9::Phase9State,
     pub last_interference_parts: std::collections::BTreeSet<String>,
     pub last_dcad_summary: String,
+    // Feedback is keyed to the actual mesh revision, including undo and redo.
+    pub(crate) repair_feedback: std::collections::BTreeMap<(String, String, solid_geometry::repair::RepairProcess), String>,
+    pub(crate) show_repair_errors: bool,
+    pub(crate) repair_markers: Option<(String, String, Vec<[f32; 3]>)>,
+    repair_development: Option<repair::kernel::Development>,
+    pub(crate) repair_kernel_status: String,
     // ---- Delivery, Discovery, Pure Octos Chat & Receipts ----
     pub last_delivery: Option<AtomicDeliverySummary>,
     pub printer_profile: PrinterProfile,
@@ -327,6 +337,8 @@ impl StudioState {
             screen: ScreenMode::Hub,
             prompt_proposal:None,
             workspace: workspace::Workspace::default(),
+            subsystems: Default::default(),
+            sub_editor: Default::default(),
             delivery: delivery::Delivery::default(),
             engineering: engineering::Engineering::default(),
             creating_after_step: None,
@@ -425,6 +437,11 @@ impl StudioState {
             phase9: phase9::Phase9State::default(),
             last_interference_parts: std::collections::BTreeSet::new(),
             last_dcad_summary: String::new(),
+            repair_feedback: Default::default(),
+            show_repair_errors: false,
+            repair_markers: None,
+            repair_development: repair::kernel::Development::discover(),
+            repair_kernel_status: String::new(),
             last_delivery: None,
             printer_profile: PrinterProfile::BambuX1C,
             printer_job: PrinterJobState::default(),

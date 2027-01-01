@@ -39,6 +39,20 @@ impl App {
                 format_cny(self.state.tco_cache.active_unit_tco_cny)
             )},
         );
+        let updates = self.state.repair_updates_enabled();
+        self.ui.view(cx, ids!(repair_kernel_row)).set_visible(cx, updates);
+        if updates {
+            let checking = self.state.phase7.job_active && self.state.phase7.job_label == "内核自检";
+            let status = if checking {
+                "正在检查 · 不改动模型"
+            } else if self.state.repair_kernel_status.is_empty() {
+                "修复前自动检查更新"
+            } else {
+                &self.state.repair_kernel_status
+            };
+            self.ui.label(cx, ids!(lbl_repair_kernel)).set_text(cx, status);
+            self.ui.button(cx, ids!(btn_check_repair_kernel)).set_enabled(cx, !self.state.phase7.job_active);
+        }
         for btn_id in [ids!(btn_repair_solids), ids!(btn_goals_repair_solids)] {
             let rep_btn = self.ui.button(cx, btn_id);
             rep_btn.set_visible(cx, invalid > 0);
@@ -51,10 +65,84 @@ impl App {
                     rep_btn.set_text(cx, &format!("⏳ {prog}"));
                     rep_btn.set_enabled(cx, false);
                 } else {
-                    rep_btn.set_text(cx, &format!("🔧 一键修复 {invalid} 个非水密实体"));
+                    let limit = solid_geometry::repair::DEFAULT_PRECISION_MM;
+                    rep_btn.set_text(cx, &format!("按工艺精密修复 {invalid} 件 · ≤ {limit} mm"));
                     rep_btn.set_enabled(cx, !self.state.phase7.job_active);
                 }
             }
+        }
+
+        let pid = &self.state.selected_part_id;
+        let current = self.ui.button(cx, ids!(btn_repair_current));
+        let route = g.part_by_id(pid).filter(|p| !p.metrics.printable_solid())
+            .and_then(|p| self.state.repair_process(p));
+        current.set_visible(cx, route.is_some());
+        if let Some(process) = route {
+            current.set_enabled(cx, !self.state.phase7.job_active);
+            current.set_text(cx, &format!("按{}工艺修复选中件", process.label()));
+        }
+        let retry = invalid > 0 && g.parts.iter().any(|p| {
+            !p.metrics.printable_solid() && self.state.repair_note(&p.part_id).is_some()
+        });
+        let sheets = self.state.reconstructed_sheet_count();
+        let mut note = self.state.repair_note(pid).map(|s| format!("{pid} · {s}"))
+            .or_else(|| retry.then(|| "选择未通过的零件可查看具体原因".to_owned()));
+        if let Some(p) = g.part_by_id(pid) {
+            if p.is_purchased() {
+                note = Some("外购件 · 跳过制造修复，保留原网格".into());
+            } else if !p.metrics.printable_solid() {
+                if let Some(route) = self.state.repair_process(p) {
+                    let mut message = format!("{} · {}", route.label(), route.guidance());
+                    if let Some(reason) = self.state.repair_note(pid) {
+                        message.push_str(&format!("\n{pid} · {reason}"));
+                    }
+                    note = Some(message);
+                }
+            }
+        }
+        if sheets > 0 {
+            let warning = format!("整机含 {sheets} 件薄片重建，需复核壁厚及连接");
+            note = Some(match note {
+                Some(msg) => format!("{warning}\n{msg}"),
+                None => warning,
+            });
+        }
+        for id in [ids!(repair_part_note), ids!(goals_repair_note)] {
+            let label = self.ui.label(cx, id);
+            label.set_visible(cx, note.is_some());
+            label.set_text(cx, note.as_deref().unwrap_or(""));
+        }
+        self.ui.view(cx, ids!(sheet_repair_options)).set_visible(cx, retry);
+        self.ui.view(cx, ids!(repair_diagnostics)).set_visible(cx, retry);
+        let show = retry && self.state.show_repair_errors;
+        self.ui.view(cx, ids!(repair_list_scroll)).set_visible(cx, show);
+        if retry {
+            let failures: Vec<_> = g.parts.iter()
+                .filter(|p| !p.is_purchased() && !p.metrics.printable_solid())
+                .filter_map(|p| self.state.repair_note(&p.part_id).map(|msg| (&p.part_id, msg)))
+                .collect();
+            let action = if show { "收起清单" } else { "失败清单" };
+            self.ui.button(cx, ids!(btn_repair_list)).set_text(cx, &format!("{action} ({})", failures.len()));
+            if show {
+                let lines = failures.iter().enumerate().map(|(i, (id, reason))|
+                    format!("{}. {id}\n{reason}", i + 1)).collect::<Vec<_>>();
+                self.ui.label(cx, ids!(repair_list_text)).set_text(cx, &lines.join("\n\n"));
+            }
+            let marks = self.ui.button(cx, ids!(btn_repair_marks));
+            marks.set_enabled(cx, g.part_by_id(pid).is_some_and(|p| !p.metrics.printable_solid()));
+            if let Some(points) = self.state.selected_repair_markers() {
+                marks.set_text(cx, &format!("隐藏异常边采样 ({})", points.len()));
+            } else {
+                marks.set_text(cx, "标记原网格异常边");
+            }
+        }
+        let available = retry && !self.state.phase7.job_active;
+        let selected = g.part_by_id(pid).is_some_and(|p| !p.is_purchased() && !p.metrics.printable_solid());
+        self.ui.button(cx, ids!(btn_rebuild_selected)).set_enabled(cx, available && selected);
+        let rebuild = self.ui.button(cx, ids!(btn_rebuild_sheets));
+        rebuild.set_enabled(cx, available);
+        if retry {
+            rebuild.set_text(cx, &format!("重建剩余 {invalid} 件"));
         }
 
         let unit_ids = crate::ui_dsl::intake::UNITS;
@@ -97,6 +185,130 @@ impl App {
         }
 
         let filtered = self.state.filtered_import_parts();
+        let editor = &self.state.sub_editor;
+        let library = &self.state.subsystems;
+        self.ui.view(cx, ids!(sub_editor)).set_visible(cx, editor.open);
+        self.ui.button(cx, ids!(sub_toggle)).set_text(
+            cx,
+            if editor.open { "退出多选" } else { "编辑子系统" },
+        );
+        let sub_toggle_w = self.ui.widget(cx, ids!(sub_toggle));
+        Self::style_layer_toggle(cx, &sub_toggle_w, editor.open);
+        if editor.open {
+            use crate::state::subsystems::EditorTab;
+            let nodes = library.nodes();
+            let active_node = editor.node.min(nodes.len().saturating_sub(1));
+            let active_path = nodes.get(active_node).map(String::as_str).unwrap_or("");
+            let rows = library.rows(g, editor);
+            let buttons = crate::ui_dsl::intake::TREE;
+            let pages = rows.len().div_ceil(buttons.len()).max(1);
+            let page = editor.page.min(pages - 1);
+            for (offset, id) in buttons.iter().enumerate() {
+                let row = rows.get(page * buttons.len() + offset);
+                self.ui.button(cx, *id).set_visible(cx, row.is_some());
+                if let Some((node_idx, name)) = row {
+                    self.ui.button(cx, *id).set_text(cx, name);
+                    let w = self.ui.widget(cx, *id);
+                    Self::style_variant_card(
+                        cx,
+                        &w,
+                        *node_idx == active_node,
+                        vec4(0.24, 0.80, 0.62, 1.0),
+                    );
+                }
+            }
+            let active_is_branch = !active_path.is_empty()
+                && nodes.iter().any(|p| {
+                    p.len() > active_path.len()
+                        && p.starts_with(active_path)
+                        && p.as_bytes().get(active_path.len()) == Some(&b'/')
+                });
+            let active_folded = editor.folded.contains(active_path);
+            self.ui
+                .button(cx, ids!(sub_fold))
+                .set_text(cx, if active_folded { "展开" } else { "折叠" });
+            self.ui
+                .button(cx, ids!(sub_fold))
+                .set_enabled(cx, active_is_branch);
+            self.ui
+                .button(cx, ids!(sub_page))
+                .set_text(cx, &format!("{}/{}", page + 1, pages));
+            self.ui.button(cx, ids!(sub_page)).set_enabled(cx, pages > 1);
+            self.ui
+                .button(cx, ids!(sub_accept))
+                .set_enabled(cx, editor.proposal.is_some());
+
+            // Compact 3-tab switcher keeps Part Browser & Direct Modeling visible without scroll overflow.
+            for (tab, tid, pane_id) in [
+                (EditorTab::Members, ids!(sub_tab_members), ids!(sub_pane_members)),
+                (EditorTab::Versions, ids!(sub_tab_versions), ids!(sub_pane_versions)),
+                (EditorTab::Analyze, ids!(sub_tab_analyze), ids!(sub_pane_analyze)),
+            ] {
+                let active = editor.tab == tab;
+                let w = self.ui.widget(cx, tid);
+                Self::style_layer_toggle(cx, &w, active);
+                self.ui.view(cx, pane_id).set_visible(cx, active);
+            }
+
+            let cost = self.state.subsystem_cost_breakdown(&editor.selected);
+            self.ui.label(cx, ids!(sub_status)).set_text(
+                cx,
+                &format!(
+                    "{} · 已选 {} 件 · {} 待修复 · {}\n点击树节点直选成员 · Shift 拖框按中心多选",
+                    library.current(),
+                    cost.total,
+                    cost.repair_needed,
+                    cost.compact_label()
+                ),
+            );
+            self.ui
+                .label(cx, ids!(sub_cost_detail))
+                .set_text(cx, &cost.detail_label());
+            self.ui.label(cx, ids!(sub_feedback)).set_text(cx, &editor.message);
+            self.ui
+                .label(cx, ids!(sub_feedback))
+                .set_visible(cx, !editor.message.is_empty());
+
+            let active_ver = editor.version.min(library.count().saturating_sub(1));
+            self.ui
+                .label(cx, ids!(sub_version))
+                .set_text(cx, &library.title(active_ver));
+            for id in [
+                ids!(sub_compare),
+                ids!(sub_switch),
+                ids!(sub_vprev),
+                ids!(sub_vnext),
+            ] {
+                self.ui.button(cx, id).set_enabled(cx, library.count() > 0);
+            }
+            let active_route = editor.route.min(library.route_count().saturating_sub(1));
+            self.ui
+                .label(cx, ids!(sub_route))
+                .set_text(cx, &library.route_title(active_route));
+            for id in [ids!(sub_route_next), ids!(sub_apply), ids!(sub_diff)] {
+                self.ui
+                    .button(cx, id)
+                    .set_enabled(cx, library.route_count() > 0);
+            }
+            self.ui
+                .button(cx, ids!(sub_process))
+                .set_text(cx, &format!("{} ▸", editor.process.short_tag()));
+            self.ui
+                .button(cx, ids!(sub_repair))
+                .set_enabled(cx, cost.repair_needed > 0 && !self.state.phase7.job_active);
+            for id in [
+                ids!(sub_assign),
+                ids!(sub_release),
+                ids!(sub_move),
+                ids!(sub_study),
+                ids!(sub_export),
+                ids!(sub_factory),
+            ] {
+                self.ui
+                    .button(cx, id)
+                    .set_enabled(cx, cost.total > 0 && !self.state.phase7.job_active);
+            }
+        }
         let total_filtered = filtered.len();
         const PAGE_SIZE: usize = 8;
         let max_page = total_filtered.div_ceil(PAGE_SIZE).saturating_sub(1);
@@ -151,18 +363,35 @@ impl App {
                 } else {
                     p.decision_state.short_label().into()
                 };
-                let txt = format!(
+                let txt = if editor.open {
+                    let path = library.path(&p.part_id);
+                    let short_path = if path.is_empty() {
+                        "未分组".to_owned()
+                    } else if path.chars().count() <= 12 {
+                        path.to_owned()
+                    } else {
+                        let leaf = path.rsplit('/').next().unwrap_or(path);
+                        format!("…/{}", truncate_label(leaf, 10))
+                    };
+                    format!(
+                        "{} {} · {} {}",
+                        if editor.selected.contains(&p.part_id) { "☑" } else { "☐" },
+                        truncate_label(self.state.member_caption(p), 13),
+                        p.assigned_process.short_tag(),
+                        short_path
+                    )
+                } else {format!(
                     "  · {}  ({})",
                     truncate_label(self.state.member_caption(p), 14),
                     badge
-                );
+                )};
                 self.ui.button(cx, *id).set_visible(cx, true);
                 self.ui.button(cx, *id).set_text(cx, &txt);
                 let w = self.ui.widget(cx, *id);
                 Self::style_variant_card(
                     cx,
                     &w,
-                    p.part_id == self.state.selected_part_id,
+                    if editor.open {editor.selected.contains(&p.part_id)}else{p.part_id == self.state.selected_part_id},
                     vec4(0.32, 0.80, 0.54, 1.0),
                 );
             } else {

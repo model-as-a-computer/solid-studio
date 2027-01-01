@@ -483,3 +483,82 @@ fn fdm_orientation_changes_both_preview_and_archive_and_unsafe_members_block_rel
         );
     }
 }
+
+#[test]
+fn subsystem_issue_checks_only_selected_parts_and_never_releases_parent() {
+    use subsystems::Action;
+    let dir = std::env::temp_dir().join(format!("studio-subsystem-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("arm.urdf");
+    fs::write(&path, r#"<robot name="Arm">
+        <link name="Wrist"><visual><geometry><box size="0.030 0.020 0.002"/></geometry></visual></link>
+        <link name="Excluded"><visual><geometry><box size="0.020 0.018 0.008"/></geometry></visual></link>
+        <joint name="left" type="fixed">
+          <parent link="Wrist"/><child link="Excluded"/><origin xyz="0.05 0 0"/>
+        </joint>
+    </robot>"#).unwrap();
+    let mut s = StudioState::new();
+    s.load_cad_path(&path).unwrap();
+    wait_for(&mut s, |s| s.engine_ready());
+    s.fea_load_kg = 0.1;
+    let id = s.graph.as_ref().unwrap().parts[0].part_id.clone();
+    s.assign(&id, ProcessKind::Fdm, DecisionState::Exploring, true).unwrap();
+    s.enter_adapt_process(AdaptProcess::Fdm, Some(&id));
+    s.wait_for_pending_fab_jobs();
+    s.sub_editor.selected.insert(id);
+    s.subsystem_action(Action::Move, "Arm/Wrist").unwrap();
+    s.subsystem_action(Action::Factory, "").unwrap();
+    s.batch_qty += 1;
+    wait_for(&mut s, |s| !s.exporting_in_progress);
+    assert!(s.sub_editor.message.contains("已更改"), "{}", s.sub_editor.message);
+    s.batch_qty -= 1;
+    s.subsystem_action(Action::Factory, "").unwrap();
+    wait_for(&mut s, |s| !s.exporting_in_progress);
+    let draft = &s.sub_editor.message;
+    assert!(draft.contains("草稿") && draft.ends_with("manifest.json"), "{draft}");
+    let manifest = PathBuf::from(draft.rsplit_once(" · ").unwrap().1);
+    assert!(manifest.is_file());
+    assert!(!fs::read_dir(manifest.parent().unwrap().parent().unwrap()).unwrap()
+        .any(|entry| entry.unwrap().path().extension().is_some_and(|e| e == "zip")));
+    s.commit_active_node();
+    s.wait_for_pending_fab_jobs();
+    let parent = s.engineering_fingerprint();
+    s.subsystem_action(Action::Factory, "").unwrap();
+    s.sub_editor.selected.clear();
+    wait_for(&mut s, |s| !s.exporting_in_progress);
+    let result = &s.sub_editor.message;
+    assert!(result.ends_with(".zip"), "{result}");
+    let archive = result.rsplit_once(" · ").unwrap().1;
+    let mut z = zip::ZipArchive::new(fs::File::open(archive).unwrap()).unwrap();
+    let name = z.file_names().find(|n| n.ends_with("manifest.json")).unwrap().to_owned();
+    let m: Value = serde_json::from_reader(z.by_name(&name).unwrap()).unwrap();
+    assert_eq!(m["part_processes"].as_object().unwrap().len(), 1);
+    assert_eq!(m["all_validated"], true);
+    assert_ne!(m["revision"], parent);
+    assert_eq!(m["inputs"]["settings"]["parts_only_subsystem"]["parent_revision"], parent);
+    assert!(!m.to_string().contains("Excluded"));
+    assert!(!z.file_names().any(|n| n.ends_with(".urdf")));
+    assert!(z.file_names().any(|n| n.ends_with(".gcode.3mf")));
+    assert!(s.last_delivery.is_none() && !s.can_release_production_pack().0);
+}
+
+#[test]
+#[ignore = "requires isolated RP1 URDF"]
+fn subsystem_rp1_repaired_roll_issues_without_unrelated_invalid_parts() {
+    assert!(std::env::var_os("SOLID_ISOLATED_WORKSPACE").is_some());
+    let mut s = StudioState::new();
+    s.load_cad_path(&PathBuf::from(std::env::var_os("SOLID_REPAIR_URDF").unwrap())).unwrap();
+    wait_for(&mut s, |s| s.engine_ready());
+    let id = "left_wrist_roll_link".to_string();
+    s.repair_parts_geometry(std::slice::from_ref(&id), solid_geometry::repair::RepairStrategy::Precision).unwrap();
+    assert!(s.repaired_meshes.contains_key(&id));
+    s.sub_editor.selected.insert(id);
+    s.issue_subsystem().unwrap();
+    wait_for(&mut s, |s| !s.exporting_in_progress);
+    let msg = &s.sub_editor.message;
+    assert!(msg.contains("草稿") && msg.ends_with("manifest.json"), "{msg}");
+    let m: Value = serde_json::from_slice(&fs::read(msg.rsplit_once(" · ").unwrap().1).unwrap()).unwrap();
+    assert_eq!(m["part_processes"].as_object().unwrap().len(), 1);
+    assert_eq!(m["inspection_only"], false);
+    assert_eq!(m["inputs"]["settings"]["precision_repairs"].as_object().unwrap().len(), 1);
+}

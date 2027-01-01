@@ -223,6 +223,7 @@ pub fn bind_assignments(
     }
     asm.units = units;
     if let Some(rev) = revision {
+        replay_subsystem_repairs(asm, rev)?;
         apply_geometry(asm, rev)?;
         if let Some(value) = rev.settings.get("step_matches") {
             let links: solid_ingest::linked_step::Links =
@@ -258,6 +259,52 @@ pub fn bind_assignments(
         }
     }
     asm.recompute_rollup();
+    Ok(())
+}
+
+// Reproduce the approved precision repair on the engine's own source mesh.
+// A workstation cache path, a repaired flag or a price is not proof of shape.
+fn replay_subsystem_repairs(asm: &mut AssemblyGraph, rev: &Revision) -> Result<(), String> {
+    use solid_geometry::repair::{self, RepairOptions, RepairProcess, RepairStrategy};
+    use solid_ingest::assembly::{compute_part_metrics, export_sm3d_v2_mm, quote_part_options};
+    let Some(value) = rev.settings.get("precision_repairs") else { return Ok(()) };
+    if rev.settings["parts_only_subsystem"].is_null() {
+        return Err("Expected scoped repair receipt".into());
+    }
+    let repairs: std::collections::BTreeMap<String, String> =
+        serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+    let dir = std::env::temp_dir().join(format!("solid-replay-{}", std::process::id())).join(&rev.revision);
+    for (id, expected) in repairs {
+        let p = asm.parts.iter_mut().find(|p| p.part_id == id).ok_or("Unknown repaired member")?;
+        let process = match p.assigned_process {
+            ProcessKind::Fdm => RepairProcess::Fdm,
+            ProcessKind::Sla => RepairProcess::Sla,
+            ProcessKind::SlsMjf => RepairProcess::Sls,
+            ProcessKind::Mold => RepairProcess::Mold,
+            ProcessKind::Cnc => RepairProcess::Cnc,
+            ProcessKind::StandardHardware => return Err("Purchased part in repair list".into()),
+        };
+        let source = solid_ingest::indexed_mesh::read_part_mm(p)?.into_iter()
+            .map(|t| t.map(|a| a.map(|x| x as f32))).collect::<Vec<_>>();
+        let opts = RepairOptions { strategy: RepairStrategy::Precision, process: Some(process), ..Default::default() };
+        let mut result = repair::repair_mesh(&source, opts.clone()).map_err(|e| format!("{id} · {e}"))?;
+        repair::recheck_repair(&source, &opts, &mut result)?;
+        let digest = solid_geometry::dfm::digest(&result.triangles);
+        if digest != expected {
+            return Err(format!("{id} · 精密修复重放与已选网格不匹配"));
+        }
+        let tris = result.triangles.into_iter().map(|t| t.map(|a| a.map(f64::from))).collect::<Vec<_>>();
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let path = dir.join(format!("precision-{digest}.meshbin"));
+        export_sm3d_v2_mm(&tris, &path).map_err(|e| e.to_string())?;
+        p.meshbin_path = path.to_string_lossy().into_owned();
+        p.source_mesh_path = p.meshbin_path.clone();
+        p.metrics = compute_part_metrics(&tris, &id, &p.source_mesh_path);
+        if !p.metrics.printable_solid() || solid_ingest::indexed_mesh::read_part_mm(p)? != tris {
+            return Err(format!("{id} · 修复实体复核失败"));
+        }
+        (p.recommended_process, p.options) = quote_part_options(&p.metrics, asm.batch_qty);
+    }
     Ok(())
 }
 

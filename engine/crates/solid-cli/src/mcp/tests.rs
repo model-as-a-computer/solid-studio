@@ -569,6 +569,60 @@ fn neutral_mcp_default_does_not_reserve_robot_names_as_member_ids() {
 }
 
 #[test]
+fn mcp_precision_repair_checks_both_directions_before_export() {
+    let ws = solid_domain::resolve_solidworks_home()
+        .join("out")
+        .join(format!("precision_repair_{}", std::process::id()));
+    std::fs::create_dir_all(&ws).unwrap();
+    let mesh = ws.join("open.stl");
+    let output = ws.join("repaired.stl");
+    let mut tris = solid_ingest::assembly::make_box_triangles([10., 10., 10.]);
+    tris.drain(2..4);
+    solid_occt::dfm_mesh::write_binary_stl(&tris, &mesh).unwrap();
+    let mut server = McpServer::default();
+    let mut call = |limit: f64| {
+        server
+            .handle_message(&json!({
+                "jsonrpc":"2.0", "id":101, "method":"tools/call",
+                "params":{"name":"geometry_repair_watertight","arguments":{
+                    "mesh_path":mesh, "strategy":"precision", "max_deviation_mm":limit,
+                    "output_stl":output
+                }}
+            }))
+            .unwrap()
+    };
+    let rejected = call(0.01);
+    assert_eq!(rejected["result"]["isError"], true, "{rejected}");
+    assert!(rejected.to_string().contains("偏差超限"), "{rejected}");
+    assert!(!output.exists());
+    let accepted = call(6.);
+    let result = &accepted["result"]["structuredContent"];
+    assert_eq!(result["strategy"], "precision", "{accepted}");
+    assert_eq!(result["deviation"]["original_to_repaired_mm"], 0.0);
+    assert_eq!(result["deviation"]["repaired_to_original_mm"], 5.0);
+    assert!(result["deviation"]["upper_bound_mm"].as_f64().unwrap() <= 6.0);
+    assert!(output.is_file());
+    let plane = [
+        [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.]],
+        [[0., 0., 0.], [1., 1., 0.], [0., 1., 0.]],
+    ];
+    solid_occt::dfm_mesh::write_binary_stl(&plane, &mesh).unwrap();
+    let response = server
+        .handle_message(&json!({
+            "jsonrpc":"2.0", "id":102, "method":"tools/call",
+            "params":{"name":"geometry_repair_watertight","arguments":{
+                "mesh_path":mesh, "strategy":"precision", "sheet_thickness_mm":0.02
+            }}
+        }))
+        .unwrap();
+    let result = &response["result"]["structuredContent"];
+    assert_eq!(result["method"], "precision_sheet", "{response}");
+    assert_eq!(result["sheet_thickness_mm"], 0.02);
+    assert_eq!(result["after"]["shell_count"], 1);
+    let _ = std::fs::remove_dir_all(&ws);
+}
+
+#[test]
 fn mcp_phase6_pure_rust_kernel_tools_roundtrip() {
     let ws = solid_domain::resolve_solidworks_home()
         .join("out")

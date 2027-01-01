@@ -389,6 +389,12 @@ impl Widget for SolidViewport3D {
                 self.down_pos = fe.abs;
                 self.last_pos = fe.abs;
                 self.down_tap_count = fe.tap_count;
+                if fe.modifiers.shift && self.subsystem_selection.is_some()
+                    && self.scene_mode == SceneMode::Assembly3D && !self.source_only {
+                    self.drag_mode = DragMode::SubBox;
+                    self.area.redraw(cx);
+                    return;
+                }
                 if !fe.modifiers.shift
                     && !fe.device.mouse_button().is_some_and(|b| b.is_secondary())
                 {
@@ -448,6 +454,7 @@ impl Widget for SolidViewport3D {
                 let dy = (fe.abs.y - self.last_pos.y) as f32;
                 self.last_pos = fe.abs;
                 match self.drag_mode {
+                    DragMode::SubBox => self.area.redraw(cx),
                     DragMode::MotionTrack | DragMode::Joint(_) | DragMode::Snap(_, _) => {
                         self.motion_drag(cx, fe.abs)
                     }
@@ -525,6 +532,29 @@ impl Widget for SolidViewport3D {
                 let moved = ((fe.abs.x - self.down_pos.x).powi(2)
                     + (fe.abs.y - self.down_pos.y).powi(2))
                 .sqrt();
+                if self.drag_mode == DragMode::SubBox {
+                    if moved < 5. {
+                        self.drag_mode = DragMode::Orbit;
+                    } else {
+                        let rect = self.last_rect;
+                        let view = self.display_view();
+                        let proj = self.display_projection((rect.size.x / rect.size.y.max(1.)) as f32);
+                        let a = self.down_pos;
+                        let b = fe.abs;
+                        let ids = self.gpu_parts.iter().filter_map(|p| {
+                            if self.ghosted(&p.part_id) || self.view_mode == PeelViewMode::Interior && p.is_outer_cover {
+                                return None;
+                            }
+                            let point = Self::transformed_centroid(p, &self.part_kinematic_mats);
+                            let (x,y,_) = project_to_screen(point, &view, &proj, rect)?;
+                            ((a.x.min(b.x)..=a.x.max(b.x)).contains(&(x as f64))
+                                && (a.y.min(b.y)..=a.y.max(b.y)).contains(&(y as f64)))
+                                .then(|| p.part_id.clone())
+                        }).collect();
+                        cx.widget_action(self.widget_uid(), Viewport3DAction::SubsystemBox(ids));
+                    }
+                    self.area.redraw(cx);
+                }
                 if self.scene_mode == SceneMode::WallSizing3D
                     && self.wall_picker.is_some()
                     && moved < 8.

@@ -28,7 +28,7 @@ const STUDIO_CONTROL_INSTRUCTIONS: &str = "\
 【核心铁律：UI-Centric，100% 在 Solid Studio 界面内展示结果】\n\
 - 你只能通过 12 个原生 `studio_*` 工具驱动 Solid Studio 实时界面与工程引擎：\n\
   1. `studio_inspect_model`：查询整机与各部件元数据、TCO、FEA 逐件受力（含已求解件数值与失败件原因）、FDM 切片状态。\n\
-  2. `studio_repair_geometry`：原生纯 Rust 网格水密修复（支持单件/分支/全部待修复件 `scope=\"all_invalid\"`，自动焊接缝隙、去退化/重复面、精确分离非流形共边、统一外法向、耳切补洞及体素闭壳兜底，可撤销、不修改原 STL 文件）。\n\
+  2. `studio_repair_geometry` 支持单件、分支和全部待修复件。精密修复请用 `precision`，自适应缝合、局部重构并校验双向曲面偏差，`max_deviation_mm` 默认 0.05 mm。未通过的零件保留原网格。默认禁止自动体素重建。\n\
   3. `studio_measure`：原生 3D 几何测量、视口标尺与干涉检测（单件尺寸与 3D X×Y×Z 标尺、两点 3D 测距 `point_to_point`、两件间距/碰撞、整机全局 X 光干涉碰撞扫描、拓扑缺陷详情）。\n\
   4. `studio_edit_geometry`：原生纯 Rust 直接建模与布尔特征修改（平面裁切去耳朵 `trim_plane`、方槽切除 `cut_box`、在顶面/侧面加装加强板 `add_plate`、批量钻孔与沉头孔 `drill_hole`、加圆柱/凸台/加强筋 `add_box`/`add_cylinder`/`add_rib`、拆分+定位销 `split_half`、抽壳+排液孔 `hollow_shell`、平移旋转缩放、两件布尔并/差/交 `boolean_part`；支持 `ops` 原子组合，实时刷新 3D 视口、TCO、切片与 FEA，支持一键撤销）。\n\
   5. `studio_prep_process`：全工艺专属前处理与 CAM/DXF 导出：\n\
@@ -93,7 +93,7 @@ fn portable_agent_instructions(rt: AgentRuntime, mode: CodexMode) -> String {
          {{\"tool\": \"studio_run_analysis\", \"arguments\": {{\"kind\": \"fea_stress\", \"part\": \"<精确part_id或模糊名>\", \"scope\": \"branch\", \"load_kg\": 0.5}}}}\n\
          ```\n\
          可用 tool 与关键参数：\n\
-         - `studio_repair_geometry`: 修复非水密 STL 网格为严格水密实体！参数：`scope`(`all_invalid`/`part`/`branch`), 可选 `part`, 可选 `strategy`(`auto`/`topology_only`/`voxel_remesh`)。修模必须调用此原生工具，严禁写 Python 脚本！\n\
+         - `studio_repair_geometry` 支持 `scope`(`all_invalid`/`part`/`branch`)、`part` 和 `strategy`(`auto`/`topology_only`/`voxel_remesh`/`precision`)。精密模式按 `max_deviation_mm` 校验双向曲面偏差，默认 0.05 mm。仅 auto 可显式设置 `allow_voxel_fallback=true`。修模必须调用此原生工具，严禁写 Python 脚本！\n\
          - `studio_measure`: 3D 尺寸/壁厚与 3D 标尺测距、拓扑缺陷诊断与整机干涉碰撞检测！参数：`kind`(`part_dimensions`/`point_to_point`/`clear_ruler`/`part_pair`/`interference`/`topology_defects`), 可选 `part`, `part_b`, `point_a_mm`, `point_b_mm`, `tolerance_mm`。\n\
          - `studio_edit_geometry`: 直接建模与布尔特征修改（严禁写 Python 改模型！）：参数 `part` + `ops` 数组（支持 `trim_plane`、`cut_box`、`add_plate`、`add_box`、`add_cylinder`、`drill_hole` 批量孔/沉头孔、`add_rib`、`split_half`、`hollow_shell`、`translate`/`rotate`/`scale`），或 `op: \"boolean_part\"` + `other_part` + `mode`。\n\
          - `studio_prep_process`: 全工艺前处理与 CAM/DXF 导出：`process`(`fdm`/`sla`/`sls`/`cnc`/`mold`/`sheet_metal`/`vacuum_cast`), `action`(`auto_orient`/`set_supports`/`nest_plates`/`auto_prep`/`nest_3d`/`afr`/`gcode`/`dfm_audit`/`add_ribs`/`unfold`/`make_bracket`/`analyze`), 可选 `part`/`parts`/`material`/`thickness_mm`/`export_dxf`/`assign`/`resin`/`batch_qty`/`post_processor`/`export_plate_index`。\n\
@@ -425,6 +425,7 @@ pub fn studio_dynamic_tools_schema() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "subsystem_proposal": {"type":"object","description":"Suggest a subsystem for user review only. Use exact part IDs from inspection.","properties":{"path":{"type":"string"},"members":{"type":"array","items":{"type":"string"}}},"required":["path","members"]},
                     "batch_qty": {
                         "type": "integer",
                         "minimum": 1,
@@ -470,7 +471,7 @@ pub fn studio_dynamic_tools_schema() -> Value {
         json!({
             "type": "function",
             "name": "studio_repair_geometry",
-            "description": "Native pure-Rust STL/mesh watertight repair (vertex welding, degenerate/duplicate removal, consistent outward normal orientation, boundary-loop ear-clipping hole fill, and guaranteed 2-manifold voxel closure fallback). Undoable, non-destructive to source STL files, updates live 3D viewport, TCO, FDM/SLA slicing and FEA immediately. Returns a structuredContent JSON report.",
+            "description": "Undoable mesh repair. Precision stitches seams adaptively, reconstructs local defects and checks both directions of surface deviation. Only accepted solids update the project. Original STL files are preserved. Voxel remeshing requires explicit opt-in.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -485,8 +486,24 @@ pub fn studio_dynamic_tools_schema() -> Value {
                     },
                     "strategy": {
                         "type": "string",
-                        "enum": ["auto", "topology_only", "voxel_remesh"],
-                        "description": "Repair strategy (default 'auto': tries topology healing + hole fill first, falls back to watertight voxel remesh only if still open/non-manifold)."
+                        "enum": ["auto", "topology_only", "voxel_remesh", "precision"],
+                        "default": "precision",
+                        "description": "Precision and auto select repair plans per assigned process. Explicit topology_only, voxel_remesh or auto with voxel fallback use the legacy repair algorithms."
+                    },
+                    "max_deviation_mm": {
+                        "type": "number",
+                        "minimum": 0,
+                        "description": "Maximum bidirectional surface deviation in mm. Defaults to 0.05 for precision. Optional for legacy strategies."
+                    },
+                    "sheet_thickness_mm": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "description": "Optional design change. Only with explicit user choice of nominal thickness, reconstruct unclosed surfaces as sheets after precision attempts fail. Half thickness must not exceed the deviation limit. Report separately and review wall thickness and connectivity before manufacturing."
+                    },
+                    "allow_voxel_fallback": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Permit voxel fallback only in auto. Precision and topology_only never use it."
                     }
                 },
                 "additionalProperties": false

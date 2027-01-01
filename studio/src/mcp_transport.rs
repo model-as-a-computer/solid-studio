@@ -90,8 +90,21 @@ impl Worker {
     }
 
     pub fn exchange_for(&self, msg: &str, timeout: Duration, epoch: Option<u64>) -> io::Result<String> {
+        self.exchange_until(msg, timeout, epoch, None)
+    }
+
+    pub fn exchange_until(
+        &self,
+        msg: &str,
+        timeout: Duration,
+        epoch: Option<u64>,
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+    ) -> io::Result<String> {
         let start = Instant::now();
         let valid = || {
+            if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+                return Err(io::Error::new(io::ErrorKind::Interrupted, "已取消修复"));
+            }
             let actual = self.generation.load(Ordering::Acquire);
             if actual == 0 || epoch.is_some_and(|expected| actual != expected) {
                 return Err(io::Error::new(io::ErrorKind::Interrupted, "工作区已切换"));

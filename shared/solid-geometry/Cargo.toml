@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 license = "MIT OR Apache-2.0"
 
+[[bin]]
+name = "solid-repair"
+path = "src/repair_worker.rs"
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true

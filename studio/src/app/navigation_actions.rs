@@ -26,13 +26,22 @@ impl App {
                         self.state.cam_pan_y = pan_y;
                         if self.surface.is_some(){self.dismiss_surface(cx);dirty=true;}
                     }
+                    Viewport3DAction::SubsystemBox(ids) => {
+                        if self.state.subsystem_selecting() {
+                            self.state.sub_editor.selected.extend(ids);
+                            self.state.sub_editor.message.clear();
+                            dirty = true;
+                        }
+                    }
                     Viewport3DAction::PartClicked {
                         part_id,
                         double_click,
                         surface_mm,
                     } => {
                         if self.surface.is_some(){self.dismiss_surface(cx);}
-                        if self.state.top_stage == TopStage::Import
+                        if self.state.subsystem_selecting() {
+                            self.state.toggle_sub_part(part_id);
+                        } else if self.state.top_stage == TopStage::Import
                             && self.state.phase8.ruler_pick_mode
                             && !double_click
                         {
@@ -246,8 +255,162 @@ impl App {
 
     pub(super) fn import_actions(&mut self, cx: &mut Cx, actions: &Actions) -> bool {
         let mut dirty = false;
+        use crate::state::subsystems::Action as Sub;
+        if self.ui.button(cx,ids!(sub_toggle)).clicked(actions) {
+            self.state.sub_editor.open=!self.state.sub_editor.open;
+            if self.state.sub_editor.open {
+                self.ui.text_input(cx,ids!(sub_name)).set_text(cx,"");
+                self.ui.text_input(cx,ids!(sub_path)).set_text(cx,"");
+                self.state.part_show_all_units=true;
+                self.state.part_page=0;
+            }
+            dirty=true;
+        }
+        if self.state.sub_editor.open {
+            use crate::state::subsystems::EditorTab;
+            for (tid, tab) in [
+                (ids!(sub_tab_members), EditorTab::Members),
+                (ids!(sub_tab_versions), EditorTab::Versions),
+                (ids!(sub_tab_analyze), EditorTab::Analyze),
+            ] {
+                if self.ui.button(cx, tid).clicked(actions) {
+                    self.state.sub_editor.tab = tab;
+                    dirty = true;
+                }
+            }
+            self.state.clamp_subsystem_editor();
+            let buttons = crate::ui_dsl::intake::TREE;
+            if self.ui.button(cx, ids!(sub_route_next)).clicked(actions) {
+                let n = self.state.subsystems.route_count().max(1);
+                self.state.sub_editor.route = (self.state.sub_editor.route + 1) % n;
+                dirty = true;
+            }
+            if self.ui.button(cx, ids!(sub_fold)).clicked(actions) {
+                let nodes = self.state.subsystems.nodes();
+                let idx = self.state.sub_editor.node.min(nodes.len().saturating_sub(1));
+                let path = nodes[idx].clone();
+                if !path.is_empty() {
+                    if !self.state.sub_editor.folded.remove(&path) {
+                        self.state.sub_editor.folded.insert(path);
+                    }
+                    dirty = true;
+                }
+            }
+            if let Some(g) = self.state.graph.as_ref() {
+                let rows = self.state.subsystems.rows(g, &self.state.sub_editor);
+                let pages = rows.len().div_ceil(buttons.len()).max(1);
+                self.state.sub_editor.page = self.state.sub_editor.page.min(pages - 1);
+                if self.ui.button(cx, ids!(sub_page)).clicked(actions) {
+                    self.state.sub_editor.page = (self.state.sub_editor.page + 1) % pages;
+                    dirty = true;
+                }
+                for (j, id) in buttons.iter().enumerate() {
+                    if self.ui.button(cx, *id).clicked(actions) {
+                        let page = self.state.sub_editor.page;
+                        if let Some(&(idx, _)) = rows.get(page * buttons.len() + j) {
+                            let same_node = self.state.sub_editor.node == idx;
+                            self.state.sub_editor.node = idx;
+                            let path = self.state.subsystems.nodes()[idx].clone();
+                            self.ui.text_input(cx, ids!(sub_path)).set_text(cx, &path);
+                            if same_node && !path.is_empty() {
+                                if !self.state.sub_editor.folded.remove(&path) {
+                                    self.state.sub_editor.folded.insert(path.clone());
+                                }
+                            }
+                            let res = self.state.subsystem_action(Sub::Select, &path);
+                            self.state.sub_editor.message = res.unwrap_or_else(|err| err);
+                            dirty = true;
+                        }
+                        break;
+                    }
+                }
+            }
+            for (button, forward) in [(ids!(sub_vprev), false), (ids!(sub_vnext), true)] {
+                if self.ui.button(cx, button).clicked(actions) {
+                    let n = self.state.subsystems.count().max(1);
+                    let cur = self.state.sub_editor.version.min(n - 1);
+                    self.state.sub_editor.version = (cur + if forward { 1 } else { n - 1 }) % n;
+                    self.state.sub_editor.message.clear();
+                    dirty = true;
+                }
+            }
+            if self.ui.button(cx, ids!(sub_process)).clicked(actions) {
+                self.state.sub_editor.process = self.state.sub_editor.process.next_cycle();
+                dirty = true;
+            }
+            for (id, kind) in [
+                (ids!(sub_move), Sub::Move),
+                (ids!(sub_release), Sub::Release),
+                (ids!(sub_save), Sub::Save),
+                (ids!(sub_switch), Sub::Switch),
+                (ids!(sub_new), Sub::New),
+                (ids!(sub_compare), Sub::Compare),
+                (ids!(sub_clear), Sub::Clear),
+                (ids!(sub_study), Sub::Study),
+                (ids!(sub_export), Sub::Export),
+                (ids!(sub_factory), Sub::Factory),
+                (ids!(sub_suggest), Sub::Suggest),
+                (ids!(sub_accept), Sub::Accept),
+                (ids!(sub_route_save), Sub::SaveRoute),
+                (ids!(sub_apply), Sub::ApplyRoute),
+                (ids!(sub_diff), Sub::DiffRoute),
+                (ids!(sub_repair), Sub::Repair),
+                (ids!(sub_assign), Sub::Assign),
+                (ids!(sub_filter), Sub::Filter),
+            ] {
+                if self.ui.button(cx, id).clicked(actions) {
+                    if kind == Sub::Accept {
+                        if let Some((path, _)) = &self.state.sub_editor.proposal {
+                            self.ui.text_input(cx, ids!(sub_path)).set_text(cx, path);
+                            self.state.sub_editor.tab = EditorTab::Members;
+                        }
+                    }
+                    let field = if matches!(kind, Sub::Save | Sub::SaveRoute) {
+                        ids!(sub_name)
+                    } else {
+                        ids!(sub_path)
+                    };
+                    let text = self.ui.text_input(cx, field).text();
+                    let result = self.state.subsystem_action(kind, &text);
+                    if result.is_ok()
+                        && matches!(kind, Sub::New | Sub::Switch | Sub::Save | Sub::SaveRoute)
+                    {
+                        self.ui.text_input(cx, ids!(sub_name)).set_text(cx, "");
+                        if matches!(kind, Sub::New | Sub::Switch) {
+                            self.ui.text_input(cx, ids!(sub_path)).set_text(cx, "");
+                        }
+                    }
+                    self.state.sub_editor.message = result.unwrap_or_else(|err| err);
+                    dirty = true;
+                }
+            }
+        }
         if self.ui.button(cx, ids!(btn_wb_lock)).clicked(actions) {
             self.state.toggle_active_unit_lock();
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_repair_current)).clicked(actions) {
+            let id = self.state.selected_part_id.clone();
+            if let Err(e) = self.state.start_precision_async(None, Some(&id)) {
+                self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_repair_list)).clicked(actions) {
+            self.state.show_repair_errors = !self.state.show_repair_errors;
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_repair_marks)).clicked(actions) {
+            if let Err(e) = self.state.toggle_repair_markers() {
+                self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
+        if self.ui.button(cx, ids!(btn_check_repair_kernel)).clicked(actions) {
+            if let Err(e) = self.state.check_repair_kernel_async() {
+                self.state.last_dcad_summary = e.clone();
+                self.state.push_receipt(e);
+            }
             dirty = true;
         }
         if self.ui.button(cx, ids!(btn_repair_solids)).clicked(actions)
@@ -256,6 +419,23 @@ impl App {
             if let Err(e) = self.state.start_repair_all_async() {
                 self.state.last_dcad_summary = e.clone();
                 self.state.push_receipt(e);
+            }
+            dirty = true;
+        }
+        let selected = self.ui.button(cx, ids!(btn_rebuild_selected)).clicked(actions);
+        if selected || self.ui.button(cx, ids!(btn_rebuild_sheets)).clicked(actions) {
+            let input = self.ui.text_input(cx, ids!(sheet_repair_mm));
+            let max = 2.0 * solid_geometry::repair::DEFAULT_PRECISION_MM;
+            let part = selected.then(|| self.state.selected_part_id.clone());
+            let result = match input.text().trim().parse::<f64>() {
+                Ok(t) if t > 0. && t <= max => self.state.start_precision_async(Some(t), part.as_deref()),
+                _ => Err(format!("请输入大于 0 且不超过 {max} mm 的薄片厚度")),
+            };
+            if let Err(e) = result {
+                self.state.last_dcad_summary = e.clone();
+                self.state.push_receipt(e);
+            } else {
+                input.set_text(cx, "");
             }
             dirty = true;
         }
@@ -328,7 +508,9 @@ impl App {
                         .map(|p| (p.part_id.clone(), p.assigned_process))
                 };
                 if let Some((pid, proc)) = target {
-                    if self.state.selected_part_id == pid {
+                    if self.state.sub_editor.open {
+                        self.state.toggle_sub_part(pid);
+                    } else if self.state.selected_part_id == pid {
                         self.state
                             .enter_adapt_process(AdaptProcess::from_process_kind(proc), Some(&pid));
                     } else {

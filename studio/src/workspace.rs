@@ -25,6 +25,8 @@ pub struct EngineeringUndoSnapshot {
     pub purchase_specs: solid_domain::procurement::Specifications,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) unit_members: Vec<groups::Membership>,
+    #[serde(default, skip_serializing_if = "subsystems::Library::empty")]
+    pub(super) subsystems: subsystems::Library,
     pub unit_processes: Vec<(String, ProcessKind, bool)>,
     pub fit_compensated: bool,
     pub pins: Vec<SpatialCommentPin>,
@@ -235,6 +237,7 @@ fn validate_design(session: &Workspace, graph: &AssemblyGraph, d: &Design) -> Re
     }
     let settings = &d.engineering;
     settings.intent.validate()?;
+    settings.subsystems.validate(graph)?;
     if let Some(c) = &settings.criteria {
         c.validate(Path::new(&graph.source_path), &session.source_sha256)?;
     }
@@ -346,6 +349,7 @@ impl StudioState {
                 .map(|p| (p.part_id.clone(), p.assigned_process, p.decision_state))
                 .collect(),
             unit_members: groups::membership(g),
+            subsystems: self.subsystems.clone(),
             unit_processes: g
                 .units
                 .iter()
@@ -393,6 +397,7 @@ impl StudioState {
 
     pub(super) fn apply_undo_snapshot(&mut self, s: EngineeringUndoSnapshot) -> Result<(), String> {
         s.intent.validate()?;
+        s.subsystems.validate(self.graph.as_ref().ok_or("请先载入模型")?)?;
         if let Some(c) = &s.criteria {
             let source = &self.graph.as_ref().ok_or("未载入模型")?.source_path;
             c.validate(Path::new(source), &self.workspace.source_sha256)?;
@@ -446,6 +451,8 @@ impl StudioState {
         self.fea_load_kg = s.goal.load_kg;
         self.advisor_goal = s.goal;
         self.brief.intent = s.intent;
+        self.subsystems = s.subsystems;
+        self.sub_editor = subsystems::Editor { open: self.sub_editor.open, ..Default::default() };
         self.workspace.criteria = s.criteria;
         self.brief.clear_draft();
         self.brief.inspection = None;
@@ -534,6 +541,8 @@ impl StudioState {
     pub(super) fn restore_workspace(&mut self, restore: Restore) {
         self.compare_processes = false;
         self.workspace = restore.session;
+        self.subsystems = Default::default();
+        self.sub_editor = Default::default();
         self.brief = Default::default();
         self.brief.reset_fields = true;
         self.engineering = engineering::Engineering::default();
@@ -794,6 +803,7 @@ impl StudioState {
         }
         let engineering = self.snapshot().ok_or("未载入工程")?;
         groups::validate_save(g, &engineering.unit_members)?;
+        engineering.subsystems.validate(g)?;
         let revision = self.engineering_fingerprint();
         let design = Design {
             view: self.brief.view.clone(),

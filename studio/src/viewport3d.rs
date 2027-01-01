@@ -142,6 +142,7 @@ impl DrawV2Ghost {
 
 #[derive(Clone, Debug, Default)]
 pub enum Viewport3DAction {
+    SubsystemBox(Vec<String>),
     #[default]
     None,
     CameraView(crate::model::CameraView),
@@ -280,6 +281,7 @@ pub struct SlaLiveReadout {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 enum DragMode {
+    SubBox,
     #[default]
     None,
     Orbit,
@@ -352,6 +354,8 @@ pub struct SolidViewport3D {
     gpu_parts: Vec<GpuPartMesh>,
     #[rust]
     selected_part_id: String,
+    #[rust]
+    pub subsystem_selection: Option<std::collections::BTreeSet<String>>,
     #[rust]
     view_mode: PeelViewMode,
     #[rust]

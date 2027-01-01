@@ -26,6 +26,7 @@ mod virtual_print;
 #[derive(Default)]
 pub(super) struct Delivery {
     queued: Option<String>,
+    scope: Option<Scope>,
     pending: Option<Pending>,
     check: Option<Receiver<Result<Checked, String>>>,
     summary: String,
@@ -39,6 +40,12 @@ impl Delivery {
     pub(super) fn busy(&self) -> bool {
         self.queued.is_some() || self.pending.is_some() || self.check.is_some() || self.sending.is_some()
     }
+}
+
+struct Scope {
+    members: std::collections::BTreeSet<String>,
+    parent: String,
+    revision: Option<String>,
 }
 
 struct Pending {
@@ -94,7 +101,8 @@ fn verify_robot(
 ) -> Result<Option<solid_ingest::assembly::criteria::Record>, String> {
     use solid_ingest::assembly::criteria::{Profile, Record};
     use solid_ingest::assembly::{motion_joints, referenced_files, urdf_package::Report};
-    let expected = p.source.is_file()
+    let expected = p.input["workspace"]["settings"]["parts_only_subsystem"].is_null()
+        && p.source.is_file()
         && p.source
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("urdf") || e.eq_ignore_ascii_case("xml"));
@@ -676,7 +684,13 @@ impl StudioState {
     pub(super) fn finish_queued_review(&mut self, before: String, result: Result<(), String>) {
         if self.delivery.queued.as_ref() == Some(&before) {
             match result {
-                Ok(()) => self.delivery.queued = Some(self.engineering_fingerprint()),
+                Ok(()) => {
+                    let revision = self.engineering_fingerprint();
+                    if let Some(scope) = &mut self.delivery.scope {
+                        scope.parent = revision.clone();
+                    }
+                    self.delivery.queued = Some(revision);
+                }
                 Err(e) => self.delivery_error(format!("整组未确认 · {e}")),
             }
         } else if let Err(e) = result {
@@ -685,6 +699,15 @@ impl StudioState {
     }
 
     fn delivery_error(&mut self, error: String) {
+        if self.delivery.scope.take().is_some() {
+            self.delivery.queued = None;
+            self.delivery.pending = None;
+            self.delivery.check = None;
+            self.exporting_in_progress = false;
+            self.sub_editor.message = format!("选区未发布 · {error}");
+            self.push_receipt(self.sub_editor.message.clone());
+            return;
+        }
         if std::env::var_os("SOLID_CAPTURE_ROOT").is_some() {
             eprintln!("[studio-failed] issued {error}");
         }
@@ -707,6 +730,48 @@ impl StudioState {
         self.exporting_in_progress = false;
         self.printer_job = PrinterJobState::default();
         self.printer_dispatch_ack = "待下发".into();
+    }
+
+    pub(super) fn issue_subsystem(&mut self) -> Result<String, String> {
+        let members = self.sub_editor.selected.clone();
+        let g = self.graph.as_ref().ok_or("请先载入装配")?;
+        if members.is_empty() { return Err("请先选择子系统或成员".into()); }
+        if self.saving() || self.printer_job.active || self.legacy_preview()
+            || self.adapting() || self.pending_edits() || self.delivery.busy()
+            || self.exporting_in_progress || self.delivery.dispatch_after_export.is_some()
+        {
+            return Err("请先完成保存、迁移、改模复测或当前交付任务".into());
+        }
+        for unit in &g.units {
+            if unit.locked_indivisible && unit.part_ids.iter().any(|id| members.contains(id))
+                && !unit.part_ids.iter().all(|id| members.contains(id))
+            {
+                return Err(format!("请完整选择锁定单元 {}", unit.display_name));
+            }
+        }
+        for id in &members {
+            let p = g.part_by_id(id).ok_or("选区成员已变化")?;
+            if let Some(spec) = self.phase4.specialty_assignments.get(id) {
+                return Err(format!("{id} · {} 尚无正式交付校验，未按基础工艺替代", spec.process_label));
+            }
+            if !p.is_purchased() && !p.metrics.printable_solid() {
+                return Err(format!("{id} · 实体待修复，未发布。可导出评审包"));
+            }
+        }
+        let parent = self.engineering_fingerprint();
+        let total = members.len();
+        self.delivery.scope = Some(Scope { members, parent: parent.clone(), revision: None });
+        self.delivery.queued = Some(parent);
+        self.exporting_in_progress = true;
+        Ok(format!("选区 {total} 件 · 等待制造校验，范围不含整机运动"))
+    }
+
+    fn issue_is_current(&self, revision: &str) -> bool {
+        match &self.delivery.scope {
+            Some(scope) => scope.revision.as_deref() == Some(revision)
+                && scope.parent == self.engineering_fingerprint(),
+            None => revision == self.engineering_fingerprint(),
+        }
     }
 
     pub fn export_atomic_units(&mut self) {
@@ -745,14 +810,17 @@ impl StudioState {
         self.poll_delivery();
     }
 
-    fn request_export(&self, revision: String) -> Result<Pending, String> {
+    fn request_export(&self, mut revision: String) -> Result<Pending, String> {
         if !self.octos_bridge.has_tool(EXPORT) || !self.octos_bridge.checkpoints {
             return Err("需要支持工程版本校验的引擎".into());
         }
-        if let Some(id) = self.stale_mold_part() {
-            return Err(format!("{id} · 浇口报价已过期，请在充模页重新选择方案"));
-        }
         let g = self.graph.as_ref().ok_or("模型未就绪")?;
+        let scope = self.delivery.scope.as_ref();
+        let included = |id: &str| scope.is_none_or(|s| s.members.contains(id));
+        let selected = || g.parts.iter().filter(|p| included(&p.part_id));
+        if let Some(p) = selected().find(|p| p.assigned_process == ProcessKind::Mold && self.stale_mold_rate(&p.part_id)) {
+            return Err(format!("{} · 浇口报价已过期，请在充模页重新选择方案", p.display_name));
+        }
         let id = |local: &str| {
             self.workspace
                 .part_map
@@ -763,8 +831,8 @@ impl StudioState {
         let mut parts = BTreeMap::new();
         let mut committed = Vec::new();
         let mut approved = BTreeMap::new();
-        let inspection = g.invalid_solids() > 0;
-        for p in &g.parts {
+        let inspection = selected().any(|p| !p.is_purchased() && !p.metrics.printable_solid());
+        for p in selected() {
             let key = id(&p.part_id)?;
             approved.insert(key.clone(), p.clone());
             if p.decision_state == DecisionState::Committed {
@@ -776,26 +844,73 @@ impl StudioState {
         }
         let mut units = Vec::new();
         for u in &g.units {
-            let members = u.part_ids.iter().map(|p| id(p)).collect::<Result<Vec<_>, _>>()?;
-            units.push(json!({"id":u.unit_id,"members":members,"label":u.display_name,"locked":u.locked_indivisible}));
+            let members = u.part_ids.iter().filter(|p| included(p)).map(|p| id(p)).collect::<Result<Vec<_>, _>>()?;
+            if scope.is_some() && members.is_empty() { continue; }
+            // Generated parent labels can name an excluded first member.
+            let label = if members.len() < u.part_ids.len() {
+                format!("子系统制造单元 {}", units.len() + 1)
+            } else {
+                u.display_name.clone()
+            };
+            units.push(json!({"id":u.unit_id,"members":members,"label":label,"locked":u.locked_indivisible}));
         }
         let base = self
             .active_project_dir
             .as_ref()
             .map(|d| d.join("04_ship"))
             .unwrap_or_else(|| paths::deliverables_dir().join(&self.workspace.geometry));
+        let mut settings = json!(self.snapshot());
+        if let Some(s) = scope {
+            if !settings["criteria"].is_null() {
+                return Err("整机运动验收条件无法用于零件选区，请使用整机交付".into());
+            }
+            let issue = solid_domain::SubsystemIssue {
+                parent_revision: s.parent.clone(),
+                version: self.subsystems.current(),
+                member_paths: approved.iter().map(|(key,p)|
+                    (key.clone(), self.subsystems.path(&p.part_id).to_owned())).collect(),
+            };
+            revision = issue.revision()?;
+            // Exclude unrelated design history, comments, paths and saved schemes.
+            settings.as_object_mut().ok_or("缺少工程设置")?.retain(|k,_| matches!(k.as_str(),
+                "batch_qty"|"goal"|"resin"|"cooling"|"ejector"|"cavities"|"steel"|"sla_variant"|
+                "sla_arch"|"sla_drain"|"sla_hollow"|"sla_lattice"|"wall_recipes"|"printer"|"cnc_variant"));
+            if let Some(map) = settings["wall_recipes"].as_object_mut() {
+                map.retain(|key,_| included(key));
+            }
+            settings["parts_only_subsystem"] = json!(issue);
+            let mut repairs = BTreeMap::new();
+            for (key, part) in &approved {
+                if let Some(path) = self.repaired_meshes.get(&part.part_id) {
+                    let mut repaired = part.clone();
+                    repaired.meshbin_path = path.clone();
+                    repairs.insert(key, solid_geometry::dfm::digest(&spatial::triangles(&repaired)?));
+                }
+            }
+            if !repairs.is_empty() {
+                settings["precision_repairs"] = json!(repairs);
+            }
+        }
         let nonce = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|e| e.to_string())?
             .as_nanos();
         let stage = base.join(format!(
-            ".stage-{}-{}-{nonce}",
+            ".stage-{}{}-{}-{nonce}",
+            if scope.is_some() { "subsystem-" } else { "" },
             solid_domain::delivery_slug(solid_domain::prefix(&revision, 16)),
             std::process::id()
         ));
+        // The formal SliceProfile has no tree-support mode. Do not let serde
+        // silently drop a requested option or compare an extra field on readback.
+        if self.slice_params.tree_support && self.slice_params.support_enabled
+            && selected().any(|p| p.assigned_process == ProcessKind::Fdm)
+        {
+            return Err("正式切片尚不支持树状支撑，请复核支撑方案".into());
+        }
         let mut fdm = json!(self.slice_params);
+        fdm.as_object_mut().ok_or("缺少切片参数")?.remove("tree_support");
         fdm["filament"] = json!(self.fdm_filament.label().split_whitespace().next().unwrap_or(""));
-        let mut settings = json!(self.snapshot());
         settings["quotes"] = self.quotes();
         settings["mechanical_by_part"] = json!(self.mechanical_programs());
         settings["powder_materials"] = json!({});
@@ -804,7 +919,7 @@ impl StudioState {
         settings["mold_methods"] = json!({});
         settings["fdm_previews"] = json!({});
         settings["sla_previews"] = json!({});
-        for p in &g.parts {
+        for p in selected() {
             let engine_id = id(&p.part_id)?;
             if matches!(p.assigned_process, ProcessKind::Cnc | ProcessKind::Mold) {
                 if let Some(link) = self.engineering.step_links.get(&p.part_id) {
@@ -831,9 +946,16 @@ impl StudioState {
             }
         }
         settings["geometry_changes"] = self.geometry_changes()?;
+        if scope.is_some() {
+            for key in ["quotes","mechanical_by_part","geometry_changes"] {
+                if let Some(map) = settings[key].as_object_mut() {
+                    map.retain(|id,_| approved.contains_key(id));
+                }
+            }
+        }
         settings["fill_jobs"] = json!({});
         for (local, plan) in &self.engineering.layouts {
-            if g.part_by_id(local)
+            if included(local) && g.part_by_id(local)
                 .is_some_and(|p| p.assigned_process == ProcessKind::Mold)
             {
                 settings["fill_jobs"][id(local)?] = json!(plan);
@@ -877,7 +999,10 @@ impl StudioState {
                 self.delivery_error("等待期间设计已更改".into());
             } else {
                 match self.request_export(revision) {
-                    Ok(p) => self.delivery.pending = Some(p),
+                    Ok(p) => {
+                        if let Some(s) = &mut self.delivery.scope { s.revision = Some(p.revision.clone()); }
+                        self.delivery.pending = Some(p);
+                    }
                     Err(e) => self.delivery_error(e),
                 }
             }
@@ -895,7 +1020,7 @@ impl StudioState {
         match result {
             Err(e) => self.delivery_error(e),
             Ok(c) => {
-                if !self.engine_ready() || self.engineering_fingerprint() != c.revision {
+                if !self.engine_ready() || !self.issue_is_current(&c.revision) {
                     let _ = std::fs::remove_dir_all(c.stage);
                     self.delivery_error("设计已更改，已丢弃过期结果".into());
                     return true;
@@ -909,6 +1034,15 @@ impl StudioState {
                 if let Err(e) = std::fs::rename(&c.stage, root) {
                     let _ = std::fs::remove_dir_all(c.stage);
                     self.delivery_error(e.to_string());
+                    return true;
+                }
+                if let Some(scope) = self.delivery.scope.take() {
+                    self.exporting_in_progress = false;
+                    let path = c.summary.archive.as_ref().map(|(path,_)| path).unwrap_or(&c.summary.manifest_path);
+                    let detail = c.summary.issues.join("、");
+                    self.sub_editor.message = format!("子系统零件 {} 件 · {} · {} · {}",
+                        scope.members.len(), c.reason, detail, path.display());
+                    self.push_receipt(self.sub_editor.message.clone());
                     return true;
                 }
                 self.exported_fingerprint = c.revision;
@@ -941,7 +1075,7 @@ impl StudioState {
                     return true;
                 }
                 let pending = self.delivery.pending.take().unwrap();
-                if !ok || pending.revision != self.engineering_fingerprint() {
+                if !ok || !self.issue_is_current(&pending.revision) {
                     let _ = std::fs::remove_dir_all(pending.stage);
                     self.delivery_error(if !ok {
                         v.to_string()
@@ -1063,6 +1197,7 @@ impl StudioState {
     }
 
     pub fn dispatch_to_printer_queue(&mut self) -> Result<(), String> {
+        if self.delivery.scope.is_some() { return Err("子系统校验期间不能下发整机任务".into()); }
         if self.saving() { return Err("请等待保存确认后再下发".into()); }
         if self.printer_job.active {
             return Err("请先结束当前虚拟演练".into());

@@ -1,9 +1,7 @@
 //! Studio's asynchronous MCP bridge associates every tool reply with its
 //! request and document epoch. Only read-only inspections are resumed
 //! after a verified reload. Chat has a separate cancellation channel.
-#[path="mcp_transport.rs"]
-mod mcp_transport;
-use mcp_transport::{budget,Generation,Worker};
+use crate::mcp_transport::{self, budget, Generation, Worker};
 use std::sync::{Arc,atomic::{AtomicU64,Ordering}};
 use crate::paths;
 use makepad_widgets::{Cx, SignalToUI};

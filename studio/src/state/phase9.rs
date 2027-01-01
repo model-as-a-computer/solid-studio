@@ -4,7 +4,8 @@
 //! 3. Bi-Directional Live Physical Telemetry Twin (Klipper/OctoPrint polling & control + Robot Joint Encoder stream)
 //! 4. Unified Non-Blocking Async Worker Pool for Heavy Geometry Kernels (Batch Repair, 31-Part Interference, Direct CAD CSG)
 
-use super::phase7::{AsyncJobOutcome, StagedAsyncRepair};
+use super::phase7::AsyncJobOutcome;
+use super::repair::{prepare_batch, StagedBatch};
 use super::*;
 use crate::cad_loader::{self, TriMesh};
 use crate::twin_bridge::LiveTwinBridge;
@@ -14,7 +15,7 @@ use solid_geometry::brep_step::PartFeatureTree;
 use solid_geometry::cad_ops::{self, CadOp, CadOpResult};
 use solid_geometry::measure::{self, InterferenceReport};
 use solid_geometry::printer_link::{self, PrinterLiveTelemetry};
-use solid_geometry::repair::{self, RepairOptions, RepairStrategy};
+use solid_geometry::repair::{RepairOptions, RepairStrategy};
 use solid_geometry::Triangle;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -471,173 +472,149 @@ impl StudioState {
     // Pillar 4: Unified Non-Blocking Async Heavy Geometry Worker Pool
     // ------------------------------------------------------------------------
 
-    /// Run whole-assembly watertight repair (including voxel SDF closure) off the UI thread with live k/N progress!
+    /// Background precision repair uses the same acceptance gate as tool calls.
     pub fn start_repair_all_async(&mut self) -> Result<(), String> {
+        self.start_precision_async(None, None)
+    }
+
+    pub(crate) fn start_precision_async(
+        &mut self,
+        sheet_thickness_mm: Option<f64>,
+        part: Option<&str>,
+    ) -> Result<(), String> {
+        let ids = part.map(|p| std::collections::BTreeSet::from([p.to_owned()]));
+        self.start_precision_selection(sheet_thickness_mm, ids.as_ref())
+    }
+
+    pub(crate) fn start_precision_selection(
+        &mut self,
+        sheet_thickness_mm: Option<f64>,
+        selection: Option<&std::collections::BTreeSet<String>>,
+    ) -> Result<(), String> {
         if self.phase7.job_active {
             return Err("已有后台任务正在执行，可点击停止取消".into());
         }
         let g = self.graph.as_ref().ok_or("尚未载入模型")?;
-        let jobs: Vec<(String, PathBuf, bool)> = g
+        let jobs: Vec<_> = g
             .parts
             .iter()
             .filter(|p| !p.is_purchased() && !p.metrics.printable_solid())
-            .map(|p| (p.part_id.clone(), PathBuf::from(&p.meshbin_path), p.is_purchased()))
+            .filter(|p| selection.is_none_or(|ids| ids.contains(&p.part_id)))
+            .filter_map(|p| Some((p.part_id.clone(), p.meshbin_path.clone(), self.repair_process(p)?)))
             .collect();
         if jobs.is_empty() {
+            if selection.is_some() {
+                return Err("请选择待修复的制造零件".into());
+            }
             self.push_receipt("✓ 当前全部制造实体均已水密，无需修复");
             return Ok(());
         }
         let total = jobs.len();
         let asm_bbox = (g.bbox_min_mm, g.bbox_max_mm);
-        let batch_qty = self.batch_qty;
+        let dev = self.repair_development.clone();
+        let label = if sheet_thickness_mm.is_some() { "修复与薄片重建" } else { "精密修复" };
+        self.spawn_repair_job(label, total, move |epoch, cancel, done| {
+            let opts = RepairOptions {
+                strategy: RepairStrategy::Precision,
+                sheet_thickness_mm,
+                ..Default::default()
+            };
+            let result = prepare_batch(&jobs, asm_bbox, &opts, dev.as_ref(), cancel, || {
+                done.fetch_add(1, Ordering::Relaxed);
+                SignalToUI::set_ui_signal();
+            });
+            AsyncJobOutcome::BatchRepair { attempted: total, epoch, result }
+        })
+    }
+
+    pub(crate) fn repair_updates_enabled(&self) -> bool {
+        self.repair_development.is_some()
+    }
+
+    pub(crate) fn check_repair_kernel_async(&mut self) -> Result<(), String> {
+        let dev = self.repair_development.clone().ok_or("当前会话未启用修复内核热更新")?;
+        self.spawn_repair_job("内核自检", 0, move |epoch, cancel, _| {
+            let result = super::repair::kernel::check(&dev, cancel);
+            AsyncJobOutcome::RepairKernelCheck { epoch, result }
+        })
+    }
+
+    pub(super) fn spawn_repair_job(
+        &mut self,
+        label: &str,
+        total: usize,
+        run: impl FnOnce(u64, &AtomicBool, &AtomicUsize) -> AsyncJobOutcome + Send + 'static,
+    ) -> Result<(), String> {
+        if self.phase7.job_active {
+            return Err("已有后台任务正在执行，可点击停止取消".into());
+        }
         let cancel = Arc::new(AtomicBool::new(false));
-        let cancel_bg = Arc::clone(&cancel);
-        let done_cnt = Arc::new(AtomicUsize::new(0));
-        let done_bg = Arc::clone(&done_cnt);
-        let total_cnt = Arc::new(AtomicUsize::new(total));
+        let done = Arc::new(AtomicUsize::new(0));
         let (tx, rx) = mpsc::channel();
-
         self.phase7.job_active = true;
-        self.phase7.job_label = "异步水密修复".into();
+        self.phase7.job_label = label.into();
         self.phase7.job_started_at = Some(Instant::now());
-        self.phase7.job_cancel = cancel;
-        self.phase7.job_done = done_cnt;
-        self.phase7.job_total = total_cnt;
+        self.phase7.job_cancel = cancel.clone();
+        self.phase7.job_done = done.clone();
+        self.phase7.job_total = Arc::new(AtomicUsize::new(total));
         self.phase7.job_rx = Some(rx);
-        self.last_dcad_summary = format!("⏳ 后台正在修复 {total} 个非水密实体（UI 可正常交互）…");
+        self.last_dcad_summary = if total == 0 {
+            "正在检查修复内核 · 不改动模型".into()
+        } else {
+            format!("⏳ 后台正在修复 {total} 个非水密实体（UI 可正常交互）…")
+        };
 
+        let epoch = self.octos_bridge.project_epoch;
         std::thread::Builder::new()
             .name("solid-async-repair".into())
             .spawn(move || {
-                let opts = RepairOptions {
-                    strategy: RepairStrategy::Auto,
-                    ..Default::default()
-                };
-                let mut staged = Vec::with_capacity(total);
-                let mut errors = Vec::new();
-                for (pid, orig_path, is_purch) in jobs {
-                    if cancel_bg.load(Ordering::Relaxed) {
-                        let _ = tx.send(AsyncJobOutcome::Cancelled("■ 已取消后台水密修复".into()));
-                        SignalToUI::set_ui_signal();
-                        return;
-                    }
-                    let Some(mesh) = TriMesh::read_meshbin(&orig_path) else {
-                        errors.push(format!("{pid}: 无法读取网格缓存"));
-                        done_bg.fetch_add(1, Ordering::Relaxed);
-                        continue;
-                    };
-                    let tris = super::repair::trimesh_to_triangles(&mesh);
-                    match repair::repair_mesh(&tris, opts.clone()) {
-                        Ok(res) => {
-                            let new_metrics = cad_loader::compute_part_metrics(
-                                &res.triangles,
-                                &pid,
-                                Some(asm_bbox),
-                            );
-                            let mut basis = new_metrics.clone();
-                            basis.is_tiny_hardware = is_purch;
-                            let (recommended, options) =
-                                cad_loader::compute_process_options(&basis, &pid, batch_qty);
-                            let tri_mesh = cad_loader::triangles_to_trimesh(&res.triangles);
-                            let digest = solid_geometry::dfm::digest(&res.triangles);
-                            let tag: String = digest.chars().take(10).collect();
-                            let out_dir = orig_path
-                                .parent()
-                                .map(Path::to_path_buf)
-                                .unwrap_or_else(|| std::env::temp_dir().join("solid-studio-repaired"));
-                            let out_path = out_dir.join(format!("{pid}_repaired_{tag}.meshbin"));
-                            if let Err(e) = tri_mesh.write_meshbin(&out_path) {
-                                errors.push(format!("{pid}: 写入修复网格失败：{e}"));
-                            } else {
-                                let wt = new_metrics.printable_solid();
-                                staged.push(StagedAsyncRepair {
-                                    part_id: pid,
-                                    new_meshbin_path: out_path.display().to_string(),
-                                    new_metrics,
-                                    recommended,
-                                    options,
-                                    repaired_watertight: wt,
-                                });
-                            }
-                        }
-                        Err(e) => errors.push(format!("{pid}: {e}")),
-                    }
-                    done_bg.fetch_add(1, Ordering::Relaxed);
+                let outcome = run(epoch, &cancel, &done);
+                if !cancel.load(Ordering::Relaxed) {
+                    let _ = tx.send(outcome);
                     SignalToUI::set_ui_signal();
                 }
-                let _ = tx.send(AsyncJobOutcome::BatchRepair {
-                    attempted: total,
-                    staged,
-                    errors,
-                });
-                SignalToUI::set_ui_signal();
             })
-            .map_err(|e| format!("无法启动后台修复线程：{e}"))?;
+            .map_err(|e| {
+                self.phase7.job_active = false;
+                self.phase7.job_rx = None;
+                self.phase7.job_started_at = None;
+                self.phase7.job_label.clear();
+                format!("无法启动后台修复线程 · {e}")
+            })?;
         Ok(())
     }
 
     pub(crate) fn apply_staged_async_repairs(
         &mut self,
         attempted: usize,
-        staged: Vec<StagedAsyncRepair>,
-        errors: Vec<String>,
+        epoch: u64,
+        result: Result<StagedBatch, String>,
     ) {
-        if !staged.is_empty() {
-            self.push_undo_snapshot();
-            if let Some(g) = &mut self.graph {
-                for item in &staged {
-                    if let Some(p) = g.parts.iter_mut().find(|p| p.part_id == item.part_id) {
-                        self.original_part_meshes
-                            .entry(p.part_id.clone())
-                            .or_insert_with(|| {
-                                (
-                                    p.meshbin_path.clone(),
-                                    p.metrics.clone(),
-                                    p.recommended_process,
-                                    p.options.clone(),
-                                )
-                            });
-                        p.meshbin_path = item.new_meshbin_path.clone();
-                        p.metrics = item.new_metrics.clone();
-                        p.recommended_process = item.recommended;
-                        p.options = item.options.clone();
-                        p.current_price = None;
-                        p.fill_quote = None;
-                        p.refresh_colors();
-                    }
-                    self.repaired_meshes
-                        .insert(item.part_id.clone(), item.new_meshbin_path.clone());
-                    self.fea_cache.part_errors.remove(&item.part_id);
-                }
-            }
-            self.slice_cache.clear();
-            self.sla_slice_cache.clear();
-            self.active_beads = None;
-            self.active_slice_summary = None;
-            self.active_fdm_key = None;
-            self.fea_cache.complete = false;
-            self.refresh_tco();
+        if epoch != self.octos_bridge.project_epoch {
+            return;
         }
-        let repaired_cnt = staged.iter().filter(|s| s.repaired_watertight).count();
-        let rem = self.graph.as_ref().map_or(0, |g| g.invalid_solids());
-        let msg = if errors.is_empty() {
-            format!(
-                "✓ 异步修复完成：{repaired_cnt}/{attempted} 实体已水密（剩余 {rem} 件）· 单台 {}",
-                self.unit_budget_label()
-            )
-        } else {
-            format!(
-                "✓ 异步修复 {repaired_cnt}/{attempted} 实体（{} 项失败，剩余 {rem} 件）",
-                errors.len()
-            )
+        let batch = match result {
+            Ok(batch) => batch,
+            Err(error) => {
+                self.repair_kernel_status = "修复失败，整批未应用".into();
+                self.last_dcad_summary = error.clone();
+                self.push_receipt(error);
+                return;
+            }
         };
-        self.last_dcad_summary = msg.clone();
-        self.push_receipt(msg.clone());
+        let report = self.commit_repairs(attempted, batch);
         self.record_journal(
             "human",
             "async_repair_all",
-            msg,
-            json!({"attempted": attempted, "repaired": repaired_cnt}),
+            self.last_dcad_summary.clone(),
+            json!({
+                "strategy": "precision",
+                "kernel_version": report.kernel_version,
+                "attempted": attempted,
+                "repaired": report.repaired_count,
+                "entries": report.entries,
+                "errors": report.errors,
+            }),
         );
     }
 

@@ -489,7 +489,7 @@ impl SolidViewport3D {
     }
 
     #[inline]
-    fn transformed_centroid(
+    pub(super) fn transformed_centroid(
         part: &GpuPartMesh,
         kmats: &std::collections::HashMap<String, Mat4f>,
     ) -> [f32; 3] {
@@ -514,7 +514,10 @@ impl SolidViewport3D {
     pub(super) fn draw_assembly_scene(&mut self, cx: &mut Cx2d) {
         let plane=self.section_plane();
         let u_cut=plane.map(|p|p.uniform()).unwrap_or_else(||vec4(0.,10.,0.,0.));
-        let xray_interference = !self.interference_parts.is_empty()
+        let hits = &self.interference_parts;
+        let selection = self.subsystem_selection.as_ref().filter(|s| !s.is_empty() && hits.is_empty());
+        let marked = selection.unwrap_or(hits);
+        let xray_interference = !marked.is_empty()
             && !self.zone_mode()
             && self.color_mode != ColorCodeMode::StressHeatmap;
 
@@ -525,18 +528,20 @@ impl SolidViewport3D {
             // In Interference X-Ray mode, draw ONLY the colliding parts as opaque glowing crimson first,
             // then render all non-colliding context parts as semi-transparent X-ray ghosts so internal
             // collisions (e.g. gripper inside chassis cross-beam) shine right through the housing!
-            if xray_interference && !self.interference_parts.contains(&part.part_id) {
+            if xray_interference && !marked.contains(&part.part_id) {
                 continue;
             }
             let sel = if part.part_id == self.selected_part_id
-                || self.interference_parts.contains(&part.part_id)
+                || marked.contains(&part.part_id)
             {
                 1.0
             } else {
                 0.0
             };
             self.draw_solid.model = self.part_model_matrix(part);
-            let base_col = if xray_interference {
+            let base_col = if xray_interference && selection.is_some() {
+                vec4(0.12,0.84,0.63,1.)
+            } else if xray_interference {
                 vec4(1.0, 0.20, 0.16, 1.0)
             } else {
                 vec4(
@@ -565,7 +570,7 @@ impl SolidViewport3D {
         if xray_interference {
             for part in &self.gpu_parts {
                 if self.ghosted(&part.part_id)
-                    || self.interference_parts.contains(&part.part_id)
+                    || marked.contains(&part.part_id)
                 {
                     continue;
                 }
@@ -680,7 +685,24 @@ impl SolidViewport3D {
     }
 
     pub(super) fn draw_assembly_overlay(&mut self, cx: &mut Cx2d, rect: Rect, view: &Mat4f, proj: &Mat4f) {
+        if self.drag_mode == DragMode::SubBox {
+            let (x,y) = (self.down_pos.x as f32,self.down_pos.y as f32);
+            let (u,w) = (self.last_pos.x as f32,self.last_pos.y as f32);
+            let v = &mut self.draw_vec;
+            v.begin();
+            v.clear();
+            v.move_to(x,y);
+            v.line_to(u,y);
+            v.line_to(u,w);
+            v.line_to(x,w);
+            v.line_to(x,y);
+            v.set_color_hex(0x43efb5, 0.95);
+            v.stroke(1.6);
+            v.end(cx);
+            return;
+        }
         if self.source_only || self.prompt_link.is_some(){return;}
+        if self.subsystem_selection.as_ref().is_some_and(|s|!s.is_empty()) && self.interference_parts.is_empty() && self.color_mode!=ColorCodeMode::StressHeatmap {return;}
         if self.zoom_overlay(cx,rect,view,proj){return;}
         // Assembly callouts are anchored to centroids which may have been
         // clipped. Keep the section readable down to compact window sizes.
@@ -757,6 +779,23 @@ impl SolidViewport3D {
             labels.push((bx + 10.0, hud_y + 24.0, truncate_cn(&s, 42), 0xe2e6f0, 7.4));
         }
 
+        for &point in &self.ruler_3d.repair_points {
+            if let Some((x, y, _)) = project_to_screen(point, view, proj, rect) {
+                v.clear();
+                v.circle(x, y, 3.3);
+                v.set_color_hex(0xff4358, 0.92);
+                v.stroke(1.6);
+            }
+        }
+        if let Some(point) = self.ruler_3d.deviation_point {
+            if let Some((x, y, _)) = project_to_screen(point, view, proj, rect) {
+                v.clear();
+                v.circle(x, y, 7.0);
+                v.set_color_hex(0xffda52, 1.0);
+                v.stroke(2.0);
+                labels.push((x + 10.0, y - 10.0, "超差采样点".to_string(), 0xffda52, 8.0));
+            }
+        }
         // Phase 8: Live 3D Point-to-Point Measurement Ruler Overlay
         if let Some(pa) = self.ruler_3d.pin_a_scene {
             if let Some((ax, ay, _)) = project_to_screen(pa, view, proj, rect) {

@@ -66,9 +66,13 @@ script_mod! {
             color_hover: #x3c3e48
             color_down: #x27282f
             color_focus: #x31323a
+            color_disabled: #x1d1f26
+            color_2_disabled: #x1d1f26
             border_size: 1.0
             border_color: #x454854
             border_color_hover: #x5a5e6d
+            border_color_disabled: #x2b2e38
+            border_color_2_disabled: #x2b2e38
             border_radius: 3.5
         }
         draw_text +: {
@@ -76,6 +80,7 @@ script_mod! {
             color_hover: #xffffff
             color_down: #xffffff
             color_focus: #xd8dce6
+            color_disabled: #x5c6170
             text_style: theme.font_regular{ font_size: 8.4 }
         }
     }
@@ -185,14 +190,19 @@ script_mod! {
             color_hover: #x333540
             color_down: #x23242b
             color_focus: #x272830
+            color_disabled: #x1d1f26
+            color_2_disabled: #x1d1f26
             border_size: 1.0
             border_color: #x353742
             border_color_hover: #x4e5263
+            border_color_disabled: #x2b2e38
+            border_color_2_disabled: #x2b2e38
             border_radius: 3.5
         }
         draw_text +: {
             color: #xdce0ea
             color_hover: #xffffff
+            color_disabled: #x5c6170
             text_style: theme.font_regular{ font_size: 8.1 }
         }
     }
@@ -270,6 +280,51 @@ script_mod! {
         }
     }
 
+    let SDarkInput = TextInput{
+        width: Fill
+        height: 23
+        margin: 0
+        padding: Inset{left: 6, right: 6, top: 3, bottom: 3}
+        draw_bg +: {
+            color: #x191a1f
+            color_hover: #x1f2128
+            color_focus: #x1e222b
+            color_down: #x191a1f
+            color_empty: #x191a1f
+            color_disabled: #x16171c
+            color_2: #x191a1f
+            color_2_hover: #x1f2128
+            color_2_focus: #x1e222b
+            color_2_down: #x191a1f
+            color_2_empty: #x191a1f
+            color_2_disabled: #x16171c
+            border_size: 1.0
+            border_color: #x343640
+            border_color_hover: #x464a58
+            border_color_focus: #x4f84c4
+            border_color_down: #x4f84c4
+            border_color_empty: #x343640
+            border_color_disabled: #x282a32
+            border_color_2: #x343640
+            border_color_2_hover: #x464a58
+            border_color_2_focus: #x4f84c4
+            border_color_2_down: #x4f84c4
+            border_color_2_empty: #x343640
+            border_color_2_disabled: #x282a32
+            border_radius: 4.0
+        }
+        draw_text +: {
+            color: #xe8ebf2
+            color_hover: #xe8ebf2
+            color_focus: #xffffff
+            color_empty: #x73798c
+            color_empty_hover: #x888fa4
+            color_empty_focus: #x888fa4
+            color_disabled: #x5c6170
+            text_style: theme.font_regular{ font_size: 7.7 }
+        }
+    }
+
     let SDot = RoundedView{
         width: 7
         height: 7
@@ -323,6 +378,7 @@ script_mod! {
     mod.widgets.SScrubSeg = SScrubSeg
     mod.widgets.SAllocNameBtn = SAllocNameBtn
     mod.widgets.SOptionCard = SOptionCard
+    mod.widgets.SDarkInput = SDarkInput
     mod.widgets.SDot = SDot
     mod.widgets.SReceiptPill = SReceiptPill
     mod.widgets.SChatBubble = SChatBubble

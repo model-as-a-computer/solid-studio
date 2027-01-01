@@ -3,7 +3,7 @@ use super::*;
 use solid_moldflow::{member, sla_slicer};
 
 #[derive(Clone, Copy)]
-pub(crate) struct AssignmentRules<'a> {
+pub struct AssignmentRules<'a> {
     pub pool: &'a [ProcessKind],
     pub pinned: &'a [String],
 }
@@ -58,12 +58,16 @@ impl ProcessAvailability {
     }
 
     pub(crate) fn single(p: &PartNode, pool: &[ProcessKind]) -> Self {
+        Self::check_geometry(p, pool, false)
+    }
+
+    fn check_geometry(p: &PartNode, pool: &[ProcessKind], preview: bool) -> Self {
         let m = &p.metrics;
         if p.is_purchased() {
             return Self::none(Unavailable::Hardware);
         }
         let size = m.bbox_size_mm.map(f64::from);
-        if !m.printable_solid() || size.iter().any(|v| !v.is_finite() || *v <= 0.) {
+        if (!preview && !m.printable_solid()) || size.iter().any(|v| !v.is_finite() || *v <= 0.) {
             return Self::none(Unavailable::Mesh);
         }
         // An older graph has no measured poses. The rotated bounding box
@@ -85,7 +89,7 @@ impl ProcessAvailability {
             if !pool.contains(&kind) {
                 return Some(Unavailable::Pool);
             }
-            if p.quote_for(kind).is_none() {
+            if (!preview || m.printable_solid()) && p.quote_for(kind).is_none() {
                 return Some(Unavailable::Missing);
             }
             member::size_limit(m.bbox_size_mm, kind.into(), sla).map(|_| Unavailable::Size)
@@ -174,8 +178,14 @@ impl ProcessAvailability {
 
 impl AssignmentRules<'_> {
     pub fn check(&self, members: &[&PartNode], k: ProcessKind) -> Result<(), String> {
+        self.check_routes(members, k, false)
+    }
+
+    // Preview skips only missing solid/quote checks on unresolved geometry.
+    // Preserve the intersection of supported poses for indivisible units.
+    pub(crate) fn check_routes(&self, members: &[&PartNode], k: ProcessKind, preview: bool) -> Result<(), String> {
         let first = *members.first().ok_or("没有选择制造成员")?;
-        let mut routes = ProcessAvailability::single(first, self.pool);
+        let mut routes = ProcessAvailability::check_geometry(first, self.pool, preview);
         for &p in members {
             if self.pinned.contains(&p.part_id) && k != p.assigned_process {
                 return Err(format!("{} · 已锁定工艺", p.display_name));
@@ -184,7 +194,7 @@ impl AssignmentRules<'_> {
                 return Err(format!("{} · 外购与自制需要单独确认", p.display_name));
             }
             if p.part_id != first.part_id {
-                let peer = ProcessAvailability::single(p, self.pool);
+                let peer = ProcessAvailability::check_geometry(p, self.pool, preview);
                 if k != ProcessKind::StandardHardware {
                     if let Some(reason) = peer.reason(AdaptProcess::from_process_kind(k)) {
                         return Err(format!(

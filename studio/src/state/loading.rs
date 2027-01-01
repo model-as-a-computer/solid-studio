@@ -217,6 +217,9 @@ impl StudioState {
         self.undo_stack.clear();
         self.redo_stack.clear();
         self.repaired_meshes.clear();
+        self.repair_feedback.clear();
+        self.show_repair_errors = false;
+        self.repair_markers = None;
         self.original_part_meshes.clear();
         self.last_fdm_nest_summary.clear();
         self.phase4 = process_prep::Phase4PrepState::default();

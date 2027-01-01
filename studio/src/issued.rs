@@ -149,7 +149,10 @@ pub(super) fn verify(
     inv.take(csv, "bom", "CSV")?;
     bom(root, p, m, gates, csv)?;
     use solid_ingest::assembly::guide::Plan;
-    let plan = Plan::read(&p.source, p.approved.keys().cloned())?;
+    let source = if p.input["workspace"]["settings"]["parts_only_subsystem"].is_null() {
+        p.source.as_path()
+    } else { Path::new("") };
+    let plan = Plan::read(source, p.approved.keys().cloned())?;
     let guide_ok = inv.pdf(GUIDE, "assembly", p.approved.len() + plan.extra_pages())?;
     let guide = fs::read(root.join(GUIDE)).map_err(|e| e.to_string())?;
     if gates[5]["sequence"] != json!(plan)

@@ -20,22 +20,18 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 use std::time::Instant;
 
-pub struct StagedAsyncRepair {
-    pub part_id: String,
-    pub new_meshbin_path: String,
-    pub new_metrics: crate::model::PartGeometryMetrics,
-    pub recommended: ProcessKind,
-    pub options: Vec<crate::model::ProcessOptionQuote>,
-    pub repaired_watertight: bool,
-}
-
 pub enum AsyncJobOutcome {
+    Subsystem(u64,String,Result<String,String>),
     KinematicSweep(Result<KinematicSweepReport, String>),
     InterferenceCheck(Result<solid_geometry::measure::InterferenceReport, String>),
+    RepairKernelCheck {
+        epoch: u64,
+        result: Result<String, String>,
+    },
     BatchRepair {
         attempted: usize,
-        staged: Vec<StagedAsyncRepair>,
-        errors: Vec<String>,
+        epoch: u64,
+        result: Result<super::repair::StagedBatch, String>,
     },
     DirectCad {
         part_id: String,
@@ -472,12 +468,37 @@ impl StudioState {
                         self.last_dcad_summary = format!("碰撞检测失败：{e}");
                         self.push_receipt(self.last_dcad_summary.clone());
                     }
+                    AsyncJobOutcome::RepairKernelCheck {epoch, result} => {
+                        if epoch == self.octos_bridge.project_epoch {
+                            let message = match result {
+                                Ok(id) => {
+                                    self.repair_kernel_status = format!("已验证 · {id}");
+                                    format!("修复内核 {id} 自检通过 · 下次修复时自动检查更新")
+                                }
+                                Err(e) => {
+                                    self.repair_kernel_status = "内核检查失败，未改动模型".into();
+                                    e
+                                }
+                            };
+                            self.last_dcad_summary = message.clone();
+                            self.push_receipt(message);
+                        }
+                    }
+                    AsyncJobOutcome::Subsystem(epoch,revision,result)=>{
+                        if epoch==self.octos_bridge.project_epoch{
+                            let mut msg=result.unwrap_or_else(|e|format!("选区导出失败 · {e}"));
+                            if revision!=self.engineering_fingerprint(){msg=format!("工程已变化，结果仅适用于原版本 · {msg}");}
+                            self.sub_editor.message=msg.clone();
+                            self.last_dcad_summary=msg.clone();
+                            self.push_receipt(msg);
+                        }
+                    }
                     AsyncJobOutcome::BatchRepair {
                         attempted,
-                        staged,
-                        errors,
+                        epoch,
+                        result,
                     } => {
-                        self.apply_staged_async_repairs(attempted, staged, errors);
+                        self.apply_staged_async_repairs(attempted, epoch, result);
                     }
                     AsyncJobOutcome::DirectCad {
                         part_id,

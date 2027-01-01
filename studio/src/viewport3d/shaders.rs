@@ -2,7 +2,7 @@
 
 use super::*;
 
-script_mod! {
+makepad_widgets::script_mod! {
     use mod.prelude.widgets.*
     use mod.widgets.*
     use mod.math.*

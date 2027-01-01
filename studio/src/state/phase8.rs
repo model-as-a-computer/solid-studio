@@ -19,6 +19,8 @@ pub struct RulerPin {
 
 #[derive(Clone, Debug, Default)]
 pub struct Ruler3dOverlay {
+    pub repair_points: Vec<[f32; 3]>,
+    pub deviation_point: Option<[f32; 3]>,
     pub mode_active: bool,
     pub pin_a_scene: Option<[f32; 3]>,
     pub pin_b_scene: Option<[f32; 3]>,
@@ -399,6 +401,12 @@ impl StudioState {
             ]
         };
 
+        if let Some(points) = self.selected_repair_markers() {
+            out.repair_points = points.iter().map(|&p| mm_to_scene(&self.selected_part_id, p)).collect();
+            out.deviation_point = self.repair_note(&self.selected_part_id)
+                .and_then(solid_geometry::repair::deviation_witness)
+                .map(|p| mm_to_scene(&self.selected_part_id, p));
+        }
         if let Some(a) = &self.phase8.ruler_pin_a {
             out.pin_a_scene = Some(mm_to_scene(&a.part_id, a.point_mm));
             if let Some(b) = &self.phase8.ruler_pin_b {

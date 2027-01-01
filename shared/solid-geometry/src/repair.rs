@@ -1,15 +1,21 @@
-//! Agent-First Pure-Rust Watertight Mesh Diagnostics & 4-Pass Repair Kernel.
+//! Watertight mesh diagnostics, local precision repair and legacy topology repair.
 //!
 //! Guarantees strict compatibility with `solid-ingest`'s `0.0001 mm` half-edge
 //! manifold gate (`boundary_edges == 0 && signed_vol6 > 1e-9`):
 //! - Pass 1: Quantized vertex welding + degenerate & duplicate face removal
 //! - Pass 2: Connected-shell consistent winding BFS + outward normal orientation + fin pruning
-//! - Pass 3: Boundary-loop extraction & planar ear-clipping hole fill
-//! - Pass 4: Guaranteed watertight 6-Kuhn Marching Tetrahedra solid closure (fallback or explicit)
+//! - Pass 3: Boundary-loop extraction, ear clipping and bounded 3D patching
+//! - Voxel remeshing is opt-in. Precision repair never uses it.
 
 use crate::{Point, Triangle};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
+
+mod deviation;
+mod precision;
+pub use deviation::{deviation_witness, verify_surface_deviation, SurfaceDeviation};
+
+pub const DEFAULT_PRECISION_MM: f64 = 0.05;
 
 type QKey = [i64; 3];
 
@@ -66,12 +72,50 @@ fn tri_area2(t: &Triangle) -> f64 {
 pub enum RepairStrategy {
     #[default]
     Auto,
+    #[serde(alias = "stitch", alias = "topology")]
     TopologyOnly,
+    #[serde(alias = "voxel", alias = "remesh")]
     VoxelRemesh,
+    Precision,
+}
+
+/// Manufacturing intent supplied by the host, independent of the preview tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RepairProcess {
+    Fdm, Sla, Sls, Mold, Cnc, SheetMetal, VacuumCast,
+}
+
+impl RepairProcess {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Fdm => "FDM",
+            Self::Sla => "SLA",
+            Self::Sls => "SLS/MJF",
+            Self::Mold => "注塑",
+            Self::Cnc => "CNC",
+            Self::SheetMetal => "钣金",
+            Self::VacuumCast => "硅胶复模",
+        }
+    }
+
+    pub fn guidance(self) -> &'static str {
+        match self {
+            Self::Fdm => "优先缝合、补面闭合轮廓，修后验证切片",
+            Self::Sla => "优先保留界面，不简化孔边，修后检查排液和吸杯",
+            Self::Sls => "优先配对接缝，不简化孔边，修后检查清粉通道",
+            Self::Mold => "优先保留接触面，不简化边缘，修后复核壁厚、拔模和分型",
+            Self::Cnc => "优先缝合，不自动封孔，复核孔位、基准和刀具可达性",
+            Self::SheetMetal => "仅修正拓扑和缝合，不自动封边，复核板厚和展开轮廓",
+            Self::VacuumCast => "优先按原面补缝，不简化边缘，复核母模外形及脱模",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RepairOptions {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<RepairProcess>,
     #[serde(default)]
     pub strategy: RepairStrategy,
     #[serde(default = "default_weld_tol")]
@@ -80,6 +124,40 @@ pub struct RepairOptions {
     pub voxel_pitch_mm: Option<f32>,
     #[serde(default = "default_max_hole_edges")]
     pub max_hole_edges: usize,
+    /// Optional for legacy strategies. Precision always has a finite limit.
+    #[serde(default)]
+    pub max_deviation_mm: Option<f64>,
+    /// An explicit design choice for open surfaces. Never inferred from
+    /// the deviation budget or part dimensions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheet_thickness_mm: Option<f64>,
+    /// Only Auto can use a fallback. Explicit VoxelRemesh is independent.
+    #[serde(default)]
+    pub allow_voxel_fallback: bool,
+}
+
+impl RepairOptions {
+    pub fn validate(&self) -> Result<(), String> {
+        let limit = self.deviation_limit();
+        if limit.is_some_and(|x| !x.is_finite() || x < 0.0) {
+            return Err("max_deviation_mm 必须为有限非负数".into());
+        }
+        if self.sheet_thickness_mm.is_some_and(|x| {
+            self.strategy != RepairStrategy::Precision
+                || !x.is_finite()
+                || x <= 0.
+                || x > limit.unwrap_or(0.) * 2.
+        }) {
+            return Err("薄片重建须选择精密模式，指定正厚度且半厚度不得超过偏差限值".into());
+        }
+        Ok(())
+    }
+
+    pub fn deviation_limit(&self) -> Option<f64> {
+        self.max_deviation_mm.or_else(|| {
+            (self.strategy == RepairStrategy::Precision).then_some(DEFAULT_PRECISION_MM)
+        })
+    }
 }
 
 fn default_weld_tol() -> f32 {
@@ -94,9 +172,13 @@ impl Default for RepairOptions {
     fn default() -> Self {
         Self {
             strategy: RepairStrategy::Auto,
+            process: None,
             weld_tol_mm: default_weld_tol(),
             voxel_pitch_mm: None,
             max_hole_edges: default_max_hole_edges(),
+            max_deviation_mm: None,
+            sheet_thickness_mm: None,
+            allow_voxel_fallback: false,
         }
     }
 }
@@ -117,13 +199,82 @@ pub struct MeshDefectReport {
     pub bbox_max_mm: [f32; 3],
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RepairResult {
     pub triangles: Vec<Triangle>,
     pub before: MeshDefectReport,
     pub after: MeshDefectReport,
     pub method: String,
     pub steps_applied: Vec<String>,
+    pub deviation: Option<SurfaceDeviation>,
+}
+
+/// Independently check an out-of-process candidate against the original
+/// triangles and the host's limits. Never trust the worker's metrics.
+pub fn recheck_repair(
+    source: &[Triangle],
+    opts: &RepairOptions,
+    candidate: &mut RepairResult,
+) -> Result<(), String> {
+    opts.validate()?;
+    let tris = &candidate.triangles;
+    crate::bounds(source)?;
+    crate::bounds(tris)?;
+    candidate.before = diagnose_mesh(source);
+    candidate.after = diagnose_mesh(tris);
+    let report = &candidate.after;
+    if !report.is_watertight && opts.strategy != RepairStrategy::TopologyOnly {
+        return Err("未通过水密检查".into());
+    }
+    match candidate.method.as_str() {
+        "already_watertight" if tris == source => {}
+        "precision" if opts.strategy == RepairStrategy::Precision => {}
+        "precision_sheet" if opts.sheet_thickness_mm.is_some() => {}
+        "topology_heal" | "topology_heal+hole_fill" | "topology_heal_0.005mm"
+            if matches!(
+                opts.strategy,
+                RepairStrategy::Auto | RepairStrategy::TopologyOnly
+            ) => {}
+        "topology_partial" if opts.strategy == RepairStrategy::TopologyOnly => {}
+        "voxel_remesh_closed"
+            if opts.strategy == RepairStrategy::VoxelRemesh
+                || (opts.strategy == RepairStrategy::Auto && opts.allow_voxel_fallback) => {}
+        _ => return Err("修复方法与请求不符".into()),
+    }
+    if opts.strategy == RepairStrategy::Precision
+        && (report.degenerate_triangles != 0
+            || report.duplicate_triangles != 0
+            || crate::registration::inspect(tris)?.defects()
+            || (report.shell_count > 1 && precision::has_collapsed_shell(tris)))
+    {
+        return Err("仍存在拓扑缺陷或零体积壳体".into());
+    }
+    candidate.deviation = opts
+        .deviation_limit()
+        .map(|limit| verify_surface_deviation(source, tris, limit))
+        .transpose()?;
+    Ok(())
+}
+
+/// Sample edge defects in spatial order, using the same grid as diagnose_mesh.
+pub fn defect_markers(tris: &[Triangle], capacity: usize) -> Vec<Point> {
+    let mut edges = HashMap::<(QKey, QKey), (usize, i32)>::new();
+    for t in tris {
+        let [a, b, c] = t.map(q_key_strict);
+        for (u, v) in [(a, b), (b, c), (c, a)] {
+            let entry = edges.entry((u.min(v), u.max(v))).or_default();
+            entry.0 += 1;
+            entry.1 += if u < v { 1 } else { -1 };
+        }
+    }
+    let mut bad: Vec<_> = edges.into_iter()
+        .filter_map(|(key, counts)| (counts != (2, 0)).then_some(key)).collect();
+    bad.sort_unstable();
+    let n = capacity.min(bad.len());
+    (0..n).map(|i| {
+        let (a, b) = bad[i * bad.len() / n];
+        std::array::from_fn(|k| ((a[k] as f64 + b[k] as f64) / 20_000.) as f32)
+    }).collect()
 }
 
 /// Exact topology & watertightness diagnosis matching `solid-ingest`'s `0.0001 mm` check.
@@ -487,7 +638,26 @@ impl IndexedSoup {
                     for &fi in adj {
                         by_p.entry(patch[fi]).or_default().push(fi);
                     }
-                    if by_p.values().all(|g| g.len() == 2) {
+                    let forward = |fi: usize| {
+                        let [a, b, c] = faces[fi];
+                        [(a, b), (b, c), (c, a)].contains(&ek)
+                    };
+                    let balanced = adj.iter().filter(|&&fi| forward(fi)).count() * 2 == adj.len();
+                    // Distinct triangulations of a shared planar interface
+                    // must not be paired back-to-back to form a flat shell.
+                    let ray = |i: usize| {
+                        let w = *faces[i].iter().find(|&&v| v != ek.0 && v != ek.1).unwrap();
+                        cross3(sub3(verts[ek.1], verts[ek.0]), sub3(verts[w], verts[ek.0]))
+                    };
+                    let overlaps = |i: usize, j: usize| {
+                        let (a, b) = (ray(i), ray(j));
+                        dot3(a, b) >= 0.999999 * (dot3(a, a) * dot3(b, b)).sqrt()
+                    };
+                    if by_p.values().all(|g| {
+                        g.len() == 2
+                            && !overlaps(g[0], g[1])
+                            && (!balanced || forward(g[0]) != forward(g[1]))
+                    }) {
                         let mut ps: Vec<(usize, usize)> =
                             by_p.into_values().map(|g| (g[0], g[1])).collect();
                         ps.sort_unstable();
@@ -528,8 +698,33 @@ impl IndexedSoup {
                             .collect();
                         angs.sort_by(|x, y| x.0.total_cmp(&y.0));
                         let mut ps = Vec::with_capacity(angs.len() / 2);
-                        for chunk in angs.chunks_exact(2) {
-                            ps.push((chunk[0].1, chunk[1].1));
+                        // A cyclic cut through a contact can pair two half-edges
+                        // pointing the same way and introduce a twist. Prefer
+                        // the mate on this sheet, then the closest sector.
+                        if balanced {
+                            let mut free: Vec<_> =
+                                angs.iter().copied().filter(|&(_, i)| !forward(i)).collect();
+                            let mut starts: Vec<_> =
+                                angs.iter().copied().filter(|&(_, i)| forward(i)).collect();
+                            starts
+                                .sort_by_key(|&(_, i)| !free.iter().any(|&(_, j)| overlaps(i, j)));
+                            for (angle, i) in starts {
+                                let k = free
+                                    .iter()
+                                    .enumerate()
+                                    .min_by_key(|&(_, &(other, j))| {
+                                        let delta =
+                                            (angle - other).rem_euclid(std::f32::consts::TAU);
+                                        (overlaps(i, j), patch[i] != patch[j], delta.to_bits(), j)
+                                    })
+                                    .unwrap()
+                                    .0;
+                                ps.push((i, free.swap_remove(k).1));
+                            }
+                        } else {
+                            for chunk in angs.chunks_exact(2) {
+                                ps.push((chunk[0].1, chunk[1].1));
+                            }
                         }
                         pairings.insert(ek, ps);
                     }
@@ -1454,20 +1649,57 @@ fn voxel_remesh_watertight(tris: &[Triangle], pitch_override: Option<f32>) -> Re
     }
 }
 
-/// Repair an arbitrary triangle mesh into a watertight, outward-oriented 2-manifold solid.
+/// A rejected candidate never leaves the kernel. TopologyOnly can still return
+/// partial diagnostics to library callers, but must not be committed as a solid.
 pub fn repair_mesh(tris: &[Triangle], opts: RepairOptions) -> Result<RepairResult, String> {
-    if tris.is_empty() {
-        return Err("网格为空，无法修复".into());
+    crate::bounds(tris)?;
+    opts.validate()?;
+    let limit = opts.deviation_limit();
+    let mut result = repair_candidate(tris, &opts)?;
+    if !result.after.is_watertight && opts.strategy != RepairStrategy::TopologyOnly {
+        return Err(format!(
+            "修复后未水密，拒绝应用（开边 {}，非流形边 {}，方向冲突 {}）",
+            result.after.open_edges, result.after.non_manifold_edges, result.after.flipped_edges
+        ));
     }
+    if let Some(limit) = limit {
+        let report = match result.deviation {
+            Some(report) => report,
+            None => verify_surface_deviation(tris, &result.triangles, limit)?,
+        };
+        result.steps_applied.push(format!(
+            "原面→修复面 {:.6} mm，修复面→原面 {:.6} mm，双向上界 {:.9} mm（限值 {limit} mm，采样 {} 点）",
+            report.original_to_repaired_mm, report.repaired_to_original_mm, report.upper_bound_mm,
+            report.samples
+        ));
+        result.deviation = Some(report);
+    }
+    Ok(result)
+}
+
+fn repair_candidate(tris: &[Triangle], opts: &RepairOptions) -> Result<RepairResult, String> {
     let before = diagnose_mesh(tris);
-    if before.is_watertight && opts.strategy != RepairStrategy::VoxelRemesh {
+    let precision = opts.strategy == RepairStrategy::Precision;
+    if before.is_watertight
+        && opts.strategy != RepairStrategy::VoxelRemesh
+        && (!precision
+            || (before.degenerate_triangles == 0
+                && before.duplicate_triangles == 0
+                && !crate::registration::inspect(tris)?.defects()
+                && (before.shell_count == 1 || !precision::has_collapsed_shell(tris))))
+    {
         return Ok(RepairResult {
             triangles: tris.to_vec(),
             after: before.clone(),
             before,
             method: "already_watertight".into(),
             steps_applied: vec!["原网格已通过水密实体检查".into()],
+            deviation: None,
         });
+    }
+
+    if precision {
+        return precision::repair(tris, before, opts);
     }
 
     let mut steps = Vec::new();
@@ -1481,6 +1713,7 @@ pub fn repair_mesh(tris: &[Triangle], opts: RepairOptions) -> Result<RepairResul
             after,
             method: "voxel_remesh_closed".into(),
             steps_applied: steps,
+            deviation: None,
         });
     }
 
@@ -1518,6 +1751,7 @@ pub fn repair_mesh(tris: &[Triangle], opts: RepairOptions) -> Result<RepairResul
             after,
             method: "topology_heal".into(),
             steps_applied: steps,
+            deviation: None,
         });
     }
 
@@ -1538,6 +1772,7 @@ pub fn repair_mesh(tris: &[Triangle], opts: RepairOptions) -> Result<RepairResul
                     after,
                     method: "topology_heal+hole_fill".into(),
                     steps_applied: steps,
+                    deviation: None,
                 });
             }
         }
@@ -1563,17 +1798,19 @@ pub fn repair_mesh(tris: &[Triangle], opts: RepairOptions) -> Result<RepairResul
                 after: after2,
                 method: "topology_heal_0.005mm".into(),
                 steps_applied: steps,
+                deviation: None,
             });
         }
     }
 
-    if opts.strategy == RepairStrategy::TopologyOnly {
+    if opts.strategy == RepairStrategy::TopologyOnly || !opts.allow_voxel_fallback {
         return Ok(RepairResult {
             triangles: candidate,
             before,
             after,
             method: "topology_partial".into(),
             steps_applied: steps,
+            deviation: None,
         });
     }
 
@@ -1587,6 +1824,7 @@ pub fn repair_mesh(tris: &[Triangle], opts: RepairOptions) -> Result<RepairResul
         after: after_vox,
         method: "voxel_remesh_closed".into(),
         steps_applied: steps,
+        deviation: None,
     })
 }
 
@@ -1651,6 +1889,268 @@ mod tests {
         assert!(res.after.is_watertight, "after={:?}", res.after);
         assert_eq!(res.after.boundary_edges, 0);
         assert!((res.after.signed_volume_cm3 - 8.0).abs() < 0.05);
+    }
+
+    fn precision() -> RepairOptions {
+        RepairOptions {
+            strategy: RepairStrategy::Precision,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn process_plans_distinguish_open_profiles_from_print_caps() {
+        let mut mesh = unit_box(0.08, 0.08, 2.);
+        mesh.drain(2..4);
+        for process in [RepairProcess::Fdm, RepairProcess::Cnc, RepairProcess::SheetMetal] {
+            let options = RepairOptions { process: Some(process), ..precision() };
+            let wire = serde_json::to_vec(&options).unwrap();
+            let options: RepairOptions = serde_json::from_slice(&wire).unwrap();
+            let result = repair_mesh(&mesh, options);
+            if process == RepairProcess::Fdm {
+                let ok = result.unwrap();
+                assert!(ok.after.is_watertight);
+                assert!(ok.deviation.unwrap().upper_bound_mm <= DEFAULT_PRECISION_MM);
+            } else {
+                assert!(result.unwrap_err().contains("未自动封闭"));
+            }
+        }
+    }
+
+    #[test]
+    fn all_processes_can_fix_winding_without_displacement() {
+        use RepairProcess::*;
+        let mut mesh = unit_box(10., 15., 5.);
+        mesh[0].swap(1,2);
+        for process in [Fdm, Cnc, SheetMetal, Mold, VacuumCast, Sla, Sls] {
+            let result = repair_mesh(&mesh, RepairOptions {
+                process: Some(process), max_deviation_mm: Some(0.), ..precision()
+            }).unwrap();
+            assert!(result.steps_applied[0].starts_with(process.label()));
+            assert_eq!(result.deviation.unwrap().upper_bound_mm, 0.);
+        }
+    }
+
+    #[test]
+    fn precision_sews_matching_rims_across_cells_and_keeps_other_faces_exact() {
+        let mut tris = unit_box(20., 20., 20.);
+        for p in tris[2..4].iter_mut().flatten() {
+            p[2] += 0.0037;
+        }
+        let result = repair_mesh(&tris, precision()).unwrap();
+        assert_eq!(result.method, "precision");
+        assert_eq!(result.triangles.len(), 12);
+        assert_eq!(result.triangles[..2], tris[..2]);
+        assert!(result.after.is_watertight);
+        let d = result.deviation.unwrap();
+        assert!(d.upper_bound_mm <= DEFAULT_PRECISION_MM && d.samples > 0);
+        // The original top is the anchor. The bridged strip is furthest
+        // from the original at half the 0.0037 mm gap.
+        assert!(
+            (d.repaired_to_original_mm - 0.00185).abs() < 0.00001,
+            "{d:?}"
+        );
+        let exact = repair_mesh(&result.triangles, precision()).unwrap();
+        assert_eq!(exact.triangles, result.triangles);
+        assert_eq!(exact.deviation.unwrap().upper_bound_mm, 0.0);
+    }
+
+    #[test]
+    fn precision_joins_three_cracked_fans_at_one_corner() {
+        let mut tris = unit_box(20., 20., 20.);
+        tris[2][0][2] += 0.0008;
+        tris[3][0][2] -= 0.0008;
+        let result = repair_mesh(&tris, precision()).unwrap();
+        assert!(result.after.is_watertight);
+        assert_eq!(result.triangles.len(), 12);
+        assert!(result.deviation.unwrap().upper_bound_mm < 0.002);
+    }
+
+    #[test]
+    fn precision_repairs_t_junction_and_touching_shells_locally() {
+        let mut tris = unit_box(10., 10., 10.);
+        let [a, b, c] = tris[2];
+        let mid = [5., 0., 10.];
+        tris[2] = [a, mid, c];
+        tris.push([mid, b, c]);
+        let res = repair_mesh(&tris, precision()).unwrap();
+        assert_eq!(res.triangles.len(), 14);
+        assert!(res.after.is_watertight);
+        assert!(res.deviation.unwrap().original_to_repaired_mm < 1e-9);
+
+        let mut joined = unit_box(10., 10., 10.);
+        joined.extend(
+            unit_box(10., 10., 10.)
+                .into_iter()
+                .map(|t| t.map(|[x, y, z]| [x + 10., y + 10., z])),
+        );
+        let res = repair_mesh(&joined, precision()).unwrap();
+        assert_eq!(res.before.non_manifold_edges, 1);
+        assert_eq!(res.after.non_manifold_edges, 0);
+        assert_eq!(res.after.shell_count, 2);
+        assert!(res.deviation.unwrap().upper_bound_mm < 0.001);
+    }
+
+    #[test]
+    fn precision_removes_multi_face_fin_but_rejects_large_surface_loss() {
+        let mut tris = unit_box(20., 20., 20.);
+        let (a, b, c, d) = (
+            [0., 0., 0.],
+            [20., 0., 0.],
+            [0., 0.5, 0.002],
+            [20., 0.5, 0.002],
+        );
+        tris.extend([[a, b, d], [a, d, c]]);
+        let res = repair_mesh(&tris, precision()).unwrap();
+        assert_eq!(res.triangles, tris[..12]);
+        let d = res.deviation.unwrap();
+        assert!(d.original_to_repaired_mm > 0.0019);
+        assert_eq!(d.repaired_to_original_mm, 0.);
+        let mut strict = precision();
+        strict.max_deviation_mm = Some(0.001);
+        assert!(repair_mesh(&tris, strict).unwrap_err().contains("偏差超限"));
+    }
+
+    #[test]
+    fn precision_sheet_reconstruction_is_explicit_and_preserves_solid_neighbors() {
+        let solid = unit_box(1., 1., 1.);
+        let mut tris = solid.clone();
+        let [a, b, c, d] = [[3., 0., 0.], [4., 0., 0.], [4., 1., 0.], [3., 1., 0.]];
+        tris.extend([[a, b, c], [a, c, d]]);
+        assert!(repair_mesh(&tris, precision()).is_err());
+        let mut opts = precision();
+        for thickness in [-1., 0., 0.101, f64::NAN, f64::INFINITY] {
+            opts.sheet_thickness_mm = Some(thickness);
+            assert!(repair_mesh(&tris, opts.clone()).is_err());
+        }
+        opts.sheet_thickness_mm = Some(0.02);
+        let result = repair_mesh(&tris, opts.clone()).unwrap();
+        assert_eq!(result.method, "precision_sheet");
+        assert!(result.after.is_watertight);
+        assert_eq!(result.after.shell_count, 2);
+        assert!((result.after.signed_volume_cm3 - 0.00102).abs() < 1e-9);
+        assert!(solid.iter().all(|t| result.triangles.contains(t)));
+        assert!(result.deviation.unwrap().upper_bound_mm <= DEFAULT_PRECISION_MM);
+        assert_eq!(repair_mesh(&solid, opts.clone()).unwrap().triangles, solid);
+        opts.strategy = RepairStrategy::Auto;
+        assert!(repair_mesh(&tris, opts).is_err());
+    }
+
+    #[test]
+    fn precision_rejects_closed_zero_volume_shell_beside_valid_solid() {
+        let mut tris = unit_box(1., 1., 1.);
+        let [a, b, c, d] = [[3., 0., 0.], [4., 0., 0.], [4., 1., 0.], [3., 1., 0.]];
+        tris.extend([[a, b, c], [a, c, d], [b, a, d], [b, d, c]]);
+        assert!(repair_mesh(&tris, precision()).is_err());
+    }
+
+    #[test]
+    fn precision_sheet_omits_redundant_face_only_within_the_bound() {
+        let mut tris = unit_box(1., 1., 1.);
+        // The small patch almost coincides with a solid face. The second
+        // one is isolated and needs the explicitly requested thickness.
+        tris.push([[0.1, 0.2, 1.01], [0.3, 0.5, 1.01], [0.1, 0.5, 1.01]]);
+        tris.push([[3., 0., 0.], [4., 0., 0.], [4., 1., 0.]]);
+        let mut opts = precision();
+        opts.sheet_thickness_mm = Some(0.02);
+        let result = repair_mesh(&tris, opts).unwrap();
+        assert_eq!(result.after.shell_count, 2);
+        assert!(result.after.is_watertight);
+        assert!(result.deviation.unwrap().upper_bound_mm <= DEFAULT_PRECISION_MM);
+        assert!(result.steps_applied.iter().any(|s| s.contains("移除 1 个")));
+    }
+
+    #[test]
+    fn precision_fills_concave_nonplanar_rim_without_moving_vertices() {
+        let floor = [
+            [0., 0., 0.],
+            [0.04, 0., 0.],
+            [0.04, 0.01, 0.],
+            [0.01, 0.01, 0.],
+            [0.01, 0.04, 0.],
+            [0., 0.04, 0.],
+        ];
+        let mut top = floor.map(|[x, y, _]| [x, y, 1.]);
+        top[3][2] += 0.001;
+        let mut tris = vec![];
+        for [a, b, c] in [[0, 3, 1], [1, 3, 2], [0, 5, 3], [5, 4, 3]] {
+            tris.push([floor[a], floor[b], floor[c]]);
+        }
+        for i in 0..6 {
+            let j = (i + 1) % 6;
+            tris.extend([[floor[i], floor[j], top[j]], [floor[i], top[j], top[i]]]);
+        }
+        let res = repair_mesh(&tris, precision()).unwrap();
+        assert_eq!(res.triangles[..tris.len()], tris);
+        assert_eq!(res.triangles.len(), tris.len() + 4);
+        assert!(res.after.is_watertight);
+        for t in &res.triangles[tris.len()..] {
+            let x = t.iter().map(|p| p[0]).sum::<f32>() / 3.;
+            let y = t.iter().map(|p| p[1]).sum::<f32>() / 3.;
+            assert!(x <= 0.01 || y <= 0.01);
+        }
+    }
+
+    #[test]
+    fn precision_checks_patch_interiors_and_never_falls_back_to_voxels() {
+        let mut tris = unit_box(20., 20., 20.);
+        tris.drain(2..4);
+        let mut opts = precision();
+        opts.allow_voxel_fallback = true;
+        let err = repair_mesh(&tris, opts.clone()).unwrap_err();
+        assert!(err.contains("偏差超限") && err.contains("10.00000000"));
+        opts.max_hole_edges = 3;
+        assert!(repair_mesh(&tris, opts).is_err());
+        let old: RepairOptions =
+            serde_json::from_str(r#"{"strategy":"auto","max_hole_edges":3}"#).unwrap();
+        assert!(!old.allow_voxel_fallback);
+        assert!(repair_mesh(&tris, old.clone()).is_err());
+        let explicit = RepairOptions {
+            allow_voxel_fallback: true,
+            ..old
+        };
+        let vox = repair_mesh(&tris, explicit).unwrap();
+        assert_eq!(vox.method, "voxel_remesh_closed");
+        for name in [
+            "stitch",
+            "topology_only",
+            "voxel",
+            "voxel_remesh",
+            "precision",
+        ] {
+            let _: RepairStrategy = serde_json::from_value(serde_json::json!(name)).unwrap();
+        }
+        for limit in [-1.0, f64::INFINITY, f64::NAN] {
+            let mut opts = precision();
+            opts.max_deviation_mm = Some(limit);
+            assert!(repair_mesh(&tris, opts).is_err());
+        }
+    }
+
+    #[test]
+    fn deviation_refines_beyond_vertices_midpoints_and_centroid() {
+        let mut rim = vec![];
+        for i in 0..8 {
+            for j in 0..8 {
+                if (i, j) == (1, 2) {
+                    continue;
+                }
+                let (x, y) = (i as f32, j as f32);
+                let (a, b, c, d) = (
+                    [x, y, 0.],
+                    [x + 1., y, 0.],
+                    [x + 1., y + 1., 0.],
+                    [x, y + 1., 0.],
+                );
+                rim.extend([[a, b, c], [a, c, d]]);
+            }
+        }
+        let square = [
+            [[0., 0., 0.], [8., 0., 0.], [8., 8., 0.]],
+            [[8., 8., 0.], [0., 8., 0.], [0., 0., 0.]],
+        ];
+        assert!(verify_surface_deviation(&rim, &square, 0.05).is_err());
+        assert!(verify_surface_deviation(&square, &rim, 0.05).is_err());
     }
 
     #[test]

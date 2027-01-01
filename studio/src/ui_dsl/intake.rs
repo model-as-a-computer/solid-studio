@@ -1,4 +1,5 @@
 use makepad_widgets::*;
+pub(crate) const TREE:&[&[LiveId]]=&[ids!(sub_t0),ids!(sub_t1),ids!(sub_t2),ids!(sub_t3),ids!(sub_t4)];
 
 macro_rules! studio_intake_panel {
     (
@@ -93,7 +94,7 @@ macro_rules! studio_intake_panel {
                 btn_goals_repair_solids := SChipBtn{
                     visible: false
                     width: Fill
-                    text: "🔧 一键修复非水密实体"
+                    text: "🔧 精密修复非水密实体"
                     padding: Inset{left: 8, right: 8, top: 5, bottom: 5}
                     draw_bg +: {
                         color: #x2b2214
@@ -102,6 +103,7 @@ macro_rules! studio_intake_panel {
                     }
                     draw_text +: { color: #xffd488, font_size: 8.1 }
                 }
+                goals_repair_note := SWrapMuted{ visible:false text:"" draw_text +:{color:#xffd488} }
                 imp_solve := SEmeraldBtn{width:Fill text:"确认目标并生成多工艺方案"}
                 imp_keep := SBtn{width:Fill text:"仅确认目标"}
                 imp_references := SBtn{width:Fill text:"比对旧版装配与 BOM"}
@@ -160,10 +162,15 @@ macro_rules! studio_intake_panel {
                         lbl_imp_prog := SLabelBold{ text: "0/0 (0%)", draw_text +: { color: #x6ce4a0 } }
                     }
                     lbl_imp_meta := SLabelMuted{ text: "0 组制造单元 · 0 组不可分" }
+                    repair_kernel_row := View{
+                        visible: false width: Fill height: Fit flow: Right spacing: 5 align: Align{y:0.5}
+                        lbl_repair_kernel := SWrapMuted{width: Fill text:"修复前自动检查更新"}
+                        btn_check_repair_kernel := SChipBtn{text:"检查修复内核"}
+                    }
                     btn_repair_solids := SChipBtn{
                         visible: false
                         width: Fill
-                        text: "🔧 一键修复待修复实体"
+                        text: "🔧 精密修复非水密实体"
                         padding: Inset{left: 7, right: 7, top: 4, bottom: 4}
                         draw_bg +: {
                             color: #x2b2214
@@ -172,11 +179,39 @@ macro_rules! studio_intake_panel {
                         }
                         draw_text +: { color: #xffd488, font_size: 7.9 }
                     }
+                    repair_part_note := SWrapMuted{visible:false text:"" draw_text +:{color:#xffd488}}
+                    btn_repair_current := SChipBtn{visible:false width:Fill text:"按工艺修复选中件"}
+                    repair_diagnostics := View{
+                        visible:false width:Fill height:Fit flow:Down spacing:4
+                        View{
+                            width:Fill height:Fit flow:Right spacing:4
+                            btn_repair_list := SChipBtn{width:Fill text:"失败清单"}
+                            btn_repair_marks := SChipBtn{width:Fill text:"标记原网格异常边"}
+                        }
+                        repair_list_scroll := ScrollYView{
+                            visible:false width:Fill height:132 flow:Down
+                            repair_list_text := SWrapMuted{width:Fill text:""}
+                        }
+                    }
+                    sheet_repair_options := View{
+                        visible:false width:Fill height:Fit flow:Down spacing:4
+                        SWrapMuted{text:"薄片重建会改变体积，可能形成独立壳体。请确认所选曲面是薄片，且厚度有设计依据。"}
+                        View{
+                            width:Fill height:Fit flow:Right spacing:5 align:Align{y:0.5}
+                            sheet_repair_mm := SDarkInput{
+                                height: 24
+                                empty_text: "厚度 mm"
+                            }
+                            btn_rebuild_selected := SChipBtn{text:"重建选中件"}
+                            btn_rebuild_sheets := SChipBtn{text:"重建剩余件"}
+                        }
+                    }
                 }
 
                 View{
                     width: Fill, height: Fit, flow: Right, align: Align{y: 0.5}
-                    SLabelBold{ text: "装配树与不可分整体", draw_text +: { font_size: 8.3 } }
+                    SLabelBold{ text: "装配树", draw_text +: { font_size: 8.3 } }
+                    sub_toggle := SChipBtn{text:"编辑子系统"}
                     View{ width: Fill, height: 1 }
                     unit_hint := SLabelMuted{ text: "任意件可独立打开" }
                     unit_pages := View{
@@ -188,17 +223,100 @@ macro_rules! studio_intake_panel {
                 }
 
                 $( $units := SRowBtn{ text: "" } )+
+                sub_editor := SCard{
+                    visible: false
+                    width: Fill
+                    height: Fit
+                    flow: Down
+                    spacing: 4
+                    padding: Inset{left: 8, right: 8, top: 6, bottom: 6}
+                    draw_bg +: { color: #x181c24, border_color: #x2e4c58 }
+                    sub_status := SWrapMuted{ width: Fill, text: "", draw_text +: { color: #xc6d6ea, font_size: 7.5 } }
+                    View{
+                        width: Fill, height: Fit, flow: Down, spacing: 2
+                        sub_t0 := SRowBtn{ width: Fill, text: "", padding: Inset{left: 6, right: 6, top: 2.5, bottom: 2.5} }
+                        sub_t1 := SRowBtn{ width: Fill, text: "", padding: Inset{left: 6, right: 6, top: 2.5, bottom: 2.5} }
+                        sub_t2 := SRowBtn{ width: Fill, text: "", padding: Inset{left: 6, right: 6, top: 2.5, bottom: 2.5} }
+                        sub_t3 := SRowBtn{ width: Fill, text: "", padding: Inset{left: 6, right: 6, top: 2.5, bottom: 2.5} }
+                        sub_t4 := SRowBtn{ width: Fill, text: "", padding: Inset{left: 6, right: 6, top: 2.5, bottom: 2.5} }
+                    }
+                    View{
+                        width: Fill, height: Fit, flow: Right, spacing: 3
+                        sub_suggest := SChipBtn{ width: Fill, text: "前缀建议", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
+                        sub_accept := SChipBtn{ text: "采纳选区", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                        sub_fold := SChipBtn{ text: "折叠", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                        sub_page := SChipBtn{ text: "1/1", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                    }
+                    View{
+                        width: Fill, height: Fit, flow: Right, spacing: 3
+                        sub_tab_members := SChipBtn{ width: Fill, text: "成员归属", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
+                        sub_tab_versions := SChipBtn{ width: Fill, text: "版本与工艺", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
+                        sub_tab_analyze := SChipBtn{ width: Fill, text: "成本与交付", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
+                    }
+                    sub_pane_members := View{
+                        width: Fill, height: Fit, flow: Down, spacing: 4
+                        sub_path := SDarkInput{
+                            empty_text: "子系统路径，如 左臂/腕部"
+                        }
+                        View{
+                            width: Fill, height: Fit, flow: Right, spacing: 3
+                            sub_move := SChipBtn{ width: Fill, text: "新建或移入", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
+                            sub_release := SChipBtn{ text: "移出", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                            sub_filter := SChipBtn{ text: "全选筛选", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                            sub_clear := SChipBtn{ text: "清空", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                        }
+                    }
+                    sub_pane_versions := View{
+                        visible: false, width: Fill, height: Fit, flow: Down, spacing: 4
+                        View{
+                            width: Fill, height: Fit, flow: Right, spacing: 3, align: Align{y: 0.5}
+                            sub_name := SDarkInput{
+                                empty_text: "版本或工艺方案名…"
+                            }
+                            sub_save := SChipBtn{ text: "存划分", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                            sub_new := SChipBtn{ text: "空白", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                        }
+                        View{
+                            width: Fill, height: Fit, flow: Right, spacing: 3, align: Align{y: 0.5}
+                            sub_vprev := SChipBtn{ text: "◀", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                            sub_version := SWrapMuted{ width: Fill, text: "" }
+                            sub_vnext := SChipBtn{ text: "▶", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                            sub_compare := SChipBtn{ text: "差异", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                            sub_switch := SChipBtn{ text: "切换", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                        }
+                        View{
+                            width: Fill, height: Fit, flow: Right, spacing: 3
+                            sub_process := SChipBtn{ width: Fill, text: "FDM ▸", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
+                            sub_assign := SChipBtn{ text: "试选工艺", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                            sub_repair := SChipBtn{ text: "按工艺修复", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                        }
+                        sub_route := SWrapMuted{ width: Fill, text: "" }
+                        View{
+                            width: Fill, height: Fit, flow: Right, spacing: 3
+                            sub_route_save := SChipBtn{ width: Fill, text: "存整机工艺", padding: Inset{left: 4, right: 4, top: 2, bottom: 2} }
+                            sub_route_next := SChipBtn{ text: "下一版", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                            sub_diff := SChipBtn{ text: "差异", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                            sub_apply := SChipBtn{ text: "整机切换", padding: Inset{left: 5, right: 5, top: 2, bottom: 2} }
+                        }
+                    }
+                    sub_pane_analyze := View{
+                        visible: false, width: Fill, height: Fit, flow: Down, spacing: 4
+                        sub_cost_detail := SWrapMuted{ width: Fill, text: "", draw_text +: { color: #x9be8be, font_size: 7.4 } }
+                        View{
+                            width: Fill, height: Fit, flow: Right, spacing: 3
+                            sub_study := SChipBtn{ width: Fill, text: "静载与比价", padding: Inset{left: 4, right: 4, top: 2.5, bottom: 2.5} }
+                            sub_export := SChipBtn{ text: "评审包", padding: Inset{left: 5, right: 5, top: 2.5, bottom: 2.5} }
+                            sub_factory := SChipBtn{ text: "制造交付", padding: Inset{left: 5, right: 5, top: 2.5, bottom: 2.5} }
+                        }
+                    }
+                    sub_feedback := SWrapMuted{ visible: false, width: Fill, text: "", draw_text +: { color: #xffd488, font_size: 7.4 } }
+                }
 
                 // Filterable + Paginated 8-Row Part Browser (handles 28-part to 131+-part assemblies cleanly!)
                 View{
                     width: Fill, height: Fit, flow: Right, align: Align{y: 0.5}, spacing: 4
-                    part_filter_input := TextInput{
-                        width: Fill
-                        height: 23
+                    part_filter_input := SDarkInput{
                         empty_text: "过滤部件名…"
-                        padding: Inset{left: 6, right: 6, top: 3, bottom: 3}
-                        draw_bg +: { color: #x191a1f, border_size: 1.0, border_color: #x343640, border_radius: 4.0 }
-                        draw_text +: { color: #xe8ebf2, text_style: theme.font_regular{ font_size: 7.7 } }
                     }
                     btn_parts_scope := SChipBtn{ text: "全部", padding: Inset{left: 5, right: 5, top: 2.5, bottom: 2.5} }
                     btn_parts_prev := SChipBtn{ text: "◀", padding: Inset{left: 5, right: 5, top: 2.5, bottom: 2.5} }

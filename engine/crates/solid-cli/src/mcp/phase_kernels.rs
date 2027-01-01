@@ -10,7 +10,7 @@ use solid_domain::solid_geometry::{
     interop::{self, InteropPart},
     kinematics, measure,
     mold_dfm::{self, MoldDfmRequest},
-    repair::{self, RepairOptions, RepairStrategy},
+    repair::{self, RepairOptions},
     sheet_metal::{self, SheetMaterial, SheetMetalRequest},
     vacuum_casting::{self, VacuumCastRequest, VacuumResin},
     Triangle,
@@ -49,7 +49,8 @@ fn kernel_slug(raw: &str) -> String {
 struct RepairArgs<'a> {
     part_id: Option<&'a str>,
     mesh_path: Option<PathBuf>,
-    strategy: Option<&'a str>,
+    #[serde(flatten)]
+    options: RepairOptions,
     output_stl: Option<PathBuf>,
 }
 
@@ -195,24 +196,12 @@ impl McpServer {
     pub(super) fn geometry_repair_watertight(&mut self, args: &Value) -> Result<Value, ToolError> {
         let req: RepairArgs = input(args)?;
         let (label, tris) = self.resolve_kernel_mesh(req.part_id, req.mesh_path.as_deref())?;
-        let strategy = match req
-            .strategy
-            .unwrap_or("auto")
-            .trim()
-            .to_ascii_lowercase()
-            .as_str()
-        {
-            "stitch" | "topology" => RepairStrategy::TopologyOnly,
-            "voxel" | "remesh" => RepairStrategy::VoxelRemesh,
-            _ => RepairStrategy::Auto,
-        };
-        let res = repair::repair_mesh(
-            &tris,
-            RepairOptions {
-                strategy,
-                ..Default::default()
-            },
-        )?;
+        let strategy = req.options.strategy;
+        let thickness = req.options.sheet_thickness_mm;
+        let res = repair::repair_mesh(&tris, req.options)?;
+        if !res.after.is_watertight && req.output_stl.is_some() {
+            return Err("修复后仍非水密，未写入 STL".into());
+        }
         let mut written_stl: Option<String> = None;
         if let Some(out) = req.output_stl {
             if let Some(parent) = out.parent() {
@@ -224,6 +213,9 @@ impl McpServer {
         }
         Ok(json!({
             "part_id": label,
+            "strategy": strategy,
+            "sheet_thickness_mm": thickness.filter(|_| res.method == "precision_sheet"),
+            "deviation": res.deviation,
             "method": res.method,
             "steps_applied": res.steps_applied,
             "before": res.before,

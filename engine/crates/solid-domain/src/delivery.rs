@@ -127,3 +127,26 @@ pub struct ProjectLifecycleOpReport {
     pub chat_turns: Vec<ChatHistoryTurn>,
     pub projects: Vec<LifecycleProjectSummary>,
 }
+
+/// A parts-only issue has its own revision and cannot attest robot motion or
+/// installation into the parent assembly. Keys are canonical engine part IDs.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SubsystemIssue {
+    pub parent_revision: String,
+    pub version: String,
+    pub member_paths: std::collections::BTreeMap<String, String>,
+}
+
+impl SubsystemIssue {
+    pub fn revision(&self) -> Result<String, String> {
+        use sha2::{Digest, Sha256};
+        if self.member_paths.is_empty() || self.parent_revision.len() != 64
+            || !self.parent_revision.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err("Invalid subsystem revision".into());
+        }
+        let bytes = serde_json::to_vec(&("subsystem-parts-v1", self)).map_err(|e| e.to_string())?;
+        Ok(format!("{:x}", Sha256::digest(bytes)))
+    }
+}

@@ -1,7 +1,7 @@
 [
   {
     "name": "geometry_repair_watertight",
-    "description": "Diagnose and repair non-watertight triangle meshes (holes, inverted normals, non-manifold edges, open shells) into watertight printable solids using pure-Rust topology stitch or voxel watertight remesh.",
+    "description": "Repair mesh topology. Precision uses adaptive seam stitching, local reconstruction and bidirectional surface checks. Rejected repairs are never exported. Voxel remeshing requires explicit opt-in.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -15,8 +15,23 @@
         },
         "strategy": {
           "type": "string",
-          "enum": ["auto", "stitch", "voxel"],
+          "enum": ["auto", "precision", "topology_only", "voxel_remesh", "stitch", "topology", "voxel", "remesh"],
           "default": "auto"
+        },
+        "max_deviation_mm": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Maximum bidirectional surface deviation in mm. Defaults to 0.05 for precision. Optional for legacy strategies."
+        },
+        "sheet_thickness_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Explicit design change for precision only. Reconstruct open surfaces with a user-specified nominal thickness after local repair fails. Half the thickness must not exceed the deviation limit."
+        },
+        "allow_voxel_fallback": {
+          "type": "boolean",
+          "default": false,
+          "description": "Permit voxel fallback only in auto. Precision and topology_only never use it."
         },
         "output_stl": {
           "type": "string",

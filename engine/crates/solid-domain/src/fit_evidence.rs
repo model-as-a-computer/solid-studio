@@ -1,6 +1,7 @@
 //! Shared evidence for the assembly gate. Desktop and issuer both check
 //! the actual pairs, frame records, declared joint coverage and histogram.
 use super::*;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

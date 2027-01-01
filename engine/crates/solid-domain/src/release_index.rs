@@ -71,6 +71,16 @@ pub fn audit_manifest(m: &Value) -> Result<ReleaseIndex, String> {
         .filter(|parts| !parts.is_empty())
         .ok_or("Missing process assignments")?;
     let inputs = &m["inputs"];
+    if let Some(value) = inputs["settings"].get("parts_only_subsystem") {
+        let scope: crate::SubsystemIssue =
+            serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+        if scope.revision()? != m["revision"]
+            || scope.member_paths.len() != parts.len()
+            || !parts.keys().all(|id| scope.member_paths.contains_key(id))
+        {
+            return Err("Subsystem revision or member inventory mismatch".into());
+        }
+    }
     let mut confirmed = HashSet::new();
     if !inputs.is_null() || !m["revision"].is_null() {
         if !digest(&m["revision"])
@@ -213,6 +223,25 @@ mod tests {
             "inputs":{"committed":["x"],"source_sha256":"b".repeat(64),"revision":"a".repeat(64)},
             "release_gates_total":8,"release_gates_passed":8,"release_gates":gates,
             "total_files":files.len(),"files":files})
+    }
+
+    #[test]
+    fn subsystem_paths_and_members_are_bound_to_issue() {
+        let mut m = index();
+        let mut scope = crate::SubsystemIssue {
+            parent_revision: "a".repeat(64),
+            version: "V1".into(),
+            member_paths: [("x".into(), "Arm/Wrist".into())].into(),
+        };
+        for valid in [true, false] {
+            m["revision"] = json!(scope.revision().unwrap());
+            m["inputs"]["revision"] = m["revision"].clone();
+            m["inputs"]["settings"]["parts_only_subsystem"] = json!(scope);
+            assert_eq!(audit_manifest(&m).is_ok(), valid);
+            m["inputs"]["settings"]["parts_only_subsystem"]["version"] = json!("V2");
+            assert!(audit_manifest(&m).is_err());
+            scope.member_paths.insert("extra".into(), "Arm".into());
+        }
     }
 
     #[test]

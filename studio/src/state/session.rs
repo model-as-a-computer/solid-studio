@@ -293,6 +293,8 @@ impl StudioState {
         self.workspace = workspace::Workspace::default();
         self.engineering=engineering::Engineering::default();
         self.graph = None;
+        self.subsystems = Default::default();
+        self.sub_editor = Default::default();
         self.clear_fdm_preview();
         self.optimizer_result = None;
         self.last_delivery = None;

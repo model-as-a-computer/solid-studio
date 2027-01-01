@@ -144,8 +144,42 @@ pub fn export_revision(
     if asm.loaded_source_sha256 != publication.digest {
         return Err("The input changed after import. Reload before exporting.".into());
     }
+    let scoped = revision.and_then(|r| r.settings.get("parts_only_subsystem"));
+    if let (Some(value), Some(r)) = (scoped, revision) {
+        let scope: solid_domain::SubsystemIssue =
+            serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+        if scope.revision()? != r.revision || !r.settings["criteria"].is_null() {
+            return Err("Invalid subsystem revision or whole-robot criteria".into());
+        }
+        let includes = |id: &String| scope.member_paths.contains_key(id);
+        for unit in &asm.units {
+            if unit.locked_indivisible && unit.part_ids.iter().any(includes)
+                && !unit.part_ids.iter().all(includes)
+            {
+                return Err(format!("Partial locked unit {}", unit.unit_id));
+            }
+        }
+        asm.parts.retain(|p| includes(&p.part_id));
+        if asm.parts.len() != scope.member_paths.len() {
+            return Err("Unknown subsystem members".into());
+        }
+        asm.units.clear(); // bind_assignments rebuilds from the checked revision.
+        asm.assembly_name = format!("Subsystem parts · {}", scope.version);
+    }
     let mut nominal = asm.clone();
     release::bind_assignments(&mut asm, req.unit_overrides, revision)?;
+    if scoped.is_some() {
+        // Publication still verifies the original source before and after issue.
+        // Do not copy the parent URDF or apply its joints to an incomplete graph.
+        for graph in [&mut asm, &mut nominal] {
+            graph.source_path.clear();
+            graph.source_format = "subsystem".into();
+            for axis in 0..3 {
+                graph.bbox_min_mm[axis] = graph.parts.iter().map(|p| p.metrics.bbox_min_mm[axis]).fold(f32::INFINITY, f32::min);
+                graph.bbox_max_mm[axis] = graph.parts.iter().map(|p| p.metrics.bbox_max_mm[axis]).fold(f32::NEG_INFINITY, f32::max);
+            }
+        }
+    }
     for (design, issued) in nominal.parts.iter_mut().zip(&asm.parts) {
         design.assigned_process = issued.assigned_process;
     }

@@ -11,6 +11,7 @@ pub mod dial_gauge;
 pub mod dock_splitter;
 pub mod drawing_view;
 pub mod fab_beads;
+mod mcp_transport;
 pub mod model;
 mod pack;
 mod document_files;

@@ -8,6 +8,7 @@ impl App {
             return;
         };
 
+        vp.subsystem_selection = self.state.subsystem_selecting().then(|| self.state.sub_editor.selected.clone());
         if self.state.top_stage==TopStage::Ship {
             if let Some((beads,layer))=self.state.virtual_layer() {
                 let job=&self.state.printer_job;
