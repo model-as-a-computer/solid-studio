@@ -226,17 +226,69 @@ pub fn resolve_occt_cli_bin() -> Option<PathBuf> {
         .or_else(|| find_on_path("solid-occt-cli"))
 }
 
-/// Resolve the real user home even inside Relax JIT's private `HOME` sandbox.
-pub fn resolve_real_home() -> Option<PathBuf> {
-    for key in ["SOLID_REAL_HOME", "SOLID_INPUT_HOME"] {
-        if let Some(v) = std::env::var_os(key).filter(|s| !s.is_empty()) {
-            let p = PathBuf::from(v);
-            if p.is_dir() {
-                return Some(p);
+fn has_agent_config_dir(home: &Path) -> bool {
+    home.join(".codex").is_dir()
+        || home.join(".octos").is_dir()
+        || home.join(".gemini").is_dir()
+}
+
+fn infer_os_user_homes() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for key in ["USER", "LOGNAME"] {
+        if let Ok(user) = std::env::var(key) {
+            let u = user.trim();
+            if !u.is_empty() && !u.contains(['/', '\\']) {
+                #[cfg(target_os = "macos")]
+                out.push(PathBuf::from("/Users").join(u));
+                #[cfg(all(unix, not(target_os = "macos")))]
+                out.push(PathBuf::from("/home").join(u));
             }
         }
     }
-    user_home()
+    // If launched with an isolated temp `HOME`, a user-installed CLI path like
+    // `/Users/<user>/.local/bin/codex` still reveals the real user home.
+    for key in ["SOLID_CODEX_CLI", "SOLID_AGY_CLI", "SOLID_OCTOS_CLI"] {
+        if let Some(v) = std::env::var_os(key).filter(|s| !s.is_empty()) {
+            let p = PathBuf::from(v);
+            if let Some(home) = p
+                .parent()
+                .and_then(Path::parent)
+                .and_then(Path::parent)
+            {
+                if home.is_dir() && !out.iter().any(|existing| existing == home) {
+                    out.push(home.to_path_buf());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Resolve the real user home even inside Relax JIT's or a wrapper script's private `HOME` sandbox.
+pub fn resolve_real_home() -> Option<PathBuf> {
+    let mut primary: Vec<PathBuf> = Vec::new();
+    for key in ["SOLID_REAL_HOME", "SOLID_INPUT_HOME"] {
+        if let Some(v) = std::env::var_os(key).filter(|s| !s.is_empty()) {
+            let p = PathBuf::from(v);
+            if p.is_dir() && !primary.iter().any(|existing| existing == &p) {
+                primary.push(p);
+            }
+        }
+    }
+    if let Some(h) = user_home().filter(|p| p.is_dir()) {
+        if !primary.iter().any(|existing| existing == &h) {
+            primary.push(h);
+        }
+    }
+    if let Some(h) = primary.iter().find(|p| has_agent_config_dir(p)) {
+        return Some(h.clone());
+    }
+    for cand in infer_os_user_homes() {
+        if cand.is_dir() && has_agent_config_dir(&cand) {
+            return Some(cand);
+        }
+    }
+    primary.into_iter().next()
 }
 
 fn find_on_agent_path(bin: &str) -> Option<PathBuf> {

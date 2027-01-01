@@ -296,7 +296,13 @@ pub fn apply_runtime_env(cmd: &mut Command, rt: AgentRuntime) {
     let real_home = paths::resolve_real_home();
     match rt {
         AgentRuntime::Codex => {
-            if let Some(ch) = std::env::var_os("SOLID_CODEX_HOME").filter(|s| !s.is_empty()) {
+            if let Some(home) = &real_home {
+                cmd.env("HOME", home);
+            }
+            if let Some(ch) = std::env::var_os("SOLID_CODEX_HOME")
+                .or_else(|| std::env::var_os("CODEX_HOME"))
+                .filter(|s| !s.is_empty())
+            {
                 cmd.env("CODEX_HOME", ch);
             } else if let Some(home) = &real_home {
                 let candidate = home.join(".codex");

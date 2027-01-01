@@ -12,6 +12,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+try:
+    import pwd
+except ImportError:
+    pwd = None
 
 sys.dont_write_bytecode = True
 from jit_deps import draw_helper, executable, info, registry, sha256, step_helper, test_files
@@ -20,6 +24,17 @@ from prepare_sources import verify_sources, LOCK
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME = Path.home()
+def _os_login_home() -> Path:
+    if pwd is not None:
+        try:
+            d = Path(pwd.getpwuid(os.getuid()).pw_dir)
+            if d.is_dir():
+                return d
+        except Exception:
+            pass
+    return HOME
+
+OS_HOME = _os_login_home()
 CARGO_HOME = Path(os.getenv("CARGO_HOME", HOME / ".cargo")).expanduser().resolve()
 TESTED_MAKEPAD = json.loads(LOCK.read_bytes())["makepad"]["rev"][:7]
 
@@ -276,35 +291,58 @@ def prepare(folder, args):
     # Forward the user's local agent CLIs (Codex, Antigravity/AGY, Octos), real home, and repo root
     # for interactive sessions and automated desktop captures.
     if not (args.test or args.check or getattr(args, "mcp", False)):
-        env.setdefault("SOLID_REAL_HOME", str(HOME))
+        agent_homes = [HOME] if OS_HOME == HOME else [HOME, OS_HOME]
+        real_agent_home = next(
+            (h for h in agent_homes if any((h / d).is_dir() for d in (".codex", ".octos", ".gemini"))),
+            HOME,
+        )
+        env.setdefault("SOLID_REAL_HOME", str(real_agent_home))
         env.setdefault("SOLID_CODEX_CWD", str(ROOT))
         env.setdefault("SOLID_CODEX_PATH", os.environ.get("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"))
+        for auth_key in ("CODEX_HOME", "OPENAI_API_KEY"):
+            if os.environ.get(auth_key):
+                env.setdefault(auth_key, os.environ[auth_key])
         if not args.headless:
             env.setdefault("SOLID_LIVE_TWIN_FILE", str(ROOT / "out" / "v2_cache" / "live_twin.json"))
-        for env_key, bin_name, extra_dirs in (
-            ("SOLID_CODEX_CLI", "codex", (HOME / ".local/bin", HOME / ".cargo/bin")),
-            ("SOLID_AGY_CLI", "agy", (HOME / ".local/bin", HOME / ".cargo/bin")),
-            ("SOLID_OCTOS_CLI", "octos", (HOME / ".local/bin", HOME / ".octos/bin", HOME / ".cargo/bin")),
+        for env_key, bin_name, rel_dirs in (
+            ("SOLID_CODEX_CLI", "codex", (".local/bin", ".cargo/bin")),
+            ("SOLID_AGY_CLI", "agy", (".local/bin", ".cargo/bin")),
+            ("SOLID_OCTOS_CLI", "octos", (".local/bin", ".octos/bin", ".cargo/bin")),
         ):
             if env_key not in env:
                 found = shutil.which(bin_name)
                 if not found:
-                    for d in extra_dirs:
-                        cand = d / bin_name
-                        if cand.is_file():
-                            found = str(cand)
+                    for h in agent_homes:
+                        for rel in rel_dirs:
+                            cand = h / rel / bin_name
+                            if cand.is_file():
+                                found = str(cand)
+                                break
+                        if found:
                             break
                 if found:
                     env[env_key] = found
-        codex_home = Path(os.getenv("CODEX_HOME", HOME / ".codex")).expanduser()
-        if codex_home.is_dir():
-            env.setdefault("SOLID_CODEX_HOME", str(codex_home))
-        octos_home = Path(os.getenv("OCTOS_HOME", HOME / ".octos")).expanduser()
-        if octos_home.is_dir():
-            env.setdefault("SOLID_OCTOS_HOME", str(octos_home))
-        agy_home = Path(os.getenv("ANTIGRAVITY_HOME", HOME / ".gemini/antigravity-cli")).expanduser()
-        if agy_home.is_dir():
-            env.setdefault("SOLID_AGY_HOME", str(agy_home))
+        codex_candidates = (
+            [Path(os.environ["CODEX_HOME"]).expanduser()] if os.environ.get("CODEX_HOME") else []
+        ) + [h / ".codex" for h in agent_homes]
+        for cand in codex_candidates:
+            if cand.is_dir():
+                env.setdefault("SOLID_CODEX_HOME", str(cand))
+                break
+        octos_candidates = (
+            [Path(os.environ["OCTOS_HOME"]).expanduser()] if os.environ.get("OCTOS_HOME") else []
+        ) + [h / ".octos" for h in agent_homes]
+        for cand in octos_candidates:
+            if cand.is_dir():
+                env.setdefault("SOLID_OCTOS_HOME", str(cand))
+                break
+        agy_candidates = (
+            [Path(os.environ["ANTIGRAVITY_HOME"]).expanduser()] if os.environ.get("ANTIGRAVITY_HOME") else []
+        ) + [h / ".gemini/antigravity-cli" for h in agent_homes]
+        for cand in agy_candidates:
+            if cand.is_dir():
+                env.setdefault("SOLID_AGY_HOME", str(cand))
+                break
     # The private HOME and PATH intentionally exclude other workspaces.
     # Pass only the selected native runtime paths. The explicit path wins
     # even when it is invalid, so a different installation cannot take over.
