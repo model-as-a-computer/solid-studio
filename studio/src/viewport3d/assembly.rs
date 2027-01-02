@@ -684,6 +684,55 @@ impl SolidViewport3D {
         self.flush_labels(cx, labels);
     }
 
+    // X-ray annotation only. Reuse the actual draw transform, including
+    // joint motion and peel. No inferred face enters the render mesh or picker.
+    fn draw_cap_preview(&mut self, cx: &mut Cx2d, rect: Rect, view: &Mat4f, proj: &Mat4f) {
+        let Some((id, faces)) = &self.cap_preview else { return };
+        if self.section_plane().is_some() || rect.size.x < 180. || rect.size.y < 140. { return; }
+        let Some(part) = self.gpu_parts.iter().find(|p| p.part_id == *id) else { return };
+        let placed = mat4_mul(view, &self.part_model_matrix(part));
+        let [cx0, cy0, cz0] = self.assembly_center_mm;
+        let s = self.assembly_scale;
+        let ox = rect.pos.x as f32;
+        let oy = rect.pos.y as f32;
+        let right = ox + rect.size.x as f32;
+        let bottom = oy + rect.size.y as f32;
+        let v = &mut self.draw_vec;
+        v.begin();
+        let mut marker = None;
+        for t in faces {
+            let projected = t.map(|[x,y,z]| {
+                project_to_screen([(x-cx0)*s,(z-cz0)*s,-(y-cy0)*s], &placed, proj, rect)
+                    .filter(|(u,w,_)| *u>ox+4. && *u<right-4. && *w>oy+4. && *w<bottom-4.)
+            });
+            let [Some(a),Some(b),Some(c)] = projected else {continue};
+            marker.get_or_insert(((a.0+b.0+c.0)/3.,(a.1+b.1+c.1)/3.));
+            v.clear();
+            v.move_to(a.0,a.1);
+            for p in [b,c,a] {v.line_to(p.0,p.1);}
+            v.set_color_hex(0xffb646,0.95);
+            v.stroke(1.6);
+        }
+        let mut labels = Vec::new();
+        if let Some((x,y)) = marker {
+            let u = (if x+152. < right {x+18.} else {x-148.}).clamp(ox+5.,right-135.);
+            let w = (y-36.).clamp(oy+58.,bottom-55.);
+            v.clear();
+            v.circle(x,y,7.);
+            v.set_color_hex(0xffce69,1.);
+            v.stroke(2.);
+            v.clear();
+            v.move_to(x,y);
+            v.line_to(u+65.,w+12.);
+            v.set_color_hex(0xffce69,0.9);
+            v.stroke(1.);
+            draw_legend_box(v,u,w,130.,24.);
+            labels.push((u+7.,w+6.,format!("预览 {} 面 · 未应用", faces.len()),0xffce69,8.));
+        }
+        v.end(cx);
+        self.flush_labels(cx,labels);
+    }
+
     pub(super) fn draw_assembly_overlay(&mut self, cx: &mut Cx2d, rect: Rect, view: &Mat4f, proj: &Mat4f) {
         if self.drag_mode == DragMode::SubBox {
             let (x,y) = (self.down_pos.x as f32,self.down_pos.y as f32);
@@ -702,8 +751,12 @@ impl SolidViewport3D {
             return;
         }
         if self.source_only || self.prompt_link.is_some(){return;}
-        if self.subsystem_selection.as_ref().is_some_and(|s|!s.is_empty()) && self.interference_parts.is_empty() && self.color_mode!=ColorCodeMode::StressHeatmap {return;}
-        if self.zoom_overlay(cx,rect,view,proj){return;}
+        // A cleared multi-selection must not fall back to the single-part callout.
+        if self.subsystem_selection.is_some() {return;}
+        // Keep the review label legible above the zoom-level datum pins.
+        let zoomed = self.zoom_overlay(cx,rect,view,proj);
+        self.draw_cap_preview(cx, rect, view, proj);
+        if zoomed {return;}
         // Assembly callouts are anchored to centroids which may have been
         // clipped. Keep the section readable down to compact window sizes.
         if self.section_plane().is_some() || self.assembly_projection == Some(true) {return;}
@@ -999,7 +1052,7 @@ impl SolidViewport3D {
                         draw_callout_card(v, &mut labels, ax, ay, bx, by, bw, bh, hex, title, sub);
                     }
                 }
-            } else if rw >= 420.0 {
+            } else if rw >= 420.0 && (self.cap_preview.is_none() || !self.interference_parts.is_empty()) {
                 if let Some(fp) = self
                     .gpu_parts
                     .iter()

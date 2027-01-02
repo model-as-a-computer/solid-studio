@@ -1,5 +1,6 @@
 use super::{AssemblySubcommand, FsSubcommand, PrintSubcommand, ProjectSubcommand};
 use clap::{Parser, Subcommand};
+use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(
@@ -14,6 +15,26 @@ pub(super) struct Cli {
 
 #[derive(Subcommand)]
 pub(super) enum Commands {
+    /// Recover a separate review assembly from source URDF visuals and joint frames.
+    UrdfRecover {
+        #[arg(long)]
+        urdf: PathBuf,
+        /// New output directory. Existing directories are never replaced.
+        #[arg(long)]
+        out: PathBuf,
+        /// Only after publication, score the recovered assembly against pinned RP1 STEP files.
+        #[arg(long)]
+        verify_rp1: Option<PathBuf>,
+    },
+    /// Check pinned RP1 manufacturing assets, actual STEP imports, quotes and slices.
+    Rp1Check {
+        /// Folder containing original STEP and XLSX files (see engine/qa/rp1).
+        #[arg(long)]
+        fixtures: PathBuf,
+        /// Original URDF with its relative mesh files.
+        #[arg(long)]
+        urdf: PathBuf,
+    },
     /// Read the Adora Nano and SO-ARM102 reference assets
     Ingest {
         #[arg(long)]

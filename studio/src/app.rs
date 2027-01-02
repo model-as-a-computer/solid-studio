@@ -30,6 +30,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 
 mod intake;
+mod recovery;
 mod agent_setup_ui;
 mod conversation;
 mod codex_screen;
@@ -81,6 +82,8 @@ pub struct App {
     documents:FileMenu,
     #[rust]
     quote:quote::Panel,
+    #[rust]
+    recovery: recovery::Panel,
     #[rust]
     surface:Option<surface_prompt::Proposal>,
     #[rust]
@@ -1531,7 +1534,7 @@ impl AppMain for App {
             let tool_dirty = self.poll_codex_tool_calls(cx);
             let twin_dirty = self.poll_live_twin(cx);
             let picker_dirty = self.poll_native_picker(cx);
-            let files_changed=self.poll_documents(cx);
+            let files_changed=self.poll_documents(cx) | self.poll_recovery();
             self.poll_study(cx);
             let copy_expired = self
                 .copied_chat_feedback

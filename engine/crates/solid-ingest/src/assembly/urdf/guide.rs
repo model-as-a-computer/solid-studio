@@ -126,7 +126,7 @@ impl Plan {
                     axis_world,
                     travel: travel.filter(|[a, b]| a.is_finite() && b.is_finite() && a < b),
                     units: units.into(),
-                    coupled: j.mimic,
+                    coupled: j.mimic.is_some(),
                 }
             });
             let children = robot.joints.iter().filter(|j| j.parent == *name).count();

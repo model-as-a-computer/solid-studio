@@ -262,11 +262,18 @@ impl App {
     }
 
     pub(super) fn import_actions(&mut self, cx: &mut Cx, actions: &Actions) -> bool {
+        if self.recovery_actions(cx, actions) {
+            return true;
+        }
         let mut dirty = false;
         use crate::state::subsystems::Action as Sub;
         if self.ui.button(cx,ids!(sub_toggle)).clicked(actions) {
             self.state.sub_editor.open=!self.state.sub_editor.open;
+            self.last_unit_click_id.clear();
+            self.ui.view(cx,ids!(wb_import)).set_scroll_pos(cx,dvec2(0.,0.));
             if self.state.sub_editor.open {
+                self.state.sub_editor.tab = crate::state::subsystems::EditorTab::Overview;
+                self.state.sub_editor.reset_selection_feedback();
                 self.ui.text_input(cx,ids!(sub_name)).set_text(cx,"");
                 self.ui.text_input(cx,ids!(sub_path)).set_text(cx,"");
                 self.state.part_show_all_units=true;

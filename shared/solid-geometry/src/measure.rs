@@ -121,6 +121,107 @@ fn ray_triangle_hit(orig: Point, dir: Point, tri: &Triangle) -> Option<f32> {
     (t > 0.05).then_some(t)
 }
 
+/// Triangle-pair screening on the stored mesh, including tangency
+/// and coplanar contact. A hit alone cannot establish a mechanical mate.
+pub struct SurfaceIndex<'a> {
+    mesh: &'a [crate::Triangle],
+    index: crate::mesh_index::Index,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SeatWitness {
+    pub faces_zero_based: (usize, usize),
+    pub projected_area_mm2: f64,
+    pub max_plane_distance_mm: f64,
+    pub normal_a: [f64; 3],
+}
+
+// Clip a triangle against the other triangle's three in-plane halfspaces.
+// The reported area is a single witness, not the total contact area.
+const PLANE_WINDOW_MM: f64 = 0.005;
+fn seat_area(
+    a: crate::mesh_index::Face,
+    b: crate::mesh_index::Face,
+) -> Option<(f64, f64, [f64; 3])> {
+    let an = (a[1] - a[0]).cross(a[2] - a[0]);
+    let bn = (b[1] - b[0]).cross(b[2] - b[0]);
+    if an.length() < 0.1 || bn.length() < 0.1 {
+        return None;
+    }
+    let n = an.normalize();
+    let m = bn.normalize();
+    if n.dot(m) > -0.999999 {
+        return None;
+    }
+    let distance = b
+        .iter()
+        .map(|p| (*p - a[0]).dot(n).abs())
+        .chain(a.iter().map(|p| (*p - b[0]).dot(m).abs()))
+        .fold(0f64, f64::max);
+    if distance > PLANE_WINDOW_MM {
+        return None;
+    }
+    let mut poly = b.to_vec();
+    for i in 0..3 {
+        let side = n.cross(a[(i + 1) % 3] - a[i]);
+        let mut out = Vec::with_capacity(6);
+        let mut last = *poly.last()?;
+        let mut d0 = (last - a[i]).dot(side);
+        for p in poly {
+            let d1 = (p - a[i]).dot(side);
+            if (d0 < 0.) != (d1 < 0.) {
+                out.push(last + (p - last) * (d0 / (d0 - d1)));
+            }
+            if d1 >= 0. {
+                out.push(p);
+            }
+            last = p;
+            d0 = d1;
+        }
+        poly = out;
+    }
+    if poly.len() < 3 {
+        return None;
+    }
+    let area = 0.5
+        * poly[1..]
+            .windows(2)
+            .map(|e| (e[0] - poly[0]).cross(e[1] - poly[0]).dot(n))
+            .sum::<f64>()
+            .abs();
+    (area >= 0.05).then_some((area, distance, [n.x, n.y, n.z]))
+}
+
+impl<'a> SurfaceIndex<'a> {
+    pub fn new(mesh: &'a [crate::Triangle]) -> Result<Self, String> {
+        crate::bounds(mesh)?;
+        Ok(Self {
+            mesh,
+            index: crate::mesh_index::Index::new(mesh),
+        })
+    }
+    pub fn contact(&self, other: &[crate::Triangle]) -> Option<(usize, usize)> {
+        self.index.contact(other, false)
+    }
+
+    pub fn opposed_seat(&self, other: &[crate::Triangle]) -> Option<SeatWitness> {
+        let (faces_zero_based, (projected_area_mm2, max_plane_distance_mm, normal_a)) = self
+            .index
+            .find_pair(other, false, PLANE_WINDOW_MM, seat_area)?;
+        Some(SeatWitness {
+            faces_zero_based,
+            projected_area_mm2,
+            max_plane_distance_mm,
+            normal_a,
+        })
+    }
+    /// Screen non-incident triangles. Overlaps sharing a vertex are not
+    /// tested here, so a negative result is not a CAD validity certificate.
+    pub fn non_incident_contact(&self) -> Option<(usize, usize)> {
+        self.index.contact(self.mesh, true)
+    }
+}
+
 /// Measure single-part geometry including inward-normal raycast wall thickness sampling.
 pub fn measure_part(part_id: &str, tris: &[Triangle]) -> PartMeasurement {
     let diag = diagnose_mesh(tris);

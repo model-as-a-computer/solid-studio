@@ -148,8 +148,57 @@ fn overlaps(a: Face, b: Face) -> bool {
 
 impl Index {
     pub(crate) fn touches(&self, other: &[Triangle]) -> bool {
+        self.contact(other, false).is_some()
+    }
+    pub(crate) fn contact(&self, other: &[Triangle], same_mesh: bool) -> Option<(usize, usize)> {
+        self.find_pair(other, same_mesh, CONTACT_MM, |a, b| {
+            overlaps(a, b).then_some(())
+        })
+        .map(|(indices, _)| indices)
+    }
+
+    pub(crate) fn find_pair<T>(
+        &self,
+        other: &[Triangle],
+        same_mesh: bool,
+        pad: f64,
+        check: impl Fn(Face, Face) -> Option<T>,
+    ) -> Option<((usize, usize), T)> {
+        self.visit_pairs(other, same_mesh, pad, |_, _, a, b| check(a, b))
+    }
+
+    // Preserve the source indices when collecting the full set of constraints.
+    pub(crate) fn self_contacts(
+        &self,
+        mesh: &[Triangle],
+        limit: usize,
+    ) -> Result<Vec<(usize, usize)>, String> {
+        let mut pairs = Vec::new();
+        let overflow = self.visit_pairs(mesh, true, CONTACT_MM, |i, j, a, b| {
+            if overlaps(a, b) {
+                if pairs.len() >= limit {
+                    return Some(());
+                }
+                pairs.push((i, j));
+            }
+            None
+        });
+        if overflow.is_some() {
+            return Err("非邻面接触过多".into());
+        }
+        pairs.sort_unstable();
+        Ok(pairs)
+    }
+
+    fn visit_pairs<T>(
+        &self,
+        other: &[Triangle],
+        same_mesh: bool,
+        pad: f64,
+        mut check: impl FnMut(usize, usize, Face, Face) -> Option<T>,
+    ) -> Option<((usize, usize), T)> {
         let mut todo = Vec::new();
-        for t in other {
+        for (k, t) in other.iter().enumerate() {
             let face = t.map(v);
             let mut area = Box3 {
                 lo: face[0],
@@ -162,20 +211,25 @@ impl Index {
                 let n = &self.nodes[i];
                 let p = components(area.lo - n.bbox.hi);
                 let q = components(n.bbox.lo - area.hi);
-                if (0..3).any(|k| p[k] > CONTACT_MM || q[k] > CONTACT_MM) {
+                if (0..3).any(|k| p[k] > pad || q[k] > pad) {
                     continue;
                 }
                 if let Some(pair) = n.children {
                     todo.extend(pair);
-                } else if self.order[n.first..n.end]
-                    .iter()
-                    .any(|&j| overlaps(self.faces[j], face))
-                {
-                    return true;
+                } else {
+                    for &j in &self.order[n.first..n.end] {
+                        let a = self.faces[j];
+                        if same_mesh && (j <= k || a.iter().any(|p| face.contains(p))) {
+                            continue;
+                        }
+                        if let Some(result) = check(j, k, a, face) {
+                            return Some(((j, k), result));
+                        }
+                    }
                 }
             }
         }
-        false
+        None
     }
 }
 #[test]

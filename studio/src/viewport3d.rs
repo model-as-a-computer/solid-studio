@@ -328,6 +328,8 @@ pub struct SolidViewport3D {
     #[rust]
     zoom:zoom_view::Zoom,
     #[rust]
+    pub cap_preview: Option<(String, Vec<solid_geometry::Triangle>)>,
+    #[rust]
     drag_mode: DragMode,
     #[rust]
     down_pos: Vec2d,

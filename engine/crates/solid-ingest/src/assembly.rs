@@ -18,7 +18,7 @@ pub(crate) use urdf::archived_absolute;
 use urdf::load_urdf_assembly;
 pub use urdf::{
     criteria, guide, has_local_visuals, make_box_triangles, make_cylinder_triangles, motion_joints,
-    referenced_files, resolve_urdf_mesh_local, urdf_package, visual_files,
+    recovery, referenced_files, resolve_urdf_mesh_local, urdf_package, visual_files,
 };
 
 use crate::{IngestError, Result};

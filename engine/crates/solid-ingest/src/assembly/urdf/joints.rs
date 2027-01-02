@@ -52,7 +52,7 @@ pub fn motion_joints(path: &Path) -> Result<MotionCatalog> {
         // static scene can still be displayed correctly.
         let limits = limits.filter(|(a, b)| a.is_finite() && b.is_finite() && *a <= 0. && *b >= 0. && a < b);
         if j.name.is_empty()
-            || j.mimic
+            || j.mimic.is_some()
             || joints.iter().filter(|other| other.name == name).count() != 1
             || len < 1e-10
             || !len.is_finite()

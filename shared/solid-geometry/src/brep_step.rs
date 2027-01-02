@@ -15,6 +15,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::f64::consts::PI;
 use std::fmt::Write as _;
 
+pub mod interfaces;
+
 // ============================================================================
 // Parametric Feature History (Replayable Direct CAD Feature Tree)
 // ============================================================================
@@ -430,8 +432,20 @@ fn try_fit_cylinder(
         return None;
     }
 
+    fit_at_axis(cluster, tris, tri_normals, axis)
+}
+
+fn fit_at_axis(
+    cluster: &[usize],
+    tris: &[Triangle],
+    tri_normals: &[[f64; 3]],
+    axis: [f64; 3],
+) -> Option<CylinderFace> {
     let (u, v) = ortho_frame(axis);
-    let mut uniq_pts: HashMap<VKey, [f64; 3]> = HashMap::new();
+    // Accumulate in mesh order, so repeated runs cannot jitter a fit at
+    // a screening threshold through randomized map iteration.
+    let mut unique = HashSet::new();
+    let mut uniq_pts = Vec::new();
     let mut z_min = f64::INFINITY;
     let mut z_max = f64::NEG_INFINITY;
     for &ti in cluster {
@@ -440,7 +454,9 @@ fn try_fit_cylinder(
             let z = dot64(p64, axis);
             z_min = z_min.min(z);
             z_max = z_max.max(z);
-            uniq_pts.entry(vkey(p)).or_insert(p64);
+            if unique.insert(vkey(p)) {
+                uniq_pts.push(p64);
+            }
         }
     }
     let height = z_max - z_min;
@@ -450,7 +466,7 @@ fn try_fit_cylinder(
 
     // Algebraic 2D Kasa circle fit in (u, v) plane
     let pts2: Vec<[f64; 2]> = uniq_pts
-        .values()
+        .iter()
         .map(|p| [dot64(*p, u), dot64(*p, v)])
         .collect();
     let n = pts2.len() as f64;

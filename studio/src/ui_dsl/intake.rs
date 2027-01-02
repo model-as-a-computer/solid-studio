@@ -160,6 +160,74 @@ macro_rules! studio_intake_panel {
                     selection_title := SLabelBold{ width: Fill, text: "零件与制造组" }
                     sub_toggle := SChipBtn{text:"3D 多选与编组"}
                 }
+                urdf_recovery := SCard{
+                    visible: false
+                    spacing: 5
+                    padding: Inset{left: 9, right: 9, top: 6, bottom: 6}
+                    View{
+                        width: Fill height: Fit flow: Right spacing: 4 align: Align{y:0.5}
+                        SLabelBold{width: Fill text:"URDF 零件与装配"}
+                        recovery_start := SChipBtn{text:"拆分整机"}
+                        recovery_drawer_toggle := SChipBtn{visible: false text:"审计类别 ▸"}
+                        recovery_copy := SChipBtn{visible: false text:"复制路径"}
+                    }
+                    recovery_info := SWrapMuted{width: Fill text:"按源文件生成独立副本，保留当前工程。"}
+                    recovery_result := View{
+                        visible:false width: Fill height: Fit flow: Right spacing: 4
+                        recovery_open := SChipBtn{width: Fill text:"打开复核副本"}
+                        recovery_cat_cycle := SChipBtn{visible: false width: Fill text:"大件候选 ▸"}
+                        recovery_prev := SChipBtn{visible: false text:"‹"}
+                        recovery_next := SChipBtn{visible: false text:"›"}
+                        recovery_peer := SChipBtn{visible: false text:"另一侧"}
+                        recovery_clear := SChipBtn{visible: false text:"退出"}
+                    }
+                    recovery_drawer := View{
+                        visible: false width: Fill height: Fit flow: Down spacing: 4
+                        View{ width: Fill, height: 1, show_bg: true, draw_bg +: { color: #x2a3542 } }
+                        recovery_structure_bar := View{
+                            visible:false width: Fill height: Fit flow: Down spacing: 3
+                            SLabelDim{text:"结构与修复"}
+                            View{
+                                width: Fill height: Fit flow: Right spacing: 3
+                                recovery_structure := SChipBtn{width: Fill text:"大件候选"}
+                                recovery_pattern := SChipBtn{width: Fill text:"孔圈台阶"}
+                                recovery_blocked := SChipBtn{width: Fill text:"大件待查"}
+                            }
+                            View{
+                                width: Fill height: Fit flow: Right spacing: 3
+                                recovery_unclosed := SChipBtn{width: Fill text:"待查分区"}
+                                recovery_patch := SChipBtn{width: Fill text:"修复提案"}
+                            }
+                        }
+                        recovery_browse := View{
+                            visible:false width: Fill height: Fit flow: Down spacing: 3
+                            SLabelDim{text:"配合与标准件"}
+                            View{
+                                width: Fill height: Fit flow: Right spacing: 3
+                                recovery_hw := SChipBtn{width: Fill text:"标准件"}
+                                recovery_axis := SChipBtn{width: Fill text:"轴孔"}
+                                recovery_seat := SChipBtn{width: Fill text:"贴合"}
+                                recovery_warn := SChipBtn{width: Fill text:"疑点"}
+                            }
+                        }
+                        recovery_inference := View{
+                            visible:false width: Fill height: Fit flow: Down spacing: 3
+                            SLabelDim{text:"补面与重构"}
+                            recovery_retile := View{
+                                visible:false width: Fill height: Fit flow: Right spacing: 3
+                                recovery_limit := SChipBtn{width: Fill text:"原面限内"}
+                                recovery_interface := SChipBtn{width: Fill text:"邻面假设"}
+                            }
+                            View{
+                                width: Fill height: Fit flow: Right spacing: 3
+                                recovery_caps := SChipBtn{width: Fill text:"重建假设"}
+                                recovery_decisions := SChipBtn{width: Fill text:"多解复核"}
+                                recovery_repeats := SChipBtn{width: Fill text:"重复组"}
+                                recovery_rejected := SChipBtn{width: Fill text:"未通过"}
+                            }
+                        }
+                    }
+                }
                 assembly_summary := SCard{
                     spacing: 3
                     padding: Inset{left: 9, right: 9, top: 6, bottom: 6}

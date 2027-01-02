@@ -12,6 +12,7 @@ pub mod guide;
 mod joints;
 mod paths;
 mod primitives;
+pub mod recovery;
 pub mod urdf_package;
 
 pub use joints::motion_joints;
@@ -55,7 +56,7 @@ struct UrdfJointSpec {
     kind: String,
     axis: [f64; 3],
     limits: Option<(f64, f64)>,
-    mimic: bool,
+    mimic: Option<recovery::Mimic>,
     parent: String,
     child: String,
     origin_xyz: [f64; 3],
@@ -143,7 +144,7 @@ fn parse_robot(urdf_path: &Path) -> Result<Robot> {
                             kind: get_attr(e, "type").unwrap_or_default(),
                             axis: [1., 0., 0.],
                             limits: None,
-                            mimic: false,
+                            mimic: None,
                             parent: String::new(),
                             child: String::new(),
                             origin_xyz: [0.0; 3],
@@ -164,7 +165,16 @@ fn parse_robot(urdf_path: &Path) -> Result<Robot> {
                         cur_joint.as_mut().unwrap().limits = number("lower").zip(number("upper"));
                     }
                     "mimic" if cur_joint.is_some() => {
-                        cur_joint.as_mut().unwrap().mimic = true;
+                        let number = |key: &str, default: f64| {
+                            get_attr(e, key)
+                                .map_or(Some(default), |x| x.parse().ok())
+                                .filter(|x| x.is_finite())
+                        };
+                        cur_joint.as_mut().unwrap().mimic = Some(recovery::Mimic {
+                            joint: get_attr(e, "joint").unwrap_or_default(),
+                            multiplier: number("multiplier", 1.),
+                            offset: number("offset", 0.),
+                        });
                     }
                     "origin" => {
                         let xyz = get_attr(e, "xyz")

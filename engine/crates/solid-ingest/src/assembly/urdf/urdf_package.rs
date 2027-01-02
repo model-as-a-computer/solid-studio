@@ -42,7 +42,7 @@ fn sha(path: &Path) -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
-fn to_local(frame: Mat4, triangles: &mut Faces) {
+pub(super) fn to_local(frame: Mat4, triangles: &mut Faces) {
     // R is an orthonormal rotation. The emitted, unscaled STL is mm.
     for p in triangles.iter_mut().flatten() {
         let offset = [0, 1, 2].map(|k| p[k] - 1000. * frame.0[k][3]);
@@ -50,7 +50,7 @@ fn to_local(frame: Mat4, triangles: &mut Faces) {
     }
 }
 
-fn max_error(a: &Faces, b: &Faces) -> Result<f64, String> {
+pub(super) fn max_error(a: &Faces, b: &Faces) -> Result<f64, String> {
     if a.is_empty() || a.len() != b.len() {
         return Err("URDF triangle count changed".into());
     }
@@ -66,12 +66,12 @@ fn max_error(a: &Faces, b: &Faces) -> Result<f64, String> {
 }
 
 #[derive(Default)]
-struct AssetStore {
+pub(super) struct AssetStore {
     locations: HashMap<String, String>,
     files: BTreeMap<String, String>,
 }
 impl AssetStore {
-    fn reference(&mut self, source: &Path, uri: &str, dest: &Path) -> Result<String, String> {
+    pub(super) fn reference(&mut self, source: &Path, uri: &str, dest: &Path) -> Result<String, String> {
         if let Some(name) = self.locations.get(uri) {
             return Ok(name.clone());
         }

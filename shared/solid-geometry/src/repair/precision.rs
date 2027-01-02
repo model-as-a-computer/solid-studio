@@ -4,7 +4,9 @@ use super::*;
 use crate::mesh_index::v;
 use makepad_csg_math::{dvec3, Vec3d};
 
+pub(super) mod relief;
 mod sheets;
+pub mod structure;
 
 type Edge = (usize, usize);
 type Incidence = HashMap<Edge, Vec<usize>>;
@@ -572,6 +574,90 @@ fn remove_spare_sheets(
     let restored = interfaces.len();
     soup.faces.extend(interfaces);
     (remove.len(), ridges, restored)
+}
+
+/// Subdivide only long boundary edges at an existing measured T junction.
+/// Preserve every input vertex and winding. Fail closed on holes, crossings
+/// or any failed precision check. The T vertex must be within 0.0001 mm.
+pub fn subdivide_seams(original: &[Triangle]) -> Result<Vec<Triangle>, String> {
+    crate::bounds(original)?;
+    let soup = IndexedSoup::from_triangles(original, default_weld_tol());
+    if soup.to_triangles() != original {
+        return Err("接缝索引会移动原始顶点".into());
+    }
+    finish_seams(original, soup)
+}
+
+fn finish_seams(original: &[Triangle], mut soup: IndexedSoup) -> Result<Vec<Triangle>, String> {
+    let mut open = boundary(&incidence(&soup)).len();
+    if open == 0 || open > 96 {
+        return Err("接缝开放边数量不适用".into());
+    }
+    while open > 0 {
+        let adj = incidence(&soup);
+        split_junctions(&mut soup, &adj, 0.0001);
+        let remaining = boundary(&incidence(&soup)).len();
+        if remaining >= open {
+            return Err(format!("长边细分后仍有 {remaining} 条开放边"));
+        }
+        open = remaining;
+    }
+    let result = soup.to_triangles();
+    let d = diagnose_mesh(&result);
+    if d.shell_count != 1
+        || !d.is_watertight
+        || d.duplicate_triangles != 0
+        || d.degenerate_triangles != 0
+        || crate::registration::inspect(&result)?.defects()
+    {
+        return Err(format!(
+            "接缝拓扑未通过 · 反向边 {} · 非流形边 {}",
+            d.flipped_edges, d.non_manifold_edges
+        ));
+    }
+    if let Some((a, b)) = crate::measure::SurfaceIndex::new(&result)?.non_incident_contact() {
+        return Err(format!("接缝细分后非邻面相交 {a}/{b}"));
+    }
+    crate::dfm::volume_mm3(&result)?;
+    verify_surface_deviation(original, &result, DEFAULT_PRECISION_MM)?;
+    Ok(result)
+}
+
+/// Review-only reconstruction using an independent, placed reference.
+/// The window limits the inferred faces relative to that reference. This
+/// does not certify the deviation from the input or authorize repair.
+pub fn infer_caps(
+    observed: &[Triangle],
+    reference: &[Triangle],
+    window_mm: f64,
+) -> Result<Vec<Triangle>, String> {
+    crate::bounds(observed)?;
+    crate::bounds(reference)?;
+    if !window_mm.is_finite() || window_mm <= 0. {
+        return Err("参照件距离窗口无效".into());
+    }
+    let mut soup = IndexedSoup::from_triangles(observed, 0.0001);
+    let n = observed.len();
+    if soup.to_triangles() != observed || incidence(&soup).values().any(|v| v.len() > 2) {
+        return Err("边界重合、退化或非流形，无法保留全部原面".into());
+    }
+    let support = deviation::Coverage::new(reference.to_vec(), window_mm)?;
+    if fill_boundaries(&mut soup, 96, true, Some(&support))? == 0 {
+        return Err("未找到开放边界".into());
+    }
+    let result = soup.to_triangles();
+    if result[..n] != *observed || !support.covers(&result[n..]) {
+        return Err("补面缺少参照件支持".into());
+    }
+    let d = diagnose_mesh(&result);
+    if !d.is_watertight || d.shell_count != 1 || d.duplicate_triangles != 0
+        || d.degenerate_triangles != 0 || crate::registration::inspect(&result)?.defects()
+        || crate::measure::SurfaceIndex::new(&result)?.non_incident_contact().is_some()
+    {
+        return Err("补面未通过单壳闭合与相交检查".into());
+    }
+    crate::dfm::volume_mm3(&result)?;
+    Ok(result)
 }
 
 /// Split a directed boundary walk at repeated vertices. This handles holes

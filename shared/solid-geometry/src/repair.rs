@@ -13,6 +13,18 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 mod deviation;
 mod precision;
+pub use precision::relief::{retile_seams, triangular_rims};
+pub use precision::structure;
+pub use precision::{infer_caps, subdivide_seams};
+
+/// One-sided certificate for the whole inferred patch against one placed
+/// observation. Never use this in place of the bidirectional repair gate.
+pub fn supports_patch(reference: &[Triangle], patch: &[Triangle]) -> bool {
+    !patch.is_empty()
+        && crate::bounds(patch).is_ok()
+        && deviation::Coverage::new(reference.to_vec(), DEFAULT_PRECISION_MM)
+            .is_ok_and(|index| index.covers(patch))
+}
 pub use deviation::{deviation_witness, verify_surface_deviation, SurfaceDeviation};
 
 pub const DEFAULT_PRECISION_MM: f64 = 0.05;
@@ -1852,6 +1864,40 @@ mod tests {
             [3, 0, 4], [3, 4, 7],
         ];
         idx.into_iter().map(|[a, b, c]| [v[a], v[b], v[c]]).collect()
+    }
+
+    fn broken_lid(offset: f32) -> Vec<Triangle> {
+        let mut mesh = unit_box(1., 1., 1.);
+        let [a, b, c] = mesh.remove(3);
+        let mid = [0.5, 0.5 + offset, 1.];
+        mesh.extend([[a, mid, c], [mid, b, c]]);
+        mesh
+    }
+
+    #[test]
+    fn retile_fixes_a_narrow_overlap_and_preserves_walls() {
+        let original = broken_lid(-0.001);
+        let rebuilt = retile_seams(&original, None).unwrap();
+        assert!(diagnose_mesh(&rebuilt).is_watertight);
+        assert!(original[3..11].iter().all(|f| rebuilt.contains(f)));
+        assert!(crate::measure::SurfaceIndex::new(&rebuilt).unwrap().non_incident_contact().is_none());
+        verify_surface_deviation(&original, &rebuilt, DEFAULT_PRECISION_MM).unwrap();
+    }
+
+    #[test]
+    fn a_shared_opening_or_deep_detail_cannot_be_replaced_by_a_disk() {
+        assert!(retile_seams(&broken_lid(0.015), None).is_err());
+        let mut mesh = broken_lid(0.);
+        let [a, b, c] = mesh.remove(2);
+        let p = [0.8, 0.2, 1.1];
+        mesh.extend([[a,b,p], [b,c,p], [c,a,p]]);
+        assert!(retile_seams(&mesh, None).is_err());
+        let mut missing = unit_box(1., 1., 1.);
+        let lid = missing.remove(2);
+        let rims = triangular_rims(&missing);
+        assert_eq!(rims.len(), 1);
+        assert!((0..3).any(|i| (0..3).all(|j| lid[j] == rims[0][(j+i)%3])));
+        assert!(retile_seams(&missing, None).is_err());
     }
 
     #[test]

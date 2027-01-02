@@ -24,6 +24,10 @@ mod assembly;
 use assembly::handle_assembly_cmd;
 #[path = "solid_gen/commands.rs"]
 mod commands;
+#[path = "solid_gen/rp1.rs"]
+mod rp1;
+#[path = "solid_gen/recovery_book.rs"]
+mod recovery_book;
 use commands::{Cli, Commands, MoldflowSubcommand, OcctSubcommand};
 
 fn main() -> ExitCode {
@@ -46,6 +50,18 @@ fn main() -> ExitCode {
     };
 
     let res: Result<(), String> = match cli.command {
+        Commands::UrdfRecover { urdf, out, verify_rp1 } => {
+            solid_ingest::assembly::recovery::recover(&urdf, &out)
+                .and_then(|report| {
+                    recovery_book::write(&out, &report)?;
+                    if let Some(dir) = verify_rp1 {
+                        rp1::verify_recovery(&dir, &out, &report)?;
+                    }
+                    println!("{}", serde_json::to_string_pretty(&report).map_err(|e|e.to_string())?);
+                    Ok(())
+                })
+        }
+        Commands::Rp1Check { fixtures, urdf } => rp1::run(&fixtures, &urdf),
         Commands::Ingest {
             adora_dir,
             so102_dir,

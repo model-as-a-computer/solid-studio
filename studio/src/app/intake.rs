@@ -134,6 +134,7 @@ impl App {
     }
 
     pub(super) fn sync_wb_import(&mut self, cx: &mut Cx) {
+        self.sync_recovery(cx);
         let Some(g) = &self.state.graph else {
             return;
         };
