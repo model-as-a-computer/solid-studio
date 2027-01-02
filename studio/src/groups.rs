@@ -104,18 +104,54 @@ pub(super) fn install(g: &mut AssemblyGraph, units: Vec<ManufacturingUnit>) {
 }
 
 impl StudioState {
-    /// The list is in graph order. Visible rows and pagination never
-    /// determine identity. Selecting mixed processes requires an explicit
-    /// unlocked group so no assignment is silently overwritten.
-    pub fn regroup(
-        &mut self,
+    /// In multi-select mode the active part can be outside the highlighted set.
+    /// Only use a manufacturing unit when every selected ID belongs to it.
+    pub(crate) fn selection_unit(&self) -> Option<&ManufacturingUnit> {
+        let ids = &self.sub_editor.selected;
+        let g = self.graph.as_ref()?;
+        let owner = &g.part_by_id(ids.first()?)?.unit_id;
+        g.units.iter().find(|u| {
+            u.unit_id == *owner && u.part_ids.iter().filter(|id| ids.contains(*id)).count() == ids.len()
+        })
+    }
+
+    pub(crate) fn select_manufacturing_unit(&mut self, uid: &str) {
+        let Some(g) = &self.graph else { return };
+        let Some(unit) = g.units.iter().find(|u| u.unit_id == uid) else { return };
+        self.sub_editor.selected = unit.part_ids.iter().cloned().collect();
+        self.sub_editor.reset_selection_feedback();
+        self.select_unit(uid);
+        self.zoom_to(0, "");
+    }
+
+    pub(crate) fn import_lock_target(&self) -> Option<&ManufacturingUnit> {
+        let g = self.graph.as_ref()?;
+        let u = if self.subsystem_selecting() {
+            self.selection_unit().filter(|u| u.part_ids.len() == self.sub_editor.selected.len())?
+        } else {
+            g.units.iter().find(|u| u.unit_id == self.expanded_unit_id)?
+        };
+        (u.locked_indivisible || (!g.mixed(u)
+            && u.part_ids.windows(2).all(|p| self.sls.grade(&p[0]) == self.sls.grade(&p[1]))))
+            .then_some(u)
+    }
+
+    pub(crate) fn group_seed(&self) -> BTreeSet<String> {
+        if self.subsystem_selecting() {
+            self.sub_editor.selected.clone()
+        } else {
+            BTreeSet::from([self.selected_part_id.clone()])
+        }
+    }
+
+    pub(crate) fn check_group_selection(
+        &self,
         selected: &BTreeSet<String>,
-        name: &str,
         lock: bool,
         split: bool,
-    ) -> Result<(), String> {
+    ) -> Result<Vec<&PartNode>, String> {
         let g = self.graph.as_ref().ok_or("请先载入装配体")?;
-        if self.saving() || self.adapting() || self.reviewing_prints() {
+        if self.saving() || self.adapting() || self.reviewing_prints() || self.phase7.job_active {
             return Err("保存或工艺校核中，请稍后再编组".into());
         }
         let members = g
@@ -129,15 +165,15 @@ impl StudioState {
         if !split && members.len() < 2 {
             return Err("至少选择两个零件后编组".into());
         }
-        if !split && !name.is_empty() && (!valid_label(name) || name.chars().count() > 24) {
-            return Err("组名最多 24 字，请勿使用公式前缀或换行".into());
-        }
         for u in &g.units {
             if u.locked_indivisible && u.part_ids.iter().any(|p| selected.contains(p)) {
                 return Err(format!("请先解锁「{}」", u.display_name));
             }
         }
         let first = members[0];
+        if !split && members.iter().any(|p| p.is_purchased() != first.is_purchased()) {
+            return Err("外购标准件与自制件须分开编组".into());
+        }
         if !split
             && lock
             && members.iter().any(|p| {
@@ -148,6 +184,24 @@ impl StudioState {
         {
             return Err("所选工艺或粉材不同，请先选「允许拆分」并统一工艺".into());
         }
+        Ok(members)
+    }
+
+    /// The list is in graph order. Visible rows and pagination never
+    /// determine identity. Selecting mixed processes requires an explicit
+    /// unlocked group so no assignment is silently overwritten.
+    pub fn regroup(
+        &mut self,
+        selected: &BTreeSet<String>,
+        name: &str,
+        lock: bool,
+        split: bool,
+    ) -> Result<(), String> {
+        let members = self.check_group_selection(selected, lock, split)?;
+        if !split && !name.is_empty() && (!valid_label(name) || name.chars().count() > 24) {
+            return Err("组名最多 24 字，请勿使用公式前缀或换行".into());
+        }
+        let g = self.graph.as_ref().unwrap();
         let mut layout = membership(g);
         for u in &mut layout {
             u.parts.retain(|p| !selected.contains(p));

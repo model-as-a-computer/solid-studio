@@ -64,7 +64,7 @@ impl App {
                     let fea=if preview.is_some(){stress.as_ref().unwrap_or(&unknown)}else{&self.state.fea_cache};
                     vp.sync_comparison(self.state.trade_trace());
                     let empty_hits = std::collections::BTreeSet::new();
-                    let active_hits = if self.state.top_stage == TopStage::Import {
+                    let active_hits = if self.state.top_stage == TopStage::Import && !self.state.subsystem_selecting() {
                         &self.state.last_interference_parts
                     } else {
                         &empty_hits

@@ -2,6 +2,14 @@
 use super::*;
 
 impl App {
+    pub(super) fn pick_unit(&mut self, cx: &mut Cx, uid: &str) {
+        let Some(g) = &self.state.graph else { return };
+        let Some(index) = g.units.iter().position(|u| u.unit_id == uid) else { return };
+        self.state.unit_page = index / crate::ui_dsl::intake::UNITS.len();
+        self.state.select_manufacturing_unit(uid);
+        self.ui.view(cx, ids!(wb_import)).set_scroll_pos(cx, dvec2(0., 0.));
+    }
+
     pub(super) fn viewport_actions(&mut self, cx: &mut Cx, actions: &Actions) -> bool {
         let mut dirty = false;
         for action in actions {
@@ -29,7 +37,7 @@ impl App {
                     Viewport3DAction::SubsystemBox(ids) => {
                         if self.state.subsystem_selecting() {
                             self.state.sub_editor.selected.extend(ids);
-                            self.state.sub_editor.message.clear();
+                            self.state.sub_editor.reset_selection_feedback();
                             dirty = true;
                         }
                     }
@@ -266,15 +274,42 @@ impl App {
             }
             dirty=true;
         }
-        if self.state.sub_editor.open {
+        if self.state.subsystem_selecting() {
             use crate::state::subsystems::EditorTab;
+            if self.ui.button(cx,ids!(sub_group)).clicked(actions) {
+                self.open_documents(cx, DocumentMode::Group);
+                return true;
+            }
+            if self.ui.button(cx, ids!(sub_whole)).clicked(actions) {
+                if let Some(uid) = self.state.selection_unit().map(|u| u.unit_id.clone()) {
+                    self.pick_unit(cx, &uid);
+                    dirty = true;
+                }
+            }
+            if self.ui.button(cx, ids!(sub_stop)).clicked(actions) {
+                self.state.cancel_async_job();
+                dirty = true;
+            }
+            if self.ui.button(cx, ids!(sub_browse)).clicked(actions) {
+                self.state.sub_editor.browse_parts = !self.state.sub_editor.browse_parts;
+                dirty = true;
+            }
+            if self.ui.button(cx, ids!(sub_failures)).clicked(actions) {
+                self.state.sub_editor.show_failures = !self.state.sub_editor.show_failures;
+                dirty = true;
+            }
+            for id in [ids!(sub_path), ids!(sub_name)] {
+                if self.ui.text_input(cx, id).changed(actions).is_some() {
+                    dirty = true;
+                }
+            }
             for (tid, tab) in [
                 (ids!(sub_tab_members), EditorTab::Members),
                 (ids!(sub_tab_versions), EditorTab::Versions),
                 (ids!(sub_tab_analyze), EditorTab::Analyze),
             ] {
                 if self.ui.button(cx, tid).clicked(actions) {
-                    self.state.sub_editor.tab = tab;
+                    self.state.sub_editor.tab = if self.state.sub_editor.tab == tab { EditorTab::Overview } else { tab };
                     dirty = true;
                 }
             }
@@ -308,15 +343,9 @@ impl App {
                     if self.ui.button(cx, *id).clicked(actions) {
                         let page = self.state.sub_editor.page;
                         if let Some(&(idx, _)) = rows.get(page * buttons.len() + j) {
-                            let same_node = self.state.sub_editor.node == idx;
                             self.state.sub_editor.node = idx;
                             let path = self.state.subsystems.nodes()[idx].clone();
                             self.ui.text_input(cx, ids!(sub_path)).set_text(cx, &path);
-                            if same_node && !path.is_empty() {
-                                if !self.state.sub_editor.folded.remove(&path) {
-                                    self.state.sub_editor.folded.insert(path.clone());
-                                }
-                            }
                             let res = self.state.subsystem_action(Sub::Select, &path);
                             self.state.sub_editor.message = res.unwrap_or_else(|err| err);
                             dirty = true;
@@ -334,9 +363,13 @@ impl App {
                     dirty = true;
                 }
             }
-            if self.ui.button(cx, ids!(sub_process)).clicked(actions) {
-                self.state.sub_editor.process = self.state.sub_editor.process.next_cycle();
-                dirty = true;
+            for (button, kind) in crate::ui_dsl::intake::ROUTE_BUTTONS.into_iter().zip(crate::state::brief::PROCESSES) {
+                if self.ui.button(cx, button).clicked(actions) {
+                    let e = &mut self.state.sub_editor;
+                    e.process = (e.process != Some(kind)).then_some(kind);
+                    e.message.clear();
+                    dirty = true;
+                }
             }
             for (id, kind) in [
                 (ids!(sub_move), Sub::Move),
@@ -386,8 +419,14 @@ impl App {
             }
         }
         if self.ui.button(cx, ids!(btn_wb_lock)).clicked(actions) {
-            self.state.toggle_active_unit_lock();
-            dirty = true;
+            if let Some(u) = self.state.import_lock_target() {
+                if self.state.subsystem_selecting() {
+                    let uid = u.unit_id.clone();
+                    self.state.select_unit(&uid);
+                }
+                self.state.toggle_active_unit_lock();
+                dirty = true;
+            }
         }
         if self.ui.button(cx, ids!(btn_repair_current)).clicked(actions) {
             let id = self.state.selected_part_id.clone();
@@ -456,6 +495,11 @@ impl App {
             if self.ui.button(cx, *id).clicked(actions) {
                 let uid_opt=self.import_ids.get(i).cloned();
                 if let Some(uid) = uid_opt {
+                    if self.state.subsystem_selecting() {
+                        self.pick_unit(cx, &uid);
+                        dirty = true;
+                        continue;
+                    }
                     let hero_part = self.state.hero_part_for_unit(&uid);
                     let now = Cx::monotonic_now();
                     let is_dbl = uid == self.last_unit_click_id
@@ -508,7 +552,7 @@ impl App {
                         .map(|p| (p.part_id.clone(), p.assigned_process))
                 };
                 if let Some((pid, proc)) = target {
-                    if self.state.sub_editor.open {
+                    if self.state.subsystem_selecting() {
                         self.state.toggle_sub_part(pid);
                     } else if self.state.selected_part_id == pid {
                         self.state

@@ -31,6 +31,7 @@ struct RoutePlan {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum EditorTab {
     #[default]
+    Overview,
     Members,
     Versions,
     Analyze,
@@ -60,7 +61,11 @@ impl SubsystemCostBreakdown {
         if self.unpriced == self.total {
             return format!("{} 件待估", self.unpriced);
         }
-        let mut parts = vec![format!("单台 ¥{:.2}", self.unit_subtotal_cny())];
+        let mut parts = vec![if self.unpriced > 0 {
+            format!("已估 {} 件 ¥{:.2}", self.total - self.unpriced, self.unit_subtotal_cny())
+        } else {
+            format!("单台 ¥{:.2}", self.unit_subtotal_cny())
+        }];
         if self.tooling_cny > 0.5 {
             parts.push(format!("模 ¥{:.1}万", self.tooling_cny / 10_000.0));
         }
@@ -78,6 +83,9 @@ impl SubsystemCostBreakdown {
             "成员 {} 件（自制 {} · 外购 {} · 待修复 {} · 待估 {}）",
             self.total, self.manufactured, self.purchased, self.repair_needed, self.unpriced
         )];
+        if self.unpriced == self.total {
+            return lines.join("\n");
+        }
         let mut costs = Vec::new();
         if self.manufactured > 0 {
             costs.push(format!("自制加工 ¥{:.2}", self.manufactured_unit_cny));
@@ -117,11 +125,81 @@ pub(crate) struct Editor {
     pub node: usize,
     pub version: usize,
     pub message: String,
-    pub process: ProcessKind,
+    pub process: Option<ProcessKind>,
+    pub show_failures: bool,
+    pub browse_parts: bool,
     pub folded: BTreeSet<String>,
     pub page: usize,
     pub route: usize,
     pub proposal: Option<(String, BTreeSet<String>)>,
+}
+
+impl Editor {
+    pub(crate) fn reset_selection_feedback(&mut self) {
+        self.message.clear();
+        self.process = None;
+        self.show_failures = false;
+    }
+}
+
+/// Read-only projection of the 3D selection. Never fall back to the single-part
+/// inspector or to the visible page of the part browser.
+#[derive(Default)]
+pub(crate) struct SelectionActions {
+    pub cost: SubsystemCostBreakdown,
+    pub current: Option<ProcessKind>,
+    pub alternatives: Vec<ProcessKind>,
+    pub failures: Vec<String>,
+    pub grouped: bool,
+    pub can_group: bool,
+    pub can_study: bool,
+    pub can_issue: bool,
+    pub can_repair: bool,
+    pub partial_lock: bool,
+}
+
+impl StudioState {
+    pub(crate) fn selection_actions(&self) -> SelectionActions {
+        let ids = &self.sub_editor.selected;
+        let mut out = SelectionActions::default();
+        let Some(g) = &self.graph else { return out };
+        if ids.is_empty() { return out }
+        out.cost = self.subsystem_cost_breakdown(ids);
+        if out.cost.total != ids.len() { return out }
+        let idle = !self.phase7.job_active;
+        let Some(part) = ids.first().and_then(|id| g.part_by_id(id)) else { return out };
+        let first = part.assigned_process;
+        out.current = Some(first);
+        for p in g.parts.iter().filter(|p| ids.contains(&p.part_id)) {
+            out.grouped |= !self.subsystems.path(&p.part_id).is_empty();
+            if p.assigned_process != first { out.current = None; }
+            if !p.is_purchased() && !p.metrics.printable_solid() {
+                if let Some(reason) = self.repair_note(&p.part_id) {
+                    out.failures.push(format!("{}\n{reason}", p.part_id));
+                }
+                out.can_repair |= idle && self.repair_process(p).is_some();
+            } else if !p.is_purchased() && !self.phase4.specialty_assignments.contains_key(&p.part_id) {
+                out.can_study |= idle;
+            }
+        }
+        out.partial_lock = g.units.iter().any(|u| u.locked_indivisible
+            && u.part_ids.iter().any(|id| ids.contains(id))
+            && u.part_ids.iter().any(|id| !ids.contains(id)));
+        if idle {
+            out.can_group = self.check_group_selection(ids, false, false).is_ok();
+            out.can_issue = self.check_subsystem_issue().is_ok();
+            if !out.partial_lock && out.cost.purchased == 0 {
+                out.alternatives = brief::PROCESSES.into_iter()
+                    .filter(|&k| Some(k) != out.current && self.check_routes_for_selection(&self.selection_routes(k)).is_ok())
+                    .collect();
+            }
+        }
+        out
+    }
+
+    fn selection_routes(&self, k: ProcessKind) -> BTreeMap<String, ProcessKind> {
+        self.sub_editor.selected.iter().map(|id| (id.clone(), k)).collect()
+    }
 }
 
 fn label(s: &str) -> bool {
@@ -144,6 +222,10 @@ fn belongs(path: &str, root: &str) -> bool {
 }
 
 impl Library {
+    pub(crate) fn has_groups(&self) -> bool {
+        !self.draft.is_empty()
+    }
+
     pub fn empty(&self) -> bool {
         self.routes.is_empty()
             && self.versions.is_empty()
@@ -212,7 +294,7 @@ impl Library {
             .unwrap_or_else(|| "新方案".into())
     }
 
-    fn dirty(&self) -> bool {
+    pub(crate) fn dirty(&self) -> bool {
         self.base.map_or(!self.draft.is_empty(), |i| {
             self.draft != self.versions[i].members
         })
@@ -238,6 +320,27 @@ impl Library {
             .collect()
     }
 
+    pub(crate) fn matches_selection(&self, g: &AssemblyGraph, root: &str, ids: &BTreeSet<String>) -> bool {
+        !ids.is_empty() && g.parts.iter().all(|p|
+            ids.contains(&p.part_id) == belongs(self.path(&p.part_id), root))
+    }
+
+    pub(crate) fn can_switch(&self, index: usize) -> bool {
+        !self.dirty() && index < self.count() && self.base != Some(index)
+    }
+
+    pub(crate) fn can_move(&self, ids: &BTreeSet<String>, path: &str) -> bool {
+        valid_path(path.trim()) && ids.iter().any(|id| self.path(id) != path.trim())
+    }
+
+    pub(crate) fn can_save_version(&self, name: &str) -> bool {
+        label(name.trim()) && !self.versions.iter().any(|v| v.name == name.trim())
+    }
+
+    pub(crate) fn can_save_route(&self, name: &str) -> bool {
+        label(name.trim()) && !self.routes.iter().any(|r| r.name == name.trim())
+    }
+
     fn edit(&mut self, action: Action, e: &Editor, text: &str) -> Result<String, String> {
         let text = text.trim();
         match action {
@@ -261,7 +364,7 @@ impl Library {
                 ))
             }
             Action::Save => {
-                if !label(text) || self.versions.iter().any(|v| v.name == text) {
+                if !self.can_save_version(text) {
                     return Err("请输入不重复的版本名称，最多 32 字".into());
                 }
                 self.versions.push(Version {
@@ -439,6 +542,7 @@ impl StudioState {
             && self.top_stage == TopStage::Import
             && self.brief.view.panel == brief::Panel::Assets
             && !self.phase8.ruler_pick_mode
+            && self.graph.as_ref().is_some_and(|g| g.color_mode != ColorCodeMode::StressHeatmap)
     }
 
     pub(crate) fn toggle_sub_part(&mut self, id: String) {
@@ -446,7 +550,7 @@ impl StudioState {
         if !e.selected.remove(&id) {
             e.selected.insert(id);
         }
-        e.message.clear();
+        e.reset_selection_feedback();
     }
 
     pub(crate) fn subsystem_action(
@@ -459,6 +563,7 @@ impl StudioState {
         match action {
             Action::Clear => {
                 self.sub_editor.selected.clear();
+                self.sub_editor.reset_selection_feedback();
                 return Ok(String::new());
             }
             Action::Select => {
@@ -467,9 +572,12 @@ impl StudioState {
                 self.sub_editor.node = idx;
                 let path = &nodes[idx];
                 self.sub_editor.selected = self.subsystems.select(g, path);
+                self.sub_editor.reset_selection_feedback();
+                self.zoom_to(0, "");
                 return Ok("已选中该节点及全部下级成员".into());
             }
             Action::Filter => {
+                self.sub_editor.reset_selection_feedback();
                 self.sub_editor.selected = self
                     .filtered_import_parts()
                     .iter()
@@ -491,6 +599,7 @@ impl StudioState {
                     .collect();
                 let n = changed.len();
                 self.sub_editor.selected = changed;
+                self.sub_editor.reset_selection_feedback();
                 return Ok(format!(
                     "与 V{} 相比，{} 件归属不同，已选中差异件",
                     self.sub_editor.version + 1,
@@ -503,7 +612,8 @@ impl StudioState {
                     return Err("请先选中成员".into());
                 }
                 self.start_precision_selection(None, Some(&ids))?;
-                return Ok("仅检查选中的自制件，按各自工艺修复".into());
+                self.sub_editor.show_failures = false;
+                return Ok(String::new());
             }
             Action::SaveRoute => {
                 let mut next = self.subsystems.clone();
@@ -523,19 +633,10 @@ impl StudioState {
                 return Ok("已保存整机基础工艺分配，材料与专项参数不随方案切换".into());
             }
             Action::DiffRoute | Action::ApplyRoute => {
-                let plan = self
-                    .subsystems
-                    .routes
-                    .get(e.route)
-                    .ok_or("请先保存工艺方案")?;
-                let changes: BTreeMap<_, _> = plan
-                    .assignments
-                    .iter()
-                    .filter(|(id, k)| g.part_by_id(id).is_none_or(|p| p.assigned_process != **k))
-                    .map(|(id, k)| (id.clone(), *k))
-                    .collect();
+                let changes = self.route_changes().ok_or("请先保存工艺方案")?;
                 if action == Action::DiffRoute {
                     self.sub_editor.selected = changes.into_keys().collect();
+                    self.sub_editor.reset_selection_feedback();
                     return Ok(format!(
                         "基础工艺差异 {} 件",
                         self.sub_editor.selected.len()
@@ -547,12 +648,10 @@ impl StudioState {
                 return self.apply_routes(changes);
             }
             Action::Assign => {
-                return self.apply_routes(
-                    e.selected
-                        .iter()
-                        .map(|id| (id.clone(), e.process))
-                        .collect(),
-                )
+                let changes = self.selection_routes(e.process.ok_or("请先选择目标工艺")?);
+                let message = self.apply_routes(changes)?;
+                self.sub_editor.reset_selection_feedback();
+                return Ok(message);
             }
             Action::Suggest => {
                 let anchor = match e.selected.len() {
@@ -581,6 +680,7 @@ impl StudioState {
             Action::Accept => {
                 let (path, ids) = self.sub_editor.proposal.take().ok_or("暂无建议")?;
                 self.sub_editor.selected = ids;
+                self.sub_editor.reset_selection_feedback();
                 return Ok(format!("已选取建议成员，请确认后移入 {path}"));
             }
             Action::Factory => return self.issue_subsystem(),
@@ -596,6 +696,7 @@ impl StudioState {
         self.subsystems = next;
         if matches!(action, Action::Switch | Action::New) {
             self.sub_editor.selected.clear();
+            self.sub_editor.reset_selection_feedback();
             self.sub_editor.folded.clear();
             self.sub_editor.page = 0;
             self.sub_editor.proposal = None;
@@ -666,12 +767,107 @@ mod tests {
     }
 
     #[test]
+    fn subsystem_group_pick_replaces_selection_without_using_active_part_or_filter() {
+        let mut s = assembly();
+        s.top_stage = TopStage::Import;
+        s.set_panel(brief::Panel::Assets);
+        s.sub_editor.open = true;
+        s.selected_part_id = "c".into();
+        s.set_part_filter_query("c");
+        assert!(s.group_seed().is_empty());
+        s.toggle_sub_part("a".into());
+        assert_eq!(s.group_seed(), BTreeSet::from(["a".into()]));
+        assert!(s.import_lock_target().is_none());
+        assert!(!s.selection_actions().can_group);
+        s.toggle_sub_part("b".into());
+        let seed = s.group_seed();
+        assert_eq!(seed, BTreeSet::from(["a".into(), "b".into()]));
+        assert!(s.selection_actions().can_group);
+        s.regroup(&seed, "右臂", true, false).unwrap();
+        let uid = s.selection_unit().unwrap().unit_id.clone();
+        assert_eq!(s.import_lock_target().unwrap().unit_id, uid);
+        let graph = s.graph.clone();
+        s.select_manufacturing_unit("buy");
+        assert_eq!(s.sub_editor.selected, BTreeSet::from(["c".into()]));
+        s.sub_editor.process = Some(ProcessKind::Cnc);
+        s.select_manufacturing_unit(&uid);
+        assert_eq!(s.sub_editor.selected, seed);
+        assert_eq!(s.sub_editor.process, None);
+        assert_eq!(s.graph, graph);
+        assert!(s.subsystems.empty());
+        s.toggle_sub_part("b".into());
+        let partial = s.selection_actions();
+        assert!(partial.partial_lock && partial.alternatives.is_empty());
+        assert!(!partial.can_group && !partial.can_issue && s.import_lock_target().is_none());
+        s.sub_editor.open = false;
+        assert_eq!(s.group_seed(), BTreeSet::from([s.selected_part_id.clone()]));
+    }
+
+    #[test]
+    fn subsystem_repair_feedback_matches_the_selection_and_current_process() {
+        let mut s = assembly();
+        let pid = "a".to_owned();
+        s.repair_feedback.insert(
+            (pid.clone(), String::new(), solid_geometry::repair::RepairProcess::Fdm),
+            "曲面偏差超限".into(),
+        );
+        s.toggle_sub_part("b".into());
+        assert!(s.selection_actions().failures.is_empty());
+        s.toggle_sub_part(pid);
+        assert_eq!(s.selection_actions().failures, ["a\n曲面偏差超限"]);
+        s.graph.as_mut().unwrap().parts[0].assigned_process = ProcessKind::Cnc;
+        let mixed = s.selection_actions();
+        assert!(mixed.failures.is_empty() && mixed.current.is_none() && mixed.can_group);
+        assert!(s.check_group_selection(&s.sub_editor.selected, true, false).is_err());
+        s.phase7.job_active = true;
+        assert!(s.check_group_selection(&s.sub_editor.selected, false, false).is_err());
+    }
+
+    #[test]
+    fn subsystem_actions_follow_selection_repair_routes_and_busy_state() {
+        let mut s = assembly();
+        let empty = s.selection_actions();
+        assert!(!empty.can_repair && !empty.can_study && !empty.can_issue);
+        s.brief.intent.pool = vec![ProcessKind::Fdm, ProcessKind::Cnc];
+        for part in &mut s.graph.as_mut().unwrap().parts {
+            part.metrics.bbox_size_mm = [25.; 3];
+        }
+        s.toggle_sub_part("a".into());
+        let one = s.selection_actions();
+        assert_eq!(one.alternatives, vec![ProcessKind::Cnc]);
+        assert!(!one.cost.detail_label().contains("¥"));
+        assert!(one.can_repair && !one.can_issue && !one.can_study);
+        s.advisor_goal.locked_part_ids.push("a".into());
+        assert!(s.selection_actions().alternatives.is_empty());
+        s.toggle_sub_part("c".into());
+        let mixed = s.selection_actions();
+        assert!(!mixed.can_group && mixed.alternatives.is_empty());
+        s.toggle_sub_part("c".into());
+        s.toggle_sub_part("b".into());
+        let part = &mut s.graph.as_mut().unwrap().parts[0];
+        part.metrics.is_watertight = true;
+        part.metrics.volume_cm3 = 10.;
+        part.current_price = Some([10., 0.]);
+        let partial = s.selection_actions();
+        assert!(partial.can_study && partial.can_repair && !partial.can_issue);
+        assert_eq!(partial.cost.compact_label(), "已估 1 件 ¥10.00 · 1 件待估");
+        s.phase7.job_active = true;
+        let busy = s.selection_actions();
+        assert!(!busy.can_group && !busy.can_repair && !busy.can_study && !busy.can_issue);
+        s.phase7.job_active = false;
+        s.toggle_sub_part("b".into());
+        let ready = s.selection_actions();
+        assert!(!ready.can_repair && ready.can_study && ready.can_issue);
+    }
+
+    #[test]
     fn subsystem_branch_and_compare_preserve_manufacturing() {
         let mut s = assembly();
         s.toggle_sub_part("a".into());
         s.toggle_sub_part("c".into());
         s.subsystem_action(Move, "左臂/腕部").unwrap();
         assert!(s.subsystem_action(New, "").is_err());
+        s.sub_editor.process = Some(ProcessKind::Fdm);
         assert!(s.subsystem_action(Assign, "").is_err());
         s.subsystem_action(Save, "原版").unwrap();
         assert!(s.subsystem_action(Save, "原版").is_err());
@@ -751,6 +947,7 @@ mod tests {
         g.units[0].locked_indivisible = true;
         let before = s.graph.clone();
         s.toggle_sub_part("a".into());
+        s.sub_editor.process = Some(ProcessKind::Cnc);
         assert!(s
             .subsystem_action(Assign, "")
             .unwrap_err()
@@ -845,7 +1042,7 @@ mod tests {
             2
         );
         s.subsystem_action(SaveRoute, "原型").unwrap();
-        s.sub_editor.process = ProcessKind::Cnc;
+        s.sub_editor.process = Some(ProcessKind::Cnc);
         s.subsystem_action(Assign, "").unwrap();
         assert_eq!(
             s.graph.as_ref().unwrap().parts[0].assigned_process,
@@ -952,6 +1149,7 @@ impl Library {
                     return None;
                 }
                 let ids = self.select(g, path);
+                if ids.is_empty() { return None; }
                 let count = ids.intersection(&e.selected).count();
                 let branch = self.draft.values().any(|s| s != path && belongs(s, path));
                 let icon = if !branch {
@@ -962,7 +1160,7 @@ impl Library {
                     "▼"
                 };
                 let name = if path.is_empty() {
-                    "未分组"
+                    "未归入子系统"
                 } else {
                     path.rsplit('/').next()?
                 };
@@ -1002,14 +1200,27 @@ impl StudioState {
         Ok(msg)
     }
 
-    fn apply_routes(&mut self, changes: BTreeMap<String, ProcessKind>) -> Result<String, String> {
+    fn route_changes(&self) -> Option<BTreeMap<String, ProcessKind>> {
+        let g = self.graph.as_ref()?;
+        let plan = self.subsystems.routes.get(self.sub_editor.route)?;
+        Some(plan.assignments.iter()
+            .filter(|(id, k)| g.part_by_id(id).is_none_or(|p| p.assigned_process != **k))
+            .map(|(id, k)| (id.clone(), *k))
+            .collect())
+    }
+
+    pub(crate) fn can_apply_route(&self) -> bool {
+        self.route_changes().is_some_and(|changes| self.check_routes_for_selection(&changes).is_ok())
+    }
+
+    fn check_routes_for_selection(&self, changes: &BTreeMap<String, ProcessKind>) -> Result<usize, String> {
         if changes.is_empty() {
             return Err("请先选中成员".into());
         }
         let g = self.graph.as_ref().ok_or("未载入装配")?;
         let rules = self.assignment_rules();
         let mut pending = 0;
-        for (id, &k) in &changes {
+        for (id, &k) in changes {
             let p = g.part_by_id(id).ok_or("成员已变化")?;
             if p.is_purchased()
                 || k == ProcessKind::StandardHardware
@@ -1022,12 +1233,15 @@ impl StudioState {
                 .iter()
                 .find(|u| u.unit_id == p.unit_id)
                 .ok_or("缺少制造单元")?;
-            if u.locked_indivisible && u.part_ids.iter().any(|m| changes.get(m) != Some(&k)) {
-                return Err("请选中完整单元并指定统一工艺".into());
-            }
             pending += usize::from(!p.metrics.printable_solid());
             if u.locked_indivisible {
+                if u.part_ids.first().and_then(|m| changes.get(m)) != Some(&k) {
+                    return Err("请选中完整单元并指定统一工艺".into());
+                }
                 if u.part_ids.first() == Some(id) {
+                    if u.part_ids.iter().any(|m| changes.get(m) != Some(&k)) {
+                        return Err("请选中完整单元并指定统一工艺".into());
+                    }
                     let members = u
                         .part_ids
                         .iter()
@@ -1039,6 +1253,11 @@ impl StudioState {
                 rules.check_routes(&[p], k, true)?;
             }
         }
+        Ok(pending)
+    }
+
+    fn apply_routes(&mut self, changes: BTreeMap<String, ProcessKind>) -> Result<String, String> {
+        let pending = self.check_routes_for_selection(&changes)?;
         self.push_undo_snapshot();
         let g = self.graph.as_mut().unwrap();
         for p in &mut g.parts {

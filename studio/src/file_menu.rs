@@ -37,6 +37,8 @@ pub(super) struct FileMenu {
     copied: Option<PathBuf>,
     members: Vec<String>,
     checked: std::collections::BTreeSet<String>,
+    selection_only: bool,
+    editing_group: Option<String>,
     unlocked: bool,
     error: String,
     selected: Option<usize>,
@@ -64,6 +66,10 @@ impl FileMenu {
     }
     fn chosen(&self) -> Option<&Item> {
         self.selected.and_then(|i| self.entries.get(i))
+    }
+
+    fn unchanged_group(&self, name: &str) -> bool {
+        self.unlocked && self.editing_group.as_deref() == Some(name.trim())
     }
 }
 
@@ -139,34 +145,46 @@ impl App {
             }
             Mode::Group => {
                 if let Some(g) = &self.state.graph {
-                    for p in &g.parts {
-                        let group = g.units.iter().find(|u| u.unit_id == p.unit_id);
-                        let label = group.map_or("—", |u| u.display_name.as_str());
-                        let icon = if group.is_some_and(|u| u.locked_indivisible) {
-                            "已锁"
-                        } else {
-                            ""
-                        };
-                        if self.state.selected_part_id == p.part_id {
-                            menu.checked.insert(p.part_id.clone());
-                            menu.page = menu.entries.len() / COUNT;
+                    menu.selection_only = !self.documents.open() && self.state.subsystem_selecting()
+                        && !self.state.sub_editor.selected.is_empty();
+                    menu.checked = self.state.group_seed();
+                    menu.unlocked = menu.checked.len() > 1 &&
+                        self.state.check_group_selection(&menu.checked, true, false).is_err();
+                    if menu.selection_only {
+                        if let Some(unit) = self.state.selection_unit().filter(|u| u.part_ids.len() == menu.checked.len()) {
+                            menu.editing_group = Some(unit.display_name.clone());
+                            menu.unlocked = !unit.locked_indivisible;
+                            self.ui.text_input(cx, ids!(doc_input)).set_text(cx, &unit.display_name);
                         }
-                        menu.members.push(p.part_id.clone());
-                        menu.entries.push(Item {
-                            title: format!(
-                                "{:02}  {}",
-                                menu.entries.len() + 1,
-                                truncate_label(&p.part_id, 23)
-                            ),
-                            status: format!(
-                                "{} · {} {icon}",
-                                p.assigned_process.short_tag(),
-                                truncate_label(label, 11)
-                            ),
-                            stage: TopStage::Allocate,
-                            path: PathBuf::new(),
-                            snapshot: None,
-                        });
+                    } else {
+                        for p in &g.parts {
+                            let group = g.units.iter().find(|u| u.unit_id == p.unit_id);
+                            let label = group.map_or("—", |u| u.display_name.as_str());
+                            let icon = if group.is_some_and(|u| u.locked_indivisible) {
+                                "已锁"
+                            } else {
+                                ""
+                            };
+                            if menu.checked.first() == Some(&p.part_id) {
+                                menu.page = menu.entries.len() / COUNT;
+                            }
+                            menu.members.push(p.part_id.clone());
+                            menu.entries.push(Item {
+                                title: format!(
+                                    "{:02}  {}",
+                                    menu.entries.len() + 1,
+                                    truncate_label(&p.part_id, 23)
+                                ),
+                                status: format!(
+                                    "{} · {} {icon}",
+                                    p.assigned_process.short_tag(),
+                                    truncate_label(label, 11)
+                                ),
+                                stage: TopStage::Allocate,
+                                path: PathBuf::new(),
+                                snapshot: None,
+                            });
+                        }
                     }
                 }
             }
@@ -335,11 +353,8 @@ impl App {
                 "粘贴 .solidproj、URDF、STEP、STL、3MF 或充模档案 reconciliation_3d.json 的路径。",
                 "打开",
             ),
-            Mode::Group=>(
-                "制造编组",
-                "跨页勾选零件，可填写组名。锁定后统一选工艺。拆分前请在「工艺仿真」解锁。已确认的受影响零件需复核。",
-                "确认编组",
-            ),
+            Mode::Group if menu.editing_group.is_some() => ("编辑制造组", "", "确认修改"),
+            Mode::Group => ("制造编组", "", "确认编组"),
             Mode::Migrate=>("核对旧工程","", "迁移至新分支"),
             Mode::Relink=>("重新关联模型","", "核对并打开"),
             Mode::References=>(
@@ -387,9 +402,20 @@ impl App {
             .and_then(|p| p.file_stem())
             .map(|v| v.to_string_lossy().to_string())
             .unwrap_or_else(|| "未命名".into());
+        let title_suffix = if menu.mode == Mode::Group {
+            if let Some(group_name) = &menu.editing_group {
+                truncate_label(group_name, 24)
+            } else if menu.selection_only {
+                format!("已选 {} 件", menu.checked.len())
+            } else {
+                truncate_label(&doc, 24)
+            }
+        } else {
+            truncate_label(&doc, 24)
+        };
         self.ui
             .label(cx, ids!(doc_title))
-            .set_text(cx, &format!("{title} · {}", truncate_label(&doc, 24)));
+            .set_text(cx, &format!("{title} · {title_suffix}"));
         self.sync_references(cx);
         self.ui.widget(cx, ids!(doc_group)).set_visible(
             cx,
@@ -398,9 +424,35 @@ impl App {
         self.ui
             .widget(cx, ids!(doc_group_actions))
             .set_visible(cx, menu.mode == Mode::Group);
+        let mut group_caption = None;
         if menu.mode == Mode::Group {
+            let can_group = self.state.check_group_selection(&menu.checked, false, false);
+            let lockable = self.state.check_group_selection(&menu.checked, true, false).is_ok();
+            let can_split = !menu.selection_only && self.state.check_group_selection(&menu.checked, false, true).is_ok();
+            let choosing = !menu.selection_only && (menu.checked.is_empty() || (can_split && menu.checked.len() == 1));
+            let note = if menu.editing_group.is_some() {
+                format!("整组共 {} 件，可修改组名或锁定方式。", menu.checked.len())
+            } else if menu.selection_only {
+                format!("已选 {} 件。确认后，这些零件将移入新制造组。点「返回」可调整选区。", menu.checked.len())
+            } else {
+                "跨页勾选至少两件，可填写组名。".to_owned()
+            };
+            let hint = match can_group.as_ref() {
+                Err(why) => why.as_str(),
+                Ok(_) if !lockable => "工艺或粉材不同，只能允许拆分。统一工艺和粉材后可锁定。",
+                Ok(_) => "整体锁定后统一选工艺。已定型件需重新复核。",
+            };
+            group_caption = Some(format!("{note}\n{hint}"));
+            self.ui.widget(cx, ids!(doc_group_lock)).set_visible(cx, lockable || choosing);
+            self.ui.widget(cx, ids!(doc_group_flex)).set_visible(cx, can_group.is_ok() || choosing);
+            self.ui.widget(cx, ids!(doc_group_split)).set_visible(cx, can_split);
+            let name = self.ui.text_input(cx, ids!(doc_input)).text();
+            self.ui.widget(cx, ids!(doc_submit)).set_visible(cx,
+                can_group.is_ok() && (lockable || menu.unlocked) && !menu.unchanged_group(&name));
             Self::style_layer_toggle(cx, &self.ui.widget(cx, ids!(doc_group_lock)), !menu.unlocked);
             Self::style_layer_toggle(cx, &self.ui.widget(cx, ids!(doc_group_flex)), menu.unlocked);
+        } else {
+            self.ui.widget(cx, ids!(doc_submit)).set_visible(cx, true);
         }
         self.ui
             .widget(cx, ids!(doc_link))
@@ -433,7 +485,7 @@ impl App {
         );
         self.ui.widget(cx, ids!(doc_toolbar)).set_visible(
             cx,
-            !matches!(menu.mode, Mode::Migrate | Mode::Relink | Mode::References),
+            !matches!(menu.mode, Mode::Migrate | Mode::Relink | Mode::References | Mode::Group),
         );
         let field = match menu.mode {
             Mode::Migrate => "确认数量 · 台",
@@ -469,7 +521,7 @@ impl App {
                 .label(cx, ids!(doc_caption))
                 .set_text(cx, &format!("{}\n{caption}", self.state.criteria_caption()));
         } else {
-            self.ui.label(cx, ids!(doc_caption)).set_text(cx, caption);
+            self.ui.label(cx, ids!(doc_caption)).set_text(cx, group_caption.as_deref().unwrap_or(caption));
         }
         self.ui.button(cx, ids!(doc_submit)).set_text(cx, go);
         for id in [ids!(doc_save), ids!(doc_take), ids!(doc_branch), ids!(doc_close)] {
@@ -480,7 +532,7 @@ impl App {
             .set_visible(cx, menu.mode != Mode::Files);
         self.ui.widget(cx, ids!(doc_list)).set_visible(
             cx,
-            matches!(
+            !menu.selection_only && matches!(
                 menu.mode,
                 Mode::New | Mode::Open | Mode::Files | Mode::Group | Mode::Criteria | Mode::References
             ),
@@ -715,9 +767,20 @@ impl App {
                 self.sync_ui(cx);
                 return;
             }
-            Mode::Group => self
-                .state
-                .regroup(&self.documents.checked, text, !self.documents.unlocked, false),
+            Mode::Group if self.documents.unchanged_group(text) => return,
+            Mode::Group => {
+                let selected = &self.documents.checked;
+                let result = self.state.regroup(selected, text, !self.documents.unlocked, false);
+                if result.is_ok() && self.state.subsystem_selecting() {
+                    self.state.sub_editor.selected = selected.clone();
+                    if let Some(u) = self.state.selection_unit() {
+                        let uid = u.unit_id.clone();
+                        self.pick_unit(cx, &uid);
+                        self.state.sub_editor.tab = crate::state::subsystems::EditorTab::Overview;
+                    }
+                }
+                result
+            }
             Mode::LinkStep => {
                 if self.documents.link.is_none() {
                     match self.state.begin_step_link(normalize_user_path(text)) {
@@ -782,6 +845,10 @@ impl App {
             return;
         }
         if self.documents.mode == Mode::Group {
+            if self.ui.text_input(cx, ids!(doc_input)).changed(actions).is_some() {
+                self.documents.error.clear();
+                self.sync_documents(cx);
+            }
             if self.ui.button(cx, ids!(doc_group_split)).clicked(actions) {
                 let result = self.state.regroup(&self.documents.checked, "", false, true);
                 self.document_result(cx, result);
@@ -858,6 +925,11 @@ impl App {
                     let id = &self.documents.members[i];
                     if !self.documents.checked.remove(id) {
                         self.documents.checked.insert(id.clone());
+                    }
+                    if self.documents.checked.len() > 1
+                        && self.state.check_group_selection(&self.documents.checked, true, false).is_err()
+                    {
+                        self.documents.unlocked = true;
                     }
                 } else {
                     self.documents.selected = Some(i);

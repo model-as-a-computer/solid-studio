@@ -19,9 +19,13 @@ impl App {
         self.ui
             .view(cx, ids!(wb_import))
             .set_visible(cx, import && panel == Panel::Assets);
-        self.ui
-            .button(cx, ids!(btn_wb_lock))
-            .set_visible(cx, import && panel == Panel::Assets);
+        let lock = self.ui.button(cx, ids!(btn_wb_lock));
+        let unit = s.import_lock_target();
+        lock.set_visible(cx, import && panel == Panel::Assets && !s.phase7.job_active && unit.is_some());
+        if let Some(u) = unit {
+            let action = if u.locked_indivisible { "解锁" } else { "锁定" };
+            lock.set_text(cx, &format!("{action}整组 · {} 件", u.part_ids.len()));
+        }
         self.ui.view(cx, ids!(zoom_rail)).set_visible(cx, show_context);
         if !show_context {
             return;
@@ -58,6 +62,8 @@ impl App {
             cx,
             &if s.brief.busy() {
                 "核对接口…".into()
+            } else if s.subsystem_selecting() {
+                format!("已选 {} 件 · Shift 拖框", s.sub_editor.selected.len())
             } else if level == 0 {
                 "双击下钻  ·  Esc 返回".into()
             } else if level == 3 || ctx.ids.len() == 1 {

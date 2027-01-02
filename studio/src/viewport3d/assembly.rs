@@ -531,7 +531,7 @@ impl SolidViewport3D {
             if xray_interference && !marked.contains(&part.part_id) {
                 continue;
             }
-            let sel = if part.part_id == self.selected_part_id
+            let sel = if (self.subsystem_selection.is_none() && part.part_id == self.selected_part_id)
                 || marked.contains(&part.part_id)
             {
                 1.0

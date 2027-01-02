@@ -2,23 +2,157 @@
 use super::*;
 
 impl App {
+    fn sync_selection_panel(&self, cx: &mut Cx) {
+        use crate::state::{brief::PROCESSES, subsystems::EditorTab};
+        let s = &self.state;
+        let e = &s.sub_editor;
+        let library = &s.subsystems;
+        let actions = s.selection_actions();
+        let cost = &actions.cost;
+        let n = cost.total;
+        let failed = actions.failures.len();
+        let idle = !s.phase7.job_active;
+        let owner = s.selection_unit();
+        let unit = owner.filter(|u| u.part_ids.len() == n);
+        let expand = owner.filter(|u| u.part_ids.len() > n && (n == 1 || u.locked_indivisible));
+        let visible = |cx: &mut Cx, id: &[LiveId], show: bool| self.ui.widget(cx, id).set_visible(cx, show);
+        let title = if n == 0 {
+            "选择要一起处理的零件".to_owned()
+        } else {
+            let process = actions.current.map_or("多种工艺", |k| k.short_tag());
+            format!("已选 {n} 件 · {process}")
+        };
+        self.ui.label(cx, ids!(sub_status)).set_text(cx, &title);
+        visible(cx, ids!(sub_clear), n > 0);
+        visible(cx, ids!(sub_cost), n > 0);
+        self.ui.label(cx, ids!(sub_cost)).set_text(cx, &cost.compact_label());
+
+        let mut hints = Vec::new();
+        visible(cx, ids!(sub_whole), expand.is_some());
+        if let Some(u) = expand {
+            self.ui.button(cx, ids!(sub_whole)).set_text(cx,
+                &format!("选中所属制造组 · {} · {} 件", abbreviate_name(&u.display_name), u.part_ids.len()));
+        }
+        if n == 0 {
+            hints.push("点击零件加选或取消，按住 Shift 拖框多选。\n点击下方组名可选中整组。".into());
+        } else if actions.partial_lock {
+            hints.push("已选中锁定组的部分零件，选中整组后可改工艺。".into());
+        } else if let Some(u) = unit {
+            let kind = if u.locked_indivisible { "已锁定" } else { "可拆分" };
+            hints.push(format!("整组 · {} · {kind}", u.display_name));
+        } else if cost.purchased > 0 && cost.manufactured > 0 {
+            hints.push("外购件和自制件需分开编组。".into());
+        } else if n == 1 {
+            hints.push("再选一件即可编组。".into());
+        } else if actions.can_group {
+            hints.push("创建制造组后，点击组名可重新选中这批零件。".into());
+        }
+        if idle && cost.repair_needed > 0 {
+            hints.push(if failed == cost.repair_needed {
+                format!("{failed} 件修复未通过，请先查看原因。")
+            } else if failed > 0 {
+                format!("{} 件待修复，其中 {failed} 件上次未通过。", cost.repair_needed)
+            } else {
+                format!("{} 件待修复，修复后再核价和交付。", cost.repair_needed)
+            });
+        }
+        visible(cx, ids!(sub_hint), !hints.is_empty());
+        self.ui.label(cx, ids!(sub_hint)).set_text(cx, &hints.join("\n"));
+        visible(cx, ids!(sub_job), !idle);
+        if let Some(progress) = s.async_job_progress_label() {
+            self.ui.label(cx, ids!(sub_progress)).set_text(cx, &progress);
+        }
+        visible(cx, ids!(sub_repairs), actions.can_repair || failed > 0);
+        visible(cx, ids!(sub_repair), actions.can_repair);
+        let retry = if failed == cost.repair_needed { "重试修复" } else { "按工艺修复" };
+        self.ui.button(cx, ids!(sub_repair)).set_text(cx, &format!("{retry} {} 件", cost.repair_needed));
+        visible(cx, ids!(sub_failures), failed > 0);
+        self.ui.button(cx, ids!(sub_failures)).set_text(cx,
+            if e.show_failures { "收起原因" } else { "查看失败原因" });
+        visible(cx, ids!(sub_errors), e.show_failures && failed > 0);
+        if e.show_failures {
+            self.ui.label(cx, ids!(sub_error_text)).set_text(cx, &actions.failures.join("\n\n"));
+        }
+
+        visible(cx, ids!(sub_group), actions.can_group);
+        self.ui.button(cx, ids!(sub_group)).set_text(cx,
+            if unit.is_some() { "编辑制造组" } else { "创建制造组" });
+        visible(cx, ids!(sub_routes), !actions.alternatives.is_empty());
+        for (id, kind) in crate::ui_dsl::intake::ROUTE_BUTTONS.into_iter().zip(PROCESSES) {
+            visible(cx, id, actions.alternatives.contains(&kind));
+            Self::style_layer_toggle(cx, &self.ui.widget(cx, id), e.process == Some(kind));
+        }
+        let target = e.process.filter(|k| actions.alternatives.contains(k));
+        visible(cx, ids!(sub_assign), target.is_some());
+        if let Some(k) = target {
+            self.ui.button(cx, ids!(sub_assign)).set_text(cx, &format!("为 {n} 件试选 {}", k.short_tag()));
+        }
+        visible(cx, ids!(sub_accept), e.proposal.is_some());
+        if let Some((path, ids)) = &e.proposal {
+            self.ui.button(cx, ids!(sub_accept)).set_text(cx,
+                &format!("采纳建议选区 · {} · {} 件", truncate_label(path, 12), ids.len()));
+        }
+        visible(cx, ids!(sub_feedback), !e.message.is_empty());
+        self.ui.label(cx, ids!(sub_feedback)).set_text(cx, &e.message);
+
+        let plans = n > 0 || !library.empty();
+        visible(cx, ids!(sub_tabs), idle && plans);
+        for (tab, tid, pane, allowed) in [
+            (EditorTab::Members, ids!(sub_tab_members), ids!(sub_pane_members), n > 0),
+            (EditorTab::Versions, ids!(sub_tab_versions), ids!(sub_pane_versions), plans),
+            (EditorTab::Analyze, ids!(sub_tab_analyze), ids!(sub_pane_analyze), n > 0),
+        ] {
+            visible(cx, tid, allowed);
+            Self::style_layer_toggle(cx, &self.ui.widget(cx, tid), e.tab == tab);
+            visible(cx, pane, idle && allowed && e.tab == tab);
+        }
+        let path = self.ui.text_input(cx, ids!(sub_path)).text();
+        visible(cx, ids!(sub_move), library.can_move(&e.selected, &path));
+        visible(cx, ids!(sub_release), actions.grouped);
+        visible(cx, ids!(sub_suggest), n == 1);
+        self.ui.label(cx, ids!(sub_cost_detail)).set_text(cx, &cost.detail_label());
+        visible(cx, ids!(sub_study), actions.can_study);
+        visible(cx, ids!(sub_factory), actions.can_issue);
+
+        let name = self.ui.text_input(cx, ids!(sub_name)).text();
+        let versions = library.count();
+        let routes = library.route_count();
+        let index = e.version.min(versions.saturating_sub(1));
+        self.ui.label(cx, ids!(sub_plan)).set_text(cx, &library.current());
+        visible(cx, ids!(sub_save), library.can_save_version(&name));
+        visible(cx, ids!(sub_route_save), library.can_save_route(&name));
+        visible(cx, ids!(sub_new), !library.dirty() && library.has_groups());
+        visible(cx, ids!(sub_version_row), versions > 0);
+        self.ui.label(cx, ids!(sub_version)).set_text(cx, &library.title(index));
+        visible(cx, ids!(sub_vprev), versions > 1);
+        visible(cx, ids!(sub_vnext), versions > 1);
+        visible(cx, ids!(sub_switch), library.can_switch(index));
+        visible(cx, ids!(sub_route_row), routes > 0);
+        self.ui.label(cx, ids!(sub_route)).set_text(cx, &library.route_title(e.route));
+        visible(cx, ids!(sub_route_next), routes > 1);
+        visible(cx, ids!(sub_apply), routes > 0 && s.can_apply_route());
+    }
+
     pub(super) fn sync_wb_import(&mut self, cx: &mut Cx) {
         let Some(g) = &self.state.graph else {
             return;
         };
         let active_uid = self.state.expanded_unit_id.as_str();
+        let multi = self.state.subsystem_selecting();
+        let editor = &self.state.sub_editor;
+        let library = &self.state.subsystems;
+        let browse = !multi || editor.browse_parts;
+        let is_stress = g.color_mode == ColorCodeMode::StressHeatmap;
+        self.ui.view(cx, ids!(assembly_summary)).set_visible(cx, !multi);
+        self.ui.view(cx, ids!(direct_cad_card)).set_visible(cx, !multi);
+        self.ui.view(cx, ids!(part_filters)).set_visible(cx, browse);
+        self.ui.widget(cx, ids!(btn_jump_tiny)).set_visible(cx, !multi);
+        self.ui.widget(cx, ids!(sub_toggle)).set_visible(cx, !is_stress && !self.state.phase8.ruler_pick_mode);
+        self.ui.label(cx, ids!(selection_title)).set_text(cx,
+            if multi { "3D 选区" } else if is_stress { "受力分析" } else { "零件与制造组" });
         let jump=self.ui.button(cx,ids!(btn_jump_tiny));
         jump.set_enabled(cx,!g.parts.is_empty());
         jump.set_text(cx,self.state.small_part_label());
-        let active_locked = g
-            .units
-            .iter()
-            .find(|u| u.unit_id == active_uid)
-            .is_some_and(|u| u.locked_indivisible);
-        self.ui.button(cx, ids!(btn_wb_lock)).set_text(
-            cx,
-            if active_locked { "🔓 解锁单元" } else { "🔒 锁定单元" },
-        );
 
         self.ui.label(cx, ids!(lbl_imp_prog)).set_text(
             cx,
@@ -112,16 +246,16 @@ impl App {
             label.set_visible(cx, note.is_some());
             label.set_text(cx, note.as_deref().unwrap_or(""));
         }
-        self.ui.view(cx, ids!(sheet_repair_options)).set_visible(cx, retry);
         self.ui.view(cx, ids!(repair_diagnostics)).set_visible(cx, retry);
         let show = retry && self.state.show_repair_errors;
+        self.ui.view(cx, ids!(sheet_repair_options)).set_visible(cx, show && !self.state.phase7.job_active);
         self.ui.view(cx, ids!(repair_list_scroll)).set_visible(cx, show);
         if retry {
             let failures: Vec<_> = g.parts.iter()
                 .filter(|p| !p.is_purchased() && !p.metrics.printable_solid())
                 .filter_map(|p| self.state.repair_note(&p.part_id).map(|msg| (&p.part_id, msg)))
                 .collect();
-            let action = if show { "收起清单" } else { "失败清单" };
+            let action = if show { "收起清单" } else { "失败与重建" };
             self.ui.button(cx, ids!(btn_repair_list)).set_text(cx, &format!("{action} ({})", failures.len()));
             if show {
                 let lines = failures.iter().enumerate().map(|(i, (id, reason))|
@@ -129,7 +263,7 @@ impl App {
                 self.ui.label(cx, ids!(repair_list_text)).set_text(cx, &lines.join("\n\n"));
             }
             let marks = self.ui.button(cx, ids!(btn_repair_marks));
-            marks.set_enabled(cx, g.part_by_id(pid).is_some_and(|p| !p.metrics.printable_solid()));
+            marks.set_visible(cx, route.is_some());
             if let Some(points) = self.state.selected_repair_markers() {
                 marks.set_text(cx, &format!("隐藏异常边采样 ({})", points.len()));
             } else {
@@ -138,7 +272,7 @@ impl App {
         }
         let available = retry && !self.state.phase7.job_active;
         let selected = g.part_by_id(pid).is_some_and(|p| !p.is_purchased() && !p.metrics.printable_solid());
-        self.ui.button(cx, ids!(btn_rebuild_selected)).set_enabled(cx, available && selected);
+        self.ui.button(cx, ids!(btn_rebuild_selected)).set_visible(cx, available && selected);
         let rebuild = self.ui.button(cx, ids!(btn_rebuild_sheets));
         rebuild.set_enabled(cx, available);
         if retry {
@@ -150,25 +284,32 @@ impl App {
         let page=self.state.unit_page.min(pages-1);
         self.state.unit_page=page;
         self.ui.view(cx,ids!(unit_pages)).set_visible(cx,pages>1);
-        self.ui.label(cx,ids!(unit_hint)).set_visible(cx,pages==1);
+        self.ui.label(cx,ids!(unit_hint)).set_text(cx, if multi { "点击组名选中整组" } else { "点击查看零件" });
         self.ui.label(cx,ids!(unit_number)).set_text(cx,&format!("{} / {pages}",page+1));
-        self.ui.button(cx,ids!(unit_prev)).set_enabled(cx,page>0);
-        self.ui.button(cx,ids!(unit_next)).set_enabled(cx,page+1<pages);
+        self.ui.button(cx,ids!(unit_prev)).set_visible(cx,page>0);
+        self.ui.button(cx,ids!(unit_next)).set_visible(cx,page+1<pages);
         self.import_ids.clear();
         for (i, id) in unit_ids.iter().enumerate() {
             let pos=page*unit_ids.len()+i;
             if let Some(u) = g.units.get(pos) {
                 self.import_ids.push(u.unit_id.clone());
                 let lock = if u.locked_indivisible { "🔒 " } else { "▸ " };
-                let txt = format!(
+                let count = u.part_ids.iter().filter(|pid| editor.selected.contains(*pid)).count();
+                let all = count > 0 && count == u.part_ids.len();
+                let process = if g.mixed(u) { "混合" } else { u.process.short_tag() };
+                let txt = if multi {
+                    let mark = if all { "☑" } else if count > 0 { "◩" } else { "☐" };
+                    let locked = if u.locked_indivisible { " · 已锁" } else { "" };
+                    format!("{mark} {} · {process} · {count}/{} 件{locked}", abbreviate_name(&u.display_name), u.part_ids.len())
+                } else { format!(
                     "{}{} · {} {}/{} · {}",
                     lock,
                     unit_label(pos,&u.display_name),
-                    u.process.short_tag(),
+                    process,
                     u.committed_count,
                     u.total_count,
                     if g.unit_priced(u) {format!("¥{}",format_cny(u.unit_cost_cny))} else {"待估".to_owned()}
-                );
+                ) };
                 self.ui.button(cx, *id).set_visible(cx, true);
                 self.ui.button(cx, *id).set_text(cx, &txt);
                 let w = self.ui.widget(cx, *id);
@@ -176,7 +317,7 @@ impl App {
                 Self::style_variant_card(
                     cx,
                     &w,
-                    u.unit_id == active_uid,
+                    if multi { all } else { u.unit_id == active_uid },
                     vec4(c[0], c[1], c[2], 1.0),
                 );
             } else {
@@ -185,17 +326,19 @@ impl App {
         }
 
         let filtered = self.state.filtered_import_parts();
-        let editor = &self.state.sub_editor;
-        let library = &self.state.subsystems;
-        self.ui.view(cx, ids!(sub_editor)).set_visible(cx, editor.open);
+        self.ui.view(cx, ids!(sub_editor)).set_visible(cx, multi);
+        self.ui.view(cx, ids!(sub_tree)).set_visible(cx, multi && library.has_groups());
+        self.ui.widget(cx, ids!(sub_browse)).set_visible(cx, multi);
+        self.ui.button(cx, ids!(sub_browse)).set_text(cx, if browse { "收起零件列表" } else { "查找零件 ▸" });
+        self.ui.widget(cx, ids!(sub_filter)).set_visible(cx, multi && browse && !filtered.is_empty());
+        self.ui.button(cx, ids!(sub_filter)).set_text(cx, &format!("选中列表全部 {} 件", filtered.len()));
         self.ui.button(cx, ids!(sub_toggle)).set_text(
             cx,
-            if editor.open { "退出多选" } else { "编辑子系统" },
+            if multi { "退出多选" } else { "3D 多选与编组" },
         );
         let sub_toggle_w = self.ui.widget(cx, ids!(sub_toggle));
-        Self::style_layer_toggle(cx, &sub_toggle_w, editor.open);
-        if editor.open {
-            use crate::state::subsystems::EditorTab;
+        Self::style_layer_toggle(cx, &sub_toggle_w, multi);
+        if multi {
             let nodes = library.nodes();
             let active_node = editor.node.min(nodes.len().saturating_sub(1));
             let active_path = nodes.get(active_node).map(String::as_str).unwrap_or("");
@@ -212,7 +355,7 @@ impl App {
                     Self::style_variant_card(
                         cx,
                         &w,
-                        *node_idx == active_node,
+                        library.matches_selection(g, &nodes[*node_idx], &editor.selected),
                         vec4(0.24, 0.80, 0.62, 1.0),
                     );
                 }
@@ -229,85 +372,12 @@ impl App {
                 .set_text(cx, if active_folded { "展开" } else { "折叠" });
             self.ui
                 .button(cx, ids!(sub_fold))
-                .set_enabled(cx, active_is_branch);
+                .set_visible(cx, active_is_branch);
             self.ui
                 .button(cx, ids!(sub_page))
                 .set_text(cx, &format!("{}/{}", page + 1, pages));
-            self.ui.button(cx, ids!(sub_page)).set_enabled(cx, pages > 1);
-            self.ui
-                .button(cx, ids!(sub_accept))
-                .set_enabled(cx, editor.proposal.is_some());
-
-            // Compact 3-tab switcher keeps Part Browser & Direct Modeling visible without scroll overflow.
-            for (tab, tid, pane_id) in [
-                (EditorTab::Members, ids!(sub_tab_members), ids!(sub_pane_members)),
-                (EditorTab::Versions, ids!(sub_tab_versions), ids!(sub_pane_versions)),
-                (EditorTab::Analyze, ids!(sub_tab_analyze), ids!(sub_pane_analyze)),
-            ] {
-                let active = editor.tab == tab;
-                let w = self.ui.widget(cx, tid);
-                Self::style_layer_toggle(cx, &w, active);
-                self.ui.view(cx, pane_id).set_visible(cx, active);
-            }
-
-            let cost = self.state.subsystem_cost_breakdown(&editor.selected);
-            self.ui.label(cx, ids!(sub_status)).set_text(
-                cx,
-                &format!(
-                    "{} · 已选 {} 件 · {} 待修复 · {}\n点击树节点直选成员 · Shift 拖框按中心多选",
-                    library.current(),
-                    cost.total,
-                    cost.repair_needed,
-                    cost.compact_label()
-                ),
-            );
-            self.ui
-                .label(cx, ids!(sub_cost_detail))
-                .set_text(cx, &cost.detail_label());
-            self.ui.label(cx, ids!(sub_feedback)).set_text(cx, &editor.message);
-            self.ui
-                .label(cx, ids!(sub_feedback))
-                .set_visible(cx, !editor.message.is_empty());
-
-            let active_ver = editor.version.min(library.count().saturating_sub(1));
-            self.ui
-                .label(cx, ids!(sub_version))
-                .set_text(cx, &library.title(active_ver));
-            for id in [
-                ids!(sub_compare),
-                ids!(sub_switch),
-                ids!(sub_vprev),
-                ids!(sub_vnext),
-            ] {
-                self.ui.button(cx, id).set_enabled(cx, library.count() > 0);
-            }
-            let active_route = editor.route.min(library.route_count().saturating_sub(1));
-            self.ui
-                .label(cx, ids!(sub_route))
-                .set_text(cx, &library.route_title(active_route));
-            for id in [ids!(sub_route_next), ids!(sub_apply), ids!(sub_diff)] {
-                self.ui
-                    .button(cx, id)
-                    .set_enabled(cx, library.route_count() > 0);
-            }
-            self.ui
-                .button(cx, ids!(sub_process))
-                .set_text(cx, &format!("{} ▸", editor.process.short_tag()));
-            self.ui
-                .button(cx, ids!(sub_repair))
-                .set_enabled(cx, cost.repair_needed > 0 && !self.state.phase7.job_active);
-            for id in [
-                ids!(sub_assign),
-                ids!(sub_release),
-                ids!(sub_move),
-                ids!(sub_study),
-                ids!(sub_export),
-                ids!(sub_factory),
-            ] {
-                self.ui
-                    .button(cx, id)
-                    .set_enabled(cx, cost.total > 0 && !self.state.phase7.job_active);
-            }
+            self.ui.button(cx, ids!(sub_page)).set_visible(cx, pages > 1);
+            self.sync_selection_panel(cx);
         }
         let total_filtered = filtered.len();
         const PAGE_SIZE: usize = 8;
@@ -321,6 +391,10 @@ impl App {
             format!("{}-{}/{}", start + 1, end, total_filtered)
         };
         self.ui.label(cx, ids!(lbl_parts_page)).set_text(cx, &page_txt);
+        self.ui.widget(cx, ids!(btn_parts_prev)).set_visible(cx, page > 0);
+        self.ui.widget(cx, ids!(btn_parts_next)).set_visible(cx, page < max_page);
+        self.ui.widget(cx, ids!(btn_parts_scope)).set_visible(cx,
+            g.units.len() > 1 && self.state.part_filter_query.trim().is_empty());
         self.ui.button(cx, ids!(btn_parts_scope)).set_text(
             cx,
             if self.state.part_show_all_units || !self.state.part_filter_query.trim().is_empty() {
@@ -336,10 +410,9 @@ impl App {
             self.state.part_show_all_units || !self.state.part_filter_query.trim().is_empty(),
         );
 
-        let is_stress = g.color_mode == ColorCodeMode::StressHeatmap;
         let part_ids = crate::ui_dsl::intake::PARTS;
         for (i, id) in part_ids.iter().enumerate() {
-            if let Some(p) = filtered.get(start + i) {
+            if let Some(p) = filtered.get(start + i).filter(|_| browse) {
                 let badge = if is_stress {
                     if let Some(fs) = self.state.fea_cache.parts.get(&p.part_id) {
                         if fs.at_risk {
@@ -363,10 +436,10 @@ impl App {
                 } else {
                     p.decision_state.short_label().into()
                 };
-                let txt = if editor.open {
+                let txt = if multi {
                     let path = library.path(&p.part_id);
                     let short_path = if path.is_empty() {
-                        "未分组".to_owned()
+                        "无子系统".to_owned()
                     } else if path.chars().count() <= 12 {
                         path.to_owned()
                     } else {
@@ -391,7 +464,7 @@ impl App {
                 Self::style_variant_card(
                     cx,
                     &w,
-                    if editor.open {editor.selected.contains(&p.part_id)}else{p.part_id == self.state.selected_part_id},
+                    if multi {editor.selected.contains(&p.part_id)}else{p.part_id == self.state.selected_part_id},
                     vec4(0.32, 0.80, 0.54, 1.0),
                 );
             } else {
@@ -401,7 +474,7 @@ impl App {
 
         self.ui
             .view(cx, ids!(sel_unit_card))
-            .set_visible(cx, !is_stress);
+            .set_visible(cx, !multi && !is_stress);
         self.ui.view(cx, ids!(fea_card)).set_visible(cx, is_stress);
 
         if is_stress {
@@ -669,7 +742,7 @@ impl App {
             .is_some_and(|m| !m.movable_joints().is_empty());
         self.ui
             .view(cx, ids!(kinematics_card))
-            .set_visible(cx, has_joints);
+            .set_visible(cx, has_joints && !multi);
         if has_joints {
             if let Some(j) = self.state.active_kinematics_joint() {
                 let total_j = self

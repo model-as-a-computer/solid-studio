@@ -732,8 +732,8 @@ impl StudioState {
         self.printer_dispatch_ack = "待下发".into();
     }
 
-    pub(super) fn issue_subsystem(&mut self) -> Result<String, String> {
-        let members = self.sub_editor.selected.clone();
+    pub(crate) fn check_subsystem_issue(&self) -> Result<(), String> {
+        let members = &self.sub_editor.selected;
         let g = self.graph.as_ref().ok_or("请先载入装配")?;
         if members.is_empty() { return Err("请先选择子系统或成员".into()); }
         if self.saving() || self.printer_job.active || self.legacy_preview()
@@ -749,7 +749,7 @@ impl StudioState {
                 return Err(format!("请完整选择锁定单元 {}", unit.display_name));
             }
         }
-        for id in &members {
+        for id in members {
             let p = g.part_by_id(id).ok_or("选区成员已变化")?;
             if let Some(spec) = self.phase4.specialty_assignments.get(id) {
                 return Err(format!("{id} · {} 尚无正式交付校验，未按基础工艺替代", spec.process_label));
@@ -758,6 +758,12 @@ impl StudioState {
                 return Err(format!("{id} · 实体待修复，未发布。可导出评审包"));
             }
         }
+        Ok(())
+    }
+
+    pub(super) fn issue_subsystem(&mut self) -> Result<String, String> {
+        self.check_subsystem_issue()?;
+        let members = self.sub_editor.selected.clone();
         let parent = self.engineering_fingerprint();
         let total = members.len();
         self.delivery.scope = Some(Scope { members, parent: parent.clone(), revision: None });
