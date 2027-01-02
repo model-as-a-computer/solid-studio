@@ -11,9 +11,49 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub const DEFAULT_DEFLECTION: f64 = 0.35;
 
+// Older OCCT helpers emit local code-page bytes in display labels. Only the
+// label may be discarded (or reduced to a clean leading ASCII part code on
+// multi-body assemblies). File paths, identities and all other JSON stay strict.
+fn ascii_part_code(bytes: &[u8]) -> String {
+    let mut token = String::new();
+    for &b in bytes {
+        if b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_') {
+            token.push(b as char);
+        } else if !token.is_empty() {
+            break;
+        }
+    }
+    if token.bytes().any(|b| b.is_ascii_alphabetic()) && token.bytes().any(|b| b.is_ascii_digit()) {
+        token
+    } else {
+        String::new()
+    }
+}
+
+fn display_label<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    struct Label;
+    impl<'de> serde::de::Visitor<'de> for Label {
+        type Value = String;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("an OCCT display label")
+        }
+        fn visit_bytes<E: serde::de::Error>(self, bytes: &[u8]) -> Result<String, E> {
+            match std::str::from_utf8(bytes) {
+                Ok(s) => Ok(s.to_owned()),
+                Err(_) => Ok(format!("\0{}", ascii_part_code(bytes))),
+            }
+        }
+        fn visit_str<E: serde::de::Error>(self, s: &str) -> Result<String, E> {
+            Ok(s.to_owned())
+        }
+    }
+    d.deserialize_bytes(Label)
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Body {
     pub part_id: String,
+    #[serde(deserialize_with = "display_label")]
     pub name: String,
     pub solid_index: usize,
     pub face_count: usize,
@@ -24,6 +64,8 @@ pub struct Body {
     pub bbox_max_mm: [f64; 3],
     pub dims_mm: [f64; 3],
     pub brep_valid: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seam_correction_mm: Option<f64>,
     pub stl_path: String,
     #[serde(default)]
     pub brep_path: Option<String>,
@@ -112,7 +154,7 @@ fn key(bin: &Path, input: &Path, root: &Path, deflection: f64) -> Result<Key, St
     }
     let converter = format!("{:x}", exe.finalize());
     let id = format!(
-        "step-v7/{}/{source}/{converter}/{tolerance:.4}",
+        "step-v8/{}/{source}/{converter}/{tolerance:.4}",
         input.display()
     );
     let root = root.join(format!("{:x}", Sha256::digest(id.as_bytes())));
@@ -199,6 +241,36 @@ pub fn cached(bin: &Path, input: &Path, root: &Path, deflection: f64) -> Option<
     read_cached(&key(bin, input, root, deflection).ok()?)
 }
 
+fn decode_manifest(bytes: &[u8], input: &Path, tol: f64) -> Result<Manifest, String> {
+    let mut m: Manifest = serde_json::from_slice(bytes).map_err(err)?;
+    validate(&m, tol)?;
+    let stem = input
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty());
+    for b in &mut m.parts {
+        if let Some(code) = b.name.strip_prefix('\0') {
+            b.name = if m.part_count == 1 {
+                stem.or_else(|| (!code.is_empty()).then_some(code))
+                    .unwrap_or(&b.part_id)
+                    .to_owned()
+            } else if !code.is_empty() {
+                code.to_owned()
+            } else {
+                b.part_id.clone()
+            };
+        } else if b.name.trim().is_empty() {
+            b.name = if m.part_count == 1 {
+                stem.unwrap_or(&b.part_id).to_owned()
+            } else {
+                b.part_id.clone()
+            };
+        }
+        b.seam_correction_mm = None;
+    }
+    Ok(m)
+}
+
 fn run(bin: &Path, input: &Path, dir: &Path, tol: f64) -> Result<Manifest, String> {
     fs::create_dir_all(dir).map_err(err)?;
     let out = Command::new(bin)
@@ -216,16 +288,14 @@ fn run(bin: &Path, input: &Path, dir: &Path, tol: f64) -> Result<Manifest, Strin
         ));
     }
     let path = dir.join("step_assembly.json");
-    let mut m: Manifest =
-        serde_json::from_slice(&fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?)
-            .map_err(err)?;
-    validate(&m, tol)?;
+    let raw = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut m = decode_manifest(&raw, input, tol)?;
     for b in &mut m.parts {
         let p = Path::new(&b.stl_path);
         let local = dir
             .join("stl")
             .join(p.file_name().ok_or("Missing STL filename")?);
-        let data = fs::read(&local).map_err(err)?;
+        let mut data = fs::read(&local).map_err(err)?;
         if data.len() < 84
             || data.len()
                 != 84
@@ -236,6 +306,14 @@ fn run(bin: &Path, input: &Path, dir: &Path, tol: f64) -> Result<Manifest, Strin
         {
             return Err(format!("Incomplete tessellation for {}", b.part_id));
         }
+        if b.brep_valid {
+            if let Some((fixed, bound)) = tessellation_seams(&data)? {
+                data = crate::interop::export_stl_binary(&fixed, &b.part_id, 1.)?;
+                fs::write(&local, &data).map_err(err)?;
+                b.triangle_count = fixed.len();
+                b.seam_correction_mm = Some(bound);
+            }
+        }
         b.stl_path = local.to_string_lossy().into_owned();
         b.brep_path = None;
         b.step_entity = None;
@@ -244,6 +322,55 @@ fn run(bin: &Path, input: &Path, dir: &Path, tol: f64) -> Result<Manifest, Strin
         b.brep_sha256 = None;
     }
     Ok(m)
+}
+
+// A closed kernel solid can have inconsistent vertex samples along a face
+// boundary. Only adjust the derived STL, never the B-Rep or a user's STL.
+fn tessellation_seams(data: &[u8]) -> Result<Option<(Vec<crate::Triangle>, f64)>, String> {
+    use crate::repair::{diagnose_mesh, repair_mesh, RepairOptions, RepairProcess, RepairStrategy};
+    let mesh: Vec<crate::Triangle> = data[84..]
+        .chunks_exact(50)
+        .map(|f| {
+            std::array::from_fn(|i| {
+                std::array::from_fn(|j| {
+                    let k = 12 + i * 12 + j * 4;
+                    f32::from_le_bytes(f[k..k + 4].try_into().unwrap())
+                })
+            })
+        })
+        .collect();
+    crate::bounds(&mesh)?;
+    let before = diagnose_mesh(&mesh);
+    if before.is_watertight && !crate::registration::inspect(&mesh)?.defects() {
+        return Ok(None);
+    }
+    // The machining plan forbids hole caps. Keep this below even the
+    // smallest selectable STEP deflection and require a two-way certificate.
+    let opts = RepairOptions {
+        strategy: RepairStrategy::Precision,
+        process: Some(RepairProcess::Cnc),
+        max_hole_edges: 0,
+        max_deviation_mm: Some(0.005),
+        ..Default::default()
+    };
+    let result = match repair_mesh(&mesh, opts) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("STEP seam check: {before:?} · {e}");
+            return Ok(None);
+        }
+    };
+    let Some(report) = result.deviation else {
+        return Ok(None);
+    };
+    if !(0.0..=0.005).contains(&report.upper_bound_mm)
+        || !result.after.is_watertight
+        || result.after.shell_count != 1
+        || crate::registration::inspect(&result.triangles)?.defects()
+    {
+        return Ok(None);
+    }
+    Ok(Some((result.triangles, report.upper_bound_mm)))
 }
 
 // Follow product occurrences up to the assembly root. Keep the original
@@ -848,6 +975,82 @@ mod tests {
     const SOURCE: &str = include_str!("../tests/data/instances.step");
 
     #[test]
+    fn manufacturing_label_fallback_is_limited_to_occt_display_names() {
+        let body = serde_json::json!({
+            "part_id": "part_001", "name": "中文 \"label\"", "solid_index": 1,
+            "face_count": 4, "edge_count": 6, "triangle_count": 4,
+            "volume_cm3": 1.0, "bbox_min_mm":[0,0,0], "bbox_max_mm":[1,1,1],
+            "dims_mm":[1,1,1], "brep_valid":true, "stl_path":"solid.stl"
+        });
+        let mut manifest = serde_json::json!({
+            "occt_version":"8", "deflection_mm":0.35, "part_count":1,
+            "total_volume_cm3":1, "bbox_min_mm":[0,0,0], "bbox_max_mm":[1,1,1],
+            "bbox_mm":[1,1,1], "parts":[body]
+        });
+        let path = Path::new("B-17 肘部.STEP");
+        let read = |v: &serde_json::Value, field: &str| {
+            let mut bytes = serde_json::to_vec(v).unwrap();
+            if !field.is_empty() {
+                let start = bytes
+                    .windows(field.len())
+                    .position(|w| w == field.as_bytes())
+                    .unwrap();
+                bytes[start] = 0xbc;
+            }
+            decode_manifest(&bytes, path, 0.35)
+        };
+        assert_eq!(read(&manifest, "").unwrap().parts[0].name, "中文 \"label\"");
+        assert_eq!(read(&manifest, "中文").unwrap().parts[0].name, "B-17 肘部");
+        assert!(read(&manifest, "solid.stl").is_err());
+        assert!(read(&manifest, "part_001").is_err());
+        manifest["parts"][0]["name"] = serde_json::json!([97, 98]);
+        assert!(read(&manifest, "").is_err());
+    }
+
+    #[test]
+    fn multi_body_step_preserves_ascii_part_code_from_non_utf8_label() {
+        let make = |id: &str, name: &str, idx: usize, stl: &str| {
+            serde_json::json!({
+                "part_id": id, "name": name, "solid_index": idx,
+                "face_count": 4, "edge_count": 6, "triangle_count": 4,
+                "volume_cm3": 1.0, "bbox_min_mm":[0,0,0], "bbox_max_mm":[1,1,1],
+                "dims_mm":[1,1,1], "brep_valid":true, "stl_path": stl
+            })
+        };
+        let manifest = serde_json::json!({
+            "occt_version":"8", "deflection_mm":0.35, "part_count":2,
+            "total_volume_cm3":2, "bbox_min_mm":[0,0,0], "bbox_max_mm":[1,1,1],
+            "bbox_mm":[1,1,1],
+            "parts":[
+                make("part_001", "YCL.M000471 手腕", 1, "a.stl"),
+                make("part_002", "无料号名称", 2, "b.stl")
+            ]
+        });
+        let mut bytes = serde_json::to_vec(&manifest).unwrap();
+        for needle in ["手腕".as_bytes(), "无料号".as_bytes()] {
+            let pos = bytes.windows(needle.len()).position(|w| w == needle).unwrap();
+            bytes[pos] = 0xbc;
+        }
+        let decoded = decode_manifest(&bytes, Path::new("assembly.step"), 0.35).unwrap();
+        assert_eq!(decoded.parts[0].name, "YCL.M000471");
+        assert_eq!(decoded.parts[1].name, "part_002");
+    }
+
+    #[test]
+    fn manufacturing_seam_check_leaves_sound_surfaces_and_true_openings_alone() {
+        let (a, b, c, d) = ([0., 0., 0.], [5., 0., 0.], [0., 5., 0.], [0., 0., 5.]);
+        let mut tris = [[a, c, b], [a, b, d], [a, d, c], [b, c, d]];
+        let encode =
+            |ts: &[crate::Triangle]| crate::interop::export_stl_binary(ts, "test", 1.).unwrap();
+        assert!(tessellation_seams(&encode(&tris)).unwrap().is_none());
+        assert!(tessellation_seams(&encode(&tris[..3])).unwrap().is_none());
+        tris[0][0][0] = 0.0003;
+        let (fixed, delta) = tessellation_seams(&encode(&tris)).unwrap().unwrap();
+        assert!(delta <= 0.005);
+        assert!(!crate::registration::inspect(&fixed).unwrap().defects());
+    }
+
+    #[test]
     fn alternative_diagonals_have_the_same_outline_but_reversed_faces_and_holes_do_not() {
         let (a, b, c, d) = ([0., 0., 0.], [2., 0., 0.], [2., 3., 0.], [0., 3., 0.]);
         let p = [[a, b, c], [c, d, a]];
@@ -933,6 +1136,8 @@ mod tests {
             let independent = crate::draw::inspect(&path).unwrap();
             assert_eq!(independent, drawing.inspection);
             assert!(independent.valid());
+            let spans = crate::draw::diagnostic_spans(&path, &independent.step_sha256).unwrap();
+            assert!((0..3).all(|i| (spans[i] - b.dims_mm[i]).abs() < 0.01));
             assert_eq!(independent.step_sha256, b.brep_sha256.unwrap());
             assert!((independent.volume_mm3 / 1000.0 - b.volume_cm3).abs() < 0.0001);
             assert_eq!(independent.faces, b.face_count);

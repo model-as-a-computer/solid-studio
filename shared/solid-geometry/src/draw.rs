@@ -203,7 +203,9 @@ fn numbers<'a, T: std::str::FromStr, const N: usize>(
     let values = words
         .map(|n| n.parse().map_err(|_| error(key)))
         .collect::<Result<Vec<T>, String>>()?;
-    values.try_into().map_err(|_| error(format!("Invalid {key}")))
+    values
+        .try_into()
+        .map_err(|_| error(format!("Invalid {key}")))
 }
 
 fn parse<'a>(lines: &mut std::str::Lines<'a>, step_sha256: String) -> Result<Inspection, String> {
@@ -247,12 +249,50 @@ pub fn inspect(input: &Path) -> Result<Inspection, String> {
 }
 
 pub fn project(input: &Path) -> Result<Projection, String> {
+    let data = read_views(input)?;
+    if !data.inspection.valid() {
+        return Err(error("Invalid or ambiguous drawing source"));
+    }
+    Ok(data)
+}
+
+/// Compare observed extents to kernel bounds when an exact drawing is
+/// unavailable. Returns only measurements, never linework or a drawing proof.
+/// This cannot establish source validity or substitute for project().
+pub fn diagnostic_spans(input: &Path, sha: &str) -> Result<[f64; 3], String> {
+    let p = read_views(input)?;
+    if p.inspection.step_sha256 != sha
+        || p.inspection.solids != 1
+        || !p.inspection.topology_valid
+        || !p.inspection.self_intersection_free
+    {
+        return Err(error(
+            "Need a single, unchanged topologically valid source for comparison",
+        ));
+    }
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for (edges, axis) in [(&p.front, 2), (&p.top, 1)] {
+        for &(a, b) in edges {
+            for [x, v] in [a, b] {
+                lo[0] = lo[0].min(x);
+                hi[0] = hi[0].max(x);
+                lo[axis] = lo[axis].min(v);
+                hi[axis] = hi[axis].max(v);
+            }
+        }
+    }
+    let dims = std::array::from_fn(|i| hi[i] - lo[i]);
+    if dims.iter().any(|v| !v.is_finite() || *v <= 0.) {
+        return Err(error("Empty diagnostic projection"));
+    }
+    Ok(dims)
+}
+
+fn read_views(input: &Path) -> Result<Projection, String> {
     let (_work, text, hash) = run(input, "draw")?;
     let mut lines = text.lines();
     let inspection = parse(&mut lines, hash)?;
-    if !inspection.valid() {
-        return Err(error("Invalid or ambiguous drawing source"));
-    }
     let mut data = Projection {
         inspection,
         front: vec![],

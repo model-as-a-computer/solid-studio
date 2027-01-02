@@ -118,6 +118,7 @@ macro_rules! studio_dialogs_panel {
                             width:Fill, height:Fit, flow:Right, spacing:5, align:Align{y:0.5}
                             ref_back := SChipBtn{text:"上一份"}
                             ref_name := SLabelBold{width:Fill,text:""}
+                            ref_variant := SChipBtn{text:"切换配置"}
                             ref_forward := SChipBtn{text:"下一份"}
                             ref_detach := SChipBtn{text:"移除本份"}
                         }

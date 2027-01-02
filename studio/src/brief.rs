@@ -899,7 +899,11 @@ fn measure(
 /// Index the current manufactured geometry, including any applied edits.
 /// This is a visual comparison only. A matching grid hash cannot authorize
 /// a source substitution. Linking a STEP still requires full surface tests.
-pub fn geometry_index(parts: &[PartNode]) -> HashMap<String, Vec<String>> {
+pub fn geometry_index(
+    parts: &[PartNode],
+    regions: &HashSet<String>,
+    components: &mut solid_ingest::references::matching::ComponentIndex,
+) -> HashMap<String, Vec<String>> {
     let mut by_sha: HashMap<String, Vec<String>> = HashMap::new();
     for p in parts {
         let Ok(points) = spatial::triangles(p) else {
@@ -910,6 +914,9 @@ pub fn geometry_index(parts: &[PartNode]) -> HashMap<String, Vec<String>> {
             .map(|tri| tri.map(|p| p.map(f64::from)))
             .collect::<Vec<_>>();
         let hash = solid_ingest::assembly::compute_tris_geometry_sha256(&faces);
+        if regions.contains(&p.part_id) {
+            components.add(&p.part_id, &faces);
+        }
         by_sha.entry(hash).or_default().push(p.part_id.clone());
     }
     by_sha

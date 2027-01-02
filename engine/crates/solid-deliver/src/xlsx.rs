@@ -19,6 +19,16 @@ pub struct SheetSpec {
 
 /// Write a real, standards-compliant Office Open XML `.xlsx` workbook (ECMA-376 SpreadsheetML).
 pub fn write_xlsx_file(out_path: &Path, sheets: &[SheetSpec]) -> Result<(), String> {
+    write_xlsx_with_widths(out_path, sheets, &[])
+}
+
+/// Tabular review exports may need wider columns for part numbers and link
+/// names. Empty widths preserve the original workbook layout.
+pub fn write_xlsx_with_widths(
+    out_path: &Path,
+    sheets: &[SheetSpec],
+    widths: &[u8],
+) -> Result<(), String> {
     if let Some(parent) = out_path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
@@ -123,13 +133,27 @@ pub fn write_xlsx_file(out_path: &Path, sheets: &[SheetSpec]) -> Result<(), Stri
 "#;
     zip.start_file("xl/styles.xml", opts)
         .map_err(|e| e.to_string())?;
-    zip.write_all(styles.as_bytes()).map_err(|e| e.to_string())?;
+    zip.write_all(styles.as_bytes())
+        .map_err(|e| e.to_string())?;
 
     // 6. xl/worksheets/sheet{i}.xml
     for (idx, sh) in sheets.iter().enumerate() {
         let mut xml = String::with_capacity(16 * 1024);
         xml.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n");
-        xml.push_str("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\n  <sheetData>\n");
+        xml.push_str(
+            "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\n",
+        );
+        if !widths.is_empty() {
+            xml.push_str(r#"<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>"#);
+            for (i, width) in widths.iter().enumerate() {
+                let n = i + 1;
+                xml.push_str(&format!(
+                    r#"<col min="{n}" max="{n}" width="{width}" customWidth="1"/>"#
+                ));
+            }
+            xml.push_str("</cols>\n");
+        }
+        xml.push_str("  <sheetData>\n");
         for (r_idx, row) in sh.rows.iter().enumerate() {
             let r_num = r_idx + 1;
             let style = if r_idx == 0 { " s=\"1\"" } else { "" };
@@ -146,10 +170,7 @@ pub fn write_xlsx_file(out_path: &Path, sheets: &[SheetSpec]) -> Result<(), Stri
                         ));
                     }
                     CellValue::Number(n) => {
-                        xml.push_str(&format!(
-                            "<c r=\"{}\"{}><v>{}</v></c>",
-                            col_ref, style, n
-                        ));
+                        xml.push_str(&format!("<c r=\"{}\"{}><v>{}</v></c>", col_ref, style, n));
                     }
                     CellValue::Formula { expr, cached } => {
                         xml.push_str(&format!(
@@ -164,7 +185,19 @@ pub fn write_xlsx_file(out_path: &Path, sheets: &[SheetSpec]) -> Result<(), Stri
             }
             xml.push_str("</row>\n");
         }
-        xml.push_str("  </sheetData>\n</worksheet>\n");
+        xml.push_str("  </sheetData>\n");
+        if let Some(header) = sh
+            .rows
+            .first()
+            .filter(|h| !widths.is_empty() && !h.is_empty())
+        {
+            let end = col_letter(header.len() - 1);
+            xml.push_str(&format!(
+                "<autoFilter ref=\"A1:{end}{}\"/>\n",
+                sh.rows.len()
+            ));
+        }
+        xml.push_str("</worksheet>\n");
 
         zip.start_file(format!("xl/worksheets/sheet{}.xml", idx + 1), opts)
             .map_err(|e| e.to_string())?;

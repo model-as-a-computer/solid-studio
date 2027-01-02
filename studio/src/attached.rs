@@ -2,18 +2,24 @@
 //! Only Apply commits a complete draft to the same design revision.
 use super::*;
 use solid_ingest::references::{self, Reference};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 type Index = HashMap<String, Vec<String>>;
-type Reply = Result<(Vec<Reference>, Index), String>;
+type Reviews = HashMap<String, Result<Vec<references::matching::PhysicalSuggestion>, String>>;
+type Reply = Result<(Vec<Reference>, Index, Reviews), String>;
 
 #[derive(Default)]
 pub(super) struct Comparison {
     original: String,
     assets: Vec<Reference>,
     at: usize,
-    names: Index,
+    names: references::matching::PartIndex,
+    processes: HashMap<String, solid_domain::ProcessKind>,
+    variants: Vec<String>,
+    variant: usize,
     meshes: Index,
+    urdf: bool,
+    reviews: Reviews,
     targets: Vec<Option<String>>,
     summary: String,
     pending: Option<Receiver<Reply>>,
@@ -24,17 +30,11 @@ impl Comparison {
         self.original = s.engineering_fingerprint();
         self.assets = s.brief.intent.references.clone();
         if let Some(g) = &s.graph {
+            self.urdf = g.source_format.eq_ignore_ascii_case("urdf");
             for p in &g.parts {
-                for name in [&p.part_id, &p.display_name] {
-                    let key = name.trim().to_lowercase();
-                    if key.is_empty() {
-                        continue;
-                    }
-                    let ids = self.names.entry(key).or_default();
-                    if !ids.contains(&p.part_id) {
-                        ids.push(p.part_id.clone());
-                    }
-                }
+                self.names.add(&p.part_id, &p.display_name);
+                self.processes
+                    .insert(p.part_id.clone(), p.assigned_process.into());
             }
         }
     }
@@ -61,37 +61,109 @@ impl FileMenu {
         r.at = r.at.min(r.assets.len().saturating_sub(1));
         let Some(a) = r.assets.get(r.at) else { return };
         let sheet = references::spreadsheet(&a.source);
+        r.variants = a
+            .rows
+            .iter()
+            .flat_map(|row| row.quantities.keys().cloned())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let variant = r
+            .variant
+            .checked_sub(1)
+            .and_then(|i| r.variants.get(i))
+            .map(String::as_str);
+        let mut suggestions = 0;
+        let mut total = 0u64;
+        let mut unknown = 0;
         let mut found = 0;
         let mut concerns = 0;
         let mut mentions = 0;
         let mut duplicate = BTreeSet::new();
         let mut seen = BTreeSet::new();
-        for row in &a.rows {
+        let mut ordered: Vec<_> = a
+            .rows
+            .iter()
+            .filter(|row| row.units(variant) != Some(0))
+            .collect();
+        if sheet && !r.variants.is_empty() {
+            // Keep the manufacturer's source row in the detail. Bring actual
+            // matches to the front without changing stored workbook order.
+            ordered.sort_by_key(|row| r.names.exact(row).is_empty());
+        }
+        for row in &ordered {
             let key = row.name.trim().to_lowercase();
             if !seen.insert(key.clone()) {
                 duplicate.insert(key);
             }
         }
-        for row in &a.rows {
+        for row in ordered {
+            let quantity = row.units(variant);
+            if let Some(n) = quantity {
+                total += u64::from(n);
+            } else {
+                unknown += 1;
+            }
             let name = row.name.trim().to_lowercase();
-            let exact = row.geometry_sha256.as_ref().and_then(|sha| r.meshes.get(sha));
+            let exact = row
+                .geometry_sha256
+                .as_ref()
+                .and_then(|sha| r.meshes.get(sha));
             let ids = exact
-                .or_else(|| r.names.get(&name))
                 .map(Vec::as_slice)
-                .unwrap_or_default();
-            let single = if let [id] = ids { Some(id.clone()) } else { None };
+                .unwrap_or_else(|| r.names.exact(row));
+            let hints = if sheet && ids.is_empty() {
+                r.names.candidates(row)
+            } else {
+                vec![]
+            };
+            // Only a proven identity can enable the locate button. Keep
+            // registration evidence out of the persisted attachment.
+            let review = r.reviews.get(&a.digest).filter(|_| ids.is_empty());
+            if !hints.is_empty() {
+                suggestions += 1;
+            }
+            let single = if let [id] = ids {
+                Some(id.clone())
+            } else {
+                None
+            };
             let status = match ids.len() {
+                0 if review.is_some() => match review.unwrap() {
+                    Ok(v) if v.is_empty() => "未找到刚体配准候选".to_owned(),
+                    Ok(v) => format!("几何候选 {} · 待核对", v.len()),
+                    Err(_) => "未完成几何比对".into(),
+                },
+                0 if !hints.is_empty() => format!("部位候选 {} · 待核对", hints.len()),
+                0 if !row.urdf_link.is_empty() => "连杆不存在".to_string(),
                 0 => "未匹配".to_string(),
                 1 if exact.is_some() => "同坐标网格".to_string(),
-                1 if sheet => "同名".to_string(),
+                1 if !row.urdf_link.is_empty() => "表内指定连杆".to_string(),
+                1 if sheet => "同名或同料号".to_string(),
                 1 => "仅同名".to_string(),
                 n => format!("对应 {n} 件"),
             };
-            let warning = if sheet && duplicate.contains(&name) {
+            let conflict = sheet
+                && row.urdf_link.is_empty()
+                && single
+                    .as_ref()
+                    .and_then(|id| r.processes.get(id))
+                    .and_then(|p| row.material_review(*p))
+                    .is_some();
+            let warning = if conflict {
+                "金属材料 · 复核 CNC"
+            } else if sheet && duplicate.contains(&name) {
                 "同名多行"
-            } else if sheet && row.quantity.is_none() {
+            } else if sheet && quantity.is_none() && variant.is_none() && !row.quantities.is_empty()
+            {
+                "请选配置"
+            } else if sheet && quantity.is_none() {
                 "数量未知"
-            } else if sheet && !ids.is_empty() && row.quantity != Some(ids.len() as u32) {
+            } else if sheet
+                && row.urdf_link.is_empty()
+                && !ids.is_empty()
+                && quantity != Some(ids.len() as u32)
+            {
                 "数量不符"
             } else if !sheet && row.attention {
                 "需检查"
@@ -107,14 +179,17 @@ impl FileMenu {
             if !warning.is_empty() || single.is_none() {
                 concerns += 1;
             }
-            let qty = row.quantity.map_or_else(|| "？".to_owned(), |n| n.to_string());
+            let qty = quantity.map_or_else(|| "？".to_owned(), |n| n.to_string());
             let history = if sheet && row.attention {
                 " · 查看损伤备注"
             } else {
                 ""
             };
             let title = if sheet {
-                format!("{}  × {qty}", truncate_label(&row.name, 20))
+                format!(
+                    "{}  × {qty}",
+                    truncate_label(format!("{} {}", row.name, row.description).trim(), 27)
+                )
             } else {
                 truncate_label(&row.name, 21)
             };
@@ -132,19 +207,62 @@ impl FileMenu {
             });
             let target = match &single {
                 Some(id) => format!("对应 {id}"),
+                None if !hints.is_empty() => format!("仅按部位推测 · {}", hints.join("、")),
+                None if !row.urdf_link.is_empty() => format!("未找到连杆 {}", row.urdf_link),
                 None if ids.is_empty() => "当前装配中未找到同名或同网格的零件".to_string(),
                 None => format!("有 {} 个候选，不自动定位", ids.len()),
+            };
+            let note = if let Some(result) = review {
+                match result {
+                    Ok(items) if !items.is_empty() => items
+                        .iter()
+                        .map(|s| {
+                            format!(
+                                "{} 第 {} 块 · 双向 P95 {:.3}/{:.3} mm · 最大 {:.3} mm{}",
+                                s.id,
+                                s.component,
+                                s.registration.source_p95_mm,
+                                s.registration.reference_p95_mm,
+                                s.registration.worst_mm,
+                                if s.registration.pose_tied { " · 姿态多解" } else { "" }
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join("、"),
+                    Ok(_) => row.comment.clone(),
+                    Err(e) => e.clone(),
+                }
+            } else if hints.is_empty() {
+                row.comment.clone()
+            } else {
+                format!("{}  {}", target, row.comment)
             };
             self.members.push(format!(
                 "{} · {}{material}  /  {}\n{}",
                 truncate_label(&row.origin, 28),
                 truncate_label(&row.name, 24),
-                truncate_label(&target, 44),
-                truncate_label(&row.comment, 74)
+                if review.is_some() {
+                    "仅供核对，未关联".to_owned()
+                } else if hints.is_empty() {
+                    truncate_label(&target, 44)
+                } else {
+                    format!("{} 个候选，未关联", hints.len())
+                },
+                truncate_label(&note, 155)
             ));
             r.targets.push(single);
         }
-        let summary = if sheet {
+        let summary = if sheet && (!r.variants.is_empty() || suggestions > 0) {
+            let qty = if unknown == 0 {
+                format!("{total} 件")
+            } else {
+                format!("{unknown} 行用量待定")
+            };
+            format!(
+                "{} 行 · {qty} · 部位候选 {suggestions} 行",
+                self.entries.len()
+            )
+        } else if sheet {
             format!("识别 {} 张表 · 提及损伤 {mentions} 行", a.sheets.len())
         } else {
             format!("源与依赖 {} 份 · 薄壳或开口 {mentions} 件", a.files.len())
@@ -158,11 +276,34 @@ impl FileMenu {
 
 impl App {
     pub(super) fn read_references(&mut self, cx: &mut Cx, paths: Vec<PathBuf>) {
-        let Some(graph) = &self.state.graph else { return };
+        let Some(graph) = &self.state.graph else {
+            return;
+        };
         let targets = &mut self.documents.references;
-        let index = (targets.meshes.is_empty()
-            && (paths.iter().any(|p| !references::spreadsheet(p))
-                || targets.assets.iter().any(|r| !references::spreadsheet(&r.source))))
+        let mut review_assets = if targets.urdf && paths.is_empty() {
+            targets
+                .assets
+                .iter()
+                .filter(|a| a.single_step())
+                .cloned()
+                .collect::<Vec<_>>()
+        } else {
+            vec![]
+        };
+        let urdf = targets.urdf;
+        let step = urdf
+            && paths.iter().any(|p| {
+                p.extension().and_then(|s| s.to_str()).is_some_and(|s| {
+                    s.eq_ignore_ascii_case("step") || s.eq_ignore_ascii_case("stp")
+                })
+            });
+        let index = (step
+            || targets.meshes.is_empty()
+                && (paths.iter().any(|p| !references::spreadsheet(p))
+                    || targets
+                        .assets
+                        .iter()
+                        .any(|r| !references::spreadsheet(&r.source))))
         .then(|| graph.parts.clone());
         let (tx, rx) = mpsc::channel();
         targets.pending = Some(rx);
@@ -181,10 +322,26 @@ impl App {
                     }
                 }
             }
-            let meshes = index
-                .map(|parts| crate::state::brief::geometry_index(&parts))
-                .unwrap_or_default();
-            let _ = tx.send(Ok((rows, meshes)));
+            let mut reviews = Reviews::new();
+            let mut meshes = Index::new();
+            if let Some(parts) = index {
+                if urdf {
+                    review_assets.extend(rows.iter().filter(|a| a.single_step()).cloned());
+                }
+                // A manufactured part can be attached to a differently named
+                // link. Only BOM hints should use words in the file name.
+                let regions: HashSet<_> = if review_assets.is_empty() {
+                    HashSet::new()
+                } else {
+                    parts.iter().map(|p| p.part_id.clone()).collect()
+                };
+                let mut components = references::matching::ComponentIndex::default();
+                meshes = crate::state::brief::geometry_index(&parts, &regions, &mut components);
+                for a in &review_assets {
+                    reviews.insert(a.digest.clone(), components.physical_step(a));
+                }
+            }
+            let _ = tx.send(Ok((rows, meshes, reviews)));
             SignalToUI::set_ui_signal();
         });
     }
@@ -201,13 +358,19 @@ impl App {
         };
         menu.references.pending = None;
         let r = &mut menu.references;
-        let result = reply.and_then(|(items, meshes)| {
-            let new_index = if items.is_empty() { r.at } else { r.assets.len() };
+        let result = reply.and_then(|(items, meshes, reviews)| {
+            let new_index = if items.is_empty() {
+                r.at
+            } else {
+                r.assets.len()
+            };
             let mut draft = r.assets.clone();
             draft.extend(items);
             references::validate_set(&draft)?;
             r.assets = draft;
+            r.reviews.extend(reviews);
             r.at = new_index;
+            r.variant = 0;
             if !meshes.is_empty() {
                 r.meshes = meshes;
             }
@@ -242,8 +405,9 @@ impl App {
                 }
             })
             .collect::<Vec<_>>();
-        let valid =
-            paths.len() == items.len() && !paths.is_empty() && paths.iter().all(|p| references::supports(p));
+        let valid = paths.len() == items.len()
+            && !paths.is_empty()
+            && paths.iter().all(|p| references::supports(p));
         if let Event::Drag(e) = event {
             *e.response.lock().unwrap_or_else(|e| e.into_inner()) = if valid {
                 DragResponse::Copy
@@ -294,7 +458,8 @@ impl App {
                 self.state.enter_import_stage();
                 self.state.set_panel(crate::state::brief::Panel::Goals);
                 self.state.select_part(&id);
-                self.state.push_receipt(format!("参考定位 · {id} · 仅供比对"));
+                self.state
+                    .push_receipt(format!("参考定位 · {id} · 仅供比对"));
             }
         }
         self.document_result(cx, result);
@@ -317,15 +482,21 @@ impl App {
             }
             self.sync_ui(cx);
             return true;
+        } else if self.ui.button(cx, ids!(ref_variant)).clicked(actions) {
+            r.variant = (r.variant + 1) % (r.variants.len() + 1);
+            self.documents.compare_references();
+            self.sync_ui(cx);
+            return true;
         } else if self.ui.button(cx, ids!(ref_back)).clicked(actions) {
             r.at = r.at.saturating_sub(1);
         } else if self.ui.button(cx, ids!(ref_forward)).clicked(actions) {
             r.at += 1;
         } else if self.ui.button(cx, ids!(ref_detach)).clicked(actions) && r.at < r.assets.len() {
-            r.assets.remove(r.at);
+            r.reviews.remove(&r.assets.remove(r.at).digest);
         } else {
             return false;
         }
+        r.variant = 0;
         self.documents.compare_references();
         self.sync_ui(cx);
         true
@@ -347,7 +518,9 @@ impl App {
         if !show {
             return;
         }
-        let Some(asset) = r.assets.get(r.at) else { return };
+        let Some(asset) = r.assets.get(r.at) else {
+            return;
+        };
         let name = format!(
             "{}/{}  ·  {}",
             r.at + 1,
@@ -355,7 +528,21 @@ impl App {
             truncate_label(&asset.label(), 27)
         );
         self.ui.label(cx, ids!(ref_name)).set_text(cx, &name);
-        self.ui.label(cx, ids!(ref_summary)).set_text(cx, &r.summary);
+        self.ui
+            .widget(cx, ids!(ref_variant))
+            .set_visible(cx, !r.variants.is_empty());
+        let variant = r
+            .variant
+            .checked_sub(1)
+            .and_then(|i| r.variants.get(i))
+            .map(String::as_str)
+            .unwrap_or("选择配置");
+        self.ui
+            .button(cx, ids!(ref_variant))
+            .set_text(cx, &format!("{} ▸", truncate_label(variant, 16)));
+        self.ui
+            .label(cx, ids!(ref_summary))
+            .set_text(cx, &r.summary);
         self.ui.widget(cx, ids!(ref_back)).set_visible(cx, r.at > 0);
         self.ui
             .widget(cx, ids!(ref_forward))

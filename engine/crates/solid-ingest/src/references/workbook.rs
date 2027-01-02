@@ -11,6 +11,9 @@ use std::{
 #[derive(Default)]
 struct Columns {
     name: usize,
+    description: Option<usize>,
+    link: Option<usize>,
+    variants: Vec<(String, usize)>,
     quantity: Option<usize>,
     material: Option<usize>,
     comment: Option<usize>,
@@ -53,6 +56,7 @@ fn header(row: &[Data]) -> Option<Columns> {
         "partnumber",
         "partno",
         "料号",
+        "零件代号",
         "零件编号",
         "物料编码",
         "图号",
@@ -70,6 +74,17 @@ fn header(row: &[Data]) -> Option<Columns> {
         "name",
         "description",
     ])?;
+    let description = find(&[
+        "零件名称",
+        "物料名称",
+        "零件名",
+        "品名",
+        "名称",
+        "partname",
+        "description",
+    ])
+    .filter(|&idx| idx != name);
+    let link = find(&["urdflink", "urdflinkid", "连杆编号", "连杆名称", "urdf连杆"]);
     let quantity = find(&[
         "qty",
         "quantity",
@@ -82,6 +97,7 @@ fn header(row: &[Data]) -> Option<Columns> {
         "qtypcs",
         "单台用量",
         "单机用量",
+        "单机数量",
         "数量件",
     ]);
     let material = find(&[
@@ -90,6 +106,7 @@ fn header(row: &[Data]) -> Option<Columns> {
         "材质",
         "原料",
         "材料名称",
+        "材料要求",
         "materialname",
         "resin",
     ]);
@@ -108,15 +125,38 @@ fn header(row: &[Data]) -> Option<Columns> {
         "failure",
         "remarks",
     ]);
-    if quantity.is_none() && material.is_none() && comment.is_none() {
+    let variants: Vec<_> = (0..row.len())
+        .filter_map(|i| {
+            let s = cell(row, Some(i));
+            let tag = s
+                .strip_suffix("单机数量")
+                .or_else(|| s.strip_suffix("单机用量"))?
+                .trim();
+            (!tag.is_empty()).then(|| (tag.to_owned(), i))
+        })
+        .collect();
+    if quantity.is_none()
+        && material.is_none()
+        && comment.is_none()
+        && variants.is_empty()
+        && link.is_none()
+    {
         return None;
     }
     Some(Columns {
         name,
+        description,
+        link,
+        variants,
         quantity,
         material,
         comment,
     })
+}
+
+fn count(s: &str) -> Option<u32> {
+    let n = s.parse::<f64>().ok()?;
+    (n.fract() == 0. && (0.0..=u32::MAX as f64).contains(&n)).then_some(n as u32)
 }
 
 fn read_sheets<B: Reader<Cursor<Vec<u8>>>>(
@@ -139,6 +179,14 @@ fn read_sheets<B: Reader<Cursor<Vec<u8>>>>(
         let first = rows.len();
         for (i, row) in data.rows().enumerate() {
             if let Some(h) = header(row) {
+                let mut seen = std::collections::BTreeSet::new();
+                if h.variants.len() > 32
+                    || h.variants
+                        .iter()
+                        .any(|(k, _)| k.len() > 128 || !seen.insert(k))
+                {
+                    return Err(format!("{sheet} · 配置列重复、过长或超过 32 列"));
+                }
                 columns = Some(h);
                 continue;
             }
@@ -152,12 +200,14 @@ fn read_sheets<B: Reader<Cursor<Vec<u8>>>>(
             {
                 continue;
             }
-            let qty = cell(row, h.quantity);
-            let quantity = qty
-                .parse::<f64>()
-                .ok()
-                .filter(|n| n.fract() == 0. && *n > 0. && *n <= u32::MAX as f64)
-                .map(|n| n as u32);
+            let quantity = count(&cell(row, h.quantity)).filter(|&n| n > 0);
+            let quantities = h
+                .variants
+                .iter()
+                .map(|(k, idx)| (k.clone(), count(&cell(row, Some(*idx)))))
+                .collect();
+            let description = cell(row, h.description);
+            let urdf_link = cell(row, h.link);
             let comment = cell(row, h.comment);
             let material = cell(row, h.material);
             let mention = comment.to_lowercase();
@@ -167,11 +217,18 @@ fn read_sheets<B: Reader<Cursor<Vec<u8>>>>(
             ]
             .iter()
             .any(|s| mention.contains(s));
-            if rows.len() >= 10_000 || [&name, &comment, &material].iter().any(|s| s.len() > 2048) {
+            if rows.len() >= 10_000
+                || [&name, &comment, &material, &description, &urdf_link]
+                    .iter()
+                    .any(|s| s.len() > 2048)
+            {
                 return Err("表格超过 10,000 行或字段过长，请拆分后导入".into());
             }
             rows.push(Row {
                 name,
+                description,
+                urdf_link,
+                quantities,
                 quantity,
                 material,
                 comment,
@@ -231,6 +288,36 @@ pub(super) fn read(path: &Path, kind: &str) -> Result<(Vec<Row>, Vec<String>), S
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn manufacturing_variants_are_not_combined_or_treated_as_one_column() {
+        let cols = header(
+            &[
+                "料号",
+                "零件名称",
+                "材料要求",
+                "5DOF 运控头\n单机数量",
+                "7DOF 运控头\n单机数量",
+                "URDF Link",
+            ]
+            .map(|s| Data::String(s.into())),
+        )
+        .unwrap();
+        assert_eq!(cols.quantity, None);
+        assert_eq!(cols.description, Some(1));
+        assert_eq!(cols.material, Some(2));
+        assert_eq!(cols.link, Some(5));
+        assert_eq!(
+            cols.variants,
+            vec![
+                ("5DOF 运控头".to_string(), 3),
+                ("7DOF 运控头".to_string(), 4)
+            ]
+        );
+        assert_eq!(count("0"), Some(0));
+        for bad in ["", "-2", "1.5", "NaN", "4294967296"] {
+            assert_eq!(count(bad), None);
+        }
+    }
     #[test]
     fn quantities_are_validated_and_sheet_row_numbers_are_preserved() {
         let data = calamine::Range::from_sparse(vec![

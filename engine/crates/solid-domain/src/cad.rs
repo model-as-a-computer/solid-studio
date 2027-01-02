@@ -67,6 +67,9 @@ pub struct StepPartEntry {
     pub bbox_max_mm: [f64; 3],
     pub dims_mm: [f64; 3],
     pub brep_valid: bool,
+    /// Certified bidirectional upper bound for corrections to the tessellation only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seam_correction_mm: Option<f64>,
     pub recommended_process: ProcessKind,
     pub stl_path: String,
     pub meshbin_path: String,

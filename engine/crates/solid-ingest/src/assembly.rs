@@ -487,11 +487,12 @@ pub fn source_sha256(path: &Path) -> Result<String> {
 mod stl;
 use stl::{load_stl_directory, load_stl_file_parts};
 pub use stl::{parse_stl_triangles, stl_files};
+pub(crate) use stl::split_connected_components;
 
-fn load_step_assembly(step_path: &Path, out_dir: &Path) -> Result<Vec<RawPartMesh>> {
-    // Locate native solid-occt-cli (env override, out/bin, or build tree).
+/// Locate native solid-occt-cli (env override, out/bin, bin, or build tree).
+pub(crate) fn find_occt_cli() -> Option<PathBuf> {
     let sw_home = solid_domain::resolve_solidworks_home();
-    let occt_bin = std::env::var("SOLID_OCCT_CLI")
+    std::env::var("SOLID_OCCT_CLI")
         .ok()
         .map(PathBuf::from)
         .filter(|p| p.is_file())
@@ -503,7 +504,11 @@ fn load_step_assembly(step_path: &Path, out_dir: &Path) -> Result<Vec<RawPartMes
             ]
             .into_iter()
             .find(|p| p.is_file())
-        });
+        })
+}
+
+fn load_step_assembly(step_path: &Path, out_dir: &Path) -> Result<Vec<RawPartMesh>> {
+    let occt_bin = find_occt_cli();
 
     let Some(bin) = occt_bin else {
         // P0-03: NEVER fabricate an 800x800x800 mm 12-triangle dummy cube!

@@ -9,6 +9,7 @@ pub mod dfm_mesh;
 mod selection;
 mod staging;
 pub use selection::dfm_input;
+pub use solid_geometry::draw::{diagnostic_spans, inspect as inspect_step_for_drawing};
 use selection::{check_operations, verify_input};
 
 use dfm_mesh::{
@@ -286,6 +287,7 @@ pub fn import_step_assembly(
             bbox_max_mm: rp.bbox_max_mm,
             dims_mm: rp.dims_mm,
             brep_valid: rp.brep_valid,
+            seam_correction_mm: rp.seam_correction_mm,
             recommended_process: rec_proc,
             stl_path: rp.stl_path,
             brep_path: rp.brep_path,

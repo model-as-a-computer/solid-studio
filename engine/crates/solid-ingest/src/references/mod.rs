@@ -1,6 +1,7 @@
 //! An older CAD assembly or supplier list is evidence for comparison only.
 //! It never changes the production graph, purchases or approved dimensions.
 pub(crate) mod storage;
+pub mod matching;
 mod workbook;
 use crate::assembly;
 use serde::{Deserialize, Serialize};
@@ -75,6 +76,13 @@ impl SourceSet {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Row {
     pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub urdf_link: String,
+    /// Keep blank cells distinct from explicit zero use in a variant.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub quantities: BTreeMap<String, Option<u32>>,
     pub origin: String,
     pub quantity: Option<u32>,
     pub material: String,
@@ -213,6 +221,9 @@ impl Reference {
                 };
                 reference.rows.push(Row {
                     name: part.part_id,
+                    description: part.display_name,
+                    urdf_link: String::new(),
+                    quantities: BTreeMap::new(),
                     origin: part.parent_id.unwrap_or_else(|| "根节点".into()),
                     quantity: Some(1),
                     material: String::new(),

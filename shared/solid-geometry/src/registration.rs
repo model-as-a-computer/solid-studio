@@ -1,5 +1,5 @@
 //! Review-only registration of two differently tessellated surfaces.
-//! Rotation is restricted to the 24 proper signed axis permutations.
+//! Legacy annotation transfer is restricted to the 24 proper signed axis permutations.
 //! A uniform size ratio is used to compare distances and map annotations.
 //! The candidate is returned at its physical size in reference orientation.
 //! Never use this approximate alignment to assert CAD identity.
@@ -8,6 +8,8 @@ use makepad_csg_math::dvec3;
 use makepad_csg_mesh::bvh::Bvh;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+
+pub mod rigid;
 
 #[derive(Default, Clone, Debug, Serialize, Deserialize)]
 pub struct Topology {
@@ -50,6 +52,17 @@ pub fn inspect(mesh: &[Triangle]) -> Result<Topology, String> {
 
 pub struct Closest(Bvh);
 impl Closest {
+    /// Zero-pose interference witness. Only meaningful for a validated
+    /// closed mesh. Surface contact alone has no positive interior depth.
+    pub fn interior_depth(&self, point: Point) -> Result<f64, String> {
+        let [x, y, z] = point.map(f64::from);
+        if self.0.inside(dvec3(x, y, z)) {
+            Ok(self.on_surface(point)?.0)
+        } else {
+            Ok(0.)
+        }
+    }
+
     pub fn new(mesh: &[Triangle]) -> Result<Self, String> {
         Ok(Self(Bvh::build(&indexed(mesh)?)))
     }

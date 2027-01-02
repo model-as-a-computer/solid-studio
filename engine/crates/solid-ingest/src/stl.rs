@@ -218,7 +218,7 @@ fn ascii(text: &str) -> Result<Vec<Body>> {
 }
 
 // Unitless STL uses the same millimetre convention as the desktop importer.
-fn split_connected_components(tris: &[[[f64; 3]; 3]]) -> Vec<Vec<[[f64; 3]; 3]>> {
+pub(crate) fn split_connected_components(tris: &[[[f64; 3]; 3]]) -> Vec<Vec<[[f64; 3]; 3]>> {
     let mut qmap: HashMap<(u64, u64, u64), usize> = HashMap::with_capacity(tris.len());
     let mut parent: Vec<usize> = Vec::with_capacity(tris.len());
     let mut tri_v0: Vec<usize> = Vec::with_capacity(tris.len());
@@ -262,7 +262,10 @@ fn split_connected_components(tris: &[[[f64; 3]; 3]]) -> Vec<Vec<[[f64; 3]; 3]>>
         groups.entry(r).or_default().push(tris[ti]);
     }
 
-    let mut comps: Vec<Vec<[[f64; 3]; 3]>> = groups.into_values().collect();
+    group_shells(groups.into_values().collect())
+}
+
+pub(super) fn group_shells(mut comps: Vec<Vec<Triangle>>) -> Vec<Vec<Triangle>> {
     // STL does not label voids. An inward closed shell completely inside
     // another closed body models a cavity, not another item on the BOM.
     if comps.len() > 1 {

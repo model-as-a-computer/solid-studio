@@ -1,0 +1,116 @@
+{
+  "repository": "https://github.com/Roboparty/RP1_hardware",
+  "revision": "69d03044283d72c5684c0963823eee5213069b10",
+  "urdf_assets_sha256": "5ba3d35eb0790eddc92f196c797062d0e48f5286b86e30d520b362a4d3858ac8",
+  "bom_rows_sha256": "b3043158f2ba2b26b5317eb1055d2a5b3860b430f30f804fb3305181e218e65a",
+  "review_baseline": {
+    "region_rows": 54,
+    "geometry_hints": {"YCL.M000471": ["right_wrist_yaw_link"]}
+  },
+  "urdf_sha256": "4023f7ceeff470578c47bba5656f193fa08fcfcbc7ab71bd967fa963b1353bec",
+  "files": {
+    "01_Mechanic/02_Manufacturing/02_3D_Printing/RP1_3D_Print_BOM.xlsx": "9d9779c65246126095d567eb918af1d07cf4fbb5f80cd331386d13e798e3d62e",
+    "01_Mechanic/02_Manufacturing/02_3D_Printing/CMF说明/RP1_3D_Print_CMF_Specification.xlsx": "36fbcc139980b1bc5d70380843f1f97b3192a3871c94b4db2ec642ed5a6e24c5",
+    "01_Mechanic/02_Manufacturing/01_CNC/RP1_CNC_BOM.xlsx": "399f721e950f34c6105bc64faf1aa8b5afcf366c7e30f1d3799b896fe9118005",
+    "01_Mechanic/02_Manufacturing/01_CNC/CMF说明/RP1_CNC_CMF_Specification.xlsx": "8890af7a21a515be9202d181e4f6df2fbb1a5eba7ef59399774e88e7e75f3a5f",
+    "01_Mechanic/02_Manufacturing/02_3D_Printing/STEP_3D模型/YCL.M000298 大臂上盖子.STEP": "42084d8c62ff21032b624e892192ecc02f23b65a810e7fce7f0a7173727ae967",
+    "01_Mechanic/02_Manufacturing/02_3D_Printing/STEP_3D模型/YCL.M000323 手腕端头盖板.STEP": "55ed3c4cc46c67f2c0455aa3b0aff34d606f06d5376e4de075aedc7d4d00249c",
+    "01_Mechanic/02_Manufacturing/01_CNC/Common/YCL.M000336 肘部轴承座.STEP": "245c57056cd53868419acc7a3ab4478558cf8edb197e7670eeca6f22148aa279",
+    "01_Mechanic/02_Manufacturing/02_3D_Printing/STEP_3D模型/YCL.M000398 75肩部盖子.STEP": "eff4347b26b044e9230ed0f4aa875a6580c9647243da7c890dd31c4b6bfd1475",
+    "01_Mechanic/02_Manufacturing/01_CNC/7DOF/YCL.M000471 手腕本体.STEP": "3afd083af16281e3e4c929e6bfe2aec744058e1d5f1f9afba79c549594cd99cd",
+    "01_Mechanic/02_Manufacturing/01_CNC/Common/YCL.M000641 75肩部本体（01版）.STEP": "34a57cfe43a774664c22061d5e0deebd87cc81218a04ce76cceb66c16e094dfc"
+  },
+  "units": {
+    "5DOF 运控头": [
+      127,
+      44
+    ],
+    "7DOF 运控头": [
+      141,
+      52
+    ]
+  },
+  "samples": [
+    {
+      "code": "YCL.M000471",
+      "material": "AL6061-T6",
+      "qty_7dof": 1,
+      "kind": "cnc",
+      "volume_cm3": 38.5524,
+      "dims_mm": [
+        64.9,
+        67.9285,
+        61.9378
+      ],
+      "file": "YCL.M000471 手腕本体.STEP"
+    },
+    {
+      "code": "YCL.M000336",
+      "material": "P20",
+      "qty_7dof": 2,
+      "kind": "cnc",
+      "volume_cm3": 3.6609,
+      "dims_mm": [
+        23.7097,
+        64,
+        20.25
+      ],
+      "file": "YCL.M000336 肘部轴承座.STEP"
+    },
+    {
+      "code": "YCL.M000641",
+      "material": "AL6061-T6",
+      "qty_7dof": 1,
+      "kind": "cnc",
+      "volume_cm3": 69.8414,
+      "dims_mm": [
+        69.8167,
+        67.2899,
+        85.8796
+      ],
+      "file": "YCL.M000641 75肩部本体（01版）.STEP"
+    },
+    {
+      "code": "YCL.M000298",
+      "material": "ABS",
+      "qty_7dof": 2,
+      "kind": "3d_print",
+      "volume_cm3": 4.5327,
+      "dims_mm": [
+        9.6427,
+        39.5,
+        59.3809
+      ],
+      "file": "YCL.M000298 大臂上盖子.STEP"
+    },
+    {
+      "code": "YCL.M000323",
+      "material": "ABS",
+      "qty_7dof": 2,
+      "kind": "3d_print",
+      "volume_cm3": 5.3293,
+      "dims_mm": [
+        51.5,
+        5.5,
+        61.4176
+      ],
+      "file": "YCL.M000323 手腕端头盖板.STEP"
+    },
+    {
+      "code": "YCL.M000398",
+      "material": "ABS",
+      "qty_7dof": 1,
+      "kind": "3d_print",
+      "volume_cm3": 8.4901,
+      "dims_mm": [
+        7.6371,
+        69.0558,
+        68.7722
+      ],
+      "file": "YCL.M000398 75肩部盖子.STEP"
+    }
+  ],
+  "urdf_repository": "https://github.com/Roboparty/rp1_description",
+  "urdf_revision": "15c13593c7066e93e405a57ad7c41b43f14078c6",
+  "urdf_path": "urdf/rp1_30dof_hand.urdf"
+}
